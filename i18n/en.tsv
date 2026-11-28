@@ -6714,6 +6714,10 @@ menu	&Stop All	&Stop All
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Stop Download	&Stop Download
 #. menu command in the main window
+#. View → Font: the computer's own font, the default (Segoe UI on Windows)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+menu	&System font	&System font
+#. menu command in the main window
 #. View → Status icons: use the active theme's status icons when available
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Theme icons	&Theme icons
@@ -6721,10 +6725,6 @@ menu	&Theme icons	&Theme icons
 #. View → File icons: show per-file thumbnails and embedded icons (programs, audio cover art, archives, images)
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Thumbnails and file icons	&Thumbnails and file icons
-#. menu command in the main window
-#. View → Font: the computer's own font, the default (Segoe UI on Windows)
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&System font	&System font
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Tray icon	&Tray icon
