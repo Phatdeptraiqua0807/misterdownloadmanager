@@ -1152,7 +1152,13 @@ pub fn show(
                         x += 16.0;
                     } else if status_icons() != 0 {
                         if row.warned {
-                            winui::status_mark(ui, &clip, crate::icons::Mark::Warn, pos2(x, top), sel);
+                            winui::status_mark(
+                                ui,
+                                &clip,
+                                crate::icons::Mark::Warn,
+                                pos2(x, top),
+                                sel,
+                            );
                         } else {
                             winui::status_icon(ui, &clip, row.status_icon, pos2(x, top), sel);
                         }
