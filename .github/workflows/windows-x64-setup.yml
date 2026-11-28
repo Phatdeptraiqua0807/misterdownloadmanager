@@ -16,14 +16,35 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  windows-x64:
-    name: Windows x64 (check + test + setup)
+  check:
+    name: Format & catalog check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Format check
+        run: cargo fmt --all --check
+
+      - name: English catalog check
+        run: |
+          python3 tools/i18n/extract.py
+          git diff --exit-code -- i18n/en.tsv
+
+  test:
+    name: Windows x64 (clippy + test)
+    needs: check
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -36,36 +57,54 @@ jobs:
           rustup show active-toolchain || rustup toolchain install
           rustup target add x86_64-pc-windows-msvc
 
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: win-x64-setup-${{ hashFiles('Cargo.lock') }}
+          key: win-x64-test-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
+            win-x64-test-
             win-x64-setup-
-            win-x64-dev-
 
       - name: NASM
-        shell: pwsh
-        run: |
-          choco install nasm --version 2.16.3 --no-progress -y
-          "C:\Program Files\NASM" >> $env:GITHUB_PATH
-
-      - name: Format check
-        run: cargo fmt --all --check
-
-      - name: English catalog check
-        run: |
-          python tools/i18n/extract.py
-          git diff --exit-code -- i18n/en.tsv
+        uses: ./.github/actions/nasm
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Tests
         run: cargo test --workspace
+
+  build:
+    name: Windows x64 (setup + portable)
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add x86_64-pc-windows-msvc
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: win-x64-release-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            win-x64-release-
+            win-x64-setup-
+
+      - name: NASM
+        uses: ./.github/actions/nasm
 
       - name: Inno Setup
         shell: pwsh
@@ -82,27 +121,41 @@ jobs:
         run: python tools/installer/smoke.py target/x86_64-pc-windows-msvc/release x64
 
       - name: Upload Windows x64 Setup artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-x64-setup
           path: target/dist/*
           retention-days: 14
 
+  release:
+    name: Publish to GitHub Releases
+    needs: [test, build]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-x64-setup
+          path: dist
+
       - name: Publish to GitHub Releases
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: pwsh
         run: |
-          $v = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
-          $tag = "v$v-win-x64"
-          $title = "Mister Download Manager v$v (Windows x64)"
-          $notes = "Automated Windows x64 build from commit ${{ github.sha }}."
-          $files = (Get-ChildItem target/dist -File).FullName
-          gh release view $tag > $null 2>&1
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $files --clobber
-            gh release edit $tag --title $title --notes $notes --latest
-          } else {
-            gh release create $tag $files --target ${{ github.sha }} --title $title --notes $notes --latest
-          }
+          v=$(grep -m1 -E '^version\s*=' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')
+          tag="v${v}-win-x64"
+          title="Mister Download Manager v${v} (Windows x64)"
+          notes="Automated Windows x64 build from commit ${{ github.sha }}."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber
+            gh release edit "$tag" --title "$title" --notes "$notes" --latest
+          else
+            gh release create "$tag" dist/* --target "${{ github.sha }}" --title "$title" --notes "$notes" --latest
+          fi
