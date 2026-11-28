@@ -70,6 +70,23 @@ pub struct Faults {
     /// The server (of a file host's several) whose copy is served: its own ETag and a
     /// Last-Modified N × 12 s later, the same bytes (Rapidgator's servers).
     pub node: Option<u64>,
+    /// A CDN in front of N copies of the file (#1577): request n is served by copy `(n-1) % N`
+    /// (as `node`: its own ETag and Last-Modified, the same bytes), whichever node a connection
+    /// lands on.
+    pub nodes: Option<u64>,
+    /// Every answer carries the whole file's digest, `x-oss-hash-crc64ecma` (a stand-in value:
+    /// the same on every copy, another once `etag_change_every` changes the file), as object
+    /// stores and their CDNs send it with any range (#1577).
+    #[serde(deserialize_with = "flag_opt")]
+    pub digest: Option<bool>,
+    /// A whole file's answer (200) carries this `Content-MD5`: `wrong` (an MD5 of other bytes),
+    /// else the base64 value as given (#2064: a server announcing the hash of the object as it
+    /// stores it, not of what it sends).
+    pub content_md5: Option<String>,
+    /// Every answer carries Alibaba Cloud OSS's `x-oss-meta-encode: 1`: the object is stored
+    /// encoded and decoded as it is served (PikPak's, #2064).
+    #[serde(deserialize_with = "flag_opt")]
+    pub oss_encode: Option<bool>,
     /// Delay before sending response headers, ms.
     pub latency_ms: Option<u64>,
     /// Delay before answering a request that asks for a range, ms (on top of `latency_ms`): the
@@ -88,6 +105,10 @@ pub struct Faults {
     /// 403 when the request's `User-Agent` contains this (a bot check that refuses a
     /// browser's User-Agent on a connection that isn't a browser's, #372).
     pub refuse_agent: Option<String>,
+    /// 403 when the request came over this IP family (`4` or `6`): a link signed for the address
+    /// that loaded its page, asked from the computer's address of the other family (#1660).
+    /// `Config::both_families` makes the server listen on both.
+    pub refuse_family: Option<u8>,
     /// Every file request answered with this status (4xx or 5xx) before any byte: a site that
     /// turns away whatever isn't a browser (FileHippo's 412, #630), or a link the browser
     /// already spent.
@@ -125,7 +146,16 @@ pub struct Faults {
     /// URL's own value is never lifted). A download can't finish meanwhile, only be stopped.
     #[serde(deserialize_with = "size_opt")]
     pub stall_at: Option<u64>,
+    /// `/files` only: the first answer for a path that carries the file's byte at this offset
+    /// sends [`GARBLED`] bytes from there inverted, as a proxy that mangled a range (#1661);
+    /// every later answer sends them right. An archive downloaded through it is damaged there,
+    /// and its damaged part downloaded again comes whole.
+    #[serde(deserialize_with = "size_opt")]
+    pub garble: Option<u64>,
 }
+
+/// How many bytes `garble` inverts.
+pub const GARBLED: u64 = 64;
 
 impl Faults {
     pub fn parse(query: &str) -> Result<Self, serde_urlencoded::de::Error> {
@@ -156,11 +186,16 @@ impl Faults {
             etag_change_every: over.etag_change_every.or(self.etag_change_every),
             etag: over.etag.clone().or(self.etag.clone()),
             node: over.node.or(self.node),
+            nodes: over.nodes.or(self.nodes),
+            digest: over.digest.or(self.digest),
+            content_md5: over.content_md5.clone().or(self.content_md5.clone()),
+            oss_encode: over.oss_encode.or(self.oss_encode),
             latency_ms: over.latency_ms.or(self.latency_ms),
             range_latency_ms: over.range_latency_ms.or(self.range_latency_ms),
             range_rate: over.range_rate.or(self.range_rate),
             require_cookie: over.require_cookie.clone().or(self.require_cookie.clone()),
             refuse_agent: over.refuse_agent.clone().or(self.refuse_agent.clone()),
+            refuse_family: over.refuse_family.or(self.refuse_family),
             refuse: over.refuse.or(self.refuse),
             browser_only: over.browser_only.or(self.browser_only),
             refuse_browsers: over.refuse_browsers.or(self.refuse_browsers),
@@ -173,6 +208,7 @@ impl Faults {
                 .or(self.require_referer.clone()),
             once: over.once.or(self.once),
             stall_at: over.stall_at.or(self.stall_at),
+            garble: over.garble.or(self.garble),
         }
     }
 }
@@ -278,6 +314,14 @@ mod tests {
         assert!(!has_cookie(Some("sid=11"), "sid=1"));
         assert!(!has_cookie(Some("xsid=1"), "sid=1"));
         assert!(!has_cookie(None, "sid"));
+        let md5 = Faults::parse("content_md5=wrong&oss_encode=1").unwrap();
+        assert_eq!(md5.content_md5.as_deref(), Some("wrong"));
+        assert_eq!(md5.oss_encode, Some(true));
+        let given = Faults::parse("content_md5=nhB9nTcrtoJr2B01QqQZ1g%3D%3D").unwrap();
+        assert_eq!(
+            given.content_md5.as_deref(),
+            Some("nhB9nTcrtoJr2B01QqQZ1g==")
+        );
         let js = Faults::parse("js_challenge=2500").unwrap();
         assert_eq!(js.js_challenge, Some(2500));
         assert!(challenge_page(2500).contains("2500"));

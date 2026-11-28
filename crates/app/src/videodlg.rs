@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use egui::{Pos2, Ui, pos2};
 use mdm_tools::declared::Declared;
-use mdm_tools::resolve::{Choice, Looked, SubChoice, Video};
+use mdm_tools::resolve::{Choice, Looked, SoundLanguage, SubChoice, Video};
 use mdm_tools::video::{ALL_UPLOADERS, Subs};
 
 use crate::dialogs::{Outcome, window};
@@ -17,10 +17,11 @@ use crate::winui::{self, ButtonKind, r, text};
 
 type Slot<T> = Arc<Mutex<Option<Result<T, String>>>>;
 
-/// What Download Now or Later adds: a video, or a playlist's (#69).
+/// What Download Now or Later adds: a video, or a playlist's (#69). Both boxed: each is large,
+/// and they differ in size.
 pub enum VideoOut {
-    One(VideoAdd),
-    Many(crate::playlistdlg::PlaylistAdd),
+    One(Box<VideoAdd>),
+    Many(Box<crate::playlistdlg::PlaylistAdd>),
 }
 
 /// What OK adds.
@@ -49,6 +50,8 @@ pub struct VideoAdd {
     /// The video's length (whole seconds) as looked up, for the duplicate check
     /// ([`whole_seconds`], `model::VideoSpec::duration`).
     pub duration: Option<u32>,
+    /// Only this part of it (#1662); none for the whole video.
+    pub part: Option<mdm_tools::part::Part>,
 }
 
 /// A looked-up length (`resolve::Video::duration`, seconds) as a video download keeps it: whole
@@ -64,8 +67,8 @@ pub fn whole_seconds(length: Option<f64>) -> Option<u32> {
 enum Tool {
     YtDlp,
     Ffmpeg,
-    /// The JavaScript runtime YouTube needs (#1448, #1470).
-    Deno,
+    /// The JavaScript runtime YouTube needs (#1448, #1470): MDM's own Node.js (#1570).
+    JsRuntime,
 }
 
 impl Tool {
@@ -74,7 +77,7 @@ impl Tool {
         match self {
             Tool::YtDlp => "yt-dlp",
             Tool::Ffmpeg => "ffmpeg",
-            Tool::Deno => "Deno",
+            Tool::JsRuntime => "Node.js",
         }
     }
 }
@@ -132,15 +135,53 @@ pub struct VideoDialog {
     embed: bool,
     /// Embed chapters (#827; settings.video_chapters).
     chapters: bool,
+    /// Split into chapters (settings.video_split_chapters).
+    split_chapters: bool,
+    /// Split into chapters has a row of its own under Embed chapters (its caption doesn't fit
+    /// beside it in this language): measured as the row is drawn.
+    split_wraps: bool,
+    /// The video's thumbnail as the cover of a sound alone (#1962; settings.video_cover).
+    cover: bool,
+    /// The languages the looked-up video's sound comes in (#1961; none for one language) and
+    /// the one its choices are in.
+    sound_langs: Vec<SoundLanguage>,
+    sound_pick: usize,
     /// The last video's choice (settings.video_subs), applied to each video looked up.
     pref: Subs,
     /// The clipboard's page address, read off the window's thread (#661).
     clip: crate::clipboard::Prefill,
+    /// Part (#1662): only from one time to another, as typed, cut quickly at the keyframes or
+    /// exactly.
+    part_on: bool,
+    part_from: String,
+    part_to: String,
+    part_exact: bool,
+    /// From the browser's quality menu: Part ticked, From where the player was (seconds), for
+    /// the video looked up.
+    part_at: Option<u32>,
+    /// The file name MDM last gave (the choice's, with the part's words): File name follows the
+    /// choice and the part while it still holds it.
+    auto_name: String,
 }
 
+/// How much lower than before Part (#1662) the rows under Subtitles are: its two lines.
+const PART_ROWS: f32 = 52.0;
+
 /// The top of the window's bottom row of buttons (Helpers..., Download Now, Later, Cancel),
-/// under Embed chapters.
-const BUTTONS_Y: f32 = 389.0;
+/// under Embed chapters (and Split into chapters, when it has a row of its own:
+/// [`VideoDialog::split_row`]).
+const BUTTONS_Y: f32 = 389.0 + PART_ROWS;
+
+/// The row Split into chapters takes under Embed chapters when the two captions don't fit
+/// side by side in the interface's language: the window grows by it.
+const SPLIT_ROW: f32 = 19.0;
+
+/// The cover's row (#1962), under Embed chapters (and Split into chapters).
+const COVER_ROW: f32 = 19.0;
+
+/// The Sound row (#1961) under File name, for a video whose sound comes in several languages:
+/// the rows under it go that much lower, and the window grows by it.
+const SOUND_ROW: f32 = 31.0;
 
 /// What is installed in the tools folder: (folder, yt-dlp, ffmpeg).
 type Tools = (
@@ -148,34 +189,6 @@ type Tools = (
     Option<mdm_tools::Installed>,
     Option<mdm_tools::Installed>,
 );
-
-/// Keep yt-dlp current: video sites change often and an old yt-dlp is the usual reason a page
-/// stops working. Once per session, when the video window opens and yt-dlp is installed, the
-/// newest release is fetched in the background (mdm_tools::install_latest: signed by yt-dlp's
-/// developers, never older, switched atomically, the previous version kept). Quiet: a failure
-/// leaves the installed version in use. A system copy is left to its package manager. MDM's own
-/// Deno (#1448) is kept current the same way, after yt-dlp: it runs YouTube's scripts.
-pub fn refresh_ytdlp(rt: &tokio::runtime::Handle) {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static DONE: AtomicBool = AtomicBool::new(false);
-    let Some(dir) = mdm_tools::tools_dir() else {
-        return;
-    };
-    let ytdlp = mdm_tools::refreshable(&dir);
-    let deno = mdm_tools::deno::installed(&dir).is_some();
-    if !(ytdlp || deno) || DONE.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    rt.spawn(async move {
-        let net = crate::settings::own_net();
-        if ytdlp && let Err(e) = mdm_tools::install_latest(&dir, &net, None).await {
-            eprintln!("yt-dlp update check: {e}"); // not translated: a log line
-        }
-        if deno && let Err(e) = mdm_tools::deno::install_latest(&dir, &net, None).await {
-            tracing::warn!("Deno update check: {e}");
-        }
-    });
-}
 
 fn tools() -> Tools {
     let dir = mdm_tools::tools_dir();
@@ -238,14 +251,37 @@ impl VideoDialog {
             sub_pick: 0,
             embed: false,
             chapters: true,
+            split_chapters: false,
+            split_wraps: false,
+            cover: true,
+            sound_langs: Vec::new(),
+            sound_pick: 0,
             pref: Subs::default(),
             clip: Default::default(),
+            part_on: false,
+            part_from: String::new(),
+            part_to: String::new(),
+            part_exact: false,
+            part_at: None,
+            auto_name: String::new(),
         }
     }
 
     /// Embed chapters ticked or not (settings.video_chapters, #827).
     pub fn with_chapters(mut self, on: bool) -> Self {
         self.chapters = on;
+        self
+    }
+
+    /// Split into chapters ticked or not (settings.video_split_chapters).
+    pub fn with_split_chapters(mut self, on: bool) -> Self {
+        self.split_chapters = on;
+        self
+    }
+
+    /// The video's thumbnail as a sound's cover ticked or not (settings.video_cover, #1962).
+    pub fn with_cover(mut self, on: bool) -> Self {
+        self.cover = on;
         self
     }
 
@@ -273,11 +309,14 @@ impl VideoDialog {
             context.referer = None;
         }
         let page = own;
+        // The browser's "Download a part from here..." (#1662): Part ticked, From there.
+        let part_at = context.video_part_from;
         VideoDialog {
             page: page.clone(),
             from_browser: page,
             context,
             auto_look: true,
+            part_at,
             ..Self::blank(folder)
         }
     }
@@ -300,7 +339,19 @@ impl VideoDialog {
             v.title = title.to_owned();
         }
         let merge = self.tools.get_or_insert_with(tools).2.is_some();
-        let choices = mdm_tools::resolve::choices(&v, merge);
+        // Its sound's languages (#1961): the one Options prefers when it has it, else the
+        // original; a language chosen here for an earlier look-up of it stays.
+        let langs = mdm_tools::resolve::sound_languages(&v);
+        let kept = self
+            .sound_langs
+            .get(self.sound_pick)
+            .and_then(|l| langs.iter().position(|n| n.code == l.code));
+        let preferred = crate::settings::sound_language()
+            .and_then(|p| mdm_tools::resolve::pick_language(&langs, &p))
+            .and_then(|l| langs.iter().position(|n| n.code == l.code));
+        self.sound_pick = kept.or(preferred).unwrap_or(0);
+        self.sound_langs = langs;
+        let choices = mdm_tools::resolve::choices_in(&v, merge, self.sound_code());
         // The best, as `video-get` takes it by default (#1240).
         self.chosen = mdm_tools::resolve::pick(&choices, None).map_or(0, |p| p.index);
         self.rows = Default::default();
@@ -309,7 +360,75 @@ impl VideoDialog {
             .then(|| crate::i18n::t("No video this can download on that page").into());
         self.subs = mdm_tools::resolve::sub_choices(&v, crate::i18n::code());
         self.sub_pick = pick_for(&self.subs, &self.pref);
+        // Part's times (#1662): the whole video, From where the browser's player was when asked.
+        let length = mdm_tools::part::length(v.duration);
+        let hours = length.is_some_and(|l| l >= 3600);
+        let at = self.part_at.take();
+        self.part_from =
+            mdm_tools::part::clock(at.unwrap_or(0).min(length.unwrap_or(u32::MAX)), hours);
+        self.part_to = length.map_or_else(String::new, |l| mdm_tools::part::clock(l, hours));
+        if at.is_some() && length.is_some() {
+            self.part_on = true;
+        }
         self.video = Some((v, choices));
+        self.name_from_choice();
+    }
+
+    /// The sound language chosen (#1961), when the video has several.
+    fn sound_code(&self) -> Option<&str> {
+        self.sound_langs
+            .get(self.sound_pick)
+            .map(|l| l.code.as_str())
+    }
+
+    /// Another sound language chosen (#1961): the choices again in it, the same line chosen
+    /// (its label, `1080p MP4 · AV1`) when it has one, else the best.
+    fn choose_sound(&mut self, pick: usize) {
+        if pick == self.sound_pick || pick >= self.sound_langs.len() {
+            return;
+        }
+        self.sound_pick = pick;
+        let merge = self.tools.as_ref().is_some_and(|t| t.2.is_some());
+        let Some((v, choices)) = self.video.take() else {
+            return;
+        };
+        let was = choices.get(self.chosen).map(|c| c.label.clone());
+        let again = mdm_tools::resolve::choices_in(&v, merge, self.sound_code());
+        self.chosen = was
+            .and_then(|l| again.iter().position(|c| c.label == l))
+            .or_else(|| mdm_tools::resolve::pick(&again, None).map(|p| p.index))
+            .unwrap_or(0);
+        self.rows.show_row(self.chosen, 8);
+        self.video = Some((v, again));
+        self.name_from_choice();
+    }
+
+    /// How much lower the rows under File name are, and how much taller the window: the Sound
+    /// row's (#1961) while the video's sound comes in several languages.
+    fn sound_row(&self) -> f32 {
+        if self.list.is_none() && self.video.is_some() && self.sound_langs.len() > 1 {
+            SOUND_ROW
+        } else {
+            0.0
+        }
+    }
+
+    /// The part as typed (#1662): none while Part isn't ticked; why it can't be, else.
+    pub fn part(&self) -> Result<Option<mdm_tools::part::Part>, mdm_tools::part::Problem> {
+        if !self.part_on || self.list.is_some() {
+            return Ok(None);
+        }
+        let duration = self.video.as_ref().and_then(|(v, _)| v.duration);
+        mdm_tools::part::Part::checked(&self.part_from, &self.part_to, self.part_exact, duration)
+            .map(Some)
+    }
+
+    /// Part (#1662) ticked with these times and cut (`/show video-part`: its screenshots).
+    pub fn show_part(&mut self, from: &str, to: &str, exact: bool) {
+        self.part_on = true;
+        self.part_from = from.into();
+        self.part_to = to.into();
+        self.part_exact = exact;
         self.name_from_choice();
     }
 
@@ -341,6 +460,41 @@ impl VideoDialog {
             self.looked_up = self.page.clone();
             self.auto_look = false;
             self.set_video(v);
+        }
+    }
+
+    /// A looked-up video whose sound comes in four languages (#1961: YouTube's dubbed tracks),
+    /// without yt-dlp or the network (`/show video-dubbed`, its screenshots; `:<choice>` picks a
+    /// choice as `/show video-subs:<choice>` does).
+    pub fn show_sample_dubbed(&mut self) {
+        const SAMPLE: &str = r#"{"title": "A conference talk about download managers, recorded in Lisbon",
+            "duration": 1830, "language": "en", "formats": [
+            {"format_id": "251-0", "ext": "webm", "vcodec": "none", "acodec": "opus", "language": "en", "language_preference": 10, "tbr": 121.8, "filesize": 27900000},
+            {"format_id": "251-1", "ext": "webm", "vcodec": "none", "acodec": "opus", "language": "de", "language_preference": -1, "tbr": 124.1, "filesize": 28400000},
+            {"format_id": "251-2", "ext": "webm", "vcodec": "none", "acodec": "opus", "language": "ar", "language_preference": -1, "tbr": 122.6, "filesize": 28100000},
+            {"format_id": "251-3", "ext": "webm", "vcodec": "none", "acodec": "opus", "language": "es", "language_preference": -1, "tbr": 125.0, "filesize": 28600000},
+            {"format_id": "140-0", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "language": "en", "language_preference": 10, "tbr": 129.5, "filesize": 29600000},
+            {"format_id": "140-1", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "language": "de", "language_preference": -1, "tbr": 129.5, "filesize": 29600000},
+            {"format_id": "140-2", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "language": "ar", "language_preference": -1, "tbr": 129.5, "filesize": 29600000},
+            {"format_id": "140-3", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "language": "es", "language_preference": -1, "tbr": 129.5, "filesize": 29600000},
+            {"format_id": "18", "ext": "mp4", "height": 360, "fps": 30, "vcodec": "avc1.42001E", "acodec": "mp4a.40.2", "language": "en", "filesize": 61000000},
+            {"format_id": "134", "ext": "mp4", "height": 360, "fps": 30, "vcodec": "avc1.4D401E", "acodec": "none", "filesize": 31000000},
+            {"format_id": "701", "ext": "mp4", "height": 2160, "fps": 60, "vcodec": "av01.0.13M.10", "acodec": "none", "dynamic_range": "HDR10", "filesize": 1951000000},
+            {"format_id": "299", "ext": "mp4", "height": 1080, "fps": 60, "vcodec": "avc1.64002A", "acodec": "none", "filesize": 412000000},
+            {"format_id": "136", "ext": "mp4", "height": 720, "fps": 30, "vcodec": "avc1.4D401F", "acodec": "none", "filesize": 201000000}],
+            "subtitles": {"de": [{"name": "German"}]}}"#;
+        if let Some(v) = mdm_tools::resolve::parse(SAMPLE.as_bytes()) {
+            self.page = "https://video.example/talk".into();
+            self.looked_up = self.page.clone();
+            self.auto_look = false;
+            self.set_video(v);
+        }
+    }
+
+    /// The sound language at `code` chosen (`/show video-dubbed:de`), as its list does.
+    pub fn pick_sound(&mut self, code: &str) {
+        if let Some(i) = self.sound_langs.iter().position(|l| l.code == code) {
+            self.choose_sound(i);
         }
     }
 
@@ -452,7 +606,7 @@ impl VideoDialog {
                 }
                 // With a JavaScript runtime YouTube lists its qualities: the page is looked up
                 // again (#1448).
-                Ok(_) if tool == Tool::Deno => self.auto_look = true,
+                Ok(_) if tool == Tool::JsRuntime => self.auto_look = true,
                 // With ffmpeg the qualities that need merging appear.
                 Ok(_) if tool == Tool::Ffmpeg => {
                     if let Some((v, _)) = self.video.take() {
@@ -469,11 +623,12 @@ impl VideoDialog {
             self.confirmed = Some(now);
             ctx.request_repaint();
         }
+        let height = 422.0 + PART_ROWS + self.split_row() + self.sound_row() + COVER_ROW;
         let out = window(
             ctx,
             "video-page",
             "Download video from a page",
-            [500.0, 422.0],
+            [500.0, height],
             false,
             winui::BG(),
             |ui, o| self.body(ui, o, rt),
@@ -506,13 +661,13 @@ impl VideoDialog {
         let start_now = self.start_now.unwrap_or(true);
         if let Some(list) = &self.list {
             let merge = self.tools.as_ref().is_some_and(|t| t.2.is_some());
-            return Some(VideoOut::Many(list.add(
+            return Some(VideoOut::Many(Box::new(list.add(
                 &folder,
                 merge,
                 start_now,
                 &self.context(),
                 self.category(),
-            )));
+            ))));
         }
         let (Some((_, choices)), Ok(page)) = (&self.video, url::Url::parse(self.page.trim()))
         else {
@@ -520,9 +675,16 @@ impl VideoDialog {
         };
         let c = choices.get(self.chosen.min(choices.len().checked_sub(1)?))?;
         let name = mdm_engine::naming::sanitize(self.name.trim());
-        // Not the name the choice gave it (the page's title): the user's (#1102).
-        let named = name
-            != mdm_engine::naming::sanitize(file_name(&self.video.as_ref()?.0.title, c).trim());
+        let part = self.part().ok()?;
+        // Not the name the choice gave it (the page's title, with the part's words): the user's
+        // (#1102).
+        let given = file_name(&self.video.as_ref()?.0.title, c);
+        let given = match &part {
+            Some(p) => mdm_tools::part::named(&given, p),
+            None => given,
+        };
+        let named = name != mdm_engine::naming::sanitize(given.trim());
+        let duration = self.video.as_ref().and_then(|v| v.0.duration);
         let chosen = self.chosen_subs();
         // The video the page declares (#1076): its address, the page as its Referer.
         let declared = self
@@ -534,20 +696,29 @@ impl VideoDialog {
             Some((address, d)) => (address, declared_context(&self.context(), d)),
             None => (page, self.context()),
         };
-        Some(VideoOut::One(VideoAdd {
+        Some(VideoOut::One(Box::new(VideoAdd {
             page,
             selector: c.selector.clone(),
             dest: folder.join(name),
             category: self.category(),
-            size: c.size,
+            // A part's: its share of the whole (#1662).
+            size: match &part {
+                Some(p) => p.estimate(c.size, duration),
+                None => c.size,
+            },
             start_now,
             context,
-            subs: subs_for_choice(c, &chosen),
+            subs: if part.is_some() {
+                Subs::default()
+            } else {
+                subs_for_choice(c, &chosen)
+            },
             remember: (!self.subs.is_empty()).then_some(chosen),
             preloaded: None,
             named,
-            duration: whole_seconds(self.video.as_ref().and_then(|v| v.0.duration)),
-        }))
+            duration: whole_seconds(duration),
+            part,
+        })))
     }
 
     /// The choice (or the playlist's quality) saves only the sound; None while there is none.
@@ -598,14 +769,34 @@ impl VideoDialog {
         crate::dialogs::resolve_path(&self.folder)
     }
 
-    /// The file name, and Save to (#611), follow the choice.
+    /// The file name, and Save to (#611), follow the choice, and the part's words its times
+    /// (#1662).
     fn name_from_choice(&mut self) {
         if let Some((v, choices)) = &self.video
             && let Some(c) = choices.get(self.chosen)
         {
             self.name = file_name(&v.title, c);
+            self.auto_name.clear();
+            self.name_for_part();
         }
         self.follow_sound();
+    }
+
+    /// File name says the part (`Talk (1m30s-4m10s).mp4`, #1662) while it holds the name MDM
+    /// gave (a name typed stays as typed): its words follow the times, and go with Part.
+    fn name_for_part(&mut self) {
+        if !self.auto_name.is_empty() && self.name != self.auto_name {
+            return;
+        }
+        let bare = mdm_tools::part::unnamed(&self.name);
+        let want = match self.part() {
+            Ok(Some(p)) => mdm_tools::part::named(&bare, &p),
+            // Times being typed: the name waits for them.
+            Err(_) => return,
+            Ok(None) => bare,
+        };
+        self.name = want.clone();
+        self.auto_name = want;
     }
 
     /// Install a helper in the background.
@@ -623,7 +814,7 @@ impl VideoDialog {
             let res = match tool {
                 Tool::YtDlp => mdm_tools::install_latest(&dir, &net, None).await,
                 Tool::Ffmpeg => mdm_tools::ffmpeg::install_latest(&dir, &net, None).await,
-                Tool::Deno => mdm_tools::deno::install_latest(&dir, &net, None).await,
+                Tool::JsRuntime => mdm_tools::jsruntime::install_latest(&dir, &net, None).await,
             };
             let name = tool.name();
             // What failed and what to do (#816): wrapped in the empty list below.
@@ -727,22 +918,22 @@ impl VideoDialog {
                     "Video lookups use yt-dlp (about 23 MB, checked against its signature).",
                 ),
             )),
-            // #1448, #1470: YouTube said yt-dlp had no JavaScript runtime, and MDM has a Deno of
-            // its own to offer for this system (looked up again once it is installed). Before
-            // ffmpeg: the line says what's missing is the runtime, and without one YouTube may
-            // list nothing ffmpeg could join.
+            // #1448, #1470, #1570: YouTube said yt-dlp had no JavaScript runtime, and MDM has a
+            // Node.js of its own to offer for this system (looked up again once it is installed).
+            // Before ffmpeg: the line says what's missing is the runtime, and without one YouTube
+            // may list nothing ffmpeg could join.
             (Some(_), _)
                 if runtime_note
-                    && mdm_tools::deno::available()
+                    && mdm_tools::jsruntime::available()
                     && dir
                         .as_deref()
-                        .and_then(mdm_tools::deno::installed)
+                        .and_then(mdm_tools::node::installed)
                         .is_none() =>
             {
                 Some((
-                    Tool::Deno,
-                    // i18n: button in Download video: download and install Deno, the JavaScript runtime YouTube needs (Deno is a program's name)
-                    crate::i18n::mark("Install Deno"),
+                    Tool::JsRuntime,
+                    // i18n: button in Download video: download and install Node.js, the JavaScript runtime YouTube needs (Node.js is a program's name)
+                    crate::i18n::mark("Install Node.js"),
                     js_runtime_note(),
                 ))
             }
@@ -796,8 +987,10 @@ impl VideoDialog {
             let msg = match t {
                 Tool::YtDlp => crate::i18n::t("Downloading and verifying yt-dlp..."),
                 Tool::Ffmpeg => crate::i18n::t("Downloading and verifying ffmpeg (about 80 MB)..."),
-                // i18n: in Download video: MDM downloads Deno (a program's name) and checks it against its published checksum
-                Tool::Deno => crate::i18n::t("Downloading and verifying Deno (about 40 MB)..."),
+                // i18n: in Download video: MDM downloads Node.js (a program's name) and checks it against its signed checksums
+                Tool::JsRuntime => {
+                    crate::i18n::t("Downloading and verifying Node.js (40 to 60 MB)...")
+                }
             };
             text(&p, o.x + 31.0, line_y, msg, winui::TEXT());
         } else if self.lookup.is_some() {
@@ -812,10 +1005,11 @@ impl VideoDialog {
         } else if self.list.is_some() {
             // The list draws its own (PlaylistView::middle).
         } else if runtime_note {
+            let x = winui::note_mark(ui, &p, o.x + 11.0, line_y, Some(crate::icons::Mark::Fail));
             if winui::note_with_link(
                 ui,
                 &p,
-                o.x + 11.0,
+                x,
                 line_y,
                 16.0,
                 js_runtime_note(),
@@ -885,8 +1079,14 @@ impl VideoDialog {
                 .as_ref()
                 .is_some_and(|e| winui::text_width(&p, e) > 478.0);
         if let Some(e) = self.error.as_ref().filter(|_| !error_in_list) {
-            let (rect, cut) =
-                winui::text_fit(&p, o.x + 11.0, o.y + 86.0, e, winui::ERROR(), o.x + 489.0);
+            let x = winui::note_mark(
+                ui,
+                &p,
+                o.x + 11.0,
+                o.y + 86.0,
+                Some(crate::icons::Mark::Fail),
+            );
+            let (rect, cut) = winui::text_fit(&p, x, o.y + 86.0, e, winui::ERROR(), o.x + 489.0);
             if cut {
                 winui::full_on_hover(ui, rect, "video-error", e);
             }
@@ -972,9 +1172,17 @@ impl VideoDialog {
             }
             // Wrapped in the empty list (#317).
             if let Some(e) = self.error.as_ref().filter(|_| error_in_list) {
-                winui::paragraph(
-                    &p.with_clip_rect(list),
+                let clipped = p.with_clip_rect(list);
+                let x = winui::note_mark(
+                    ui,
+                    &clipped,
                     list.left() + 8.0,
+                    list.top() + 18.0,
+                    Some(crate::icons::Mark::Fail),
+                );
+                winui::paragraph(
+                    &clipped,
+                    x,
                     list.top() + 18.0,
                     e,
                     winui::ERROR(),
@@ -997,8 +1205,14 @@ impl VideoDialog {
             },
             // i18n: label before the list of a video's subtitle languages
             crate::i18n::t("Subtitles"),
+            // i18n: label in Download video before the choice to download only a part of the video or sound (from one time to another)
+            crate::i18n::t("Part"),
+            // i18n: label in Download video before the list of the languages a video's sound comes in (its original and the dubbed ones)
+            crate::i18n::t("Sound"),
         ];
-        let widest = labels
+        // Sound only while its row is shown (#1961): a video in one language looks as before.
+        let shown = if self.sound_row() > 0.0 { 5 } else { 4 };
+        let widest = labels[..shown]
             .iter()
             .map(|l| winui::text_width(&p, l))
             .fold(0.0, f32::max);
@@ -1053,15 +1267,31 @@ impl VideoDialog {
                 true,
                 false,
             );
-            let on = self.subtitles_row(ui, o, bx, ffmpeg.is_some());
+            // The Sound row (#1961), for a video whose sound comes in several languages; the
+            // rows under it go lower.
+            if self.sound_row() > 0.0 {
+                label(ui, 328.0, labels[4], winui::TEXT());
+                self.sound_language_row(ui, o, bx);
+            }
+            let low = pos2(o.x, o.y + self.sound_row());
+            let on = self.subtitles_row(ui, low, bx, ffmpeg.is_some());
             let shade = if on {
                 winui::TEXT()
             } else {
                 winui::TEXT_DISABLED()
             };
-            label(ui, 328.0, labels[2], shade);
+            label(ui, 328.0 + self.sound_row(), labels[2], shade);
         }
-        self.chapters_row(ui, o, bx, ffmpeg.is_some());
+        let dy = self.sound_row();
+        let low = pos2(o.x, o.y + dy);
+        let part_shade = if self.part_row(ui, low, bx, ffmpeg.is_some()) {
+            winui::TEXT()
+        } else {
+            winui::TEXT_DISABLED()
+        };
+        label(ui, 359.0 + dy, labels[3], part_shade);
+        self.chapters_row(ui, low, bx, ffmpeg.is_some());
+        self.cover_row(ui, low, bx, ffmpeg.is_some());
 
         // The choices belong to the address looked up: an edited address is looked up first
         // (it downloaded the new page with the old one's format and name).
@@ -1075,7 +1305,11 @@ impl VideoDialog {
                     && !self.name.trim().is_empty()
             }
         };
-        let ready = chosen && !busy && !stale;
+        // Under Embed chapters, and under Split into chapters when it has a row of its own.
+        let buttons_y = BUTTONS_Y + self.split_row() + dy + COVER_ROW;
+        // A part whose times can't be (#1662): said on Download Now.
+        let part_problem = self.part().err();
+        let ready = chosen && !busy && !stale && part_problem.is_none();
         let kind = |default: bool| match (ready, default) {
             (false, _) => ButtonKind::Disabled,
             (true, true) => ButtonKind::Default,
@@ -1102,7 +1336,7 @@ impl VideoDialog {
         // Where yt-dlp and ffmpeg come from: MDM's own copies or the person's (#51).
         if winui::button(
             ui,
-            r(o, helpers_at.0, BUTTONS_Y, helpers_at.1, 21.0),
+            r(o, helpers_at.0, buttons_y, helpers_at.1, 21.0),
             // i18n: button in Download video: where MDM takes yt-dlp and ffmpeg from
             "Helpers...",
             ButtonKind::Normal,
@@ -1115,7 +1349,7 @@ impl VideoDialog {
         }
         let now = winui::button(
             ui,
-            r(o, now_at.0, BUTTONS_Y, now_at.1, 21.0),
+            r(o, now_at.0, buttons_y, now_at.1, 21.0),
             "Download Now",
             kind(true),
             false,
@@ -1124,11 +1358,17 @@ impl VideoDialog {
         // i18n: why Download Now is greyed: the page address was changed after the look-up
         let now = winui::why_disabled(now, stale, "Look up the new address first");
         // i18n: why Download Now is greyed: a playlist's videos are still being listed
-        let now = winui::why_disabled(now, listing, "Wait for the list, or stop listing").clicked()
-            || (ready && winui::enter_pressed(ui));
+        let now = winui::why_disabled(now, listing, "Wait for the list, or stop listing");
+        let now = match part_problem {
+            Some(problem) if chosen && !busy && !stale => {
+                winui::why_disabled(now, true, part_problem_text(problem))
+            }
+            _ => now,
+        };
+        let now = now.clicked() || (ready && winui::enter_pressed(ui));
         let later = winui::button(
             ui,
-            r(o, later_at.0, BUTTONS_Y, later_at.1, 21.0),
+            r(o, later_at.0, buttons_y, later_at.1, 21.0),
             // i18n: button: add it now, start downloading later
             "Later",
             kind(false),
@@ -1138,7 +1378,7 @@ impl VideoDialog {
         .clicked();
         let cancel = winui::button(
             ui,
-            r(o, cancel_at.0, BUTTONS_Y, cancel_at.1, 21.0),
+            r(o, cancel_at.0, buttons_y, cancel_at.1, 21.0),
             "Cancel",
             ButtonKind::Normal,
             false,
@@ -1183,11 +1423,12 @@ impl VideoDialog {
                 .and_then(|(_, c)| c.get(self.chosen))
                 .is_some_and(|c| mdm_tools::resolve::audio_conversion(&c.selector).is_some()),
         };
-        let can = ffmpeg && !converts;
+        let part = self.part_on && self.list.is_none();
+        let can = ffmpeg && !converts && !part;
         let mut on = self.chapters && can;
         let resp = winui::checkbox_until(
             ui,
-            pos2(o.x + bx, o.y + 350.0),
+            pos2(o.x + bx, o.y + 350.0 + PART_ROWS),
             &mut on,
             // i18n: checkbox in Download video: the chapters a video's page lists (YouTube's, for one) go into the video file, where players show them and skip between them
             "Embed chapters",
@@ -1200,20 +1441,334 @@ impl VideoDialog {
             // i18n: why "Embed chapters" is greyed: ffmpeg (a helper program) is not installed
             "This needs ffmpeg",
         );
-        winui::why_disabled(
+        let resp = winui::why_disabled(
             resp,
             ffmpeg && converts,
             // i18n: why "Embed chapters" is greyed in Download video: the choice is a sound converted to MP3, Opus or FLAC, which MDM saves without chapters
             "MP3, Opus and FLAC files are saved without chapters",
         );
+        winui::why_disabled(
+            resp,
+            ffmpeg && !converts && part,
+            // i18n: why "Embed chapters" (and the subtitles) are greyed in Download video: only a part of the video is downloaded, and its chapters and subtitles would be the whole video's
+            "A part is saved without the video's chapters and subtitles",
+        );
         if can {
             self.chapters = on;
         }
+
+        // Split into chapters: after Embed chapters on its row, or on a row of its own under it
+        // when the two don't fit side by side in this language (the window grows by that row).
+        // Greyed without ffmpeg and for a part, which has no chapters.
+        let can_split = ffmpeg && !part;
+        let mut split_on = self.split_chapters && can_split;
+        // i18n: checkbox in Download video: split the video into one file per chapter (the whole video is kept too)
+        const SPLIT: &str = crate::i18n::mark("Split into chapters");
+        let p = ui.painter().clone();
+        let beside = winui::checkbox_caption_end(&p, o.x + bx, "Embed chapters") + 16.0;
+        let needs = 16.0 + winui::text_width(&p, crate::i18n::t(SPLIT)) + 5.0;
+        self.split_wraps = beside + needs > o.x + 489.0;
+        let at = if self.split_wraps {
+            pos2(o.x + bx, o.y + 350.0 + PART_ROWS + SPLIT_ROW)
+        } else {
+            pos2(beside, o.y + 350.0 + PART_ROWS)
+        };
+        let split_resp =
+            winui::checkbox_until(ui, at, &mut split_on, SPLIT, can_split, Some(o.x + 489.0));
+        let split_resp = winui::why_disabled(
+            split_resp,
+            !ffmpeg,
+            // i18n: why "Split into chapters" is greyed: ffmpeg (a helper program) is not installed
+            "This needs ffmpeg",
+        );
+        winui::why_disabled(
+            split_resp,
+            ffmpeg && part,
+            // i18n: why "Embed chapters" (and the subtitles) are greyed in Download video: only a part of the video is downloaded, and its chapters and subtitles would be the whole video's
+            "A part is saved without the video's chapters and subtitles",
+        );
+        if can_split {
+            self.split_chapters = split_on;
+        }
+    }
+
+    /// How much lower the window's buttons are, and how much taller the window, for the Split
+    /// into chapters row: [`SPLIT_ROW`] when it has a row of its own ([`VideoDialog::split_wraps`]
+    /// as last drawn; a new window is hidden until its second frame, so it opens at its size).
+    fn split_row(&self) -> f32 {
+        if self.split_wraps { SPLIT_ROW } else { 0.0 }
+    }
+
+    /// Part (#1662), under Subtitles: only from one time to another of the video or the sound.
+    /// Ticked, From and To take the times (`1:30`, `1:02:03`; the video's length the bound, the
+    /// whole video at first), and the cut is quick (at the keyframes, the streams copied: it may
+    /// start a little before From) or exact (the part encoded again). Its estimated size beside
+    /// it. Greyed without ffmpeg (it does the cut), for a playlist, before a video is looked up and
+    /// for one of no known length (a live stream). True when it can be used (its label is greyed
+    /// otherwise).
+    fn part_row(&mut self, ui: &mut Ui, o: Pos2, bx: f32, ffmpeg: bool) -> bool {
+        let p = ui.painter().clone();
+        let duration = self.video.as_ref().and_then(|(v, _)| v.duration);
+        let length = mdm_tools::part::length(duration);
+        let hours = length.is_some_and(|l| l >= 3600);
+        let looked = self.video.as_ref().is_some_and(|(_, c)| !c.is_empty());
+        let can = ffmpeg && self.list.is_none() && looked && length.is_some();
+        // i18n: checkbox in Download video: download only a part of the video or sound; the From and To boxes follow it
+        const ONLY: &str = crate::i18n::mark("Only a part");
+        let mut on = self.part_on && can;
+        let tick = winui::checkbox_until(
+            ui,
+            pos2(o.x + bx, o.y + 350.0),
+            &mut on,
+            ONLY,
+            can,
+            Some(o.x + 489.0),
+        );
+        let tick = winui::why_disabled(
+            tick,
+            !ffmpeg,
+            // i18n: why Part is greyed in Download video: ffmpeg (a helper program) is not installed
+            "This needs ffmpeg",
+        );
+        let tick = winui::why_disabled(
+            tick,
+            ffmpeg && self.list.is_some(),
+            // i18n: why Part is greyed in Download video: the page is a playlist, whose videos are downloaded whole
+            "A playlist's videos are downloaded whole",
+        );
+        winui::why_disabled(
+            tick,
+            ffmpeg && self.list.is_none() && looked && length.is_none(),
+            // i18n: why Part is greyed in Download video: the site doesn't say how long the video is (a live stream, for one)
+            "The site doesn't say how long this video is",
+        );
+        if can && on != self.part_on {
+            self.part_on = on;
+        }
+        let active = can && self.part_on;
+        let problem = if active { self.part().err() } else { None };
+        // From {from} to {to}, after the box's caption; the boxes red while their times can't be.
+        let template =
+            // i18n: in Download video after "Only a part": {from} and {to} are boxes where times are typed (1:30, 1:02:03), drawn where they stand in the translation
+            crate::i18n::t("from {from} to {to}");
+        let after = winui::checkbox_caption_end(&p, o.x + bx, ONLY) + 6.0;
+        let shade = if active {
+            winui::TEXT()
+        } else {
+            winui::TEXT_DISABLED()
+        };
+        let boxes = winui::sentence(
+            ui,
+            &p,
+            template,
+            &[winui::SentenceLine {
+                lead: winui::Lead::Left(after),
+                lead_baseline: o.y + 359.0,
+                boxes: pos2(after, o.y + 346.0),
+                gap: 5.0,
+                baseline: o.y + 359.0,
+            }],
+            &[
+                ("from", egui::vec2(64.0, 21.0)),
+                ("to", egui::vec2(64.0, 21.0)),
+            ],
+            |p, x, baseline, s| {
+                text(p, x, baseline, s, shade);
+            },
+        );
+        let names = winui::sentence_names(template, &["from", "to"]);
+        use mdm_tools::part::Problem;
+        let from_ok = !matches!(problem, Some(Problem::NotATime))
+            || mdm_tools::part::parse_time(&self.part_from).is_some();
+        let to_ok = match problem {
+            Some(Problem::NotATime) => mdm_tools::part::parse_time(&self.part_to).is_some(),
+            Some(Problem::Backwards | Problem::PastEnd(_)) => false,
+            _ => true,
+        };
+        let from = winui::time_field(
+            ui,
+            boxes[0],
+            &mut self.part_from,
+            length,
+            hours,
+            active,
+            from_ok && problem != Some(Problem::Whole),
+        );
+        winui::name(&from, &names[0]);
+        let to = winui::time_field(
+            ui,
+            boxes[1],
+            &mut self.part_to,
+            length,
+            hours,
+            active,
+            to_ok && problem != Some(Problem::Whole),
+        );
+        winui::name(&to, &names[1]);
+        // Its size, about: its share of the choice's (#1662).
+        let ends = boxes[1].max.x.max(boxes[0].max.x);
+        let ends = if winui::rtl() {
+            winui::mx(boxes[1].min.x.min(boxes[0].min.x))
+        } else {
+            ends
+        };
+        if let (true, Ok(Some(part))) = (active, self.part())
+            && let Some(c) = self.video.as_ref().and_then(|(_, c)| c.get(self.chosen))
+            && let Some(bytes) = part.estimate(c.size, duration)
+        {
+            let size = crate::dialogs::dialog_size(bytes);
+            winui::fit(
+                ui,
+                &p,
+                ends + 10.0,
+                o.y + 359.0,
+                &crate::i18n::fmt(
+                    // i18n: in Download video beside the part's From and To: the part's size, estimated from the whole video's; {size} is "12.3 MB"
+                    crate::i18n::t("about {size}"),
+                    &[("size", &size)],
+                ),
+                winui::MUTED(),
+                o.x + 489.0,
+                "video-part-size",
+            );
+        }
+        // Quick or exact, under the box's caption.
+        let x = o.x + bx + 16.0;
+        // i18n: choice in Download video's Part: cut where the video has a keyframe, the streams copied as they are (fast; it may start a little before From)
+        const QUICK: &str = crate::i18n::mark("Quick cut, at keyframes");
+        // i18n: choice in Download video's Part: the part is encoded again so it starts and ends exactly at From and To (slower)
+        const EXACT: &str = crate::i18n::mark("Exact cut, encoded again");
+        let exact_x = winui::checkbox_caption_end(&p, x, QUICK) + 16.0;
+        let quick = winui::radio_light_until(
+            ui,
+            pos2(x, o.y + 376.0),
+            !self.part_exact,
+            QUICK,
+            active,
+            Some(exact_x - 8.0),
+        );
+        let quick = quick.on_hover_text(crate::i18n::t(
+            // i18n: tooltip of "Quick cut, at keyframes" in Download video: what it does
+            "Fast: the streams are copied as they are, so the part may start a little before From",
+        ));
+        if quick.clicked() && active {
+            self.part_exact = false;
+        }
+        let exact = winui::radio_light_until(
+            ui,
+            pos2(exact_x, o.y + 376.0),
+            self.part_exact,
+            EXACT,
+            active,
+            Some(o.x + 489.0),
+        );
+        let exact = exact.on_hover_text(crate::i18n::t(
+            // i18n: tooltip of "Exact cut, encoded again" in Download video: what it does
+            "Starts and ends exactly at From and To: ffmpeg encodes the part again, which takes longer",
+        ));
+        if exact.clicked() && active {
+            self.part_exact = true;
+        }
+        if active && let Some(i) = winui::radio_keys(ui, &[quick, exact]) {
+            self.part_exact = i == 1;
+        }
+        // File name says the part while it holds the name MDM gave.
+        self.name_for_part();
+        can
+    }
+
+    /// Sound (#1961), under File name, for a video whose sound comes in several languages:
+    /// each by its name, the original first and marked. The choices above are in the one
+    /// chosen, each video line with that sound.
+    fn sound_language_row(&mut self, ui: &mut Ui, o: Pos2, bx: f32) {
+        let items: Vec<String> = self
+            .sound_langs
+            .iter()
+            .map(|l| sound_language_name(&l.code, l.original))
+            .collect();
+        let shown: Vec<&str> = items.iter().map(String::as_str).collect();
+        let w = winui::combo_fit_width(ui.painter(), &shown, 200.0, 489.0 - bx);
+        let pick = self.sound_pick.min(shown.len().saturating_sub(1));
+        if let Some(i) = winui::combo_light(
+            ui,
+            r(o, bx, 315.0, w, 21.0),
+            &shown,
+            pick,
+            true,
+            "video-sound",
+        ) {
+            self.choose_sound(i);
+        }
+    }
+
+    /// The video's thumbnail as the cover (#1962), under Embed chapters: put into a sound alone
+    /// (an MP3, M4A, Opus or FLAC, a playlist's too) by ffmpeg once it is saved. Greyed for a
+    /// video, without ffmpeg and for a WebM; its tick stays as it was then.
+    fn cover_row(&mut self, ui: &mut Ui, o: Pos2, bx: f32, ffmpeg: bool) {
+        let (sound, holds) = match &self.list {
+            Some(list) => (
+                list.sound_only(),
+                mdm_tools::cover::holds_cover(list.sound_ext()),
+            ),
+            None => self
+                .video
+                .as_ref()
+                .and_then(|(_, c)| c.get(self.chosen))
+                .map_or((false, false), |c| {
+                    (
+                        mdm_tools::resolve::is_audio(c),
+                        mdm_tools::cover::holds_cover(&c.ext),
+                    )
+                }),
+        };
+        let can = ffmpeg && sound && holds;
+        let mut on = self.cover && can;
+        let y = 350.0 + PART_ROWS + self.split_row() + COVER_ROW;
+        let resp = winui::checkbox_until(
+            ui,
+            pos2(o.x + bx, o.y + y),
+            &mut on,
+            // i18n: checkbox in Download video: the picture the site shows for the video (its thumbnail) goes into an audio-only download (MP3, M4A, Opus, FLAC) as its cover, which music players show
+            "Put the video's thumbnail in the audio file as its cover",
+            can,
+            Some(o.x + 489.0),
+        );
+        let resp = winui::why_disabled(
+            resp,
+            !ffmpeg,
+            // i18n: why the thumbnail-as-cover checkbox is greyed: ffmpeg (a helper program) is not installed
+            "This needs ffmpeg",
+        );
+        let resp = winui::why_disabled(
+            resp,
+            ffmpeg && !sound,
+            // i18n: why the thumbnail-as-cover checkbox is greyed in Download video: the choice is a video, which is saved as it is
+            "Only an audio file gets a cover: a video is saved as it is",
+        );
+        winui::why_disabled(
+            resp,
+            ffmpeg && sound && !holds,
+            // i18n: why the thumbnail-as-cover checkbox is greyed in Download video: the choice is the site's sound in a WebM file, which can't hold a picture
+            "A WebM file can't hold a cover: choose M4A, MP3, Opus or FLAC",
+        );
+        if can {
+            self.cover = on;
+        }
+    }
+
+    /// The cover's tick, for the settings (`video_cover`, #1962).
+    pub fn cover(&self) -> bool {
+        self.cover
     }
 
     /// Embed chapters' tick, for the settings (`video_chapters`).
     pub fn chapters(&self) -> bool {
         self.chapters
+    }
+
+    /// Split into chapters' tick, for the settings (`video_split_chapters`).
+    pub fn split_chapters(&self) -> bool {
+        self.split_chapters
     }
 
     /// Subtitles (#68): a language the video has, from the uploader or the site's automatic
@@ -1227,7 +1782,8 @@ impl VideoDialog {
             .and_then(|(_, c)| c.get(self.chosen))
             .cloned();
         let audio = choice.as_ref().is_some_and(mdm_tools::resolve::is_audio);
-        let on = !self.subs.is_empty() && !audio;
+        // A part's would be the whole video's, out of step with it (#1662).
+        let on = !self.subs.is_empty() && !audio && !self.part_on;
         let items = sub_items(&self.subs, self.video.is_some());
         let shown: Vec<&str> = items.iter().map(String::as_str).collect();
         let pick = if on { self.sub_pick } else { 0 };
@@ -1271,6 +1827,24 @@ impl VideoDialog {
             self.embed = embed;
         }
         on
+    }
+}
+
+/// Why Download Now is greyed while Part's times can't be (#1662), in English (`why_disabled`
+/// translates it).
+fn part_problem_text(problem: mdm_tools::part::Problem) -> &'static str {
+    use mdm_tools::part::Problem;
+    match problem {
+        // i18n: why Download Now is greyed in Download video: a Part box holds something that isn't a time
+        Problem::NotATime => crate::i18n::mark("Type the times as 1:30 or 1:02:03"),
+        // i18n: why Download Now is greyed in Download video: Part's To time isn't after its From time
+        Problem::Backwards => crate::i18n::mark("To must come after From"),
+        // i18n: why Download Now is greyed in Download video: Part's To time is past the video's end
+        Problem::PastEnd(_) => crate::i18n::mark("To is past the end of the video"),
+        Problem::Whole => {
+            // i18n: why Download Now is greyed in Download video: Part's times are the whole video's (untick Only a part to download it whole)
+            crate::i18n::mark("That's the whole video: change From or To, or untick Only a part")
+        }
     }
 }
 
@@ -1726,6 +2300,92 @@ pub(crate) fn choice_size(c: &Choice) -> (String, String) {
     )
 }
 
+/// A sound language's name (#1961): in its own words, then in English when they differ and the
+/// interface isn't in that language ("Deutsch · German", "हिन्दी · Hindi", "English"); the
+/// original marked, and an audio description said. A code MDM's table of languages doesn't know
+/// is shown as it is.
+pub(crate) fn sound_language_name(code: &str, original: bool) -> String {
+    let lower = code.trim().to_ascii_lowercase();
+    // YouTube's audio description is its language's code with `-desc`.
+    let (lang, described) = match lower.strip_suffix("-desc") {
+        Some(l) => (l.to_owned(), true),
+        None => (lower.clone(), false),
+    };
+    // The old codes some sites still send.
+    let lang = match lang.as_str() {
+        "iw" => "he".to_owned(),
+        "in" => "id".to_owned(),
+        "jw" => "jv".to_owned(),
+        _ => lang,
+    };
+    let base = mdm_tools::resolve::base_language(&lang);
+    // A region the table names when the code has it (`pt-br`), else the language alone, its
+    // region left out (the table's `es` is Spain's; a site's `es` may be Latin America's).
+    let alone = |s: &str| s.split(" (").next().unwrap_or(s).trim().to_owned();
+    let named = crate::i18n::info(&lang)
+        .filter(|_| lang.contains('-'))
+        .map(|i| (i.native.to_owned(), alone(i.english)))
+        .or_else(|| {
+            crate::i18n::info_of_language(&base).map(|i| (alone(i.native), alone(i.english)))
+        });
+    let name = match named {
+        Some((native, english))
+            if english != alone(&native)
+                && mdm_tools::resolve::base_language(crate::i18n::code()) != base =>
+        {
+            format!("{native} · {english}")
+        }
+        Some((native, _)) => native,
+        None => code.trim().to_owned(),
+    };
+    let name = if described {
+        crate::i18n::fmt(
+            // i18n: in Download video's Sound list: a language's sound track that describes the picture for people who can't see it; {language} is the language's name
+            crate::i18n::t("{language}, audio description"),
+            &[("language", &name)],
+        )
+    } else {
+        name
+    };
+    if original {
+        crate::i18n::fmt(
+            // i18n: in Download video's Sound list and the browser's video menu: the video's own sound, the language it was made in (the others are dubbed); {language} is the language's name
+            crate::i18n::t("{language}, original"),
+            &[("language", &name)],
+        )
+    } else {
+        name
+    }
+}
+
+/// The languages Options offers for videos' sound (#1961): the ones sites dub into most
+/// (YouTube's dubbed tracks), the interface's own and the one chosen (`chosen`, a code), each
+/// once, by their English names.
+pub(crate) fn sound_language_choices(chosen: &str) -> Vec<String> {
+    const DUBBED: [&str; 31] = [
+        "ar", "bn", "zh", "nl", "en", "fil", "fr", "de", "el", "he", "hi", "id", "it", "ja", "ko",
+        "ml", "ms", "fa", "pl", "pt", "ro", "ru", "es", "sv", "ta", "te", "th", "tr", "uk", "ur",
+        "vi",
+    ];
+    let mut codes: Vec<String> = DUBBED.iter().map(|c| (*c).to_owned()).collect();
+    for extra in [
+        mdm_tools::resolve::base_language(crate::i18n::code()),
+        chosen.trim().to_owned(),
+    ] {
+        if mdm_tools::resolve::language_code(&extra).is_some()
+            && !codes.iter().any(|c| c.eq_ignore_ascii_case(&extra))
+        {
+            codes.push(extra);
+        }
+    }
+    let english = |c: &str| {
+        crate::i18n::info_of_language(&mdm_tools::resolve::base_language(c))
+            .map_or_else(|| c.to_owned(), |i| i.english.to_owned())
+    };
+    codes.sort_by_key(|c| english(c));
+    codes
+}
+
 /// A choice's label in the user's language: the audio choice's words translated, the rest (a
 /// resolution, a type) as they are, kept left to right.
 pub(crate) fn choice_label(label: &str) -> String {
@@ -1775,7 +2435,9 @@ mod tests {
                 subs: Default::default(),
                 parts: vec![],
                 named: false,
+                chapter_files: vec![],
                 duration: None,
+                part: None,
             });
             item.private_window = private;
             item.context.private = private;
@@ -2226,6 +2888,7 @@ mod tests {
             direct: false,
             needs_js_runtime: false,
             page_titled: false,
+            picked: Vec::new(),
         };
         let mp4 = Choice {
             ext: "mp4".into(),
@@ -2341,6 +3004,84 @@ mod tests {
             Some(VideoOut::One(add)) => (add.dest.parent().unwrap().to_owned(), add.category),
             _ => panic!("a video is added"),
         }
+    }
+
+    /// #1662: Part ticked, its times typed: the download is that part (its share of the size,
+    /// no subtitles), File name says it and follows the times while it is MDM's, and goes back
+    /// with Part; a name typed stays. Times that can't be hold Download Now.
+    #[test]
+    fn a_part_is_added_with_its_name_and_size() {
+        let mut d = looked_up(false);
+        let (_, video) = rows(&d);
+        choose(&mut d, video);
+        assert_eq!((d.part_from.as_str(), d.part_to.as_str()), ("0:00", "1:00"));
+        assert_eq!(d.part(), Ok(None));
+        d.show_part("0:15", "0:45", true);
+        assert_eq!(d.name, "A talk (15s-45s).mp4");
+        let Some(VideoOut::One(add)) = d.added() else {
+            panic!("a video is added")
+        };
+        assert_eq!(
+            add.part,
+            Some(mdm_tools::part::Part {
+                from: 15,
+                to: 45,
+                exact: true
+            })
+        );
+        assert_eq!(add.size, Some(3050), "half of 6100");
+        assert!(!add.named, "MDM's name, with the part's words");
+        assert!(add.subs.langs.is_empty());
+        assert!(add.dest.ends_with("A talk (15s-45s).mp4"));
+        // The times change: the name follows.
+        d.part_to = "0:50".into();
+        d.name_for_part();
+        assert_eq!(d.name, "A talk (15s-50s).mp4");
+        // Times that can't be: nothing added, the name waits.
+        d.part_to = "0:10".into();
+        d.name_for_part();
+        assert_eq!(d.part(), Err(mdm_tools::part::Problem::Backwards));
+        assert!(d.added().is_none());
+        assert_eq!(d.name, "A talk (15s-50s).mp4");
+        d.part_to = "1:01".into();
+        assert_eq!(d.part(), Err(mdm_tools::part::Problem::PastEnd(60)));
+        d.part_from = "0:00".into();
+        d.part_to = "1:00".into();
+        assert_eq!(d.part(), Err(mdm_tools::part::Problem::Whole));
+        // Untick: the whole video's name again.
+        d.part_on = false;
+        d.name_for_part();
+        assert_eq!(d.name, "A talk.mp4");
+        // A name typed is kept as typed.
+        d.part_on = true;
+        d.name = "Mine.mp4".into();
+        d.part_from = "0:20".into();
+        d.name_for_part();
+        assert_eq!(d.name, "Mine.mp4");
+    }
+
+    /// #1662: the browser's "Download a part from here...": Part ticked, From where the player
+    /// was, To the end.
+    #[test]
+    fn the_browsers_part_starts_where_the_player_was() {
+        let cmd = mdm_ipc::Command {
+            video_part_from: Some(20),
+            ..Default::default()
+        };
+        let (video, _) = dirs();
+        let mut d = VideoDialog::for_page(video, "https://video.example/talk", cmd);
+        d.tools = Some((None, None, None));
+        d.looked_up = d.page.clone();
+        d.set_video(
+            mdm_tools::resolve::parse(
+                br#"{"title": "A talk", "duration": 60, "formats": [
+                {"format_id": "18", "ext": "mp4", "height": 360, "vcodec": "avc1", "acodec": "mp4a", "filesize": 6100}]}"#,
+            )
+            .unwrap(),
+        );
+        assert!(d.part_on);
+        assert_eq!((d.part_from.as_str(), d.part_to.as_str()), ("0:20", "1:00"));
+        assert_eq!(d.name, "A talk (20s-1m00s).mp4");
     }
 
     /// #1076: the video a page declares is what the download keeps (its address, the page as its
@@ -2475,5 +3216,75 @@ mod tests {
         assert_eq!(d.chosen, 1);
         assert_eq!(choices[1].label, "Most compatible (H.264 + AAC) · 1080p");
         assert!(choices[1].selector.starts_with("299+140/"));
+    }
+
+    /// #1961: a sound language by its own name, and English's when they differ; the original
+    /// marked, an audio description said.
+    #[test]
+    fn a_sound_language_by_its_names() {
+        assert_eq!(sound_language_name("de", false), "Deutsch · German");
+        assert_eq!(sound_language_name("en", true), "English, original");
+        // A language's code alone isn't the table's region (Spain's, Portugal's).
+        assert_eq!(sound_language_name("es", false), "Español · Spanish");
+        assert_eq!(sound_language_name("pt", false), "Português · Portuguese");
+        assert_eq!(
+            sound_language_name("pt-BR", false),
+            "Português (Brasil) · Portuguese"
+        );
+        assert_eq!(
+            sound_language_name("en-desc", false),
+            "English, audio description"
+        );
+        assert_eq!(sound_language_name("iw", false), "עברית · Hebrew");
+        assert_eq!(sound_language_name("zh", false), "简体中文 · Chinese");
+        assert_eq!(sound_language_name("xx-yy", false), "xx-yy");
+        // Every language Options offers has a name.
+        let offered = sound_language_choices("");
+        assert!(offered.len() >= 31);
+        for c in &offered {
+            assert_ne!(&sound_language_name(c, false), c, "{c}");
+        }
+        // The one chosen is offered, once.
+        assert!(sound_language_choices("pt-BR").iter().any(|c| c == "pt-BR"));
+        assert_eq!(
+            sound_language_choices("de")
+                .iter()
+                .filter(|c| *c == "de")
+                .count(),
+            1
+        );
+    }
+
+    /// #1961: a video whose sound comes in several languages has a Sound row, Options' language
+    /// chosen when it has it; another language chosen keeps the line chosen, in that language.
+    #[test]
+    fn a_dubbed_video_offers_its_languages() {
+        let mut d = VideoDialog::blank(PathBuf::from("."));
+        let ffmpeg = mdm_tools::Installed {
+            version: "test".into(),
+            exe: PathBuf::from("ffmpeg"),
+        };
+        d.tools = Some((None, None, Some(ffmpeg)));
+        d.show_sample_dubbed();
+        let codes: Vec<&str> = d.sound_langs.iter().map(|l| l.code.as_str()).collect();
+        assert_eq!(codes, ["en", "ar", "de", "es"]);
+        assert_eq!(d.sound_row(), SOUND_ROW);
+        assert_eq!(d.sound_code(), Some("en"));
+        d.pick("audio only original m4a");
+        d.pick_sound("de");
+        let (_, choices) = d.video.as_ref().unwrap();
+        let c = &choices[d.chosen];
+        assert_eq!(c.label, "Audio only original M4A");
+        assert_eq!(c.selector, "140-1/ba[language=de]/ba");
+        assert_eq!(c.language.as_deref(), Some("de"));
+        // What Download Now adds takes that language's sound.
+        let Some(VideoOut::One(add)) = d.added() else {
+            panic!("one video")
+        };
+        assert_eq!(add.selector, "140-1/ba[language=de]/ba");
+        // A video in one language: no Sound row, as before.
+        d.show_sample();
+        assert!(d.sound_langs.is_empty());
+        assert_eq!(d.sound_row(), 0.0);
     }
 }

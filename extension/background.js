@@ -62,15 +62,11 @@ async function stamped(message) {
   return { ...message, userAgent: navigator.userAgent, brands, v: VERSION };
 }
 
-// Every message says which browser and extension version it comes from (the app keeps each
-// browser's status, and the rules depend on the browser). Never throws: failures come back as
-// `{ok: false, why}`.
+// A message to this computer's MDM, through its host: only ever this computer's, whatever "Send
+// downloads to" says (a download for another MDM goes through `download`). Every message says
+// which browser and extension version it comes from (the app keeps each browser's status, and
+// the rules depend on the browser). Never throws: failures come back as `{ok: false, why}`.
 async function native(message, ms = HOST_WAIT) {
-  // A download for another MDM (a server, #157): sent there, not to this computer's.
-  if (typeof message.url === "string" && message.url) {
-    const target = await remoteTarget();
-    if (target) return remoteSend(target, message);
-  }
   const sent = await stamped(message);
   try {
     const reply = (await withTimeout(ext.runtime.sendNativeMessage(HOST, sent), ms)) || {};
@@ -87,6 +83,133 @@ async function native(message, ms = HOST_WAIT) {
     if (!(await remoteTarget())) await noteStatus(why);
     return { ok: false, why, error: String((e && e.message) || e) };
   }
+}
+
+// The kinds of message that are a download, and only these, go to another MDM when one is
+// chosen (#157: its remote control's api/add, which adds the address to its list). A whitelist:
+// any other message (the video button's "may it show here", the rules, a look-up, a setting, a
+// window to open) is for this computer's MDM, never a download there. Pointing at videos added
+// the page to the other MDM's list every few seconds while the button's question went there too.
+//  - "file": a download handed over (`handOff`: the browser's own, a link page.js held, the
+//    right-click menu's link, a file in the popup's media list);
+//  - "video": Download video asked for (the button's click, the right-click menu over a player
+//    or on a stream's manifest, a stream in the popup's media list);
+//  - "links": Download all links / Download selected links from a page's right-click menu.
+const REMOTE_ADD = new Set(["file", "video", "links"]);
+const REMOTE_LINKS_CAP = 100;
+
+function formatLinksNotice(r) {
+  if (r.why === "unreachable") return t("status_unreachable");
+  if (r.sent > 0 && r.refused === 0 && r.leftOut === 0) return t("status_links_sent", String(r.sent));
+  if (r.sent > 0 && r.refused === 0 && r.leftOut > 0) return t("status_links_cut", String(r.sent), String(r.leftOut));
+  if (r.sent > 0 && r.refused > 0 && r.leftOut > 0) return t("status_links_partial_cut", String(r.sent), String(r.refused), String(r.leftOut));
+  if (r.sent > 0 && r.refused > 0 && r.leftOut === 0) return t("status_links_partial", String(r.sent), String(r.refused));
+  if (r.sent === 0 && r.refused > 0) return t("status_links_refused", String(r.refused));
+  if (r.sent === 0 && r.leftOut > 0) return t("status_links_none", String(r.leftOut));
+  return "";
+}
+
+async function noteRemoteStatus(why) {
+  const now = await readStatus();
+  const remoteWhy = why === "unreachable" ? "unreachable" : null;
+  if ((now.remoteWhy || null) === remoteWhy) return;
+  status = { ...now, remoteWhy, at: Date.now() };
+  await ext.storage.local.set({ status });
+  await showStatus();
+}
+
+async function noteLinksNotice(result) {
+  const notice = formatLinksNotice(result);
+  result.notice = notice;
+  const now = await readStatus();
+  const failed = result.why === "unreachable" || (result.sent === 0 && result.refused > 0);
+  const remoteWhy = result.why === "unreachable" ? "unreachable" : (result.sent > 0 ? null : now.remoteWhy);
+  status = { ...now, remoteWhy, notice, at: Date.now() };
+  await ext.storage.local.set({ status });
+  try {
+    if (failed) {
+      await action.setBadgeBackgroundColor({ color: "#C42B1C" });
+      if (action.setBadgeTextColor) await action.setBadgeTextColor({ color: "#FFFFFF" }).catch(() => {});
+      await action.setBadgeText({ text: "!" });
+    } else {
+      await action.setBadgeText({ text: "" });
+    }
+    if (notice) await action.setTitle({ title: notice });
+    setTimeout(() => {
+      showStatus().catch(() => {});
+    }, 10000);
+  } catch {
+    // No toolbar button in this environment
+  }
+}
+
+// A download (`kind`, one of REMOTE_ADD) for MDM: to the other MDM when one is chosen, else to
+// this computer's. Never throws.
+async function download(kind, message) {
+  const prev = await readStatus();
+  if (prev && prev.notice) {
+    status = { ...prev, notice: "" };
+    await ext.storage.local.set({ status });
+  }
+  const isSingle = (kind === "file" || kind === "video") && typeof message.url === "string" && Boolean(message.url);
+  const isLinks = kind === "links" && Array.isArray(message.links) && message.links.length > 0;
+  if (isSingle || isLinks) {
+    const target = await remoteTarget();
+    if (target) {
+      let toSend = [];
+      let leftOut = 0;
+      if (isSingle) {
+        toSend = [message.url];
+      } else {
+        const r = (await currentRules()) || { types: DEFAULT_TYPES };
+        const patterns = typePatterns(r.types || DEFAULT_TYPES);
+        const isCapturable = (u) => {
+          if (typeof u !== "string" || !u) return false;
+          let ext = "";
+          try {
+            ext = extensionOf(new URL(u).pathname);
+          } catch {
+            ext = extensionOf(u.split(/[?#]/)[0]);
+          }
+          return Boolean(ext && patterns.some((p) => p.test(ext)));
+        };
+        const matching = message.links.filter(isCapturable);
+        toSend = matching.slice(0, REMOTE_LINKS_CAP);
+        leftOut = message.links.length - toSend.length;
+        if (!toSend.length) {
+          const result = { ok: false, sent: 0, refused: 0, leftOut, why: "file-type" };
+          await noteLinksNotice(result);
+          return result;
+        }
+      }
+      let sent = 0;
+      let refused = 0;
+      let unreachable = false;
+      for (const url of toSend) {
+        const res = await remoteSend(target, { ...message, url });
+        if (isSingle) return res;
+        if (res.ok) {
+          sent++;
+        } else if (res.why === "unreachable") {
+          unreachable = true;
+          break;
+        } else if (res.why === "refused" && !(await remoteTarget())) {
+          refused++;
+          break;
+        } else {
+          refused++;
+        }
+      }
+      const why = unreachable ? "unreachable" : (sent > 0 ? null : "refused");
+      const result = { ok: sent > 0, sent, refused, leftOut, why };
+      await noteLinksNotice(result);
+      return result;
+    }
+  }
+  const reply = kind === "links" ? await sendLinks(message) : await native(message);
+  // A download handed over: the toolbar button counts it while it runs (#1496).
+  if (reply.ok) watchRecent();
+  return reply;
 }
 
 // ---- another MDM (#157): a server's, through its remote control ------------------------------
@@ -140,7 +263,10 @@ async function remoteCall(base, path, body, token) {
 // A download handed to the other MDM: its address only (a site's sign-in stays in this browser).
 async function remoteSend(target, message) {
   const r = await remoteCall(target.url, "api/add", { url: message.url, start: true }, target.token);
-  if (r.status === 200 && r.body && !r.body.error) return { ok: true };
+  if (r.status === 200 && r.body && !r.body.error) {
+    await noteRemoteStatus(null);
+    return { ok: true };
+  }
   if (r.status === 401) {
     const list = await readRemotes();
     const updated = list.filter((item) => !(item.url === target.url && item.token === target.token));
@@ -148,7 +274,9 @@ async function remoteSend(target, message) {
     const nextRemote = remote && remote.url === target.url && remote.token === target.token ? null : remote;
     await ext.storage.local.set({ remotes: updated, remote: nextRemote });
   }
-  return { ok: false, why: "refused" };
+  const why = r.status === 0 ? "unreachable" : "refused";
+  if (why === "unreachable") await noteRemoteStatus("unreachable");
+  return { ok: false, why };
 }
 
 // The file types the app takes by default (mdm_ipc::capture::DEFAULT_AUTO_TYPES; a test keeps
@@ -187,6 +315,11 @@ async function remoteSelect(url) {
   const list = await readRemotes();
   const target = list.find((item) => item.url === url);
   if (target) {
+    const s = await readStatus();
+    if (s.remoteWhy) {
+      status = { ...s, remoteWhy: null };
+      await ext.storage.local.set({ status });
+    }
     await ext.storage.local.set({ remote: target });
     await refreshRules();
     await showStatus();
@@ -211,11 +344,304 @@ async function remoteForget(url) {
 
 // Back to this computer: active remote set to null without forgetting paired remotes.
 async function remoteOff() {
+  const s = await readStatus();
+  if (s.remoteWhy) {
+    status = { ...s, remoteWhy: null };
+    await ext.storage.local.set({ status });
+  }
   await ext.storage.local.set({ remote: null });
   await refreshRules();
   await showStatus();
   return { ok: true };
 }
+
+// ---- the popup's Downloads tab and the toolbar button's count (#1496) ------------------------
+
+// While the popup is open, its Downloads tab gets MDM's newest downloads every second through a
+// port of its own ("recent"): from this computer's MDM over one native port (one helper process
+// for as long as it is open, not one per question; Safari, which has none, asks one message at
+// a time), or from another MDM's remote control (#157), whose list is cut to the same view here
+// (`recentView`). The toolbar button counts this computer's running downloads: watched every few
+// seconds while any runs (an open native port keeps the background alive in Chromium), and no
+// longer once none does. A download handed over starts the watch, as does the popup.
+const RECENT_EVERY = 1000;
+const BADGE_EVERY = 3000;
+// How long one answer through the native port may take (the app answers within 3 s, or says it
+// is busy).
+const RECENT_WAIT = 6000;
+// The most rows the popup asks for (the app's limit is mdm_ipc::RECENT_MAX).
+const RECENT_MAX = 200;
+
+let nativePort = null;
+// Resolvers of the port's questions, in the order asked: the helper answers each in turn.
+let hostWaiting = [];
+// The popup's ports, each with what it asks: {port, ask, sent: icon keys it has}.
+const recentPorts = new Set();
+let recentTimer = null;
+let recentBusy = false;
+// The file type icons, by key, at `iconPx` pixels (the popup's size for them on this screen).
+let icons = new Map();
+let iconPx = 0;
+// Downloads running in this computer's MDM, as last heard (the toolbar button's count).
+let runningNow = 0;
+
+// One question to the helper through the native port, opened when needed; never throws.
+function hostAsk(message) {
+  if (SAFARI || !ext.runtime.connectNative) return nativeQuietly(message);
+  return new Promise(async (resolve) => {
+    if (!nativePort) {
+      try {
+        nativePort = ext.runtime.connectNative(HOST);
+      } catch (e) {
+        resolve({ ok: false, why: hostProblem(e) });
+        return;
+      }
+      const port = nativePort;
+      port.onMessage.addListener((reply) => {
+        const next = hostWaiting.shift();
+        if (next) next(reply || {});
+      });
+      port.onDisconnect.addListener(() => {
+        const e = ext.runtime.lastError || port.error;
+        if (nativePort === port) nativePort = null;
+        const why = e ? hostProblem(e) : "not-running";
+        for (const r of hostWaiting.splice(0)) r({ ok: false, why });
+      });
+    }
+    let done = false;
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      // A helper that stopped answering: started again for the next question.
+      const i = hostWaiting.indexOf(finish);
+      if (i >= 0) hostWaiting.splice(i, 1);
+      closeHostPort();
+      resolve({ ok: false, why: "not-running" });
+    }, RECENT_WAIT);
+    const finish = (reply) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(reply);
+    };
+    hostWaiting.push(finish);
+    try {
+      nativePort.postMessage(await stamped(message));
+    } catch (e) {
+      finish({ ok: false, why: hostProblem(e) });
+    }
+  });
+}
+
+// One message to the helper, by itself (Safari), with nothing noted of the browser's status: the
+// list's answers carry no version (`native` would take the browser for connected to an app that
+// needs no update), and say whether the app runs in their own words.
+async function nativeQuietly(message) {
+  try {
+    return (await withTimeout(ext.runtime.sendNativeMessage(HOST, await stamped(message)), RECENT_WAIT)) || {};
+  } catch (e) {
+    return { ok: false, why: hostProblem(e) };
+  }
+}
+
+function closeHostPort() {
+  const port = nativePort;
+  nativePort = null;
+  for (const r of hostWaiting.splice(0)) r({ ok: false, why: "not-running" });
+  try {
+    if (port) port.disconnect();
+  } catch {
+    // Already gone.
+  }
+}
+
+// A download's place in the popup's filters (mdm_ipc::api::recent_filter).
+function recentFilterOf(status) {
+  return { Downloading: "running", Complete: "done", Error: "failed" }[status] || null;
+}
+
+// The popup's view of a whole list (another MDM's, whose remote control lists every download):
+// the same as the app's (mdm_ipc::api::RecentAnswer::of; a test keeps them alike): every word
+// of the search in the file's name or its address, the filter, newest first, the limit; the
+// counts of each filter for the search, the running ones whatever the search.
+function recentView(downloads, ask, speed = 0) {
+  const list = Array.isArray(downloads) ? downloads : [];
+  const words = String(ask.search || "").toLowerCase().split(/\s+/).filter(Boolean);
+  const found = (d) => {
+    const file = String(d.file || "").toLowerCase();
+    const url = String(d.url || "").toLowerCase();
+    return words.every((w) => file.includes(w) || url.includes(w));
+  };
+  const running = list.filter((d) => recentFilterOf(d.status) === "running").length;
+  const matching = list.filter(found);
+  const counts = { all: matching.length, running: 0, done: 0, failed: 0 };
+  for (const d of matching) {
+    const f = recentFilterOf(d.status);
+    if (f) counts[f]++;
+  }
+  const filter = ["running", "done", "failed"].includes(ask.filter) ? ask.filter : null;
+  const rows = (filter ? matching.filter((d) => recentFilterOf(d.status) === filter) : matching)
+    .slice()
+    .sort((a, b) => b.id - a.id)
+    .slice(0, Math.max(0, Math.min(Number(ask.limit) || 0, RECENT_MAX)));
+  return { downloads: rows, counts, running, speed, icons: {}, share: false };
+}
+
+// The question as the helper takes it: within bounds, with the icons already here.
+function recentQuestion(ask) {
+  const px = Math.min(64, Math.max(16, Math.round(Number(ask.px) || 24)));
+  if (px !== iconPx) {
+    icons = new Map();
+    iconPx = px;
+  }
+  return {
+    filter: ["all", "running", "done", "failed"].includes(ask.filter) ? ask.filter : "all",
+    search: String(ask.search || "").slice(0, 200),
+    limit: Math.max(0, Math.min(Number(ask.limit) || 0, RECENT_MAX)),
+    have: [...icons.keys()],
+    px,
+  };
+}
+
+// A GET of the remote control's API (its list); {status, body} as remoteCall.
+async function remoteGet(base, path, token) {
+  try {
+    const r = await withTimeout(
+      fetch(new URL(path, base), {
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+      }),
+      15000,
+    );
+    let json = null;
+    try {
+      json = await r.json();
+    } catch {
+      json = null;
+    }
+    return { status: r.status, body: json };
+  } catch {
+    return { status: 0, body: null };
+  }
+}
+
+// The popup's list for `ask`: {ok, list, remote} or {ok: false, appState, why, remote}.
+async function recentList(ask) {
+  const target = await remoteTarget();
+  if (target) {
+    const r = await remoteGet(target.url, "api/list", target.token);
+    if (r.status === 200 && r.body && Array.isArray(r.body.downloads)) {
+      return { ok: true, remote: target.url, list: recentView(r.body.downloads, ask, r.body.speed || 0) };
+    }
+    return { ok: false, remote: target.url, why: r.status === 401 ? "not-paired" : "unreachable" };
+  }
+  const reply = await hostAsk({ recent: recentQuestion(ask) });
+  if (reply.ok && reply.recent) {
+    // Answered: the helper and the app are there (an update the app needs is still said).
+    const { why } = await readStatus();
+    if (why && why !== "update-app") await noteStatus(null);
+    for (const [key, url] of Object.entries(reply.recent.icons || {})) {
+      if (typeof url === "string" && /^data:image\/(png|svg\+xml);base64,/.test(url)) icons.set(key, url);
+    }
+    await noteRunning(Number(reply.recent.running) || 0);
+    return { ok: true, remote: null, list: reply.recent };
+  }
+  // Not answered: MDM not running (`off`), older than the list (`old`: an older helper refuses
+  // the question), busy, or not reached (`why`).
+  const old = reply.why === "refused";
+  if (reply.why && !old) await noteStatus(reply.why);
+  // Busy is this question's timeout, not the app having no downloads: the count the badge
+  // shows and the watch that keeps it fresh stay as they were.
+  if (reply.appState !== "busy") await noteRunning(0);
+  return { ok: false, remote: null, appState: reply.appState || (old ? "old" : null), why: old ? null : reply.why || null };
+}
+
+// Ask again now, then every RECENT_EVERY while a popup is open, every BADGE_EVERY while this
+// computer's MDM runs a download; else the watch ends (and the helper with it).
+function watchRecent(now = true) {
+  if (recentTimer) clearTimeout(recentTimer);
+  recentTimer = setTimeout(recentTick, now ? 0 : recentPorts.size ? RECENT_EVERY : BADGE_EVERY);
+}
+
+async function recentTick() {
+  recentTimer = null;
+  if (recentBusy) return watchRecent(false);
+  recentBusy = true;
+  try {
+    if (recentPorts.size) {
+      for (const p of [...recentPorts]) {
+        const got = await recentList(p.ask);
+        if (!recentPorts.has(p)) continue;
+        const fresh = {};
+        for (const [k, v] of icons) {
+          if (!p.sent.has(k)) {
+            fresh[k] = v;
+            p.sent.add(k);
+          }
+        }
+        try {
+          p.port.postMessage({ type: "list", ...got, icons: fresh, px: iconPx });
+        } catch {
+          recentPorts.delete(p);
+        }
+      }
+    } else if (!(await remoteTarget())) {
+      await recentList({ limit: 0 });
+    }
+  } finally {
+    recentBusy = false;
+  }
+  if (recentPorts.size || (runningNow > 0 && !(await remoteTarget()))) watchRecent(false);
+  else closeHostPort();
+}
+
+// One of the popup's buttons on a download: here, or on the other MDM (what its remote control
+// takes: pause, start, remove).
+async function recentAct(act, id) {
+  const target = await remoteTarget();
+  let reply;
+  if (target) {
+    const action = { pause: "pause", resume: "start", remove: "remove" }[act];
+    if (!action) return { ok: false, why: "unsupported" };
+    const r = await remoteCall(target.url, "api/act", { action, ids: [id] }, target.token);
+    const done = r.status === 200 && r.body && Array.isArray(r.body.done) && r.body.done.includes(id);
+    reply = done ? { ok: true } : { ok: false, why: r.status === 0 ? "unreachable" : "cant" };
+  } else {
+    const r = await hostAsk({ downloadAct: { act, id: Number(id) || 0 } });
+    reply = r.act ? { ok: Boolean(r.act.done), why: r.act.why || null } : { ok: false, why: r.appState || r.why || "failed" };
+  }
+  watchRecent();
+  return reply;
+}
+
+// The toolbar button's count, kept for the browser's next start of this script (storage.session:
+// memory only, gone with the browser), where the watch goes on while it is above 0.
+async function noteRunning(n) {
+  if (n === runningNow) return;
+  runningNow = n;
+  await showStatus();
+  if (ext.storage.session) await ext.storage.session.set({ running: n }).catch(() => {});
+}
+
+ext.runtime.onConnect.addListener((port) => {
+  const sender = port.sender || {};
+  // Only the popup (or its page in a tab of its own): never a page's script.
+  if (port.name !== "recent" || sender.id !== ext.runtime.id || !String(sender.url || "").startsWith(ext.runtime.getURL(""))) return;
+  const p = { port, ask: { filter: "all", search: "", limit: 60, px: 24 }, sent: new Set() };
+  recentPorts.add(p);
+  port.onMessage.addListener((m) => {
+    if (!m || m.type !== "ask") return;
+    p.ask = { ...p.ask, ...(m.ask || {}) };
+    watchRecent();
+  });
+  port.onDisconnect.addListener(() => {
+    recentPorts.delete(p);
+    if (!recentPorts.size) watchRecent(false);
+  });
+  watchRecent();
+});
 
 // a < b, both "x.y.z".
 // Is version `a` an older release than `b`? Only the first two numbers count: the store can publish
@@ -260,13 +686,28 @@ async function noteLookup(on) {
   await ext.storage.local.set({ status });
 }
 
+// The badge: "!" while MDM can't be reached, "II" while paused, else how many downloads run in
+// this computer's MDM (#1496), in MDM's blue.
 async function showStatus() {
-  const why = (await remoteTarget()) ? null : (await readStatus()).why;
+  const remote = await remoteTarget();
+  const s = await readStatus();
+  const NOTICE_TTL_MS = 10000;
+  const isFreshNotice = Boolean(s.notice && s.at && Date.now() - s.at < NOTICE_TTL_MS);
+  if (s.notice && !isFreshNotice) {
+    status = { ...s, notice: "" };
+    await ext.storage.local.set({ status });
+    s.notice = "";
+  }
+  const why = remote ? (s.remoteWhy === "unreachable" ? "unreachable" : null) : s.why;
   const { paused } = await ext.storage.local.get({ paused: false });
+  const running = !remote && !why && !paused && runningNow > 0 ? (runningNow > 99 ? "99+" : String(runningNow)) : "";
   try {
-    await action.setBadgeBackgroundColor({ color: why ? "#C42B1C" : "#6B6B6B" });
-    await action.setBadgeText({ text: why && why !== "update-app" ? "!" : paused ? "II" : "" });
-    await action.setTitle({ title: why ? t(`status_${why.replace(/-/g, "_")}`) : paused ? t("status_paused") : t("status_connected") });
+    await action.setBadgeBackgroundColor({ color: why ? "#C42B1C" : running ? "#0078D4" : "#6B6B6B" });
+    if (action.setBadgeTextColor) await action.setBadgeTextColor({ color: "#FFFFFF" }).catch(() => {});
+    await action.setBadgeText({ text: why && why !== "update-app" ? "!" : paused ? "II" : running });
+    const notice = isFreshNotice ? s.notice : "";
+    const title = why ? t(`status_${why.replace(/-/g, "_")}`) : paused ? t("status_paused") : (notice || (remote ? t("status_remote", remote.url) : t("status_connected")));
+    await action.setTitle({ title: running ? `${title}\n${t("status_running", running)}` : title });
   } catch {
     // No toolbar button (a browser without one): the popup and the help page still say it.
   }
@@ -624,6 +1065,9 @@ const bypass = new Map(); // address -> {at, tab, page, used}
 // download its page starts, stay the browser's that long; anything else only BYPASS_MS.
 const BYPASS_CHECK_MS = 60000;
 const BYPASS_MS = 10000;
+// The press and the click that follow it: page.js says the same Alt+click twice this close
+// together, and only the first lets the browser's download through.
+const BYPASS_PRESS_MS = 2000;
 
 // `clicked`: the download is a link the user just clicked without Alt (Safari's `link`), never
 // one that follows an Alt+click.
@@ -812,7 +1256,9 @@ function noteMedia(d, found, sent) {
       firsts.add(it.frameId);
       return false;
     });
-    tab.items.splice(Math.max(i, 0), 1);
+    // Nothing may go without taking a frame's first stream: the cap gives way.
+    if (i < 0) break;
+    tab.items.splice(i, 1);
   }
   // The tab seen last goes last; the least recent ones go past MEDIA_TABS.
   media.delete(d.tabId);
@@ -975,7 +1421,10 @@ if (ext.webRequest && ext.webRequest.onResponseStarted) {
     ["responseHeaders"],
   );
 }
-ext.tabs.onRemoved.addListener((id) => mediaBack.then(() => media.delete(id) && keepMedia()));
+ext.tabs.onRemoved.addListener((id) => {
+  tabFullscreen.delete(id);
+  mediaBack.then(() => media.delete(id) && keepMedia());
+});
 // Another page in the tab: what the last one loaded goes (not for a move within the page, #part).
 ext.tabs.onUpdated.addListener((id, change) => {
   if (!change.url) return;
@@ -983,6 +1432,7 @@ ext.tabs.onUpdated.addListener((id, change) => {
     const page = change.url.split("#")[0];
     const tab = media.get(id);
     if (tab && tab.page === page) return;
+    tabFullscreen.delete(id);
     // #1092: the files a player fetched in ranges stay while the tab stays on the site: a feed
     // moves to another address as it shows its first video (Douyin's goes from /jingxuan to
     // /?recommend=1), after its player fetched it. Offered only for a video of their length.
@@ -1439,13 +1889,80 @@ function playedCandidates(tab, frameId) {
   return out;
 }
 
+// The query parameters a video server signs an address with for one load of its page (until when,
+// from where, its signature), lowercase; `x-amz-` and `x-goog-` ones too. As the app's
+// (app.rs SIGNATURE_PARAMS): a short name (`t`, `e`, `s`) may well name the video, so never.
+const SIGNATURE_PARAMS = new Set(["hash", "expires", "expire", "exp", "ip", "token", "sig", "signature", "st", "md5", "auth", "policy", "key-pair-id", "hdnts", "hdnea", "__token__", "validfrom", "validto", "ttl", "secure", "wmsauthsign", "nva"]);
+
+// A player asks for its stream again only long after (its signature runs out: an hour or more);
+// a feed's player loads its next video within seconds. Two loads closer than this are two videos.
+const LOADED_AGAIN_AFTER_MS = 10 * 60 * 1000;
+
+// Whether `older` and `newer` (playedCandidates) are one video's media loaded again, for the video
+// `v` the button is over: a player asks for its stream once more long after, signed anew for that
+// load, in one part of its path (`/<signature>/…/hls.m3u8`) or in its query
+// (`?hash=…&expires=…`), often from another of the site's servers. All of: the same kind, the very
+// same length (a playlist read again gives it to the hundredth), the same picture height and, a
+// file, the same size; loaded LOADED_AGAIN_AFTER_MS apart or more, the newer before any other
+// player of the page began to load (`v.nextBegan`: a feed's next video); an address of the same
+// shape: the same site (its host but for its first label), as many path parts ending in the same
+// file with one other part changed at most (`/<sig-a>/<id>/` and `/<sig-b>/<id>/` are one video,
+// `/<sig-a>/<id-a>/` and `/<sig-b>/<id-b>/` two), and the same query but for the signature
+// (`master.m3u8?id=1` and `?id=2` are two videos). A length or a size not known tells nothing.
+function loadedAgain(older, newer, v) {
+  if (older.stream !== newer.stream || older.kind !== newer.kind || older.live || newer.live) return false;
+  if (!(older.duration > 0) || Math.abs(older.duration - newer.duration) > 0.05 || older.height !== newer.height) return false;
+  if (!older.stream && !(older.size > 0 && older.size === newer.size)) return false;
+  if (!(newer.at - older.at >= LOADED_AGAIN_AFTER_MS) || (v.nextBegan > 0 && newer.at >= v.nextBegan)) return false;
+  let ua, ub;
+  try {
+    ua = new URL(older.url);
+    ub = new URL(newer.url);
+  } catch {
+    return false;
+  }
+  // The host but for its first label: `hls-cdn1.cdn.test` and `hls-cdn7.cdn.test` are one site. It
+  // knows no public suffixes, so `a.co.uk` and `b.co.uk` are one "site" (`co.uk`) too: the same
+  // file at the end, the same path but one part, the query and the length still have to match, so
+  // two videos from there are never taken for one.
+  const site = (u) => {
+    const labels = u.hostname.split(".");
+    return /^[\d.]+$|:/.test(u.hostname) || labels.length < 3 ? u.hostname : labels.slice(1).join(".");
+  };
+  const parts = (u) => u.pathname.split("/").filter(Boolean);
+  const unsigned = (u) =>
+    [...u.searchParams]
+      .filter(([k]) => !SIGNATURE_PARAMS.has(k.toLowerCase()) && !/^x-(amz|goog)-/i.test(k))
+      .map(([k, val]) => `${k}=${val}`)
+      .sort()
+      .join("&");
+  const [pa, pb] = [parts(ua), parts(ub)];
+  return (
+    ua.protocol === ub.protocol &&
+    ua.port === ub.port &&
+    site(ua) === site(ub) &&
+    pa.length === pb.length &&
+    pa.length > 0 &&
+    pa[pa.length - 1] === pb[pb.length - 1] &&
+    pa.slice(0, -1).filter((part, i) => part !== pb[i]).length <= 1 &&
+    unsigned(ua) === unsigned(ub)
+  );
+}
+
+// `cands` with each video's media loaded again (loadedAgain) once, its newest load: the older
+// one's signature may have run out, and two loads of one video are not two videos to choose from.
+function newestLoads(cands, v) {
+  return cands.filter((c) => !cands.some((o) => o !== c && o.at > c.at && loadedAgain(c, o, v)));
+}
+
 // Which of `cands` (playedCandidates) is the video `v` the button is over ({duration, live,
 // height, audio (a sound player), began, nextBegan, alone}): {pick} for one, {several: n} when more
 // than one fits and none is clearly it (said, never guessed), {} for none. Never a protected
 // stream, a picture or a sound alone (one of a video's tracks), nor anything whose length isn't
 // the video's. One whose length isn't known fits only where the frame plays nothing else, or when
 // it came while this video loaded, before the next one began to (a feed's player loads the next
-// video while this one plays).
+// video while this one plays). A video its player loaded again (signed anew) counts once, its
+// newest load (newestLoads).
 function playedChoice(cands, v) {
   const kindFits = (c) => {
     if (c.drm) return false;
@@ -1467,7 +1984,7 @@ function playedChoice(cands, v) {
     const tall = pool.filter((c) => c.height && c.height === v.height);
     return tall.length === 1 ? tall[0] : null;
   };
-  const ok = cands.filter(kindFits);
+  const ok = newestLoads(cands.filter(kindFits), v);
   const sure = ok.filter((c) => lengthFits(c) === "yes");
   if (sure.length) {
     const c = one(sure);
@@ -1699,7 +2216,10 @@ async function mediaDownload(tabId, url) {
   if (!shown) return { ok: false, why: "gone" };
   if (shown.drm) return { ok: false, why: "drm" };
   const kept = media.get(tabId);
-  const it = kept.items.find((x) => x.url === url);
+  const it = kept && (kept.items || []).find((x) => x.url === url);
+  // The list was rebuilt while its answer was on its way back: the page changed, or the tab
+  // closed. That is "gone", not a failure with no reason.
+  if (!it) return { ok: false, why: "gone" };
   let tab;
   try {
     tab = await ext.tabs.get(tabId);
@@ -1710,7 +2230,7 @@ async function mediaDownload(tabId, url) {
   const page = frame && /^https?:/i.test(frame) ? frame : tab.url || "";
   const ctx = { incognito: Boolean(tab.incognito), storeId: tab.cookieStoreId };
   if (isStream(it)) {
-    return native({
+    return download("video", {
       video: true,
       // Asked for: whether the button over videos shows on this site doesn't matter.
       explicit: true,
@@ -2108,7 +2628,7 @@ async function handOff(d) {
     // Through the browser's proxy too (#42): the one its own request for the file took.
     ...(await browserProxy(d.finalUrl || d.url, d.incognito)),
   };
-  return native(message);
+  return download("file", message);
 }
 
 // Telegram Web (web.telegram.org: its K and A apps) downloads a file through its own service
@@ -2717,6 +3237,184 @@ function pageLinks(selectedOnly) {
   return links;
 }
 
+// ---- a page's images (#1781) ---------------------------------------------------------------
+
+// The pictures in the page, collected in it when the popup's "Find images" or the right-click
+// menu's "Download all links" / "Download selected links" is clicked (never otherwise): each
+// <img>'s largest size its srcset and its <picture>'s sources list, else the one it shows, and
+// apart the largest a lazy loader's data-srcset / data-src names; then the links that go straight
+// to a picture (`link: true` when it is only that). Each address once, absolute, http(s) only (no
+// data: or blob:), in the page's order, with its width and height in pixels as far as the page
+// tells them (0: it doesn't) and the type its <source> gives. `selectedOnly`: those in the
+// selection. Self-contained: it runs in the page.
+function pageImages(selectedOnly = false) {
+  const web = (u) => /^https?:/i.test(u);
+  const abs = (u) => {
+    try {
+      const a = new URL(u, document.baseURI);
+      a.hash = "";
+      return a.href;
+    } catch {
+      return "";
+    }
+  };
+  // A srcset's candidates, as the HTML standard reads them: the address is the text up to a
+  // space (an address may hold commas), then its descriptor up to the next comma; none is 1x.
+  const candidates = (set, type = "") => {
+    const out = [];
+    const s = String(set || "");
+    let i = 0;
+    while (i < s.length) {
+      while (i < s.length && /[\s,]/.test(s[i])) i++;
+      let j = i;
+      while (j < s.length && !/\s/.test(s[j])) j++;
+      let url = s.slice(i, j);
+      let desc = "";
+      if (/,$/.test(url)) {
+        url = url.replace(/,+$/, "");
+        i = j;
+      } else {
+        let k = s.indexOf(",", j);
+        if (k < 0) k = s.length;
+        desc = s.slice(j, k).trim();
+        i = k + 1;
+      }
+      const w = /^(\d+)w$/.exec(desc);
+      const x = /^(\d*\.?\d+)x$/.exec(desc);
+      if (url) out.push({ url, w: w ? Number(w[1]) : 0, x: w ? 0 : x ? Number(x[1]) : 1, type });
+    }
+    return out;
+  };
+  const one = (url) => (url && url.trim() ? [{ url: url.trim(), w: 0, x: 1, type: "" }] : []);
+  const found = new Map();
+  const add = (url, w, h, type) => {
+    const u = abs(url);
+    if (!u || !web(u)) return;
+    const was = found.get(u);
+    if (!was) found.set(u, { url: u, w, h, type });
+    else if (!was.w && w) Object.assign(was, { w, h });
+  };
+  const sel = selectedOnly ? getSelection() : null;
+  const picked = (el) => !sel || (sel.rangeCount > 0 && sel.containsNode(el, true));
+  for (const img of document.querySelectorAll("img")) {
+    if (!picked(img)) continue;
+    const sources = img.parentElement && img.parentElement.tagName === "PICTURE" ? [...img.parentElement.children].filter((s) => s.tagName === "SOURCE") : [];
+    const attr = (el, name) => el.getAttribute(name);
+    // What it shows, and how big: naturalWidth is the file's width over the density it was
+    // picked at (a 2x file shows at half its pixels). Nothing known while it shows a data:
+    // placeholder or nothing yet.
+    const cur = abs(img.currentSrc || "");
+    const shows = web(cur) && img.naturalWidth > 0;
+    const nw = shows ? img.naturalWidth : 0;
+    const ratio = shows && img.naturalHeight > 0 ? img.naturalHeight / nw : 0;
+    // The sizes the page lists for it, and apart, those a lazy loader will put there.
+    const shown = [...sources.flatMap((s) => candidates(attr(s, "srcset"), attr(s, "type") || "")), ...candidates(attr(img, "srcset")), ...one(attr(img, "src"))];
+    const lazy = [...sources.flatMap((s) => candidates(attr(s, "data-srcset"), attr(s, "type") || "")), ...candidates(attr(img, "data-srcset")), ...one(attr(img, "data-src"))];
+    for (const [pool, own] of [[shown, true], [lazy, false]]) {
+      const real = pool.filter((c) => web(abs(c.url)));
+      if (!real.length) continue;
+      // A width when known: given (800w), else what it shows times the density (2x).
+      const width = (c) => (c.w ? c.w : nw && (own || abs(c.url) === cur) ? Math.round(nw * c.x) : 0);
+      let best = real[0];
+      for (const c of real) {
+        const [a, b] = [width(c), width(best)];
+        if (a > b || (!a && !b && c.x > best.x)) best = c;
+      }
+      const w = width(best);
+      add(best.url, w, w && ratio && (own || abs(best.url) === cur) ? Math.round(w * ratio) : 0, best.type);
+    }
+  }
+  // Links straight to a picture (a gallery's thumbnail linking to its full size): by the
+  // address's file extension, their size unknown.
+  const IMAGE = /\.(jpe?g|jfif|pjpeg|png|apng|gif|webp|avif|bmp|svg|tiff?|ico|heic|heif|jxl)$/i;
+  for (const a of document.querySelectorAll("a[href]")) {
+    if (!picked(a)) continue;
+    let path = "";
+    try {
+      path = new URL(a.href).pathname;
+    } catch {
+      continue;
+    }
+    if (!IMAGE.test(path)) continue;
+    const u = abs(a.href);
+    if (u && web(u) && !found.has(u)) found.set(u, { url: u, w: 0, h: 0, type: "", link: true });
+  }
+  return [...found.values()];
+}
+
+// A picture's type as the popup's filters name it (#1781): by its address's file extension, else a
+// format its query names (an image service's `format=webp`, `fm=png`), else the type its
+// <source> gave, else "other".
+const IMAGE_TYPES = {
+  jpg: "JPEG", jpeg: "JPEG", jfif: "JPEG", pjpeg: "JPEG", png: "PNG", apng: "PNG", gif: "GIF",
+  webp: "WEBP", avif: "AVIF", bmp: "BMP", svg: "SVG", tif: "TIFF", tiff: "TIFF", ico: "ICO",
+  heic: "HEIC", heif: "HEIC", jxl: "JXL",
+};
+function imageType(url, mime) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return "other";
+  }
+  const ext = (/\.([a-z0-9]{2,5})$/i.exec(u.pathname) || [])[1];
+  const format = ["format", "fm", "ext"].map((k) => u.searchParams.get(k)).find(Boolean);
+  const sub = (/^image\/([a-z0-9.+-]+)$/i.exec(mime || "") || [])[1];
+  for (const k of [ext, format, sub && sub.replace(/^svg\+xml$/i, "svg")]) {
+    const type = k && IMAGE_TYPES[k.toLowerCase()];
+    if (type) return type;
+  }
+  return "other";
+}
+
+// The images of the tab's page and its frames (pageImages in each), each address once, typed: the
+// one finder of the popup's Find images and the menu's Download all links. `frameId`: that frame's
+// selection only (Download selected links). `link: true`: only a link to it, in every frame.
+// `readable: false`: the browser lets no extension read the page (its own pages, a store).
+async function tabImages(tabId, frameId = null) {
+  let frames;
+  const selected = frameId !== null;
+  try {
+    frames = await ext.scripting.executeScript({ target: selected ? { tabId, frameIds: [frameId] } : { tabId, allFrames: true }, func: pageImages, args: [selected] });
+  } catch {
+    return { readable: false, images: [] };
+  }
+  const seen = new Map();
+  for (const f of frames || []) {
+    for (const i of (f && Array.isArray(f.result) && f.result) || []) {
+      if (!i || typeof i.url !== "string" || !/^https?:\/\//i.test(i.url)) continue;
+      const w = Number(i.w) > 0 ? Math.round(i.w) : 0;
+      const h = w && Number(i.h) > 0 ? Math.round(i.h) : 0;
+      const was = seen.get(i.url);
+      if (!was) seen.set(i.url, { url: i.url, w, h, type: imageType(i.url, i.type), ...(i.link === true ? { link: true } : {}) });
+      else {
+        if (!was.w && w) Object.assign(was, { w, h });
+        if (i.link !== true) delete was.link;
+      }
+    }
+  }
+  return { readable: true, images: [...seen.values()] };
+}
+
+// The images the popup kept (#1781) to Link grabber, as the right-click menu's "Download all
+// links" sends a page's links: the tab's address their referrer, with its cookies, private or
+// not; in parts when long. A failure opens the help page's section, as the menu's does.
+async function sendImages(tabId, links) {
+  const urls = [...new Set(links.filter((u) => typeof u === "string" && /^https?:\/\//i.test(u)))];
+  if (!urls.length) return { ok: false, why: "none" };
+  let tab;
+  try {
+    tab = await ext.tabs.get(tabId);
+  } catch {
+    return { ok: false, why: "gone" };
+  }
+  const incognito = Boolean(tab.incognito);
+  const page = tab.url || "";
+  const reply = await sendLinks({ links: urls, referrer: page, cookies: await cookieHeader(page, { incognito, storeId: tab.cookieStoreId }), private: incognito });
+  if (!reply.ok || reply.left) explain(reply.ok ? "too-large" : reply.why);
+  return { ok: Boolean(reply.ok), why: reply.why };
+}
+
 // ---- a page's links, in parts ------------------------------------------------------------
 
 // The most the host takes in one message, as the browser writes it (crates/ipc MAX_MESSAGE). A
@@ -2749,15 +3447,17 @@ function wireSize(value) {
 }
 
 // `links` cut into parts, in order, each of whose messages (`base` with its links) is at most
-// `limit` bytes (wireSize). `left`: the links too long to go even alone, left out.
-function linkParts(base, links, limit = MESSAGE_MAX) {
-  const empty = wireSize({ ...base, links: [] });
+// `limit` bytes (wireSize). `left`: the links too long to go even alone, left out. `marked`: the
+// links that are pictures located on the page (#1781), each written again in its part's
+// `pageImages`, so measured twice.
+function linkParts(base, links, limit = MESSAGE_MAX, marked = null) {
+  const empty = wireSize({ ...base, links: [], ...(marked && marked.size ? { pageImages: [] } : {}) });
   const parts = [];
   const left = [];
   let part = [];
   let size = empty;
   for (const link of links) {
-    const own = wireSize(link);
+    const own = wireSize(link) + (marked && marked.has(link) ? wireSize(link) + 1 : 0);
     if (empty + own > limit) {
       left.push(link);
       continue;
@@ -2779,19 +3479,25 @@ function linkParts(base, links, limit = MESSAGE_MAX) {
 // message when they fit, as before; else in parts, one after the other, each answered before the
 // next goes. An answer that isn't ok stops it (the app drops a list it didn't get whole) and is
 // the answer. `left`: how many links were too long to send at all (#too-large says so).
+// `message.pageImages` (#1781): those of the links that are pictures located on the page; each
+// part names its own.
 async function sendLinks(message) {
   const sent = await stamped(message);
   if (wireSize(sent) <= MESSAGE_MAX) return native(message);
   const batch = globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const marked = new Set(message.pageImages || []);
+  const base = { ...sent };
+  delete base.pageImages;
+  const own = (links) => (marked.size ? { pageImages: links.filter((l) => marked.has(l)) } : {});
   // Measured with the widest place a part can have.
-  const { parts, left } = linkParts({ ...sent, linksPart: { batch, index: PARTS_MAX, count: PARTS_MAX } }, message.links);
+  const { parts, left } = linkParts({ ...base, linksPart: { batch, index: PARTS_MAX, count: PARTS_MAX } }, message.links, MESSAGE_MAX, marked);
   if (!parts.length || parts.length > PARTS_MAX) {
     // The page's cookies alone fill a message, or the list is beyond any page's.
     await noteStatus("too-large");
     return { ok: false, why: "too-large", error: `${message.links.length} links in ${parts.length} parts` };
   }
   for (const [index, links] of parts.entries()) {
-    const reply = await native({ ...message, links, linksPart: { batch, index, count: parts.length } });
+    const reply = await native({ ...message, links, ...own(links), linksPart: { batch, index, count: parts.length } });
     if (!reply.ok) return reply;
   }
   return { ok: true, parts: parts.length, left: left.length };
@@ -2820,7 +3526,7 @@ async function menuClicked(info, tab) {
     // The manifest's own cookies (its server may not be the page's), as the media list sends.
     if (url && MANIFEST.test(url)) {
       await mediaBack;
-      const reply = await native({ video: true, explicit: true, url: info.pageUrl, src: url, title, ...(await streamContext(tab && tab.id, url, { incognito, storeId })), private: incognito });
+      const reply = await download("video", { video: true, explicit: true, url: info.pageUrl, src: url, title, ...(await streamContext(tab && tab.id, url, { incognito, storeId })), private: incognito });
       if (!reply.ok && reply.why !== "options") explain(reply.why);
       return;
     }
@@ -2833,7 +3539,7 @@ async function menuClicked(info, tab) {
       const page = info.frameUrl || info.pageUrl;
       await mediaBack;
       const src = await streamFor({ tab, frameId: info.frameId || 0 });
-      const reply = await native({
+      const reply = await download("video", {
         video: true,
         explicit: true,
         url: page,
@@ -2864,10 +3570,28 @@ async function menuClicked(info, tab) {
     } catch {
       // A page extensions may not read (the browser's own, a store).
     }
-    if (!links.length) return;
-    const reply = await sendLinks({ links, referrer: info.pageUrl, cookies: await cookieHeader(info.pageUrl, { incognito, storeId }), private: incognito });
+    // #1781: the pictures located on the page (its <img>, in every frame; Download selected
+    // links: those in the selection), found as the popup's Find images finds them (no size or
+    // type left out), after the links and marked (`pageImages`): Link grabber hides them until
+    // its "Hide images located on this web page" is unticked. An address the page also links to
+    // is a link, sent once and not marked. An older app (or host) lists them as links.
+    const bare = (u) => {
+      try {
+        const a = new URL(u);
+        a.hash = "";
+        return a.href;
+      } catch {
+        return u;
+      }
+    };
+    const listed = new Set(links.map(bare));
+    const found = await tabImages(tab.id, info.menuItemId === "mdm-selected" ? info.frameId || 0 : null);
+    const images = found.images.filter((i) => !i.link && !listed.has(i.url)).map((i) => i.url);
+    if (!links.length && !images.length) return;
+    const cookies = (await remoteTarget()) ? "" : await cookieHeader(info.pageUrl, { incognito, storeId });
+    const reply = await download("links", { links: [...links, ...images], ...(images.length ? { pageImages: images } : {}), referrer: info.pageUrl, cookies, private: incognito });
     // Sent, but a link longer than a whole message was left out: the help page says so.
-    if (!reply.ok || reply.left) explain(reply.ok ? "too-large" : reply.why);
+    if (!reply.notice && (!reply.ok || reply.left)) explain(reply.ok ? "too-large" : reply.why);
   }
 }
 ext.contextMenus.onClicked.addListener(menuClicked);
@@ -2888,6 +3612,8 @@ ext.runtime.onInstalled.addListener(async (details) => {
 ext.runtime.onStartup.addListener(() => {
   refreshRules();
   showStatus();
+  // Downloads MDM runs from before the browser started: counted at once.
+  watchRecent();
 });
 
 // A match pattern's host and path as a test (`*://*.youtube.com/*`).
@@ -2942,9 +3668,12 @@ async function injectOpenTabs() {
 // (#532: it was kept a minute, and by the page for good). A failure to reach it isn't kept.
 // `top`: the tab's address, when the frame asking is another page's (a player embedded from
 // another site): the button stays off there too when the tab's site is listed. With it, its size
-// (#1278: Options → Download panels → Button size): `compact`, the round button over every video.
+// (#1278: Options → Download panels → Button size): `compact`, the round button over every video;
+// `full` (only when chosen: an older app never says it), its words wherever they fit; neither,
+// Automatic (video.js sizeMode).
 const PANEL_KEEP_MS = 5000;
 const panelCache = new Map();
+const tabFullscreen = new Set();
 async function panelOn(page, top) {
   // The host name without a port: as video.js names the site, and as the app matches sites.
   const site = new URL(page).hostname;
@@ -2953,9 +3682,26 @@ async function panelOn(page, top) {
   forget(panelCache, PANEL_KEEP_MS);
   if (panelCache.get(site)?.hidden) return { on: false, compact: false };
   const kept = panelCache.get(key);
-  if (kept) return { on: kept.on, compact: kept.compact };
-  const reply = await native({ panel: true, url: page, ...(key !== site ? { referrer: top } : {}) });
-  const answer = { on: Boolean(reply.ok), compact: Boolean(reply.ok && reply.compact) };
+  if (kept) {
+    return {
+      on: kept.on,
+      compact: kept.compact,
+      ...(kept.full ? { full: true } : {}),
+      ...(kept.scale ? { scale: kept.scale } : {}),
+    };
+  }
+  // Always this computer's MDM's Options: a question, never a download (`download`). With another
+  // MDM chosen and none here to ask, the button shows, as Options have it at first: the other
+  // MDM's remote control adds and lists downloads, it has no Options to ask.
+  let reply = await native({ panel: true, url: page, ...(key !== site ? { referrer: top } : {}) });
+  if (!reply.ok && reply.why && (await remoteTarget())) reply = { ok: true };
+  const scale = reply.ok && (reply.scale === 80 || reply.scale === 120) ? reply.scale : 0;
+  const answer = {
+    on: Boolean(reply.ok),
+    compact: Boolean(reply.ok && reply.compact),
+    ...(reply.ok && reply.full === true ? { full: true } : {}),
+    ...(scale ? { scale } : {}),
+  };
   if (reply.ok || !reply.why) panelCache.set(key, { ...answer, at: Date.now() });
   return answer;
 }
@@ -3205,9 +3951,23 @@ async function pageMessage(m, sender) {
     }
     return { ok: false };
   }
+  if (m.type === "top-fullscreen") {
+    if (Number.isInteger(tab.id) && sender.frameId === 0) {
+      const on = Boolean(m.on);
+      if (on) tabFullscreen.add(tab.id);
+      else tabFullscreen.delete(tab.id);
+      ext.tabs.sendMessage(tab.id, { type: "top-fullscreen", on }).catch(() => {});
+      return { ok: true };
+    }
+    return { ok: false };
+  }
   if (m.type === "panel") {
     const top = tab.url && /^https?:/i.test(tab.url) ? tab.url : "";
-    return page ? await panelOn(page, top) : { on: false, compact: false };
+    const ans = page ? await panelOn(page, top) : { on: false, compact: false };
+    if (sender.frameId && Number.isInteger(tab.id) && tabFullscreen.has(tab.id)) {
+      return { ...ans, topFullscreen: true };
+    }
+    return ans;
   }
   if (m.type === "link" && typeof m.url === "string") {
     const name = typeof m.name === "string" ? m.name.split(/[\\/]/).pop().slice(0, 255) : "";
@@ -3224,8 +3984,11 @@ async function pageMessage(m, sender) {
   }
   // Alt held on a link: as the button went down, and at the click (page.js).
   if (m.type === "bypass" && typeof m.url === "string") {
+    // The same press says itself twice (button down, then click); a later Alt+click on the
+    // same link is a new one, and lets its own download through.
     const was = bypass.get(m.url);
-    bypass.set(m.url, { at: Date.now(), tab: tab.id, page: page || "", used: Boolean(was && was.used) });
+    const samePress = was && Date.now() - was.at < BYPASS_PRESS_MS;
+    bypass.set(m.url, { at: Date.now(), tab: tab.id, page: page || "", used: Boolean(samePress && was.used) });
     return { ok: true };
   }
   if (m.type === "video" && page) {
@@ -3236,7 +3999,7 @@ async function pageMessage(m, sender) {
     const direct = Boolean(m.direct) && Boolean(v.file) && v.file === v.src;
     // A file a player fetched in ranges (#1092) as one it plays itself.
     const loaded = direct && playedItem(tab.id, v.src);
-    const reply = await native({
+    const reply = await download("video", {
       video: true,
       url: v.own,
       ...(v.src ? { src: v.src } : {}),
@@ -3248,6 +4011,8 @@ async function pageMessage(m, sender) {
       cookieJar: v.cookieJar,
       ...(v.fetchedWith ? { fetchedWith: v.fetchedWith } : {}),
       ...(tab.incognito ? { private: true } : {}),
+      // #1662: "Download a part from here...": the window with Part ticked, From at this second.
+      ...(!direct && Number.isInteger(m.part) && m.part >= 0 ? { part: m.part } : {}),
     });
     return { ok: Boolean(reply.ok), why: reply.why, ...(reply.ok && direct ? { show: v.src } : {}) };
   }
@@ -3329,6 +4094,8 @@ async function popupMessage(m) {
     return { excluded: undo || Boolean(r && siteListed(r, host)), undo };
   }
   if (m.type === "open-app") return { ok: Boolean((await native({ open: true })).ok) };
+  // The Downloads tab's buttons on a download (#1496).
+  if (m.type === "download-act" && typeof m.act === "string" && Number.isInteger(m.id)) return recentAct(m.act, m.id);
   if (m.type === "open-options") return { ok: Boolean((await native({ openOptions: true, page: "general" })).ok) };
   // The media the popup's tab loaded (#38), and one of them handed to the app.
   if (m.type === "media" && Number.isInteger(m.tab)) {
@@ -3346,6 +4113,10 @@ async function popupMessage(m) {
     const reply = await mediaDownload(m.tab, m.url);
     return { ok: Boolean(reply.ok), why: reply.why };
   }
+  // The popup's "Find images" (#1781): the tab's pictures; then those its filters kept, to Link
+  // grabber.
+  if (m.type === "images" && Number.isInteger(m.tab)) return tabImages(m.tab);
+  if (m.type === "images-send" && Number.isInteger(m.tab) && Array.isArray(m.links)) return sendImages(m.tab, m.links);
   return { ok: false };
 }
 
@@ -3361,5 +4132,12 @@ ext.runtime.onMessage.addListener((m, sender, sendResponse) => {
 });
 
 showStatus();
+// This script started again while MDM ran downloads (the browser stops it when idle): counted on.
+if (ext.storage.session) {
+  ext.storage.session
+    .get({ running: 0 })
+    .then((v) => (Number(v.running) > 0 ? ((runningNow = Number(v.running)), watchRecent()) : null))
+    .catch(() => {});
+}
 // Rules kept from before, else asked now (a first start, storage cleared).
 storedRules().then((r) => (r ? syncOpenedRule() : refreshRules()));

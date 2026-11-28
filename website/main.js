@@ -16,6 +16,277 @@
     for (var i = 0; i < els.length; i++) fn(els[i]);
   }
 
+  // ---- Numbers in the page's language ----------------------------------------------------------
+  // Figures the build wrote the English way (build.py num(): data-num, data-dec, data-plus) are
+  // written the page language's way, 200.000+ and 4,9 in German; in Western digits, as everywhere
+  // on the site.
+  (function () {
+    var lang = root.getAttribute("lang") || "en";
+    if (lang === "en" || !window.Intl || !Intl.NumberFormat) return;
+    var formats = {};
+    each("[data-num]", function (el) {
+      var dec = +(el.getAttribute("data-dec") || 0);
+      try {
+        formats[dec] = formats[dec] || new Intl.NumberFormat(lang, { minimumFractionDigits: dec, maximumFractionDigits: dec, numberingSystem: "latn" });
+        el.textContent = formats[dec].format(+el.getAttribute("data-num")) + (el.hasAttribute("data-plus") ? "+" : "");
+      } catch (e) { /* stays as built */ }
+    });
+  })();
+
+  // ---- The tallies: split-flap counters under the crew -----------------------------------------
+  // The downloads from GitHub and the add-on's users (build.py tallies_board): the build baked in the
+  // figures it read; here they are asked again of the ratings Worker (GET /api/stats, each figure
+  // with when it was read), and once the board is in view every tile flips up from zero and
+  // settles, left to right, in about a second and a half: to the live figures when they came in
+  // time, else to the build's. A source the Worker couldn't read keeps the build's figure. Figures
+  // that come later flip just the tiles that change. Reduced motion: the final figures at once.
+  // The real number is in the text for screen readers (not a live region); the tiles are hidden.
+  (function () {
+    var board = document.querySelector("[data-tallies]");
+    if (!board) return;
+    var lang = root.getAttribute("lang") || "en";
+    var fmt = null;
+    try { fmt = new Intl.NumberFormat(lang, { maximumFractionDigits: 0, numberingSystem: "latn" }); } catch (e) { /* English below */ }
+    var baked = {};
+    try { baked = JSON.parse(board.getAttribute("data-baked") || "{}"); } catch (e) { /* none */ }
+    var figures = baked;
+    var tallies = [];
+    each("[data-sum]", function (el) {
+      tallies.push({ el: el, sources: el.getAttribute("data-sum").split(" "), text: el.querySelector("[data-tally-text]"), flaps: el.querySelector(".flaps"), tiles: [], shown: null });
+    });
+    var animate = !reduce && !!Element.prototype.animate;
+
+    function good(f) { return f && typeof f.value === "number" && f.value > 0 && Math.floor(f.value) === f.value; }
+    function total(t) {
+      var n = 0;
+      for (var i = 0; i < t.sources.length; i++) {
+        var f = figures[t.sources[i]];
+        if (!good(f)) return null;
+        n += f.value;
+      }
+      return n;
+    }
+    // The figure as the page's language writes it: [{d: digit} | {s: separator}].
+    function parts(n) {
+      var out = [];
+      var text = fmt ? fmt.format(n) : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      for (var i = 0; i < text.length; i++) out.push(/\d/.test(text[i]) ? { d: +text[i] } : { s: text[i] });
+      return out;
+    }
+    function el(cls, html) {
+      var e = document.createElement("span");
+      e.className = cls;
+      if (html != null) e.innerHTML = "<span></span>";
+      return e;
+    }
+    // A tile: the static upper and lower halves, and the two leaves that turn between them.
+    function tile(d) {
+      var t = el("flap");
+      var up = el("flap-half flap-up", 1), down = el("flap-half flap-down", 1);
+      var leafUp = el("flap-half flap-up flap-leaf", 1), leafDown = el("flap-half flap-down flap-leaf", 1);
+      t.appendChild(up); t.appendChild(down); t.appendChild(leafUp); t.appendChild(leafDown);
+      var o = { el: t, up: up.firstChild, down: down.firstChild, leafUp: leafUp, leafDown: leafDown, d: d, runs: [] };
+      set(o, d);
+      return o;
+    }
+    function face(d) { return d == null ? "" : String(d); }
+    function set(o, d) {
+      o.d = d;
+      o.up.textContent = o.down.textContent = face(d);
+      o.leafUp.style.visibility = o.leafDown.style.visibility = "hidden";
+    }
+    // One flip, from what the tile shows to `d`: the upper leaf falls, the lower one lands.
+    // `last`: the settling flip, slower, the leaf bouncing once as it lands.
+    function flip(o, d, ms, last) {
+      for (var i = 0; i < o.runs.length; i++) o.runs[i].cancel();
+      var from = o.d;
+      o.d = d;
+      o.up.textContent = face(d);
+      o.down.textContent = face(from);
+      o.leafUp.firstChild.textContent = face(from);
+      o.leafDown.firstChild.textContent = face(d);
+      o.leafUp.style.visibility = o.leafDown.style.visibility = "visible";
+      var half = ms / 2;
+      var fall = o.leafUp.animate([{ transform: "rotateX(0deg)", filter: "brightness(1)" }, { transform: "rotateX(-90deg)", filter: "brightness(.7)" }],
+        { duration: half, easing: "cubic-bezier(.55, 0, .9, .45)", fill: "forwards" });
+      var land = o.leafDown.animate(
+        last ? [{ transform: "rotateX(90deg)", filter: "brightness(.7)" }, { transform: "rotateX(-12deg)", filter: "brightness(1)", offset: .72 }, { transform: "rotateX(0deg)", filter: "brightness(1)" }]
+          : [{ transform: "rotateX(90deg)", filter: "brightness(.7)" }, { transform: "rotateX(0deg)", filter: "brightness(1)" }],
+        { duration: last ? half * 1.6 : half, delay: half, easing: "cubic-bezier(.2, .7, .3, 1)", fill: "both" });
+      o.runs = [fall, land];
+      land.onfinish = function () { if (o.d === d) set(o, d); };
+    }
+    // The tiles for `n`, built anew (as many as it has digits; the separators between them).
+    function build(t, n, blank) {
+      var ps = parts(n);
+      t.flaps.textContent = "";
+      t.tiles = [];
+      for (var i = 0; i < ps.length; i++) {
+        if (ps[i].s != null) {
+          var sep = document.createElement("span");
+          sep.className = "flap-sep";
+          sep.textContent = ps[i].s;
+          t.flaps.appendChild(sep);
+        } else {
+          var o = tile(blank ? null : ps[i].d);
+          o.target = ps[i].d;
+          t.tiles.push(o);
+          t.flaps.appendChild(o.el);
+        }
+      }
+    }
+    function speak(t, n) { if (t.text) t.text.textContent = fmt ? fmt.format(n) : String(n); }
+    function day() {
+      var days = [];
+      for (var k = 0; k < tallies.length; k++) {
+        for (var i = 0; i < tallies[k].sources.length; i++) {
+          var f = figures[tallies[k].sources[i]];
+          if (good(f) && f.fetched) days.push(String(f.fetched).slice(0, 10));
+        }
+      }
+      days.sort();
+      var time = board.querySelector("[data-tally-day]");
+      if (time && days.length && /^\d{4}-\d\d-\d\d$/.test(days[0])) {
+        time.setAttribute("datetime", days[0]);
+        time.textContent = days[0];
+      }
+    }
+
+    // Every tile counts up from zero (blank first, as a board does) through its digits, whole
+    // turns where it has time for them, and lands on its own digit: the first at about 0.55 s,
+    // the last at `end` ms, the others in between, left to right.
+    function run(t, n, delay, end) {
+      // Figures that come while the tiles still turn wait for them to land.
+      if (t.running) { t.pending = true; return; }
+      t.running = true;
+      if (t.tiles.length !== parts(n).filter(function (p) { return p.d != null; }).length || t.shown == null) build(t, n, t.shown == null);
+      else {
+        var ps = parts(n), j = 0;
+        for (var p = 0; p < ps.length; p++) if (ps[p].d != null) t.tiles[j++].target = ps[p].d;
+      }
+      t.shown = n;
+      speak(t, n);
+      var count = t.tiles.length, plans = [];
+      for (var i = 0; i < count; i++) {
+        var o = t.tiles[i], target = o.target;
+        var finish = count > 1 ? 550 + (end - 550) * i / (count - 1) : end;
+        var steps = [];
+        if (o.d == null) {
+          var turns = Math.max(0, Math.round((finish / 72 - target - 1) / 10));
+          for (var k = 0; k <= target + 10 * turns; k++) steps.push(k % 10);
+        } else {
+          // Already showing a figure: on from it to the new digit (no whole turns).
+          for (var d = o.d; d !== target; d = (d + 1) % 10) steps.push((d + 1) % 10);
+        }
+        plans.push({ o: o, steps: steps, every: steps.length ? finish / steps.length : 0, done: 0 });
+      }
+      var start = performance.now() + delay;
+      function frame(now) {
+        var busy = false;
+        for (var i = 0; i < plans.length; i++) {
+          var pl = plans[i];
+          if (pl.done >= pl.steps.length) continue;
+          busy = true;
+          var due = Math.min(pl.steps.length, Math.floor((now - start) / pl.every) + 1);
+          if (now < start) due = 0;
+          if (due > pl.done) {
+            pl.done = due;
+            var lastOne = due === pl.steps.length;
+            flip(pl.o, pl.steps[due - 1], lastOne ? Math.max(260, Math.min(pl.every, 300)) : Math.max(40, Math.min(pl.every * 0.92, 180)), lastOne);
+          }
+        }
+        if (busy) return requestAnimationFrame(frame);
+        t.running = false;
+        if (t.pending) {
+          t.pending = false;
+          var m = total(t);
+          if (m != null && m !== t.shown) run(t, m, 350, 700);
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+
+    function show(n, t) {
+      // At once: reduced motion, or no animation in this browser.
+      if (t.tiles.length !== parts(n).filter(function (p) { return p.d != null; }).length || t.shown == null) build(t, n, false);
+      else {
+        var ps = parts(n), j = 0;
+        for (var p = 0; p < ps.length; p++) if (ps[p].d != null) set(t.tiles[j++], ps[p].d);
+      }
+      t.shown = n;
+      speak(t, n);
+    }
+
+    var started = false, live = null, waited = false, seen = false;
+    function update(first) {
+      for (var i = 0; i < tallies.length; i++) {
+        var t = tallies[i], n = total(t);
+        if (n == null || n === t.shown) continue;
+        if (animate) run(t, n, first ? i * 140 : 0, first ? 1350 : 700);
+        else show(n, t);
+      }
+      day();
+    }
+    function begin() {
+      if (started || !seen || !(live || waited)) return;
+      started = true;
+      board.setAttribute("data-run", "");
+      update(true);
+    }
+    // Merges the Worker's answer: each figure it has replaces the build's, unless the build read
+    // its own on a later day (the Worker's last good one can be older, when a source failed).
+    function merge(body) {
+      var next = {};
+      for (var k in baked) next[k] = baked[k];
+      for (var key in body) {
+        var f = body[key], had = baked[key];
+        if (!good(f)) continue;
+        if (had && had.fetched && String(f.fetched || "").slice(0, 10) < String(had.fetched).slice(0, 10)) continue;
+        next[key] = f;
+      }
+      figures = next;
+    }
+
+    if (!animate) {
+      board.setAttribute("data-run", "");
+      update(false);
+    } else {
+      // The board before it runs: blank tiles, the size the figures will have.
+      for (var i = 0; i < tallies.length; i++) {
+        var n = total(tallies[i]);
+        if (n != null) build(tallies[i], n, true);
+      }
+      board.setAttribute("data-run", "");
+      setTimeout(function () { waited = true; begin(); }, 700);
+      if ("IntersectionObserver" in window) {
+        var io = new IntersectionObserver(function (entries) {
+          for (var e = 0; e < entries.length; e++) {
+            if (entries[e].isIntersecting) { seen = true; io.disconnect(); begin(); }
+          }
+        }, { threshold: 0.6 });
+        io.observe(board);
+      } else {
+        seen = true;
+      }
+    }
+
+    var api = board.getAttribute("data-api");
+    if (api && window.fetch) {
+      var ctl = window.AbortController ? new AbortController() : null;
+      if (ctl) setTimeout(function () { ctl.abort(); }, 8000);
+      fetch(api, { credentials: "omit", signal: ctl ? ctl.signal : undefined })
+        .then(function (res) { if (!res.ok) throw new Error(String(res.status)); return res.json(); })
+        .then(function (body) {
+          if (!body || typeof body !== "object") return;
+          merge(body);
+          live = body;
+          if (!animate || started) update(false);
+          else begin();
+        })
+        .catch(function () { /* the build's figures stay */ });
+    }
+  })();
+
   // ---- The crew's names ------------------------------------------------------------------------
   // A contributor's login shows over their photo on hover and focus (styles.css .face-name); at
   // the start or end of a row it slides back inside the list rather than run out of the sheet.
@@ -87,25 +358,23 @@
   })();
 
   // ---- The language picker: a dialog over the page ------------------------------------------
-  // The header's button opens it (without scripts it is a link to the languages page). The
-  // browser's own modal dialog keeps the focus inside and closes on Escape; a click on the
-  // backdrop closes it too, and the focus goes back to the button.
+  // The header's button opens it (without scripts it is a link to the languages page). It is a
+  // Vitrine modal (website/vitrine/, on the browser's own dialog): the focus stays
+  // inside and starts on the current language, Escape, a click on the backdrop, its close button
+  // or Back close it, the page behind doesn't scroll, and the focus goes back to the button.
   each("[data-lang-open]", function (btn) {
     var dialog = btn.parentNode.querySelector(".lang-dialog");
-    if (!dialog || typeof dialog.showModal !== "function") return;
+    if (!dialog || !window.Vitrine || !Vitrine.modal || typeof dialog.showModal !== "function") return;
     btn.setAttribute("role", "button");
     function open(e) {
       e.preventDefault();
-      dialog.showModal();
-      root.classList.add("dialog-on");
+      if (!Vitrine.modal.open(dialog, btn)) return;
       var cur = dialog.querySelector("[aria-current]");
       if (cur) cur.focus();
     }
     btn.addEventListener("click", open);
     btn.addEventListener("keydown", function (e) { if (e.key === " ") open(e); });
-    dialog.addEventListener("close", function () { root.classList.remove("dialog-on"); btn.focus(); });
-    dialog.addEventListener("click", function (e) { if (e.target === dialog) dialog.close(); });
-    dialog.querySelector("[data-lang-close]").addEventListener("click", function () { dialog.close(); });
+    dialog.querySelector("[data-lang-close]").setAttribute("data-modal-close", "");
   });
 
   // ---- Light / dark ------------------------------------------------------------------------
@@ -315,189 +584,74 @@
   });
 
   // ---- Lightbox: any screenshot, big ----------------------------------------------------------
-  // Images in [data-lightbox] groups (and every screenshot in a help article) open over the page
-  // at their full resolution, fitted to the screen. Click or double-click switches to real pixels
-  // (drag or scroll to look around, the wheel zooms), arrows and swipes go through the group,
-  // Escape or the backdrop closes. The day or night version shown on the page is the one opened.
-  (function () {
-    function visible(img) { return img.offsetParent !== null || img.getClientRects().length > 0; }
-    function groupOf(img) {
-      var g = img.closest("[data-lightbox]") || img.closest(".prose");
-      if (!g) return [img];
-      return Array.prototype.filter.call(g.querySelectorAll("img"), function (i) {
-        return !i.closest(".lb-skip") && (visible(i) || i === img) && i.naturalWidth > 120;
-      });
-    }
-    function caption(img) {
-      var fig = img.closest("figure");
-      var cap = fig && fig.querySelector("figcaption");
-      if (!cap) return img.alt || "";
-      // "Title · what it shows" when the caption leads with a bold title.
-      var b = cap.querySelector("b");
-      var all = cap.textContent.replace(/\s+/g, " ").trim();
-      if (!b) return all;
-      var t = b.textContent.trim();
-      return all.indexOf(t) === 0 && all.length > t.length ? t + " · " + all.slice(t.length).trim() : all;
-    }
-    var box, stage, pic, capEl, countEl, prevB, nextB, list = [], at = 0, zoomed = false, opener = null;
-    var scale = 1, fit = 1, tx = 0, ty = 0, drag = null, moved = false;
-
-    function build() {
-      box = document.createElement("div");
-      box.className = "lb";
-      box.setAttribute("role", "dialog");
-      box.setAttribute("aria-modal", "true");
-      box.setAttribute("aria-label", t("Image viewer"));
-      box.innerHTML =
-        '<div class="lb-stage"><img class="lb-pic" alt=""></div>' +
-        '<div class="lb-bar"><span class="lb-count"></span><p class="lb-cap"></p>' +
-        '<span class="lb-hint">' + t("Click to zoom · drag to move") + '</span>' +
-        '<button type="button" class="lb-btn lb-close" aria-label="' + t("Close") + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>' +
-        '<button type="button" class="lb-btn lb-nav lb-prev" aria-label="' + t("Previous image") + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>' +
-        '<button type="button" class="lb-btn lb-nav lb-next" aria-label="' + t("Next image") + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>';
-      document.body.appendChild(box);
-      stage = box.querySelector(".lb-stage");
-      pic = box.querySelector(".lb-pic");
-      capEl = box.querySelector(".lb-cap");
-      countEl = box.querySelector(".lb-count");
-      prevB = box.querySelector(".lb-prev");
-      nextB = box.querySelector(".lb-next");
-      box.querySelector(".lb-close").addEventListener("click", close);
-      prevB.addEventListener("click", function () { go(-1); });
-      nextB.addEventListener("click", function () { go(1); });
-      // The backdrop closes; the picture zooms.
-      stage.addEventListener("click", function (e) {
-        if (moved) { moved = false; return; }
-        if (e.target !== pic) return close();
-        zoomAt(zoomed ? null : e);
-      });
-      stage.addEventListener("wheel", function (e) {
-        e.preventDefault();
-        var r = pic.getBoundingClientRect();
-        var k = Math.exp(-e.deltaY * 0.0015);
-        var next = Math.max(fit, Math.min(4, scale * k));
-        // Keep the point under the pointer where it is.
-        var px = e.clientX - (r.left + r.width / 2), py = e.clientY - (r.top + r.height / 2);
-        tx -= px * (next / scale - 1); ty -= py * (next / scale - 1);
-        scale = next; zoomed = scale > fit * 1.01;
-        if (!zoomed) { tx = ty = 0; }
-        apply();
-      }, { passive: false });
-      stage.addEventListener("pointerdown", function (e) {
-        if (e.target !== pic) return;
-        drag = { x: e.clientX, y: e.clientY, tx: tx, ty: ty, id: e.pointerId };
-        moved = false;
-      });
-      window.addEventListener("pointermove", function (e) {
-        if (!drag || drag.id !== e.pointerId) return;
-        var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-        if (Math.abs(dx) + Math.abs(dy) > 6) moved = true;
-        if (zoomed) { tx = drag.tx + dx; ty = drag.ty + dy; apply(); }
-        else pic.style.transform = "translateX(" + dx + "px) scale(" + scale + ")";
-      });
-      window.addEventListener("pointerup", function (e) {
-        if (!drag || drag.id !== e.pointerId) return;
-        var dx = e.clientX - drag.x;
-        drag = null;
-        // A swipe at the fitted size goes to the next or previous image.
-        if (!zoomed && moved && Math.abs(dx) > 60 && list.length > 1) go(dx < 0 ? 1 : -1);
-        else apply();
-      });
-      // Keys work wherever the focus is while the viewer is open (a click on the picture moves it).
-      document.addEventListener("keydown", function (e) {
-        if (!box.classList.contains("open")) return;
-        if (e.key === "Escape") { e.preventDefault(); close(); }
-        else if (e.key === "ArrowRight") { e.preventDefault(); go(1); }
-        else if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
-        else if (e.key === "+" || e.key === "=") zoomAt(null, true);
-        else if (e.key === "-" || e.key === "0") { zoomed = false; scale = fit; tx = ty = 0; apply(); }
-        else if (e.key === "Tab") {
-          // Focus stays in the viewer.
-          var f = box.querySelectorAll("button:not([hidden])");
-          var first = f[0], last = f[f.length - 1];
-          if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-          else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-        }
-      });
-      window.addEventListener("resize", function () { if (box.classList.contains("open")) measure(); });
-    }
-    // The fitted scale: the whole picture on screen, never larger than its real pixels.
-    function measure() {
-      var w = pic.naturalWidth, h = pic.naturalHeight;
-      if (!w) return;
-      var room = stage.getBoundingClientRect();
-      // Shown at the size the page gives it in CSS pixels (its width attribute, which
-      // tools/website/screens.py keeps true): a 2x picture at half its pixels, a 1x one at its
-      // own. A help page's pictures have no width: their pixels are CSS pixels.
-      var css = +pic.getAttribute("data-w");
-      var real = css ? css / w : 1;
-      pic.style.width = w * real + "px";
-      pic.style.height = h * real + "px";
-      fit = Math.min(1, (room.width - 48) / (w * real), (room.height - 32) / (h * real));
-      if (!zoomed) { scale = fit; tx = ty = 0; }
-      apply();
-    }
-    function apply() {
-      pic.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + scale + ")";
-      box.classList.toggle("zoomed", zoomed);
-    }
-    function zoomAt(e, keys) {
-      if (zoomed && !keys) { zoomed = false; scale = fit; tx = ty = 0; return apply(); }
-      var target = Math.max(1, fit * 2);
-      if (e) {
-        var r = pic.getBoundingClientRect();
-        var px = e.clientX - (r.left + r.width / 2), py = e.clientY - (r.top + r.height / 2);
-        tx = -px * (target / scale - 1); ty = -py * (target / scale - 1);
-      }
-      scale = target; zoomed = true;
-      apply();
-    }
-    function show() {
-      var img = list[at];
-      zoomed = false; tx = ty = 0;
-      box.classList.add("loading");
-      pic.onload = function () { box.classList.remove("loading"); measure(); };
-      pic.src = img.currentSrc || img.src;
-      pic.alt = img.alt || "";
-      pic.setAttribute("data-w", img.getAttribute("width") || "");
-      capEl.textContent = caption(img);
-      countEl.textContent = list.length > 1 ? (at + 1) + " / " + list.length : "";
-      prevB.hidden = nextB.hidden = list.length < 2;
-      if (pic.complete && pic.naturalWidth) { box.classList.remove("loading"); measure(); }
-    }
-    function go(d) {
-      if (list.length < 2) return;
-      at = (at + d + list.length) % list.length;
-      show();
-    }
-    function open(img) {
-      if (!box) build();
-      opener = img;
-      list = groupOf(img);
-      at = Math.max(0, list.indexOf(img));
-      document.documentElement.classList.add("lb-on");
-      box.classList.add("open");
-      show();
-      box.querySelector(".lb-close").focus();
-    }
-    function close() {
-      box.classList.remove("open", "zoomed");
-      document.documentElement.classList.remove("lb-on");
-      if (opener) opener.focus({ preventScroll: true });
-    }
-    // Every image that opens: clickable, focusable, announced as a button.
-    each("[data-lightbox] img, .prose img", function (img) {
-      if (img.closest(".lb-skip") || img.closest("a")) return;
-      img.classList.add("lb-zoomable");
-      img.setAttribute("tabindex", "0");
-      img.setAttribute("role", "button");
-      img.setAttribute("aria-label", (img.alt || "Screenshot") + " (open larger)");
-      img.addEventListener("click", function () { open(img); });
-      img.addEventListener("keydown", function (e) {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(img); }
-      });
+  // Vitrine's (anefzaoui/vitrine, vendored in website/vitrine/). Pictures in [data-lightbox] groups and
+  // every screenshot in a help article open over the page, flying from where they are, at their
+  // real size (the width and height the page gives them, which tools/website/screens.py and
+  // build.py keep true) fitted to the screen, never larger. A click, a double tap or the wheel
+  // zooms (drag to look around), arrows, keys and swipes go through the group, Escape, Back or
+  // the backdrop close it. The day or night version shown on the page is the one opened. Moving
+  // through the tour's pictures moves the tour along, so closing lands on the one last seen.
+  if (window.Vitrine && Vitrine.lightbox) {
+    Vitrine.setStrings({
+      viewer: t("Image viewer"), close: t("Close"), prev: t("Previous image"), next: t("Next image"),
+      zoomIn: t("Zoom in"), zoomOut: t("Zoom out"), counter: t("{n} of {total}"),
+      hint: t("Click to zoom · drag to move")
     });
-  })();
+    Vitrine.lightbox.init({
+      auto: ".prose",
+      skip: ".lb-skip, [data-lightbox-skip]",
+      minWidth: 121,
+      size: function (img) {
+        var w = +img.getAttribute("width"), h = +img.getAttribute("height");
+        return w && h ? [w, h] : null;
+      },
+      // "Title · what it shows" when the caption leads with a bold title.
+      caption: function (img) {
+        var fig = img.closest("figure");
+        var cap = fig && fig.querySelector("figcaption");
+        if (!cap) return null;
+        var all = cap.textContent.replace(/\s+/g, " ").trim();
+        var b = cap.querySelector("b");
+        var head = b ? b.textContent.trim() : "";
+        return head && all.indexOf(head) === 0 && all.length > head.length ? head + " · " + all.slice(head.length).trim() : all;
+      },
+      onChange: function (img) {
+        var panel = img.closest(".tour-panel");
+        if (panel) panel.dispatchEvent(new CustomEvent("tour-show", { bubbles: true }));
+      }
+    });
+  }
+
+  // ---- The film: YouTube's player, only once it is asked for -------------------------------
+  // Until a press on play the poster is the site's own picture and nothing comes from YouTube.
+  // Then the link (YouTube's page, for a page without scripts, or a new tab with a modifier key)
+  // gives way to the player from youtube-nocookie.com, playing, in the page's language; its title
+  // is the film's, translated with the page (data-label).
+  each("[data-film]", function (film) {
+    var link = film.querySelector(".film-play");
+    if (!link) return;
+    link.setAttribute("role", "button");
+    function play(e) {
+      if (e.type === "click" && (e.button > 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;
+      e.preventDefault();
+      var frame = document.createElement("iframe");
+      frame.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(film.getAttribute("data-film")) +
+        "?autoplay=1&rel=0&playsinline=1&hl=" + encodeURIComponent(root.lang || "en");
+      frame.title = film.getAttribute("data-label") || "";
+      frame.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture; fullscreen");
+      frame.setAttribute("allowfullscreen", "");
+      // YouTube's player refuses to play without knowing which site embeds it.
+      frame.referrerPolicy = "strict-origin-when-cross-origin";
+      var box = document.createElement("div");
+      box.className = "film-frame";
+      box.appendChild(frame);
+      film.replaceChildren(box);
+      film.setAttribute("data-playing", "");
+      frame.focus();
+    }
+    link.addEventListener("click", play);
+    link.addEventListener("keydown", function (e) { if (e.key === " ") play(e); });
+  });
 
   // ---- The tour: the app one window at a time -----------------------------------------------
   // A tablist of features beside a stage whose panels share one spot and crossfade. While it is
@@ -583,8 +737,13 @@
     tour.addEventListener("focusin", function () { inside = true; });
     tour.addEventListener("focusout", function (e) { inside = !!(e.relatedTarget && tour.contains(e.relatedTarget)); wake(); });
     document.addEventListener("visibilitychange", function () { last = 0; wake(); });
-    // A picture opened in the lightbox: the tour stays on it, so closing comes back to it.
+    // A picture opened in the lightbox: the tour stays on it, so closing comes back to it; going
+    // through the pictures there takes the tour along (main.js, the lightbox's onChange).
     stage.addEventListener("click", stop);
+    stage.addEventListener("tour-show", function (e) {
+      var k = panels.indexOf(e.target);
+      if (k >= 0 && k !== at) choose(k);
+    });
     stage.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") stop(); });
     // A sideways swipe on the stage goes to the next or previous feature (touch-action: pan-y
     // leaves the vertical one to the page).

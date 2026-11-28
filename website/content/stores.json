@@ -1,0 +1,14 @@
+{
+  "chrome": {
+    "rating": 4.94,
+    "ratings": 72,
+    "users": 300000,
+    "checked": "2026-11-27"
+  },
+  "firefox": {
+    "users": 11286,
+    "rating": 4.83,
+    "ratings": 12,
+    "checked": "2026-11-27"
+  }
+}

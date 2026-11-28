@@ -13,7 +13,9 @@ sitemap.xml.
 The repository's stars, forks and open issues are read from GitHub's API while building (with
 GITHUB_TOKEN when set), so visitors' browsers never call GitHub; offline, the numbers are left
 out. Every page carries the Statcounter visit counter; MDM_SITE_NO_STATS=1 leaves it out of a
-local build so previews aren't counted.
+local build so previews aren't counted. The browser stores' users and ratings, and the site's
+own star ratings, are read again too (tallies.py), the last known ones kept in
+website/content/stores.json and ratings.json for a build that can't read them.
 
 Needs: pip install markdown
 """
@@ -36,7 +38,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import barcode  # noqa: E402
 import contributors  # noqa: E402  (tools/contributors.py: the people the site thanks)
+import vitrine  # noqa: E402  (tools/website/vitrine.py: the lightbox and dialogs, website/vitrine/)
 import sitei18n  # noqa: E402
+import tallies  # noqa: E402  (tools/website/tallies.py: the stores' figures and our own ratings)
+import pagemd  # noqa: E402  (tools/website/pagemd.py: each page as Markdown)
+import agents  # noqa: E402  (tools/website/agents.py: robots.txt, the API catalog, the MCP server card)
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "website"
@@ -53,12 +59,25 @@ CWS = "https://chromewebstore.google.com/detail/mister-download-manager/ejoleppd
 # The creator's GitHub Sponsors page: the header, the footer and the home page's Support MDM
 # (the app's Help menu and About, the extension's popup and .github/FUNDING.yml point there too).
 SPONSORS = "https://github.com/sponsors/anefzaoui"
+# Our own star ratings (website/ratings/: a Cloudflare Worker, set up as its README.md says): the
+# Worker's address and the site's Turnstile key, both public. Empty until the Worker is deployed:
+# the site then shows no rating widget and gives no rating in its structured data.
+# MDM_RATINGS_API and MDM_TURNSTILE_SITEKEY stand in for them to try a local Worker (`npm run
+# dev`), whose test ratings are then never written to website/content/ratings.json.
+RATINGS_API_LIVE = "https://ratings.misterdownloadmanager.com/api/ratings"
+TURNSTILE_SITEKEY_LIVE = "0x4AAAAAAGPdSmAxeZS1XKuZ"
+RATINGS_API = os.environ.get("MDM_RATINGS_API", RATINGS_API_LIVE)
+# The same Worker's live figures for the home page's tallies (website/ratings/src/stats.js: the
+# downloads from GitHub, the add-on's users); MDM_STATS_API stands in for it (a local Worker), "" for none.
+STATS_API_LIVE = "https://ratings.misterdownloadmanager.com/api/stats"
+STATS_API = os.environ.get("MDM_STATS_API", STATS_API_LIVE)
+TURNSTILE_SITEKEY = os.environ.get("MDM_TURNSTILE_SITEKEY", TURNSTILE_SITEKEY_LIVE)
 NAME = "Mister Download Manager"
 # The next release, as the site announces it. What is in the source but not in a download yet
 # says "Coming with version <this>" (coming_banner(): the feature pages, the Themes page, the
 # features' tiles), shown for a feature whose `since` is this version or later. At that release
 # set it to "" and every banner goes at once; a published release at or past it hides them too.
-UPCOMING = "0.5.2"
+UPCOMING = "0.6.0"
 CARGO_VERSION = re.search(r'(?m)^version\s*=\s*"([^"]+)"', (ROOT / "Cargo.toml").read_text("utf-8")).group(1)
 
 
@@ -112,7 +131,7 @@ def setup_size() -> str:
 
 def published(tail: str) -> bool:
     """Whether the latest published release has MisterDownloadManager-<version>-<tail> (the
-    Windows on ARM, 32-bit Windows and Linux on ARM files come with the release after 0.5.1)."""
+    Windows on ARM, 32-bit Windows and Linux on ARM files come from version 0.6.0)."""
     name = f"MisterDownloadManager-{VERSION}-{tail}"
     return any(a.get("name") == name for a in LATEST.get("assets", []))
 
@@ -162,7 +181,6 @@ FILES = {
     "rpm_arm64": f"{RELEASE}-linux-arm64.rpm",
     "tar_arm64": f"{RELEASE}-linux-arm64.tar.gz",
     "chromium": f"{RELEASE}-extension-chromium.zip",
-    "firefox": f"{RELEASE}-extension-firefox.xpi",
     "sums": f"{REPO}/releases/download/v{VERSION}/SHA256SUMS.txt",
     "sums_sig": f"{REPO}/releases/download/v{VERSION}/SHA256SUMS.txt.sig",
 }
@@ -263,9 +281,10 @@ PILE_TIERS = [(0, 7), (561, 11), (1200, 15)]
 def crew_pile() -> str:
     """The home page's thanks, on the board beside the hero's label (under the window; after the
     label on a phone): "Made possible by these amazing humans", a row of round photos, overlapping,
-    and "+N" for the ones the row has no room for."""
+    and "+N" for the ones the row has no room for; then the tallies (what they made)."""
     if not CREW:
-        return ""
+        board = tallies_board()
+        return f'<div class="parcel-crew">\n          {board}\n        </div>' if board else ""
     n = len(CREW)
     shown = max(cap for _, cap in PILE_TIERS)
     # "+N" for each width where the row is full: its count there, and only there.
@@ -277,11 +296,63 @@ def crew_pile() -> str:
           <p class="crew-title" id="crew-title">Made possible by these amazing humans</p>
           <ul class="faces pile {full}" style="--face: 44px" role="list" aria-labelledby="crew-title">{"".join(face(p, 44) for p in CREW[:shown])}{more_li}</ul>
           <p class="crew-fine">{people_count(n)} who sent a pull request, reported a problem or joined a conversation on GitHub. <a href="/contributors.html">Meet them all</a></p>
+          {tallies_board()}
         </div>"""
 
 
 def esc(s: str) -> str:
     return html.escape(s, quote=True)
+
+
+# The tallies under the crew: split-flap counters of the downloads from GitHub and the browser add-on's
+# users (styles.css .tallies, main.js). The build bakes in the latest figures it could read
+# (tallies.py: DOWNLOADS, STORES), so without scripts, or with the Worker down, they show those;
+# main.js flips them up from zero once in view, to the Worker's live figures (STATS_API) when it
+# answers in time, else to these. Each figure: the source(s) it adds up (the Worker's names).
+TALLIES = [
+    ("downloads", ("downloads",), "Downloads"),
+    ("addon", ("chrome", "firefox"), "Browser add-on users"),
+]
+
+
+def baked_figures() -> dict:
+    """{source: {value, fetched}} as the Worker answers, from the figures this build read."""
+    out = {}
+    if DOWNLOADS.get("total"):
+        out["downloads"] = {"value": DOWNLOADS["total"], "fetched": DOWNLOADS.get("checked", "")}
+    for key in ("chrome", "firefox"):
+        s = STORES.get(key) or {}
+        if s.get("users"):
+            out[key] = {"value": s["users"], "fetched": s.get("checked", "")}
+    return out
+
+
+def flap_tiles(n: int) -> str:
+    """The figure as the board shows it at rest, English digits (main.js writes it the page
+    language's way): a paper tile per digit, the separators between them on the board."""
+    return "".join(f'<span class="flap"><span class="flap-face">{c}</span></span>' if c.isdigit()
+                   else f'<span class="flap-sep">{c}</span>' for c in f"{n:,}")
+
+
+def tallies_board() -> str:
+    baked = baked_figures()
+    rows = []
+    for key, sources, name in TALLIES:
+        if not all(src in baked for src in sources):
+            continue
+        n = sum(baked[src]["value"] for src in sources)
+        rows.append(f'<div class="tally" data-sum="{" ".join(sources)}"><dt>{name}</dt>'
+                    f'<dd><span class="sr-only" translate="no" data-tally-text>{n:,}</span>'
+                    f'<span class="flaps" aria-hidden="true" translate="no" dir="ltr">{flap_tiles(n)}</span></dd></div>')
+    if not rows:
+        return ""
+    days = sorted(v["fetched"][:10] for v in baked.values() if v.get("fetched"))
+    day = days[0] if days else TODAY
+    data = esc(json.dumps(baked, separators=(",", ":")))
+    return (f'<div class="tallies-board" data-tallies data-api="{esc(STATS_API)}" data-baked="{data}">'
+            f'<dl class="tallies">{"".join(rows)}</dl>'
+            f'<p class="tallies-fine">From GitHub, the Chrome Web Store and Firefox Add-ons. '
+            f'As of <time datetime="{day}" translate="no" dir="ltr" data-tally-day>{day}</time></p></div>')
 
 
 def github_slug(text: str, separator: str = "-") -> str:
@@ -435,9 +506,80 @@ def cws_button(extra_class: str = "") -> str:
             '<img src="/assets/browsers/chrome.svg" width="22" height="22" alt=""> Add to Chrome</a>')
 
 
+# The stores' users and ratings (tallies.stores(), read at every build; the last known when a
+# store can't be read): {"chrome": {users, rating, ratings, checked}, "firefox": {...}}.
+STORES: dict[str, dict] = {}
+# The site's own ratings (tallies.ratings()): {average, count, distribution, checked}.
+RATINGS: dict = {}
+# GitHub's downloads (tallies.downloads(), read at every build): {total, checked}.
+DOWNLOADS: dict = {}
+
+
+def num(value: float, dec: int = 0, plus: bool = False) -> str:
+    """A number for people: kept out of the text to translate (one text for every value) and
+    written the page language's way by main.js (data-num); English digits without scripts."""
+    attrs = f' data-num="{value}"' + (f' data-dec="{dec}"' if dec else "") + (" data-plus" if plus else "")
+    return f'<span class="num" translate="no"{attrs}>{value:,.{dec}f}{"+" if plus else ""}</span>'
+
+
+def floor_figure(n: int, digits: int = 2) -> int:
+    """`n` rounded down to its first `digits` digits (8,353 -> 8,300): what "8,300+" promises."""
+    if n < 10 ** digits:
+        return n
+    step = 10 ** (len(str(n)) - digits)
+    return n // step * step
+
+
+def stars(value: float, cls: str = "") -> str:
+    """Five stars filled to `value` out of 5, in ink: empty ones tinted, the filled ones over them,
+    clipped from the start side (styles.css .stars; right to left too). For the eye only."""
+    one = '<svg viewBox="0 0 24 24"><use href="#i-star"/></svg>'
+    fill = max(0.0, min(100.0, value / 5 * 100))
+    return (f'<span class="stars{" " + cls if cls else ""}" style="--fill: {fill:.1f}%" aria-hidden="true" translate="no">'
+            f'<span class="stars-row">{one * 5}</span><span class="stars-row stars-on">{one * 5}</span></span>')
+
+
+def ratings_count(n: int) -> str:
+    """"65 ratings", the number kept out of the text to translate."""
+    return f'{num(n)} {"rating" if n == 1 else "ratings"}'
+
+
+def store_score(key: str) -> str:
+    """A store's rating and users under its button, linked to its listing: "4.9 · 65 ratings ·
+    200,000+ users" behind the stars, as the store showed them on the day `checked`."""
+    s = STORES.get(key) or {}
+    if not s:
+        return ""
+    href = CWS if key == "chrome" else AMO
+    users = f'{num(floor_figure(s["users"]), plus=True)} {"users" if key == "chrome" else "daily users"}'
+    rating = (f'{stars(s["rating"])}<b>{num(round(s["rating"], 1), 1)}</b><span class="sr-only"> out of 5, </span>'
+              if s["ratings"] else "")
+    return (f'<a class="store-score" href="{href}">{rating}'
+            f'<span class="store-score-fine">{ratings_count(s["ratings"])} · {users}</span></a>')
+
+
+def stores_checked() -> str:
+    """The day the stores' figures shown were read (the older of the two)."""
+    days = sorted(s.get("checked", "") for s in STORES.values() if s.get("checked"))
+    return days[0] if days else ""
+
+
+def store_pick(key: str) -> str:
+    """A store's button with its rating and users under it."""
+    button = cws_button() if key == "chrome" else amo_button()
+    return f'<div class="store-pick">{button}{store_score(key)}</div>'
+
+
+def stores_asof() -> str:
+    day = stores_checked()
+    return (f'<p class="store-asof">Ratings and users as the stores showed them on '
+            f'<time datetime="{day}" translate="no">{day}</time></p>' if day else "")
+
+
 def store_buttons() -> str:
-    """Both stores' buttons side by side: Firefox's, then the Chrome Web Store's."""
-    return f'<span class="store-btns">{amo_button()}{cws_button()}</span>'
+    """Both stores' buttons side by side, each with its rating and users: Firefox's, then the
+    Chrome Web Store's; the day the figures were read under them."""
+    return f'<div class="store-set"><div class="store-btns">{store_pick("firefox")}{store_pick("chrome")}</div>{stores_asof()}</div>'
 
 
 def header(section: str = "") -> str:
@@ -557,6 +699,7 @@ def footer() -> str:
             <li><a href="/contributors.html">Contributors</a></li>
             <li><a href="/press.html">Press and mentions</a></li>
             <li><a href="/news.xml">News feed</a></li>
+            <li><a href="/agents.html">For AI tools and agents</a></li>
           </ul>
         </div>
         <div>
@@ -627,8 +770,13 @@ def head(path: str, title: str, desc: str, *, jsonld: list | None = None, og_typ
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
   <link rel="alternate" type="application/atom+xml" title="{NAME} news" href="/news.xml">
+  <link rel="stylesheet" href="/vitrine/vitrine.css">
+  <link rel="stylesheet" href="/vitrine/vitrine-modal.css">
   <link rel="stylesheet" href="/styles.css">
   {THEME_SCRIPT}
+  <script src="/vitrine/vitrine-core.js" defer></script>
+  <script src="/vitrine/vitrine-modal.js" defer></script>
+  <script src="/vitrine/vitrine.js" defer></script>
   <script src="/main.js" defer></script>{ld}{extra}"""
 
 
@@ -825,11 +973,13 @@ def dark_of(name: str) -> str | None:
 IMG = re.compile(r'<img\b([^>]*?)\s*/?>')
 
 
-def shot_html(attrs: str, lazy: bool) -> str:
+def shot_html(attrs: str, lazy: bool, link: bool = False) -> str:
     """A help picture as the page shows it: its real size (width and height, so nothing moves as
     it loads), lazy below the first one, and its night version beside it, the site's theme
     choosing which shows (.for-light / .for-dark, as on the home page: they follow the system's
-    choice and the header's switch alike; a hidden lazy picture isn't fetched)."""
+    choice and the header's switch alike; a hidden lazy picture isn't fetched). A figure's picture
+    (`link`) is a link to its file, so it opens big with no script as well; the lightbox (Vitrine,
+    website/vitrine/) opens it over the page instead."""
     a = dict(re.findall(r'(\w[\w-]*)="([^"]*)"', attrs))
     src = a.get("src", "")
     m = re.match(r"/help/images/([\w./-]+)$", src)
@@ -841,12 +991,18 @@ def shot_html(attrs: str, lazy: bool) -> str:
     alt = a.get("alt", "")
     load = ' loading="lazy" decoding="async"' if lazy else ' decoding="async"'
     dark = dark_of(name)
+
+    def one(cls: str, url: str, d: str, ld: str) -> str:
+        """One picture; in a link, the theme's class goes on the link."""
+        own = f' class="{cls}"' if cls and not link else ""
+        img = f'<img{own} src="{url}"{d} alt="{alt}"{ld}>'
+        return f'<a class="{("shot-link " + cls).strip()}" href="{url}">{img}</a>' if link else img
     if not dark:
-        return f'<img src="{src}"{dims} alt="{alt}"{load}>'
+        return one("", src, dims, load)
     dsize = image_size(ROOT / "docs" / "images" / dark)
     ddims = f' width="{dsize[0]}" height="{dsize[1]}"' if dsize else dims
-    return (f'<img class="for-light" src="{src}"{dims} alt="{alt}"{load}>'
-            f'<img class="for-dark" src="/help/images/{dark}"{ddims} alt="{alt}" loading="lazy" decoding="async">')
+    return (one("for-light", src, dims, load)
+            + one("for-dark", f"/help/images/{dark}", ddims, ' loading="lazy" decoding="async"'))
 
 
 def help_figures(body: str) -> str:
@@ -863,9 +1019,9 @@ def help_figures(body: str) -> str:
     its night version."""
     seen = [0]
 
-    def pic(attrs: str) -> str:
+    def pic(attrs: str, link: bool = False) -> str:
         seen[0] += 1
-        return shot_html(attrs, lazy=seen[0] > 1)
+        return shot_html(attrs, lazy=seen[0] > 1, link=link)
 
     def figure(inner: str, cls: str = "shot") -> str | None:
         m = re.fullmatch(r"\s*(?:<p>)?\s*<img\b([^>]*?)\s*/?>\s*(?:<br\s*/?>)?\s*(?:<em>((?:(?!</?p>).)*?)</em>)?\s*(?:</p>)?\s*", inner, re.S)
@@ -874,8 +1030,8 @@ def help_figures(body: str) -> str:
         cap = f"<figcaption>{m.group(2).strip()}</figcaption>" if m.group(2) else ""
         # A step reads what to do, then shows it.
         if cls == "step":
-            return f'<figure class="{cls}">{cap}{pic(m.group(1))}</figure>'
-        return f'<figure class="{cls}">{pic(m.group(1))}{cap}</figure>'
+            return f'<figure class="{cls}">{cap}{pic(m.group(1), link=True)}</figure>'
+        return f'<figure class="{cls}">{pic(m.group(1), link=True)}{cap}</figure>'
 
     def strip(m: re.Match) -> str:
         """A step strip (<!-- steps --> and a numbered list) or pictures side by side
@@ -1168,21 +1324,34 @@ def build_contributors() -> None:
 TRENDSHIFT = "https://trendshift.io/repositories/337427"
 SOURCEFORGE = "https://sourceforge.net/projects/mister-download-manager.mirror/files/"
 RELEASE_KEY = f"{REPO}/blob/main/crates/tools/keys/mdm-release.asc"
-# The figures the home page and /press.html show, as each source showed them on FIGURES_CHECKED,
-# rounded down. Read them again where they come from before changing them (and the date): the
-# Chrome Web Store listing (users, rating); the add-ons API, addons.mozilla.org/api/v5/addons/addon/
-# mister-download-manager/ (average_daily_users, ratings); GitHub's releases API, the
-# download_count of the app's own files in every release (installers, zips, .dmg, AppImage, .deb,
-# .rpm, .tar.gz: not the checksums, symbols or extensions); Trendshift's page (its placements).
+# The figures the home page and /press.html show, read at every build and rounded down: the
+# stores' from tallies.stores() (the Chrome Web Store listing; the add-ons API's
+# average_daily_users and ratings), GitHub's from tallies.downloads() (the releases API, the
+# download_count of every file of every release, as GitHub's own total and the README's badge). Trendshift's placements are with the
+# awards (AWARDS). FIGURES_CHECKED: the day /press.html's links were last checked by hand.
 FIGURES_CHECKED = "2026-11-18"
-FIGURES = [
-    # (field name, where it comes from, value, its fine print)
-    ("Chrome Web Store", CWS, "50,000+ users", "4.9 out of 5, from 43 ratings"),
-    ("Firefox Add-ons", AMO, "3,800+ daily users", "4.7 out of 5, from 7 ratings"),
-    ("GitHub Releases", f"{REPO}/releases", "280,000+ downloads", "of the app, every version together"),
-    ("Trendshift", TRENDSHIFT, "#1 in Rust",
-     'repository of the day on <time datetime="2026-11-09" translate="no">2026-11-09</time>'),
-]
+
+
+def downloads_figure() -> tuple[str, str, str, str] | None:
+    if not DOWNLOADS.get("total"):
+        return None
+    return ("GitHub Releases", f"{REPO}/releases", f'{num(floor_figure(DOWNLOADS["total"]), plus=True)} downloads',
+            "on GitHub, every version together")
+
+
+def store_figure(key: str) -> tuple[str, str, str, str] | None:
+    s = STORES.get(key)
+    if not s:
+        return None
+    name, href, users = (("Chrome Web Store", CWS, "users") if key == "chrome"
+                         else ("Firefox Add-ons", AMO, "daily users"))
+    fine = (f'{num(round(s["rating"], 1), 1)} out of 5, from {ratings_count(s["ratings"])}' if s["ratings"]
+            else "no ratings yet")
+    return name, href, f'{num(floor_figure(s["users"]), plus=True)} {users}', fine
+
+
+def figures() -> list[tuple[str, str, str, str]]:
+    return [f for f in (store_figure("chrome"), store_figure("firefox"), downloads_figure()) if f]
 # Where MDM comes from, for /press.html's "Available on": (name, link, what it is). The official
 # places first; the community's packages are made by volunteers, each checked to install the
 # release's own files (their checksums match SHA256SUMS.txt) when it was added.
@@ -1216,13 +1385,76 @@ def content_tsv(name: str) -> list[list[str]]:
 def figures_fields() -> str:
     """The stores' figures in the label's field grammar, each a link to where it was read. The
     sources' names are names (translate="no": a lone element in its block would still be sent)."""
-    return '<dl class="fields figures">' + "".join(
+    shown = figures()
+    # --n: how many there are (a store's can be missing), so the desktop row is always full.
+    return f'<dl class="fields figures" style="--n: {len(shown)}">' + "".join(
         f'<div><dt translate="no">{name}</dt><dd><a href="{esc(href)}">{value}</a><small>{fine}</small></dd></div>'
-        for name, href, value, fine in FIGURES) + "</dl>"
+        for name, href, value, fine in shown) + "</dl>"
+
+
+# Awards given to MDM, shown under the figures (home and /press.html). Only awards actually given:
+# SourceForge's badge page shows its other badges greyed out until a project earns them; Trendshift's
+# repository page lists the placements MDM reached ("achievements"), each the best it has had, and
+# when it first did (read them again there before changing them). Each award:
+#   giver, name: who gave it (a name, translate="no") and the award's name; `proper` when that name
+#     is a name too (SourceForge's "Users Love Us"), so it isn't translated;
+#   href: where it is shown; fine: its fine print (HTML), with the day it was seen or reached;
+#   seal: the giver's own badge, light and dark, copied unchanged into website/assets/badges/
+#     (SOURCES.txt says from where) and served from this site, so showing it asks no other site for
+#     anything (the privacy page lists the only outside requests);
+#   stamp: or, for a giver whose badge is a banner rather than a seal (Trendshift's), the rank as
+#     the site's own ink stamp (the rank, the list it was on), never the giver's artwork.
+SOURCEFORGE_PROJECT = "https://sourceforge.net/projects/mister-download-manager.mirror/"
+AWARDS = [
+    {"giver": "SourceForge", "name": "Users Love Us", "proper": True, "href": SOURCEFORGE_PROJECT,
+     "seal": ("/assets/badges/sourceforge-users-love-us.svg", "/assets/badges/sourceforge-users-love-us-dark.svg"),
+     "fine": 'Given by SourceForge, which keeps a copy of every release. '
+             'Seen on <time datetime="2026-11-24" translate="no">2026-11-24</time>'},
+    # trendshift.io/api/badge/trendshift/repositories/337427/{daily,weekly}[?language=Rust], checked
+    # on 2026-11-27: #1 Rust repository of the day (first on 2026-11-09) and of the week (week 46 of
+    # 2026); every language: #4 of the day (2026-11-09), #3 of the week (week 46). No monthly one.
+    {"giver": "Trendshift", "name": "#1 Rust repository of the day and of the week", "href": TRENDSHIFT,
+     "stamp": ("#1", "Rust"),
+     "fine": 'All languages together: #3 repository of the week, #4 of the day. Reached on '
+             '<time datetime="2026-11-09" translate="no">2026-11-09</time>, in week 46 of 2026'},
+]
+
+
+def awards_row() -> str:
+    """AWARDS as a ruled row of seals: the badge (a day and a night version) or the rank's stamp,
+    who gave it as the field name, the award's name as a link, its fine print. The seal repeats the
+    name's link, so it is hidden from screen readers and the keyboard. Givers are names
+    (translate="no"), and so are the awards' names that are names."""
+    def seal(a: dict) -> str:
+        if "seal" in a:
+            light, dark = a["seal"]
+            return (f'<img class="for-light-i" src="{light}" alt="" width="84" height="84" loading="lazy" decoding="async">'
+                    f'<img class="for-dark-i" src="{dark}" alt="" width="84" height="84" loading="lazy" decoding="async">')
+        rank, field = a["stamp"]
+        return f'<span class="rank-stamp" translate="no"><b>{rank}</b><span>{field}</span></span>'
+
+    def item(a: dict) -> str:
+        keep = ' translate="no"' if a.get("proper") else ""
+        return (f'<li class="award"><a class="award-seal" href="{esc(a["href"])}" tabindex="-1" aria-hidden="true">{seal(a)}</a>'
+                f'<div class="award-text"><p class="field-name" translate="no">{a["giver"]}</p>'
+                f'<p class="award-name"{keep}><a href="{esc(a["href"])}">{a["name"]}</a></p>'
+                f'<p class="award-fine">{a["fine"]}</p></div></li>')
+    items = "".join(item(a) for a in AWARDS)
+    return f'<ul class="awards" role="list">{items}</ul>' if items else ""
 
 
 def checked_on(text: str = "Checked on") -> str:
     return f'{text} <time datetime="{FIGURES_CHECKED}" translate="no">{FIGURES_CHECKED}</time>'
+
+
+def figures_dates() -> str:
+    """When the figures were read: the older of the stores' and GitHub's, each at the last build
+    that could read it."""
+    days = sorted(d for d in (stores_checked(), DOWNLOADS.get("checked", "")) if d)
+    if not days:
+        return checked_on("Figures checked on")
+    return (f'Figures as of <time datetime="{days[0]}" '
+            f'translate="no">{days[0]}</time>')
 
 
 def said_list() -> str:
@@ -1253,8 +1485,88 @@ def said_list() -> str:
 def signed_sheet() -> str:
     """The home page's proof of delivery: the stores' figures, then what people wrote."""
     return (f'<div class="sheet sheet-labelled signed-sheet"><p class="sheet-band"><b>Proof of delivery</b>'
-            f'<span>{checked_on("Figures checked on")} · quotes exact, linked to their source</span></p>'
-            f'{figures_fields()}{said_list()}</div>')
+            f'<span>{figures_dates()} · quotes exact, linked to their source</span></p>'
+            f'{figures_fields()}{awards_row()}{said_list()}</div>')
+
+
+# ---- Our own star ratings: the widget (website/rate.js) and its numbers ---------------------------
+
+def ratings_on() -> bool:
+    """Whether the site takes ratings: the Worker is deployed and the site knows its Turnstile key."""
+    return bool(RATINGS_API and TURNSTILE_SITEKEY)
+
+
+STAR_WORDS = ["Poor", "Fair", "Good", "Very good", "Excellent"]
+
+
+def rate_sheet() -> str:
+    """Visitors rate MDM from one to five stars (<!--@rate-->): the average, how many, how they
+    rated (5 to 1, as bars) and the visitor's own pick, a radio group rate.js sends to the Worker
+    with a Turnstile token; picking again changes the visitor's rating. The numbers are this
+    build's (or the last known), so they show without scripts and match the structured data;
+    rate.js reads them again when the sheet comes near. Nothing without the Worker (ratings_on)."""
+    if not ratings_on():
+        return ""
+    r = RATINGS
+    dist = r.get("distribution") or {}
+    count = int(r.get("count") or 0)
+    avg = float(r.get("average") or 0)
+    top = max([int(dist.get(str(s), 0)) for s in range(1, 6)] + [1])
+    star = '<svg class="rate-key-star" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"/></svg>'
+    bars = "".join(
+        f'<li data-stars="{s}"><span class="rate-key" aria-hidden="true"><span translate="no">{s}</span>{star}</span>'
+        f'<span class="sr-only">{s} {"star" if s == 1 else "stars"}:</span>'
+        f'<span class="rate-bar" aria-hidden="true"><span class="rate-bar-fill" style="--share: {int(dist.get(str(s), 0)) / top:.4f}"></span></span>'
+        f'<span class="rate-bar-n">{num(int(dist.get(str(s), 0)))}</span><span class="rate-you">Yours</span></li>'
+        for s in range(5, 0, -1))
+    picks = "".join(
+        f'<label class="rate-star"><input type="radio" name="mdm-rating" value="{s}">'
+        f'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"/></svg>'
+        f'<span class="sr-only">{s} {"star" if s == 1 else "stars"}, {STAR_WORDS[s - 1].lower()}</span></label>'
+        for s in range(1, 6))
+    none = " hidden" if count else ""
+    some = "" if count else " hidden"
+    return f"""<section class="sheet sheet-labelled rate-sheet" id="rate" aria-labelledby="rate-title" data-rate data-api="{esc(RATINGS_API)}" data-sitekey="{esc(TURNSTILE_SITEKEY)}">
+          <h3 class="sheet-band" id="rate-title"><b>Rate it yourself</b><span>Ratings given on this site, one per visitor</span></h3>
+          <div class="rate-body">
+            <div class="rate-score">
+              <p class="field-name">Average</p>
+              <div class="rate-score-in"{some} data-rate-some>
+                <p class="rate-avg"><span data-rate-avg>{num(round(avg, 1), 1)}</span><span class="rate-of">out of 5</span></p>
+                {stars(avg, "rate-stars-avg")}
+                <p class="rate-count" data-rate-count>{ratings_count(count)}</p>
+              </div>
+              <p class="rate-none"{none} data-rate-none>No ratings yet. Yours can be the first.</p>
+            </div>
+            <div class="rate-dist">
+              <p class="field-name" id="rate-dist-title">How people rated it</p>
+              <ol class="rate-bars" role="list" aria-labelledby="rate-dist-title" data-rate-bars>{bars}</ol>
+            </div>
+            <fieldset class="rate-pick" data-rate-pick aria-describedby="rate-hint">
+              <legend class="field-name">Your rating</legend>
+              <p class="rate-noscript">Rating needs JavaScript. The numbers here are from this page's last update.</p>
+              <div class="rate-stars" data-rate-stars>{picks}</div>
+              <p class="rate-word" data-rate-word aria-hidden="true">From one star to five</p>
+              <p class="rate-hint" id="rate-hint">One rating per visitor: pick again any time to change yours.</p>
+              <button type="button" class="rate-remove" data-rate-remove hidden>Remove my rating</button>
+              <p class="rate-status" data-rate-status role="status" aria-live="polite"></p>
+              <div class="rate-check" data-rate-check></div>
+              <p class="rate-stamp" aria-hidden="true">Thank you</p>
+            </fieldset>
+          </div>
+        </section>
+        <script src="/rate.js" defer></script>"""
+
+
+def rating_ld() -> dict | None:
+    """schema.org's AggregateRating for the SoftwareApplication: our own ratings only (never the
+    stores': Google doesn't take ratings gathered on other sites), and only once there is one.
+    The page that carries it shows the same numbers (rate_sheet)."""
+    count = int(RATINGS.get("count") or 0)
+    if not ratings_on() or count < 1:
+        return None
+    return {"@type": "AggregateRating", "ratingValue": round(float(RATINGS["average"]), 1),
+            "ratingCount": count, "bestRating": 5, "worstRating": 1}
 
 
 def press_groups(rows: list[list[str]]) -> str:
@@ -1301,8 +1613,9 @@ def build_press() -> None:
     body = f"""{page_head("Press and mentions", lede, trail, fine)}
     <div class="wrap press-page">
       <section class="sheet sheet-labelled press-sheet" aria-labelledby="figures-title">
-        <h2 class="sheet-band" id="figures-title"><b>In figures</b><span>{checked_on()}, rounded down</span></h2>
+        <h2 class="sheet-band" id="figures-title"><b>In figures</b><span>{figures_dates()}, rounded down</span></h2>
         {figures_fields()}
+        {awards_row()}
       </section>
       <section class="sheet sheet-labelled press-sheet" aria-labelledby="articles-title">
         <h2 class="sheet-band" id="articles-title"><b>Articles and reviews</b><span>{len(articles)}, newest first in each language</span></h2>
@@ -1511,8 +1824,13 @@ def fill(text: str) -> str:
     for k in ("stars", "forks", "issues", "watchers"):
         text = text.replace("{{" + k.upper() + "}}", STATS.get(k, "–"))
     text = text.replace("<!--@split-->", split_button()).replace("<!--@gh-->", gh_pill("btn btn-ghost btn-big gh-big"))
-    text = text.replace("<!--@stores-->", store_buttons()).replace("<!--@amo-->", amo_button())
-    text = text.replace("<!--@cws-->", cws_button())
+    text = text.replace("<!--@stores-->", store_buttons()).replace("<!--@amo-->", store_pick("firefox"))
+    text = text.replace("<!--@cws-->", store_pick("chrome")).replace("<!--@stores-asof-->", stores_asof())
+    # Our own rating in the structured data only where the page shows it (rate_sheet).
+    software_ld = dict(SOFTWARE_LD)
+    if "<!--@rate-->" in text and rating_ld():
+        software_ld["aggregateRating"] = rating_ld()
+    text = text.replace("<!--@rate-->", rate_sheet())
     text = text.replace("{{AMO}}", AMO).replace("{{CWS}}", CWS)
     if "<!--@features-->" in text:
         text = text.replace("<!--@features-->", manifest(feature_list()))
@@ -1520,7 +1838,7 @@ def fill(text: str) -> str:
     text = text.replace("<!--@crew-->", crew_pile()).replace("<!--@signed-->", signed_sheet())
     text = text.replace("<!--@fields-->", waybill_fields()).replace("<!--@barcode-->", barcode.svg(f"MDM {VERSION}"))
     return (text.replace("{{VERSION}}", VERSION).replace("{{REPO}}", REPO).replace("{{SITE}}", SITE)
-            .replace("{{SPONSORS}}", SPONSORS).replace("{{RELEASE_KEY}}", RELEASE_KEY).replace("{{SOURCEFORGE}}", SOURCEFORGE).replace("{{SOFTWARE_LD}}", json.dumps(SOFTWARE_LD, ensure_ascii=False, separators=(",", ":"))))
+            .replace("{{SPONSORS}}", SPONSORS).replace("{{RELEASE_KEY}}", RELEASE_KEY).replace("{{SOURCEFORGE}}", SOURCEFORGE).replace("{{SOFTWARE_LD}}", json.dumps(software_ld, ensure_ascii=False, separators=(",", ":"))))
 
 
 def build_templated(name: str, path: str, section: str, priority: str) -> None:
@@ -1905,9 +2223,14 @@ def copy_static() -> None:
     for old in OUT.iterdir():
         shutil.rmtree(old) if old.is_dir() else old.unlink()
     for item in WEB.iterdir():
-        if item.name in ("content",) or item.suffix == ".html":
+        # content/: the pages' sources; ratings/ and markdown/: the site's Workers, deployed on
+        # their own.
+        if item.name in ("content", "ratings", "markdown") or item.suffix == ".html":
             continue
-        if item.is_dir():
+        if item.name == "vitrine":
+            # Vitrine's scripts and stylesheets; its lock file stays home.
+            shutil.copytree(item, OUT / item.name, ignore=shutil.ignore_patterns("*.json"))
+        elif item.is_dir():
             shutil.copytree(item, OUT / item.name)
         else:
             shutil.copy2(item, OUT / item.name)
@@ -1927,11 +2250,11 @@ def copy_static() -> None:
 
 
 def bust_caches() -> None:
-    """Every page asks for /styles.css, /main.js and /bench.js by their content hash, so a
-    browser never pairs a new page with an old cached stylesheet."""
+    """Every page asks for /styles.css, /main.js, /bench.js and Vitrine's files by their content
+    hash, so a browser never pairs a new page with an old cached stylesheet."""
     import hashlib
     tags = {}
-    for name in ("styles.css", "main.js", "bench.js"):
+    for name in ("styles.css", "main.js", "bench.js", "rate.js") + tuple(f"vitrine/{n}" for n in vitrine.FILES):
         tags[name] = hashlib.sha256((OUT / name).read_bytes()).hexdigest()[:10]
     for page in OUT.rglob("*.html"):
         text = page.read_text("utf-8")
@@ -1942,15 +2265,58 @@ def bust_caches() -> None:
             page.write_text(new, "utf-8", newline="\n")
 
 
+def markdown_twins() -> int:
+    """Every page, in every language, gets its Markdown beside it (pagemd.twin(): /x.html ->
+    /x.md, /x/ -> /x/index.md) and names it in its <head>. The help pages' are their source
+    (build_help); the others are made from the built page. website/markdown/ is the Worker that
+    can answer `Accept: text/markdown` with them."""
+    made = 0
+    for page in sorted(OUT.rglob("*.html")):
+        rel = page.relative_to(OUT).as_posix()
+        if rel == "404.html" or rel.endswith("/404.html"):
+            continue
+        text = page.read_text("utf-8")
+        if '<meta name="robots" content="noindex">' in text:
+            continue
+        path = "/" + (rel[: -len("index.html")] if rel == "index.html" or rel.endswith("/index.html") else rel)
+        twin = pagemd.twin(path)
+        if not twin:
+            continue
+        target = OUT / twin.lstrip("/")
+        if not target.is_file():
+            target.write_text(pagemd.to_markdown(text, SITE + path), "utf-8", newline="\n")
+            made += 1
+        # The page's own twin, in its own language (a translated help page came with the English one).
+        new = re.sub(r'(<link rel="alternate" type="text/markdown" href=")[^"]*(">)', rf"\g<1>{twin}\g<2>", text, count=1)
+        if 'type="text/markdown"' not in new and "</head>" in new:
+            new = new.replace("</head>", f'  <link rel="alternate" type="text/markdown" href="{twin}">\n</head>', 1)
+        if new != text:
+            page.write_text(new, "utf-8", newline="\n")
+    return made
+
+
 def finish(available: dict[str, list[str]]) -> None:
     bust_caches()
+    markdown_twins()
     # One sitemap per language under an index, each page with its languages (sitei18n).
     sitei18n.sitemaps(OUT, SITE, PAGES, available, TODAY)
-    (OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITE}/sitemap.xml\n", "utf-8")
+    # For AI tools and agents (agents.py, website/content/agents.md): robots.txt with Content
+    # Signals, /.well-known/api-catalog, /.well-known/mcp/server-card.json.
+    (OUT / "robots.txt").write_text(agents.robots(SITE), "utf-8")
+    agents.write(OUT, SITE, REPO, VERSION, ROOT, ratings_on())
 
 
 def main() -> None:
+    # The lightbox and dialogs are Vitrine (anefzaoui/vitrine, anefzaoui/vitrine-modal), vendored in
+    # website/vitrine/ at the commits vitrine.lock.json pins: an edited copy is refused here.
+    bad = vitrine.problems()
+    if bad:
+        sys.exit("website/vitrine/ doesn't match vitrine.lock.json (change Vitrine upstream, then "
+                 "`python tools/website/vitrine.py fetch`):\n  " + "\n  ".join(bad))
     STATS.update(repo_stats())
+    STORES.update(tallies.stores())
+    DOWNLOADS.update(tallies.downloads())
+    RATINGS.update(tallies.ratings(RATINGS_API, save=RATINGS_API == RATINGS_API_LIVE))
     load_crew()
     copy_static()
     build_templated("index.html", "/", "home", "1.0")

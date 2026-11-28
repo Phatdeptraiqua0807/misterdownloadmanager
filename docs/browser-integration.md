@@ -13,7 +13,7 @@ Browsers built on them work too: Chromium and Helium take the extension as Chrom
 Browser integration has two parts: a small helper program that the browser talks to, and the extension itself.
 
 1. Install MDM with the setup and keep **Set up browser integration (Chrome, Edge, Brave, Firefox)** ticked. This registers the helper. (The portable copy can't do this; see [Portable mode](portable.md).) On Linux and macOS MDM registers it itself, each time it starts, for the browsers installed then.
-2. Add the extension to each browser you use, as below: Firefox from its add-ons store, the others from the Chrome Web Store. Until a browser's extension has reached MDM, MDM's **Add Mister Download Manager to your browser** window opens at each start: it lists the browsers it found, and **Add the extension** opens the store's page in that browser. **Install it by hand** opens the steps for loading it without the store; **Don't ask again** stops the window.
+2. Add the extension to each browser you use, as below: Firefox from its add-ons store, the others from the Chrome Web Store. On the first start this is a step of the setup window. Until a browser's extension has reached MDM, MDM's **Add Mister Download Manager to your browser** window opens at each later start: it lists the browsers it found, and **Add the extension** opens the store's page in that browser. **Install it by hand** opens the steps for loading it without the store; **Don't ask again** stops the window.
 
 ![Add Mister Download Manager to your browser: each browser found, with a button to its store page](images/help/browser-offer.webp)
 *MDM's own window opens each browser's store page for you.*
@@ -21,6 +21,8 @@ Browser integration has two parts: a small helper program that the browser talks
 ### Firefox
 
 Firefox 140 or later is needed. Install the add-on from its page on addons.mozilla.org, [Mister Download Manager](https://addons.mozilla.org/firefox/addon/mister-download-manager/): click **Add to Firefox**. Firefox keeps it updated. Zen and LibreWolf install it from the same page. (MDM's **Add Mister Download Manager to your browser** window opens that page for you.)
+
+For developers, Firefox can also load the add-on by hand: in `about:debugging`, **This Firefox → Load Temporary Add-on...**, choose `mdm-firefox.xpi`, which comes with MDM: in the `extension` folder where it is installed on Windows (as below), in `/usr/share/misterdownloadmanager` from the Linux packages. Firefox keeps that copy only until it restarts, and it doesn't update itself; its toolbar button's popup says so. The add-on from addons.mozilla.org is the one to use.
 
 ### Chrome, Edge, Brave, Opera and Vivaldi
 
@@ -96,7 +98,7 @@ When MDM takes a download, the browser's own copy is cancelled and removed from 
 3. ![Download complete, with Open, Open with..., Open folder and Close](images/help/catch-complete.webp)
    *Download complete: Open the file, or Open folder.*
 
-Downloads from a private window use that window's cookies, never the normal ones, and aren't kept in MDM's list after it closes, unless you tick **Options → General → Keep private-window downloads in the list**: then they are saved like any other and survive a restart (their cookies are never saved).
+Downloads from a private window use that window's cookies, never the normal ones, and are kept in MDM's list like any other, so they are still there after a restart (their cookies are never saved). A small mask before a download's status marks it as a private window's; its tip says whether the list keeps it. To keep them in memory only, as the browser keeps its private history, untick **Options → General → Keep private-window downloads in the list**: then they are gone from the list when MDM closes.
 
 Files MDM downloads from the browser are marked as coming from the internet, as the browser marks its own: Windows checks a program with SmartScreen before it runs and Office opens a document in Protected View. Like the browser, MDM leaves the mark out when Windows' Group Policy **Do not preserve zone information in file attachments** is on; [Options → Save to](options.md#save-to) can turn it off for MDM alone.
 
@@ -108,12 +110,32 @@ A page with a PDF viewer of its own (its own page numbers, zoom and buttons, whi
 
 ## The toolbar button
 
-The extension's button shows whether the browser reaches MDM. A red **!** means it doesn't; click the button to see why, and **How to fix it** opens the matching section of [The browser and MDM aren't connected](browser-help.md). The button also:
+The extension's button shows whether the browser reaches MDM. A red **!** means it doesn't; click the button to see why, and **How to fix it** opens the matching section of [The browser and MDM aren't connected](browser-help.md). While MDM downloads, the button shows how many downloads are running, in blue; **II** means taking downloads is paused. Its popup says under MDM's name whether it is connected, and to which version; the gear opens MDM's **Options**. It has three tabs:
 
-- **Take downloads from this browser**: untick it to pause, and every download stays with the browser until you tick it again.
-- **Never take downloads from** the current site: adds it to MDM's excluded sites. The popup then says **Downloads from** the site **stay with the browser**, with **Undo** to take it off the list again; it says the same whenever you open it on that site.
-- **Open Mister Download Manager** and **Options...**.
-- **Media on this page**: what the page has loaded that MDM can download (see below).
+- **Downloads**: MDM's newest downloads (see [Recent downloads](#recent-downloads), below).
+- **This page**: **Media on this page**, what the page has loaded that MDM can download (see below), **Images on this page** ([below](#images-on-this-page)), and **Never take downloads from** the current site, a switch: on, the site goes on MDM's excluded sites and the popup says **Downloads from** the site **stay with the browser**, whenever you open it there; off takes it off the list again. A site that a pattern of your own in Options excludes (`*.example.com`) shows the switch on, and greyed: Options holds it.
+- **Settings**: **Take downloads from this browser** (off pauses: every download stays with the browser until you turn it on again), the browser's proxy (see below), **Hide the download button in full screen**, **Send downloads to** (this computer or another MDM, see [Remote control](remote-control.md)), **Options...** and **Open Mister Download Manager**.
+
+### Recent downloads
+
+**Downloads** lists MDM's newest downloads, newest first, and keeps them up to date while the popup is open: each with your system's own icon for its file type (as Explorer, Finder or your file manager shows it), its size and what it is doing. A running download shows a progress bar, its speed and the time left; a finished one when it finished; a failed one why; a finished one whose file was deleted or moved since says so. The search box finds downloads by any words of their name or address, and **All**, **Running**, **Done** and **Failed** show only those (each with how many there are). The popup shows the newest 60 that match; MDM's own window lists them all.
+
+Point at a download (or reach it with the keyboard) for **Show in folder** and **Pause** or **Resume**. Click a finished file's name to open it. Its **⋯** menu has the rest:
+
+- **Open**, **Show in folder**: as in MDM; the program or folder opens in front of the browser.
+- **Copy file**: the file itself goes on the clipboard, as your file manager's Copy puts it. Paste it into a folder, a chat, an e-mail, or a web page's upload box (browsers take pasted files).
+- **Share...**: your system's share sheet with the file (Windows 10 and 11, macOS), at any size. Linux has no standard share sheet, so Share isn't offered there: use **Copy file** or **Show in folder**.
+- **Copy link**: the download's address.
+- **Download again**: from the start (a file; videos and torrents have their own way in MDM).
+- **Remove from list** (the file stays) and **Delete file...**, which asks first: the file is deleted from your computer, which can't be undone.
+
+**Clear finished** takes every finished download off the list; their files stay where they are. When MDM isn't running, the tab says so, with a button to start it.
+
+A popup can't drag a file out of the browser into another program or a web page (browsers don't let an add-on's popup carry a real file on a drag), so **Copy file** and **Show in folder** do that job.
+
+When downloads go to another MDM (a server), the list is that server's: **Pause**, **Resume**, **Remove from list** and **Copy link** work, and the buttons that need the file on this computer (open it, its folder, copy, share, delete) aren't shown; a line at the top says so.
+
+On Linux, **Copy file** works in X11 sessions and in Wayland sessions with XWayland (GNOME, KDE and most others have it): MDM keeps the file on the clipboard until something else is copied.
 
 ## A VPN or proxy extension
 
@@ -173,11 +195,42 @@ This needs nothing more from you: the extension already sees what the browser do
 to hand downloads over. What it notes stays in the browser's memory and is forgotten when the
 browser closes.
 
+## Images on this page
+
+To download a gallery, or every picture of a page, open the toolbar button's **This page** tab and
+click **Find images**. Nothing is looked for until you click it. The extension finds:
+
+- each picture the page shows, at the largest size the page lists for it: a picture offered in
+  several sizes (a `srcset`, a `<picture>` with its sources, `1x` and `2x`) is found once, at its
+  largest, not at the size the page happens to show;
+- the picture a page loads only when you scroll to it (its `data-src` or `data-srcset`), beside
+  the placeholder it shows until then;
+- links that go straight to a picture, such as a thumbnail linking to its full size.
+
+Each address is found once, in the page and in its frames, as a full address. Pictures written
+into the page itself (`data:` addresses) and those a script made (`blob:`) aren't files a server
+has, so they're left out. Background pictures set by a page's styles aren't looked for.
+
+Then choose which to send:
+
+- **At least** a width and a height, in pixels, to leave out icons and thumbnails. A picture whose
+  size the page doesn't give (one not loaded yet, one only linked to) is kept, and the line under
+  the filters says how many there are.
+- A button for each type found (**JPEG**, **PNG**, **WEBP**, **GIF**, **AVIF**, **SVG**, ...,
+  **Other**), with how many of each: click one to leave that type out, again to take it back. The
+  type is what the address says (its file extension, or the format an image service names in it).
+
+**Send to Link grabber** hands the kept ones to MDM's **[Link grabber](link-grabber.md)**, the way
+**Download all links** does, with the page as their referrer and your cookies for it. Link grabber
+looks each one up for its real name and size, and you tick there the ones to download.
+
 ## Right-click: Download with Mister Download Manager
 
 Right-click a link, a video, a sound or a picture and choose **Download with Mister Download Manager**. MDM downloads it whatever its type: you asked for it, so the file types list and the excluded sites don't apply here (they only decide which downloads MDM takes over by itself). A video that plays as a stream goes to the **Download video** window with the stream its player loaded (HLS or DASH), as the [button over videos](#the-download-button-over-videos) sends it, with your cookies for the stream's server and what the browser sent with the stream (its referrer and origin, else the page as the referrer).
 
 Select part of a page and right-click it for **Download selected links with Mister Download Manager**, or right-click the page for **Download all links with Mister Download Manager**: the links open in **[Link grabber](link-grabber.md)**, sorted into packages, where you tick the ones you want. A page with tens of thousands of links works too: the extension sends a long list in parts, and Link grabber shows it once they are all in.
+
+**Download all links** also sends the pictures located on the page and in its frames (its images, each at the largest size the page lists for it, as **[Find images](#images-on-this-page)** finds them, none left out by size or type), and **Download selected links** those in the selection. Link grabber hides them while its **Hide images located on this web page** is ticked, as it is each time such a list comes: untick it to see the pictures and tick the ones you want. A link to a picture is a link and always shows, even when the same picture is also shown on the page. Background pictures set by the page's styles aren't sent.
 
 If MDM can't be reached when you choose one of these, the help page opens at the section that explains why.
 
@@ -188,7 +241,7 @@ If MDM can't be reached when you choose one of these, the help page opens at the
 
 Point at a video on a web page and a small tab appears at its top corner: MDM's logo and a green **Download video** part, an arrow for its list and **✕** to hide it on this video. It follows Windows' light or dark mode. As it appears, MDM looks the video up (when MDM is running), and the button then names the best quality it found (**1080p**, **4K**). Click it and that quality downloads at once, with only its progress window; MDM's main window stays where it is (with **Do not start downloading, only add files to the queue** on in Options, it goes in the queue instead). Clicking while MDM is still looking works too: it takes the best quality as soon as it is known. A video that plays a plain file (not a stream) needs no look-up: the button shows its picture size and downloads the file itself. When nothing could be looked up (MDM wasn't running, yt-dlp isn't installed, the page is a playlist, or you send downloads to another MDM), a click opens the **Download video from a page** window, which says why and offers what to do.
 
-It takes the video you clicked: its own file when it plays one, or the stream the player loaded (HLS or DASH), else the page. In a feed it takes the post the video sits in. When MDM finds nothing there (a feed that names no post, a post or a site yt-dlp can't read, such as Douyin's recommended videos), the button offers what the tab played for that video instead: the file or the stream whose length is the video's, never the next video the feed loaded meanwhile. When more than one could be it, it says **Can't tell which video this is** rather than guess; the toolbar button's [Media on this page](#media-on-this-page) lists what the page loaded. Embedded players work too, and your sign-in for the site, the page that embeds the player and your browser's User-Agent go with it, so videos for members, or that play only on the site that embeds them, can be downloaded. A stream goes with what the browser sent when the player asked for it, its referrer, its origin and its cookies (a player embedded from another site may have cookies the browser keeps for that page only), and MDM sends them again with each of its playlists and pieces: a site's video server that serves its own pages' players only lets MDM through as well. A video the site names (YouTube, Vimeo and the others yt-dlp reads) keeps its own title; a stream known by no title of its own (its address is only `playlist.m3u8`) is named after the page you're on, without the site's name at its end: on a page titled `A film | Example`, it's `A film.mp4`, even when the player is embedded from another site. Sound players get the button too.
+It takes the video you clicked: its own file when it plays one, or the stream the player loaded (HLS or DASH), else the page. A video that hasn't started yet, on a site yt-dlp doesn't read, has loaded no stream: the button then takes the stream address the page wrote for its player (an HLS or DASH playlist in its scripts or the player's attributes; the master playlist, else the best quality it names), on a page with one video, so you don't need to play it first. It only asks for addresses the page names. In a feed it takes the post the video sits in. When MDM finds nothing there (a feed that names no post, a post or a site yt-dlp can't read, such as Douyin's recommended videos), the button offers what the tab played for that video instead: the file or the stream whose length is the video's, never the next video the feed loaded meanwhile. When more than one could be it, it says **Can't tell which video this is** rather than guess; the toolbar button's [Media on this page](#media-on-this-page) lists what the page loaded. Embedded players work too, and your sign-in for the site, the page that embeds the player and your browser's User-Agent go with it, so videos for members, or that play only on the site that embeds them, can be downloaded. A stream goes with what the browser sent when the player asked for it, its referrer, its origin and its cookies (a player embedded from another site may have cookies the browser keeps for that page only), and MDM sends them again with each of its playlists and pieces: a site's video server that serves its own pages' players only lets MDM through as well. A video the site names (YouTube, Vimeo and the others yt-dlp reads) keeps its own title; a stream known by no title of its own (its address is only `playlist.m3u8`) is named after the page you're on, without the site's name at its end: on a page titled `A film | Example`, it's `A film.mp4`, even when the player is embedded from another site. Sound players get the button too.
 
 After a click it says what happened, in its own colour:
 
@@ -198,11 +251,11 @@ After a click it says what happened, in its own colour:
 - **Off on this site** (grey): after **Never on** the site, or when Options keep it off there. **Turn on** shows it on the site again.
 - **Protected video · can't be saved** (grey, with a lock): a copy-protected video (DRM), which no tool may save.
 
-It stays out of the way: it shows only while you move the pointer over a video (or the player has the keyboard's focus; **Tab** then moves to the button), fades 1.5 seconds after the pointer stops and at once when it leaves the video, and leaves out small videos and short muted loops (animated pictures, backgrounds). Over a preview that plays while the pointer is on a thumbnail (YouTube's home page, a search, a channel), the page stops the preview as the pointer reaches the button; the button stays where it was while the pointer is on it, and a click downloads that preview's video. Playing or pausing the video doesn't bring it back. On a video under 360 pixels wide, or where its words wouldn't fit, it is only its logo, its arrow and **✕**; with **Button size** set to **Compact** in Options (below), it is that round button on every video. In fullscreen it follows the video when the player allows it, and entering full screen leaves it out of the way until you move the pointer again.
+It stays out of the way: it shows only while you move the pointer over a video (or the player has the keyboard's focus; **Tab** then moves to the button), turns faint 1.5 seconds after the pointer stops, or a moment after it leaves the video, and goes 3 seconds later; faint, it is still there to find, and pointing at it brings it back whole. It never fades while its menu is open, and with the system's reduced motion it changes without the fade. It leaves out small videos and short muted loops (animated pictures, backgrounds). It doesn't cover the page's own buttons: when one lies under any part of its corner (a player's feedback or settings button, a thumbnail's watch-later button), it takes the next free corner and keeps it while the player shows and hides its buttons, so it stays put as you reach for it. Over a preview that plays while the pointer is on a thumbnail (YouTube's home page, a search, a channel), the page stops the preview as the pointer reaches the button; the button stays where it was while the pointer is on it, and a click downloads that preview's video. Playing or pausing the video doesn't bring it back. As installed (**Button size: Automatic** in Options, below), it is only its logo, its arrow and **✕** over a video in a feed (Facebook, X, LinkedIn, Instagram, Reddit, YouTube's home and the like) and over a small player, and the whole button, with its words, over a big player such as a watch page's; on a video under 360 pixels wide, or where its words wouldn't fit, it is always that round button. **Full** keeps its words wherever they fit; **Compact** makes it the round button on every video. In fullscreen it follows the video when the player allows it, and entering full screen leaves it out of the way until you move the pointer again.
 
-- **Its menu** (the arrow next to it, or **↓** when the button has the keyboard's focus): the video's title, length and site; **Download best** first, then one numbered line per quality under **VIDEO** and **AUDIO**, with its file type, codec, frame rate or bitrate and size (`1080p` `MP4 · AV1 · 60 fps`, as the Download video window says it), the best one marked, and **Most compatible (H.264 + AAC)** beside the resolution of the one that plays everywhere ([Choose the quality](video.md#choose-the-quality)); **All qualities and subtitles...**, which opens the **Download video from a page** window; then **Hide on this video** (**Esc**), **Never on** the site (MDM remembers the site), and **Button settings...**, which opens MDM's Options. The arrow keys move through it, **Enter** picks, **Esc** closes it.
-- **Move it**: drag it by its dots along the video's edge; while you drag, the edge and the spots it snaps to (the corners and the middle) show. It stays there on that site.
-- **Turn it off, make it smaller, or see the sites it stays off**: **Options → General → Customize MDM Download panels in browsers → Edit...**. **Button size** is **Full** as installed (its words where they fit) or **Compact** (only MDM's logo, the arrow and **✕**, on every video, as on a small one); after a click it still says what happened in words. Pages already open follow a change within a few seconds, without a reload.
+- **Its menu** (the arrow next to it, or **↓** when the button has the keyboard's focus): the video's title, length and site; its filters, when the qualities differ: **All**, **Video** (the picture with its sound) or **Audio only**, and the file type (MP4, WEBM, M4A, MP3...) or the picture's codec (AV1, VP9, H.264), kept for the site; **Download best** first (the best of what the filters keep), then one numbered line per quality under **VIDEO** and **AUDIO**, with its file type, codec, frame rate or bitrate and size (`1080p` `MP4 · AV1 · 60 fps`, as the Download video window says it), the best one marked, and **Most compatible (H.264 + AAC)** beside the resolution of the one that plays everywhere ([Choose the quality](video.md#choose-the-quality)); **All qualities and subtitles...**, which opens the **Download video from a page** window; then **Put the button back in its corner** (once you moved it on the site), **Hide on this video** (**Esc**), **Hide the download button in full screen**, **Never on** the site (MDM remembers the site), and **Button settings...**, which opens MDM's Options. The arrow keys move through it, **Enter** picks, **Esc** closes it.
+- **Move it**: drag it by its dots to any spot over the video, to another corner or edge, or outside the player, above, under or beside it (for a site that covers its player or draws its own controls where the button would be); near an edge or outside, the edge and the spots it snaps to (the corners and the middle) show. Outside the player it stays inside on that edge when the window has no room there (a player at the top of the window, full screen). It stays where you put it on that site; the menu's **Put the button back in its corner** brings it back, and the add-on's popup has **Settings → Download button over videos → Reset** for every site (its filters too).
+- **Turn it off, make it smaller, or see the sites it stays off**: **Options → General → Customize MDM Download panels in browsers → Edit...**. **Button size** has a **80%**, **100%** or **120%** scale beside it, and is **Automatic** as installed (round in a feed and over a small player, its words over a big one), **Full** (its words wherever they fit) or **Compact** (only MDM's logo, the arrow and **✕**, on every video, as on a small one); after a click it still says what happened in words. Pages already open follow a change within a few seconds, without a reload.
 
 ![The Download panels settings: the button on or off, its size, and the sites it never shows on](images/help/download-panels.webp)
 *Options → General → Edit...: turn the button off, choose its size, or list sites it never shows on.*

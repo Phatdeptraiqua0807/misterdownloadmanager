@@ -1765,7 +1765,7 @@ dependencies = [
 [[package]]
 name = "librqbit"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=c99ca4b4602e586437912bc9adecbe1111f1ee25#c99ca4b4602e586437912bc9adecbe1111f1ee25"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=ee59e8ae532d12580dba8b84670c8a23fa818c23#ee59e8ae532d12580dba8b84670c8a23fa818c23"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -1828,7 +1828,7 @@ dependencies = [
 [[package]]
 name = "librqbit-bencode"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=c99ca4b4602e586437912bc9adecbe1111f1ee25#c99ca4b4602e586437912bc9adecbe1111f1ee25"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=ee59e8ae532d12580dba8b84670c8a23fa818c23#ee59e8ae532d12580dba8b84670c8a23fa818c23"
 dependencies = [
  "anyhow",
  "arrayvec",
@@ -1844,7 +1844,7 @@ dependencies = [
 [[package]]
 name = "librqbit-buffers"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=c99ca4b4602e586437912bc9adecbe1111f1ee25#c99ca4b4602e586437912bc9adecbe1111f1ee25"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=ee59e8ae532d12580dba8b84670c8a23fa818c23#ee59e8ae532d12580dba8b84670c8a23fa818c23"
 dependencies = [
  "bytes",
  "librqbit-clone-to-owned",
@@ -1855,7 +1855,7 @@ dependencies = [
 [[package]]
 name = "librqbit-clone-to-owned"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=c99ca4b4602e586437912bc9adecbe1111f1ee25#c99ca4b4602e586437912bc9adecbe1111f1ee25"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=ee59e8ae532d12580dba8b84670c8a23fa818c23#ee59e8ae532d12580dba8b84670c8a23fa818c23"
 dependencies = [
  "bytes",
 ]
@@ -1863,7 +1863,7 @@ dependencies = [
 [[package]]
 name = "librqbit-core"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=c99ca4b4602e586437912bc9adecbe1111f1ee25#c99ca4b4602e586437912bc9adecbe1111f1ee25"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=ee59e8ae532d12580dba8b84670c8a23fa818c23#ee59e8ae532d12580dba8b84670c8a23fa818c23"
 dependencies = [
  "anyhow",
  "bytes",
@@ -1892,7 +1892,7 @@ dependencies = [
 [[package]]
 name = "librqbit-dht"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=c99ca4b4602e586437912bc9adecbe1111f1ee25#c99ca4b4602e586437912bc9adecbe1111f1ee25"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=ee59e8ae532d12580dba8b84670c8a23fa818c23#ee59e8ae532d12580dba8b84670c8a23fa818c23"
 dependencies = [
  "anyhow",
  "backon",
@@ -1939,7 +1939,7 @@ dependencies = [
 [[package]]
 name = "librqbit-lsd"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=c99ca4b4602e586437912bc9adecbe1111f1ee25#c99ca4b4602e586437912bc9adecbe1111f1ee25"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=ee59e8ae532d12580dba8b84670c8a23fa818c23#ee59e8ae532d12580dba8b84670c8a23fa818c23"
 dependencies = [
  "anyhow",
  "atoi",
@@ -1958,7 +1958,7 @@ dependencies = [
 [[package]]
 name = "librqbit-peer-protocol"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=c99ca4b4602e586437912bc9adecbe1111f1ee25#c99ca4b4602e586437912bc9adecbe1111f1ee25"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=ee59e8ae532d12580dba8b84670c8a23fa818c23#ee59e8ae532d12580dba8b84670c8a23fa818c23"
 dependencies = [
  "anyhow",
  "bitvec",
@@ -1978,7 +1978,7 @@ dependencies = [
 [[package]]
 name = "librqbit-sha1-wrapper"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=c99ca4b4602e586437912bc9adecbe1111f1ee25#c99ca4b4602e586437912bc9adecbe1111f1ee25"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=ee59e8ae532d12580dba8b84670c8a23fa818c23#ee59e8ae532d12580dba8b84670c8a23fa818c23"
 dependencies = [
  "assert_cfg",
  "aws-lc-rs",
@@ -1987,7 +1987,7 @@ dependencies = [
 [[package]]
 name = "librqbit-tracker-comms"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=c99ca4b4602e586437912bc9adecbe1111f1ee25#c99ca4b4602e586437912bc9adecbe1111f1ee25"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=ee59e8ae532d12580dba8b84670c8a23fa818c23#ee59e8ae532d12580dba8b84670c8a23fa818c23"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -2015,7 +2015,7 @@ dependencies = [
 [[package]]
 name = "librqbit-upnp"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=c99ca4b4602e586437912bc9adecbe1111f1ee25#c99ca4b4602e586437912bc9adecbe1111f1ee25"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=ee59e8ae532d12580dba8b84670c8a23fa818c23#ee59e8ae532d12580dba8b84670c8a23fa818c23"
 dependencies = [
  "anyhow",
  "bstr",
@@ -2135,6 +2135,7 @@ dependencies = [
  "core-foundation-sys",
  "craft-atomic",
  "crc32fast",
+ "flate2",
  "futures",
  "hex",
  "hickory-resolver",
@@ -2158,11 +2159,14 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-rustls",
+ "tokio-socks",
  "tokio-util",
  "tower-layer",
  "tower-service",
  "unicode-segmentation",
  "url",
+ "webpki-root-certs",
+ "webpki-roots",
  "windows-sys 0.61.2",
 ]
 
@@ -2170,6 +2174,7 @@ dependencies = [
 name = "mdm-extract"
 version = "0.5.2"
 dependencies = [
+ "crc32fast",
  "flate2",
  "lzma-rust2",
  "mdm-engine",
@@ -2213,6 +2218,7 @@ dependencies = [
  "base64",
  "bytes",
  "craft-atomic",
+ "flate2",
  "futures",
  "hex",
  "mdm-engine",
@@ -2223,6 +2229,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "socket2",
+ "tar",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
@@ -4053,6 +4061,15 @@ name = "webpki-root-certs"
 version = "1.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e49d0e65abc00c142e8f9428da991da9f1a250c39be97459901eb12b9b49f62a"
+dependencies = [
+ "rustls-pki-types",
+]
+
+[[package]]
+name = "webpki-roots"
+version = "1.0.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297"
 dependencies = [
  "rustls-pki-types",
 ]

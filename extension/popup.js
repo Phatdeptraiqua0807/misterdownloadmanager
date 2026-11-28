@@ -1,7 +1,9 @@
 // The toolbar button's popup: whether the browser reaches Mister Download Manager (and, when it
-// doesn't, a link to the help page's section for why), pausing capture, leaving the current
-// site to the browser, opening the app or its Options, and the media the tab loaded (#38), each
-// to download. background.js does the work.
+// doesn't, a link to the help page's section for why), then three tabs (#1496): Downloads (MDM's
+// newest downloads, popup-downloads.js), This page (the media the tab loaded, #38, each to
+// download; its images to Link grabber, #1781; leaving its site to the browser, #404) and Settings (pausing capture, the browser's
+// proxy, the video button in full screen, where downloads go, #157; MDM's Options). background.js
+// does the work; popup-ui.js has the shared pieces.
 const ext = globalThis.browser ?? globalThis.chrome;
 const HELP = "https://misterdownloadmanager.com/help/browser-help.html";
 // The creator's GitHub Sponsors page (the app's Help → Support MDM): a plain link, in a new tab.
@@ -10,56 +12,133 @@ const t = (key, ...subs) => ext.i18n.getMessage(key, subs) || key;
 const $ = (id) => document.getElementById(id);
 const ask = (m) => ext.runtime.sendMessage(m).catch(() => ({ ok: false }));
 const lang = ext.i18n.getUILanguage();
+const query = new URLSearchParams(location.search);
 
 document.documentElement.lang = lang;
 document.documentElement.dir = t("@@bidi_dir") === "rtl" ? "rtl" : "ltr";
 for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
 for (const el of document.querySelectorAll("[data-i18n-placeholder]")) el.placeholder = t(el.dataset.i18nPlaceholder);
+for (const el of document.querySelectorAll("[data-i18n-label]")) {
+  el.setAttribute("aria-label", t(el.dataset.i18nLabel));
+  if (el.tagName === "BUTTON") el.title = t(el.dataset.i18nLabel);
+}
+for (const el of document.querySelectorAll("[data-icon]")) el.prepend(icon(el.dataset.icon));
 $("help").href = HELP;
 $("support").href = SPONSORS;
+
+// ---- its size --------------------------------------------------------------------------------
+
+// 400 pixels wide by default (popup.css), down to the 360 or so Firefox gives a popup in its
+// overflow menu, which an add-on can't tell (it then fills that width), and up to the 800 a
+// browser allows. `?w=` sets it for the pictures.
+if (/^\d{3}$/.test(query.get("w") || "")) {
+  document.documentElement.style.setProperty("--popup-w", `${Math.min(800, Math.max(320, Number(query.get("w"))))}px`);
+}
+const firefox = typeof globalThis.browser === "object" && Boolean(ext.runtime.getBrowserInfo);
+function fitPanel() {
+  // Only where the popup's width isn't ours to choose: Firefox's fixed-width panel.
+  const narrow = firefox && window.innerWidth > 0 && window.innerWidth < document.body.offsetWidth - 2;
+  document.documentElement.classList.toggle("fit", narrow);
+}
+if (firefox) {
+  window.addEventListener("resize", fitPanel);
+  requestAnimationFrame(fitPanel);
+}
+
+// ---- a copy loaded by hand ---------------------------------------------------------------------
+
+// Says so, with the store's link for this browser (#1613, popup-ui.js installNote). Safari has no
+// management.getSelf, and its extension comes only inside the app: nothing there.
+async function showInstall() {
+  const safari = Boolean(ext.runtime.getManifest?.().browser_specific_settings?.safari);
+  const self = safari || !ext.management?.getSelf ? null : await ext.management.getSelf().catch(() => null);
+  const note = installNote(self, firefox);
+  $("by-hand").hidden = !note;
+  if (!note) return;
+  $("by-hand-text").textContent = note.text;
+  $("by-hand-store").textContent = note.link;
+  $("by-hand-store").href = note.href;
+}
+showInstall();
+
+// ---- tabs ------------------------------------------------------------------------------------
+
+const TABS = ["downloads", "page", "settings"];
+function selectTab(name, focus = false) {
+  for (const n of TABS) {
+    const on = n === name;
+    const tab = $(`tab-${n}`);
+    tab.setAttribute("aria-selected", String(on));
+    tab.tabIndex = on ? 0 : -1;
+    $(`panel-${n}`).hidden = !on;
+    if (on && focus) tab.focus();
+  }
+  document.body.dataset.tab = name;
+}
+const tabs = () => TABS.map((n) => $(`tab-${n}`));
+roving(document.querySelector(".tabs"), tabs, { axis: "x", onMove: (el) => selectTab(el.id.slice(4)) });
+for (const tab of tabs()) tab.addEventListener("click", () => selectTab(tab.id.slice(4)));
+// The first tab: Downloads; This page when the popup is opened for a page in a tab of its own
+// (`?page=`, the tests); `?tab=` for the pictures.
+const firstTab = TABS.includes(query.get("tab")) ? query.get("tab") : query.has("page") ? "page" : "downloads";
+selectTab(firstTab);
+Downloads.start();
 
 // The tab it is about: the window's active tab; with `?page=ADDRESS` (this page opened in a tab of
 // its own, for the tests and the pictures), the tab showing that address.
 async function currentTab() {
-  const page = new URLSearchParams(location.search).get("page");
+  const page = query.get("page");
   if (page) return (await ext.tabs.query({}).catch(() => [])).find((x) => x.url === page) || null;
   const [tab] = await ext.tabs.query({ active: true, currentWindow: true }).catch(() => []);
   return tab || null;
 }
+
+// ---- the header: connected, to which MDM -----------------------------------------------------
 
 async function show() {
   const s = await ask({ type: "state" });
   const box = $("status");
   const text = $("status-text");
   box.classList.remove("ok", "bad", "warn");
+  let problem = "";
   if (s.connected && s.why === "update-app") {
     box.classList.add("warn");
-    text.textContent = t("status_update_app");
+    text.textContent = t("popup_conn_update");
+    problem = t("status_update_app");
   } else if (s.connected && s.remote) {
     box.classList.add(s.paused ? "warn" : "ok");
-    text.textContent = s.paused ? t("status_paused") : t("status_remote", s.remote);
+    let host = s.remote;
+    try {
+      host = new URL(s.remote).host;
+    } catch {
+      // As given.
+    }
+    text.textContent = s.paused ? t("popup_conn_paused") : t("popup_conn_remote", host);
+    box.title = s.paused ? t("status_paused") : t("status_remote", s.remote);
   } else if (s.connected) {
     box.classList.add(s.paused ? "warn" : "ok");
-    text.textContent = s.paused ? t("status_paused") : s.app ? t("status_connected_version", s.app) : t("status_connected");
+    text.textContent = s.paused ? t("popup_conn_paused") : s.app ? t("popup_conn", s.app) : t("popup_conn_plain");
+    box.title = s.paused ? t("status_paused") : s.app ? t("status_connected_version", s.app) : t("status_connected");
   } else {
     box.classList.add("bad");
-    text.textContent = t(`status_${(s.why || "not_installed").replace(/-/g, "_")}`);
+    text.textContent = t("popup_conn_off");
+    problem = t(`status_${(s.why || "not_installed").replace(/-/g, "_")}`);
   }
+  $("problem").hidden = !problem;
+  $("problem-text").textContent = problem;
   const fix = $("fix");
   fix.hidden = s.connected && s.why !== "update-app";
   fix.href = `${HELP}#${s.why || "not-installed"}`;
   $("take").checked = !s.paused;
   showDeclined(s.connected && s.declined);
   $("take").disabled = !s.connected;
-  $("open").disabled = $("options").disabled = !s.connected;
+  $("open").disabled = $("options").disabled = $("gear").disabled = !s.connected || Boolean(s.remote);
   $("version").textContent = s.version ? `v${s.version}` : "";
   // Send downloads to: this computer, or another MDM (#157).
   const remotes = Array.isArray(s.remotes) ? s.remotes : [];
   renderRemotes(remotes, s.remote);
   $("to-here").checked = !s.remote && $("remote-form").hidden;
   $("to-remote").checked = (remotes.length === 0 ? Boolean(s.remote) : false) || !$("remote-form").hidden;
-  $("open").disabled = $("open").disabled || Boolean(s.remote);
-  $("options").disabled = $("options").disabled || Boolean(s.remote);
   const tab = await currentTab();
   let site = "";
   try {
@@ -68,42 +147,42 @@ async function show() {
   } catch {
     // Not a web page (the browser's own): nothing to leave.
   }
+  $("page-none").hidden = Boolean(site);
   await showExcluded(site, s.connected);
   if (site) await showMedia(tab, s.connected);
+  showImages(site ? tab : null, s.connected);
 }
 
-// "Never take downloads from <site>", or, once the site's downloads stay with the browser, that
-// said where the button was, with Undo (#404): it takes the site off Options' excluded sites
-// again. A site excluded by a pattern of Options' own (`*.example.com`) has no Undo here: Options
-// holds it.
+// ---- This page --------------------------------------------------------------------------------
+
+// "Never take downloads from <site>" (#404), a switch: on, the site's downloads stay with the
+// browser (Options → File types → excluded sites), and it says so below; off again takes the
+// site back off the list. A site excluded by a pattern of Options' own (`*.example.com`) is
+// shown on, and can't be switched off here: Options holds it.
 async function showExcluded(site, connected) {
-  const exclude = $("exclude");
-  const box = $("excluded");
-  const listed = site && connected ? await ask({ type: "site-excluded", host: site }) : {};
-  const said = (excluded, undo) => {
-    exclude.hidden = !site || !connected || excluded;
-    box.hidden = !site || !connected || !excluded;
-    $("undo").hidden = !undo;
-  };
-  exclude.textContent = t("popup_exclude_site", site);
-  exclude.title = exclude.textContent;
+  const box = $("site-box");
+  const sw = $("exclude");
+  box.hidden = !site || !connected;
+  if (box.hidden) return;
+  const listed = await ask({ type: "site-excluded", host: site });
+  const label = t("popup_exclude_site", site);
+  $("exclude-label").textContent = label;
+  $("exclude-row").title = label;
   $("excluded-text").textContent = t("popup_excluded", site);
-  said(Boolean(listed.excluded), Boolean(listed.undo));
-  exclude.onclick = async () => {
-    exclude.disabled = true;
-    const r = await ask({ type: "exclude-site", host: site });
-    exclude.disabled = false;
-    if (!r.ok) return;
-    said(true, true);
-    $("undo").focus();
+  const said = (excluded, own) => {
+    sw.checked = excluded;
+    sw.disabled = excluded && !own;
+    $("excluded").hidden = !excluded;
+    $("exclude-note").hidden = !(excluded && !own);
+    $("exclude-note").textContent = excluded && !own ? t("popup_exclude_by_rule") : "";
   };
-  $("undo").onclick = async () => {
-    $("undo").disabled = true;
-    const r = await ask({ type: "include-site", host: site });
-    $("undo").disabled = false;
-    if (!r.ok) return;
-    said(false, false);
-    exclude.focus();
+  said(Boolean(listed.excluded), Boolean(listed.undo));
+  sw.onchange = async () => {
+    const on = sw.checked;
+    sw.disabled = true;
+    const r = await ask({ type: on ? "exclude-site" : "include-site", host: site });
+    sw.disabled = false;
+    said(r.ok ? on : !on, true);
   };
 }
 
@@ -158,31 +237,14 @@ function nameOf(m) {
   }
 }
 
-function clock(seconds) {
-  const s = Math.round(seconds);
-  const two = (n) => String(n).padStart(2, "0");
-  return s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
-}
-
-// A size in the browser's language (its own unit names).
-function sizeText(bytes) {
-  const units = [["gigabyte", 1 << 30], ["megabyte", 1 << 20], ["kilobyte", 1 << 10]];
-  const [unit, n] = units.find(([, n]) => bytes >= n) || ["byte", 1];
-  try {
-    return new Intl.NumberFormat(lang, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: 1 }).format(bytes / n);
-  } catch {
-    return `${(bytes / n).toFixed(1)} ${unit}`;
-  }
-}
-
 // What is known of it: its qualities (or picture size), length, size; "Live" for a live stream.
 function metaOf(m) {
   const parts = [];
   if (m.width && m.heights.length === 1) parts.push(`${m.width}×${m.heights[0]}`);
   else if (m.heights.length) parts.push(m.heights.map((h) => `${h}p`).join(" · "));
   if (m.live) parts.push(t("popup_media_live"));
-  else if (m.duration > 0) parts.push(clock(m.duration));
-  if (m.size > 0) parts.push(sizeText(m.size));
+  else if (m.duration > 0) parts.push(clockText(m.duration));
+  if (m.size > 0) parts.push(sizeText(m.size, lang));
   return parts.join(" · ");
 }
 
@@ -198,6 +260,10 @@ async function showMedia(tab, connected) {
   const list = (r && r.media) || [];
   const kept = Boolean(r && r.keptOff);
   $("media").hidden = false;
+  // Its count on the tab, so the list is found from Downloads.
+  const pill = $("tab-media");
+  pill.hidden = !list.length;
+  pill.textContent = list.length ? String(list.length) : "";
   // Why there's nothing to list, honestly: this copy leaves the site alone (Help says what's left
   // to do), the player streams pieces no address names, or the page hasn't loaded any yet.
   const none = $("media-none");
@@ -232,6 +298,8 @@ async function showMedia(tab, connected) {
       li.append(drm);
     } else {
       const get = document.createElement("button");
+      get.type = "button";
+      get.className = "btn small";
       get.textContent = t("popup_media_download");
       get.title = t("menu");
       get.disabled = !connected;
@@ -256,6 +324,124 @@ ext.storage.local.get({ mediaTitleName: false })
 mediaTitleName.addEventListener("change", () =>
   ext.storage.local.set({ mediaTitleName: mediaTitleName.checked }).then(show, () => {}));
 
+// ---- the page's images (#1781) ------------------------------------------------------------------
+
+// Looked for only when "Find images" is clicked (background.js pageImages): the page's pictures at
+// the largest size it lists. The filters keep those at least as wide and as high as typed (one
+// whose size the page doesn't give is kept, and counted apart) and of the types left on; "Send to
+// Link grabber" hands the kept ones to the app, where the user ticks which to download.
+const IMAGE_ORDER = ["JPEG", "PNG", "WEBP", "GIF", "AVIF", "SVG", "BMP", "TIFF", "ICO", "HEIC", "JXL", "other"];
+const images = { tab: null, connected: false, found: null, off: new Set() };
+
+function imagesSaid(text, bad) {
+  const p = $("images-said");
+  p.hidden = !text;
+  p.textContent = text || "";
+  p.classList.toggle("bad", Boolean(bad));
+}
+
+// The smallest width or height typed: whole pixels, else 0 (none).
+function minOf(id) {
+  const n = Math.floor(Number($(id).value));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+// The pictures found that the filters keep: not of a type switched off, and as big as asked
+// where their size is known.
+function imagesKept(found, off, w, h) {
+  return found.filter((i) => !off.has(i.type) && (!i.w || i.w >= w) && (!i.h || i.h >= h));
+}
+
+// A button per type found (JPEG, PNG, ...; Other last), pressed while its pictures are kept.
+function imageChips() {
+  const box = $("images-types");
+  box.replaceChildren();
+  const counts = new Map();
+  for (const i of images.found || []) counts.set(i.type, (counts.get(i.type) || 0) + 1);
+  for (const type of IMAGE_ORDER.filter((x) => counts.has(x))) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.dataset.type = type;
+    const name = document.createElement("span");
+    name.textContent = type === "other" ? t("popup_images_other") : type;
+    const n = document.createElement("span");
+    n.className = "n";
+    n.textContent = String(counts.get(type));
+    chip.append(name, n);
+    chip.addEventListener("click", () => {
+      if (images.off.has(type)) images.off.delete(type);
+      else images.off.add(type);
+      renderImages();
+    });
+    box.append(chip);
+  }
+}
+
+function renderImages() {
+  const found = images.found || [];
+  $("images-filters").hidden = $("images-send").hidden = !found.length;
+  if (!found.length) return;
+  const w = minOf("images-w");
+  const h = minOf("images-h");
+  const kept = imagesKept(found, images.off, w, h);
+  for (const chip of $("images-types").children) chip.setAttribute("aria-pressed", String(!images.off.has(chip.dataset.type)));
+  $("images-count").textContent = t("popup_images_count", String(kept.length), String(found.length));
+  const unsized = w || h ? kept.filter((i) => (w && !i.w) || (h && !i.h)).length : 0;
+  $("images-unsized").hidden = !unsized;
+  $("images-unsized").textContent = unsized ? t("popup_images_unsized", String(unsized)) : "";
+  $("images-send").disabled = !kept.length || !images.connected;
+}
+
+// The tab the popup is about (none: not a web page). Its pictures found on another page are
+// forgotten: found again when asked.
+function showImages(tab, connected) {
+  $("images").hidden = !tab;
+  images.connected = Boolean(connected);
+  if (!tab) return;
+  if (images.tab && (images.tab.id !== tab.id || images.tab.url !== tab.url)) {
+    images.found = null;
+    imagesSaid("");
+  }
+  images.tab = tab;
+  renderImages();
+}
+
+$("images-find").addEventListener("click", async () => {
+  const tab = images.tab;
+  if (!tab) return;
+  const find = $("images-find");
+  find.disabled = true;
+  imagesSaid("");
+  const r = await ask({ type: "images", tab: tab.id });
+  find.disabled = false;
+  images.found = r && Array.isArray(r.images) ? r.images : [];
+  images.off.clear();
+  imageChips();
+  renderImages();
+  if (!r || !r.readable) imagesSaid(t("popup_images_unreadable"), true);
+  else if (!images.found.length) imagesSaid(t("popup_images_none"));
+});
+for (const id of ["images-w", "images-h"]) $(id).addEventListener("input", renderImages);
+$("images-send").addEventListener("click", async () => {
+  const send = $("images-send");
+  const kept = imagesKept(images.found || [], images.off, minOf("images-w"), minOf("images-h"));
+  if (!kept.length || !images.tab) return;
+  send.disabled = true;
+  const r = await ask({ type: "images-send", tab: images.tab.id, links: kept.map((i) => i.url) });
+  renderImages();
+  if (r.ok) {
+    imagesSaid(t("popup_images_sent"));
+    return;
+  }
+  // Why, as the header says it (the help page's section opened beside, as the menu's does).
+  const key = `status_${String(r.why || "host_failed").replace(/-/g, "_")}`;
+  const why = t(key);
+  imagesSaid(why === key ? t("status_host_failed") : why, true);
+});
+
+// ---- Settings ---------------------------------------------------------------------------------
+
 // Hide the download button over videos while the page is in full screen (#670), off as installed.
 const hideFullscreen = $("video-hide-fullscreen");
 $("video-hide-fullscreen-row").title = t("popup_video_hide_fullscreen_title");
@@ -264,6 +450,12 @@ ext.storage.local.get({ hideVideoFullscreen: false })
   .catch(() => {});
 hideFullscreen.addEventListener("change", () =>
   ext.storage.local.set({ hideVideoFullscreen: hideFullscreen.checked }).catch(() => {}));
+
+// #1735: the video button back in its corner and its menu listing everything, on every site
+// (video.js keeps both per site; its pages already open follow at once).
+$("video-reset").addEventListener("click", () =>
+  ext.storage.local.remove(["positions", "videoFilters"])
+    .then(() => sayBriefly(t("popup_video_reset_done"), "ok"), () => {}));
 
 // #42: reading the browser's proxy (a VPN or proxy extension's) is an opt-in, this switch, off as
 // installed. Firefox: the optional "proxy" permission, asked for on it. Chromium can't make that
@@ -309,10 +501,13 @@ $("open").addEventListener("click", async () => {
   await ask({ type: "open-app" });
   window.close();
 });
-$("options").addEventListener("click", async () => {
-  await ask({ type: "open-options" });
-  window.close();
-});
+// Options in MDM: the Settings tab's button, and the header's gear.
+for (const id of ["options", "gear"]) {
+  $(id).addEventListener("click", async () => {
+    await ask({ type: "open-options" });
+    window.close();
+  });
+}
 
 function renderRemotes(remotes, activeUrl) {
   const list = $("remotes-list");
@@ -333,6 +528,7 @@ function renderRemotes(remotes, activeUrl) {
       $("remote-form").hidden = true;
       await ask({ type: "remote-select", url });
       show();
+      Downloads.ask();
     });
 
     const span = document.createElement("span");
@@ -342,20 +538,22 @@ function renderRemotes(remotes, activeUrl) {
       span.textContent = url;
     }
     span.title = url;
+    span.dir = "ltr";
 
     label.append(radio, span);
 
     const forget = document.createElement("button");
     forget.type = "button";
-    forget.className = "remote-forget";
-    forget.textContent = "×";
+    forget.className = "icon-btn small remote-forget";
+    forget.append(icon("close", 14));
     const forgetTitle = t("popup_remote_forget");
     forget.title = forgetTitle;
-    forget.setAttribute("aria-label", forgetTitle);
+    forget.setAttribute("aria-label", `${forgetTitle}: ${span.textContent}`);
     forget.addEventListener("click", async (e) => {
       e.stopPropagation();
       await ask({ type: "remote-forget", url });
       show();
+      Downloads.ask();
     });
 
     row.append(label, forget);
@@ -374,6 +572,7 @@ $("to-here").addEventListener("change", async () => {
   $("remote-form").hidden = true;
   await ask({ type: "remote-off" });
   show();
+  Downloads.ask();
 });
 $("remote-open").addEventListener("click", () => {
   try {
@@ -392,6 +591,7 @@ $("remote-pair").addEventListener("click", async () => {
     $("remote-form").hidden = true;
     $("remote-code").value = "";
     show();
+    Downloads.ask();
     return;
   }
   said.textContent = t(`remote_${String(r.why || "failed").replace(/-/g, "_")}`);

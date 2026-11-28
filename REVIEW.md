@@ -15,6 +15,10 @@ from a diff. Items that stop earning their place are removed.
 - [ ] ROADMAP.md moves its item; CHANGELOG.md says what changed for users, in public-safe words.
 - [ ] Every visible change has screenshots (light, dark, de, ar).
 - [ ] The review and the merge are for the same commit (merge with that commit's SHA).
+- **Triggered by:** a new feature or a new thing users can do.
+  - [ ] It has its own issue (an existing one reused, never a duplicate), linked from the PR.
+  - [ ] README.md (its feature list), the website (the feature's page or help, translated) and
+        the docs under `docs/` describe it, in the same PR.
 
 ## Files and paths
 
@@ -34,6 +38,11 @@ from a diff. Items that stop earning their place are removed.
 - **Triggered by:** a change under `extension/` that adds or renames a text.
   - [ ] `en/messages.json`, the catalogs and every `extension/_locales/*/messages.json` agree:
         `python tools/extension/locales.py` leaves no diff.
+- **Triggered by:** a diff to any non-English `i18n/*.tsv`.
+  - [ ] It only adds the PR's own new rows (marked `#, machine` when machine-made), or changes
+        rows the PR is about (a translation fix); it never removes or rewrites another row, and
+        a new row never carries the English text as its "translation". After a merge of `main`,
+        compare each catalog with `main`'s: rows `main` has must still be there.
 
 ## Windows and their sizes
 
@@ -53,6 +62,17 @@ from a diff. Items that stop earning their place are removed.
 - **Triggered by:** a new or changed test that waits on time, a process or the network.
   - [ ] It doesn't pass by luck: no fixed sleeps, a margin that holds on a slow CI runner, and it
         was run several times. A flaky test is fixed or removed with the reason, never retried.
+
+## Supply chain
+
+- **Triggered by:** a diff that touches build or tool configs (`*.config.*`, `package.json`
+  scripts), test bootstrap files (`conftest.py`), fonts, pictures or other binary assets, editor
+  task files (`.vscode/`), CI workflows, or `tools/security/` (the scan, its indicators and its
+  allowlist).
+  - [ ] Each such file was read whole, including the ends of long lines: nothing runs on install,
+        when a folder opens or from an encoded string, and an asset is the format its name says.
+  - [ ] The supply-chain scan passed, and each line the PR adds to `tools/security/allowlist.txt`
+        says why it is safe, and was checked to be.
 
 ## Outside contributions
 
