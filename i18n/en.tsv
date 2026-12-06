@@ -1493,6 +1493,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Colombia	Colombia
+#. text in settingsnames.rs
+	Colored icons	Colored icons
 #. window title in a dialog box; text in a dialog box
 #. what a screen reader calls the Columns dialog's list of the download list's columns
 	Columns	Columns
@@ -2388,6 +2390,8 @@
 #. text in a dialog box
 #. window title: the question asked when the name typed in Download File Info's Save As is a file already there
 	File already exists	File already exists
+#. text in settingsnames.rs
+	File icons	File icons
 #. text in the download list
 #. spoken by a screen reader and shown in tooltips for a completed download whose file is missing on disk
 	File is missing	File is missing
@@ -4115,6 +4119,8 @@
 #. the software renderer's window, offered once at a start where Windows' own software renderer (WARP, keep the name) draws MDM because no graphics card has a driver for it; llvmpipe (keep the name) is Mesa's software renderer; {size} = its download's size (e.g. 66.3 MB)
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 	No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start.	No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start.
+#. text in settingsnames.rs
+	No icons	No icons
 #. text in phonesystem.rs
 #. why a download failed (phone): no network at all
 	No internet connection. It goes on when you're back online.	No internet connection. It goes on when you're back online.
@@ -5690,6 +5696,8 @@
 #. text in phonebrowser.rs
 #. the phone's browser's settings: under "Clear cookies and site data"
 	Signs you out of sites, and forgets the history and the open tabs' pages.	Signs you out of sites, and forgets the history and the open tabs' pages.
+#. text in settingsnames.rs
+	Simple icons	Simple icons
 #. message or event log entry in the main window
 #. View → Draw with: a greyed note under why a graphics system doesn't draw MDM; {date}: the day that was found
 	Since {date}	Since {date}
@@ -5988,6 +5996,8 @@
 #. noun: label before the download's state
 #. column title: the download's state
 	Status	Status
+#. text in settingsnames.rs
+	Status icons	Status icons
 #. text in preview.rs; text in a download's Properties window
 #. label before the download's state
 	Status:	Status:
@@ -6745,6 +6755,8 @@
 	the ZIP changed on the server since its files were listed: open its Zip preview again	the ZIP changed on the server since its files were listed: open its Zip preview again
 #. text in settingsnames.rs
 	Theme	Theme
+#. text in settingsnames.rs
+	Theme icons	Theme icons
 #. message or event log entry in the main window
 #. the kind of file View → Theme → Add a theme file lists: MDM's themes (TOML, JSON), Base16 schemes (YAML) and pywal's colors.json
 	Themes and colour schemes	Themes and colour schemes
@@ -7015,6 +7027,8 @@
 #. message or event log entry in the main window
 #. event log: a torrent goes through the user's debrid account, not to peers; {service} its name ("Real-Debrid")
 	Through {service}: the service downloads the torrent, then MDM its files	Through {service}: the service downloads the torrent, then MDM its files
+#. text in settingsnames.rs
+	Thumbnails and file icons	Thumbnails and file icons
 #. text in the Scheduler window
 	Thursday	Thursday
 #. text in the Scheduler window
