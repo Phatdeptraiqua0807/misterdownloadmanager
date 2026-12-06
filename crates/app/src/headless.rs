@@ -14,6 +14,12 @@
 //! | `--listen <addr>` | `MDM_REMOTE_LISTEN` | where it listens: "" every local network address |
 //! | `--hosts <names>` | `MDM_REMOTE_HOSTS` | names besides addresses it answers to (a NAS's) |
 //! | | `MDM_REMOTE_URL` | the page's address as people open it (a container's isn't) |
+//! | `--categories <list>` | `MDM_CATEGORIES` | comma-separated custom categories (`Name` or `Name:EXT1 EXT2` or `Name:EXT1:/dir`) |
+//! | `--aria2 on` | `MDM_ARIA2` | the aria2 RPC (#2171): `on` (off by default) |
+//! | `--aria2-port <n>` | `MDM_ARIA2_PORT` | its port (6800) |
+//! | | `MDM_ARIA2_SECRET` | its secret (else the one saved, else a new one): see [`ARIA2_SECRET_FILE`] |
+//! | `--aria2-network on` | `MDM_ARIA2_NETWORK` | it takes calls from the local network too |
+//! | `--aria2-pages on` | `MDM_ARIA2_PAGES` | web pages of other sites may call it (AriaNg) |
 //!
 //! The remote control is on (that is the point); `MDM_REMOTE=off` turns it off. With no device
 //! paired yet, a pairing code is printed at start; `misterdownloadmanager-cli pair` prints
@@ -94,7 +100,7 @@ pub fn main(args: Vec<String>) -> ExitCode {
         eprintln!("The command channel could not open: {e}");
     }
 
-    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let rt = crate::runtime().expect("tokio runtime");
     let mut loaded = crate::store::load();
     let s = &mut loaded.settings;
     s.remote_on = !std::env::var("MDM_REMOTE").is_ok_and(|v| v.eq_ignore_ascii_case("off"));
@@ -116,6 +122,54 @@ pub fn main(args: Vec<String>) -> ExitCode {
     s.show_complete = false;
     let hosts = setting(&args, "hosts", "MDM_REMOTE_HOSTS");
     crate::remote::set_hosts(hosts.as_deref());
+    if let Some(cats) = setting(&args, "categories", "MDM_CATEGORIES") {
+        apply_categories(s, &cats);
+    }
+    // The aria2 RPC (#2171): a NAS's AriaNg or a script hands downloads to MDM.
+    let on = |name, var| setting(&args, name, var).map(|v| v.trim().eq_ignore_ascii_case("on"));
+    if let Some(v) = on("aria2", "MDM_ARIA2") {
+        s.aria2_on = v;
+    }
+    if let Some(v) = on("aria2-network", "MDM_ARIA2_NETWORK") {
+        s.aria2_network = v;
+    }
+    if let Some(v) = on("aria2-pages", "MDM_ARIA2_PAGES") {
+        s.aria2_pages = v;
+    }
+    if let Some(p) = setting(&args, "aria2-port", "MDM_ARIA2_PORT") {
+        match p.trim().parse::<u16>() {
+            Ok(p) if p > 0 => s.aria2_port = p,
+            _ => {
+                eprintln!("Not a port: {p}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    if let Ok(secret) = std::env::var("MDM_ARIA2_SECRET") {
+        let secret = secret.trim();
+        if secret.len() < crate::app::aria2::MIN_SECRET || secret.contains(char::is_whitespace) {
+            eprintln!(
+                "MDM_ARIA2_SECRET needs at least {} characters and no spaces",
+                crate::app::aria2::MIN_SECRET
+            );
+            return ExitCode::FAILURE;
+        }
+        s.aria2_token = secret.to_owned();
+    } else if s.aria2_on {
+        // No secret given: the one saved, else a new one, kept in a file only this user can
+        // read. It is never printed: a server's output is often kept in logs others can read.
+        if s.aria2_token.trim().len() < crate::app::aria2::MIN_SECRET {
+            s.aria2_token = crate::app::aria2::new_secret();
+        }
+        let file = data.join(ARIA2_SECRET_FILE);
+        if let Err(e) = mdm_ipc::private_write(&file, s.aria2_token.as_bytes()) {
+            eprintln!(
+                "The aria2 RPC's secret could not be written to {}: {e}",
+                file.display()
+            );
+            return ExitCode::FAILURE;
+        }
+    }
     let downloads = setting(&args, "downloads", "MDM_DOWNLOADS").map(PathBuf::from);
     if let Some(d) = &downloads
         && let Err(e) = writable(d)
@@ -197,9 +251,54 @@ fn not_ours(e: &std::io::Error) -> &'static str {
     }
 }
 
+/// Say where the remote control listens (and the aria2 RPC, when on); true once said.
+fn tell(app: &mut crate::app::App) -> bool {
+    let said = tell_remote(app);
+    if said {
+        tell_aria2(app);
+    }
+    said
+}
+
+/// The file in the data folder that holds the aria2 RPC's secret a headless run made (#2171),
+/// written readable by its owner only (`mdm_ipc::private_write`), when `MDM_ARIA2_SECRET` doesn't
+/// give one.
+pub const ARIA2_SECRET_FILE: &str = "aria2-secret";
+
+/// Say where the aria2 RPC listens (#2171), and where its secret is unless the environment gave
+/// it (never the secret itself).
+fn tell_aria2(app: &crate::app::App) {
+    let Some(server) = &app.aria2_server else {
+        return;
+    };
+    match server.status() {
+        mdm_aria2::Status::Off => {}
+        mdm_aria2::Status::Listening(addrs) => {
+            let list: Vec<String> = addrs
+                .iter()
+                .map(|a| format!("http://{a}/jsonrpc"))
+                .collect();
+            println!("The aria2 RPC listens at: {}", list.join("  "));
+            if std::env::var("MDM_ARIA2_SECRET").is_err()
+                && let Some(data) = mdm_ipc::data_dir()
+            {
+                println!(
+                    "Its secret (aria2's RPC secret token) is in {}, readable by this user only; \
+                     set MDM_ARIA2_SECRET to choose your own.",
+                    data.join(ARIA2_SECRET_FILE).display()
+                );
+            }
+        }
+        mdm_aria2::Status::PortInUse(p) => {
+            println!("The port {p} is used by another program: choose another with --aria2-port.");
+        }
+        other => println!("The aria2 RPC could not start: {other:?}"),
+    }
+}
+
 /// Say where the remote control listens, with a pairing code while no device is paired; true
 /// once said (or when it is off).
-fn tell(app: &mut crate::app::App) -> bool {
+fn tell_remote(app: &mut crate::app::App) -> bool {
     let Some(remote) = app.remote.clone() else {
         println!("The remote control is off (MDM_REMOTE=off).");
         return true;
@@ -250,6 +349,73 @@ fn tell(app: &mut crate::app::App) -> bool {
     }
 }
 
+/// Create or update custom categories from a comma-separated list (`MDM_CATEGORIES` /
+/// `--categories`). Each entry is `Name`, `Name:EXT1 EXT2`, or `Name:EXT1 EXT2:/path`.
+fn apply_categories(settings: &mut crate::settings::Settings, spec: &str) {
+    const BUILTIN: &[&str] = &[
+        "general",
+        "compressed",
+        "documents",
+        "music",
+        "programs",
+        "video",
+        "torrents",
+    ];
+    settings.publish_categories();
+    let shown_names = crate::categories::names();
+    for raw in spec.split(',') {
+        let entry = raw.trim();
+        if entry.is_empty() {
+            continue;
+        }
+        let mut parts = entry.splitn(3, ':');
+        let name = parts.next().unwrap_or("").trim();
+        if name.is_empty() {
+            continue;
+        }
+        let types = parts.next().map(crate::categories::normalize_types);
+        let folder = parts
+            .next()
+            .map(str::trim)
+            .filter(|f| !f.is_empty())
+            .map(str::to_owned);
+
+        if let Some(existing) = settings
+            .custom_categories
+            .iter_mut()
+            .find(|c| c.name.eq_ignore_ascii_case(name))
+        {
+            if let Some(t) = types {
+                existing.types = t;
+            }
+            if folder.is_some() {
+                existing.folder = folder;
+            }
+        } else if BUILTIN.iter().any(|b| b.eq_ignore_ascii_case(name))
+            || shown_names.iter().any(|n| n.eq_ignore_ascii_case(name))
+        {
+            continue;
+        } else {
+            let id = settings
+                .custom_categories
+                .iter()
+                .map(|c| c.id + 1)
+                .max()
+                .unwrap_or(1);
+            settings
+                .custom_categories
+                .push(crate::model::CustomCategory {
+                    id,
+                    name: name.to_owned(),
+                    types: types.unwrap_or_default(),
+                    sites: String::new(),
+                    folder,
+                });
+        }
+    }
+    settings.publish_categories();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -287,5 +453,43 @@ mod tests {
         let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
         assert!(not_ours(&denied).contains("chown"));
         assert_eq!(not_ours(&std::io::Error::other("full")), "");
+    }
+
+    #[test]
+    fn categories_from_spec() {
+        let _registry = crate::model::isolate_categories();
+        let mut s = crate::settings::Settings::default();
+        apply_categories(
+            &mut s,
+            "Movies, Books:pdf epub, ISOs:iso:/downloads/ISOs, Video",
+        );
+        assert_eq!(s.custom_categories.len(), 3);
+        assert_eq!(s.custom_categories[0].name, "Movies");
+        assert_eq!(s.custom_categories[0].types, "");
+        assert_eq!(s.custom_categories[0].folder, None);
+        assert_eq!(s.custom_categories[1].name, "Books");
+        assert_eq!(s.custom_categories[1].types, "pdf epub");
+        assert_eq!(s.custom_categories[2].name, "ISOs");
+        assert_eq!(s.custom_categories[2].types, "iso");
+        assert_eq!(
+            s.custom_categories[2].folder.as_deref(),
+            Some("/downloads/ISOs")
+        );
+
+        // Re-applying is idempotent and updates matching names instead of duplicating.
+        apply_categories(&mut s, "movies:MKV MP4");
+        assert_eq!(s.custom_categories.len(), 3);
+        assert_eq!(s.custom_categories[0].types, "MKV MP4");
+
+        // A renamed built-in category is matched by its shown name and skipped.
+        s.builtin_categories.push(crate::model::BuiltinEdit {
+            category: crate::model::Category::Video,
+            name: Some("Clips".into()),
+            types: None,
+            sites: None,
+            deleted: false,
+        });
+        apply_categories(&mut s, "clips");
+        assert_eq!(s.custom_categories.len(), 3);
     }
 }

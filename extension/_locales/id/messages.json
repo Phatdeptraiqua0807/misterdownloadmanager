@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Paling kompatibel"
   },
+  "video_choice_expired": {
+    "message": "Pilihan ini kedaluwarsa. Pilih kualitas lagi."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Sembunyikan tombol unduh dalam layar penuh"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "Server tidak terjangkau"
+  },
+  "video_subs": {
+    "message": "Subtitel"
+  },
+  "video_sub_none": {
+    "message": "Tidak ada"
   }
 }

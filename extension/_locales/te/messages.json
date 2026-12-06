@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "అత్యంత అనుకూలమైనది"
   },
+  "video_choice_expired": {
+    "message": "ఈ ఎంపిక గడువు ముగిసింది. నాణ్యతను మళ్ళీ ఎంచుకోండి."
+  },
   "popup_video_hide_fullscreen": {
     "message": "పూర్తి స్క్రీన్‌లో డౌన్‌లోడ్ బటన్‌ను దాచండి"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "సర్వర్ చేరుకోబడలేదు"
+  },
+  "video_subs": {
+    "message": "ఉపశీర్షికలు"
+  },
+  "video_sub_none": {
+    "message": "ఏవీ లేవు"
   }
 }

@@ -54,3 +54,11 @@ configuration file of yours.
 Two things to know: **Stop** keeps the pictures saved so far, and **Delete** takes the gallery
 off the list but leaves its folder and pictures on disk. Delete the folder yourself if you want
 it gone.
+
+<!--@coming 0.6.0-->
+
+## All the pictures on a page
+
+The browser add-on's **Find images** lists a page's pictures at their largest size, filtered by
+size, and sends the ones you tick to Link grabber. See [the browser
+extension](/features/browser-extension.html).

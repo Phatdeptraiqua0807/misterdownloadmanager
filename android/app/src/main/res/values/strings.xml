@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Mister Download Manager</string>
+    <!-- The notification channel of finished and failed downloads (Android's app notification settings). -->
+    <string name="channel_done">Finished and failed downloads</string>
+</resources>

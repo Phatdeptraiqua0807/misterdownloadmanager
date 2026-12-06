@@ -818,30 +818,28 @@ fn field(ui: &mut Ui, c: Cols, y: f32, label: &str, value: &str, how: Value, id:
         Value::Warning => winui::ERROR(),
         _ => ink(),
     };
+    // Selected and copied (D2527): a path or an address cut in its middle until focused.
     match how {
         Value::Data => {
-            let data = crate::i18n::ltr(value);
-            let rc = winui::fit_middle(
+            winui::select_fit_middle(
                 ui,
-                &p,
-                value_x,
-                value_base,
-                &data,
-                color,
-                c.x1,
-                ("preview-value", id),
-            );
-            winui::copyable(ui, rc, ("preview-copy", id), value, false);
-        }
-        _ => {
-            winui::fit(
-                ui,
-                &p,
                 value_x,
                 value_base,
                 value,
                 color,
                 c.x1,
+                ("preview-value", id),
+            );
+        }
+        _ => {
+            winui::select_fit(
+                ui,
+                value_x,
+                value_base,
+                value,
+                color,
+                c.x1,
+                false,
                 ("preview-value", id),
             );
         }

@@ -93,6 +93,11 @@ fn report(mode: &str) -> String {
 
 /// [`report`], its monitor listening `late` after it starts when given.
 fn report_with(mode: &str, late: Option<Duration>) -> String {
+    report_env(mode, late, &[])
+}
+
+/// [`report_with`], crashy and its monitor started with `env`.
+fn report_env(mode: &str, late: Option<Duration>, env: &[(&str, &str)]) -> String {
     let data = tempfile::tempdir().unwrap();
     /// The program, ended and reaped however the test leaves (a failed assert too).
     struct Running(std::process::Child);
@@ -107,6 +112,7 @@ fn report_with(mode: &str, late: Option<Duration>) -> String {
     if let Some(late) = late {
         cmd.env("CRASHY_MONITOR_LATE_MS", late.as_millis().to_string());
     }
+    cmd.envs(env.iter().copied());
     let _child = Running(
         cmd.spawn()
             .expect("examples/crashy is built with the tests"),
@@ -198,6 +204,46 @@ fn a_panic_is_reported_when_the_monitor_is_slow_to_start() {
     assert!(r.contains("crashy: a test panic"), "{r}");
     assert!(
         signed(&r, "Signature: panic in crashy::crashy_panics_here"),
+        "{r}"
+    );
+}
+
+/// Where Windows has no Unix domain sockets (Windows 7 and 8.x, Windows 10 before 1803: #2649)
+/// the app and its monitor meet on 127.0.0.1: a crash, a panic and a freeze are reported over it
+/// as over the socket. (`MDM_TEST_CRASH_LOOPBACK=1` takes that way here; the Windows 7 build
+/// always does.)
+#[cfg(windows)]
+const LOOPBACK: &[(&str, &str)] = &[("MDM_TEST_CRASH_LOOPBACK", "1")];
+
+#[cfg(windows)]
+#[test]
+fn a_native_crash_is_reported_over_loopback() {
+    let r = report_env("crash", None, LOOPBACK);
+    assert!(r.contains("Description: MDM crashed"), "{r}");
+    assert!(
+        signed(&r, "Signature: crash in crashy::crashy_crashes_here"),
+        "{r}"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn a_panic_is_reported_over_loopback_when_the_monitor_is_slow_to_start() {
+    let r = report_env("panic", Some(Duration::from_millis(1500)), LOOPBACK);
+    assert!(r.contains("crashy: a test panic"), "{r}");
+    assert!(
+        signed(&r, "Signature: panic in crashy::crashy_panics_here"),
+        "{r}"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn a_freeze_is_reported_over_loopback() {
+    let r = report_env("freeze", None, LOOPBACK);
+    assert!(r.contains("The window stopped responding"), "{r}");
+    assert!(
+        signed(&r, "Signature: freeze in crashy::crashy_frozen_here"),
         "{r}"
     );
 }

@@ -90,6 +90,22 @@ pub fn host_name() -> Option<String> {
     (!name.is_empty() && name.len() <= 63).then_some(name)
 }
 
+/// The computer's name as people know it (`OFFICE-PC`, `nas`), for the other MDMs (#2141): the
+/// name it pairs under and announces. "Mister Download Manager" when the system names none.
+pub fn display_name() -> String {
+    let name = std::env::var("COMPUTERNAME")
+        .ok()
+        .or_else(|| std::fs::read_to_string("/proc/sys/kernel/hostname").ok())
+        .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
+        .map(|n| crate::devices::clean_name(&n))
+        .unwrap_or_default();
+    if name.is_empty() {
+        "Mister Download Manager".to_owned()
+    } else {
+        name
+    }
+}
+
 /// Is `host` (a request's `Host` without its port) a name this server answers to? Any address
 /// (the one a phone used may be the router's forwarding, or a container's host), `localhost`,
 /// the computer's name with a local suffix, and the names the user added. Any other name is a

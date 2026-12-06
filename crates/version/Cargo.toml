@@ -1,0 +1,19 @@
+[package]
+name = "mdm-version"
+description = "MDM's version and its forms (display, Windows' numbers, Linux packages, the browser add-on), from Cargo.toml's one line; tools/release/version.py is its twin for the scripts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+# None: every crate (and the app's build script) can depend on it for free.
+[dependencies]
+
+[dev-dependencies]
+# Reads tools/release/version-cases.json, the shared truth table.
+serde_json.workspace = true
+
+[lints]
+workspace = true

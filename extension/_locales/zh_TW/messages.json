@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "最相容"
   },
+  "video_choice_expired": {
+    "message": "此選項已過期。請重新選擇品質。"
+  },
   "popup_video_hide_fullscreen": {
     "message": "全螢幕時隱藏下載按鈕"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "無法連線至伺服器"
+  },
+  "video_subs": {
+    "message": "字幕"
+  },
+  "video_sub_none": {
+    "message": "無"
   }
 }

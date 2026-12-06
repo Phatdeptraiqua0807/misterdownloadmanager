@@ -17,8 +17,12 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 dist="$root/target/dist"
 bin="$root/target/release"
-version="$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' "$root/Cargo.toml" | head -1)"
-[ -n "$version" ] || { echo "no version in Cargo.toml" >&2; exit 1; }
+# The version's forms (tools/release/version.py, from Cargo.toml): $version_display names the
+# files, $version_deb and $version_rpm are the packages' own (0.6.0~pre.1: after 0.5.2, before
+# 0.6.0).
+forms="$(python3 "$root/tools/release/version.py" shell)" || { echo "tools/release/version.py failed" >&2; exit 1; }
+eval "$forms"
+version="$version_display"
 # The processor as the files' names say it (arch), and as Debian (deb_arch), RPM and AppImage
 # (pkg_arch) do.
 case "$(uname -m)" in
@@ -114,7 +118,7 @@ rm -rf "$deb/usr/lib64"
 mkdir -p "$deb/DEBIAN"
 cat > "$deb/DEBIAN/control" <<EOF
 Package: misterdownloadmanager
-Version: $version
+Version: $version_deb
 Architecture: $deb_arch
 Maintainer: Mister Download Manager <https://github.com/anefzaoui/misterdownloadmanager>
 Depends: libc6 (>= $glibc), libgtk-3-0, libgl1, libegl1, libxkbcommon0, libxkbcommon-x11-0, ca-certificates
@@ -132,7 +136,7 @@ rpm="$stage/rpm"
 mkdir -p "$rpm"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 cat > "$rpm/SPECS/mdm.spec" <<EOF
 Name: misterdownloadmanager
-Version: $version
+Version: $version_rpm
 Release: 1
 Summary: Download manager
 License: GPL-3.0-or-later

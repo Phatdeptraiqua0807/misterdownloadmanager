@@ -136,6 +136,52 @@ impl Pairing {
         }
     }
 
+    /// A pairing by SPAKE2 from the device at `peer` (#2141, pake.rs): paced and counted as a
+    /// typed code is, and as a wrong one until its proof comes ([`Pairing::confirmed`]); the code
+    /// to run the exchange with, and the tries left should this one be wrong.
+    pub fn attempt(&mut self, peer: IpAddr) -> Result<(String, u8), Check> {
+        let now = Instant::now();
+        if self
+            .last_try
+            .get(&peer)
+            .is_some_and(|t| now.duration_since(*t) < PACE)
+        {
+            return Err(Check::TooSoon);
+        }
+        if self.last_try.len() >= PEERS {
+            self.last_try.retain(|_, t| now.duration_since(*t) < PACE);
+            if self.last_try.len() >= PEERS {
+                return Err(Check::TooSoon);
+            }
+        }
+        self.last_try.insert(peer, now);
+        let Some(a) = self
+            .active
+            .as_mut()
+            .filter(|a| a.until > now && a.wrong < TOTAL)
+        else {
+            self.active = None;
+            return Err(Check::NoCode);
+        };
+        let spent = a.wrong_by.get(&peer).copied().unwrap_or(0);
+        if spent >= TRIES {
+            return Err(Check::Wrong { left: 0 });
+        }
+        // Counted now: a wrong code never proves itself, so it is never taken back.
+        a.wrong += 1;
+        a.wrong_by.insert(peer, spent + 1);
+        Ok((a.code.clone(), TRIES - spent - 1))
+    }
+
+    /// The SPAKE2 exchange with `code` proved itself: the code is used (one device per code).
+    pub fn confirmed(&mut self, code: &str) -> bool {
+        let right = self.active.as_ref().is_some_and(|a| a.code == code);
+        if right {
+            self.active = None;
+        }
+        right
+    }
+
     /// The code shown paired `name`.
     pub fn done(&mut self, name: &str) {
         self.paired = Some(name.to_owned());
@@ -208,6 +254,25 @@ mod tests {
         assert_eq!(p.check(wrong, ip(66)), Check::Wrong { left: 0 });
         // Right after the guesser's try: the phone isn't paced by it.
         assert_eq!(p.check(&code, ip(2)), Check::Right);
+    }
+
+    #[test]
+    fn spake_attempts_count_as_tries_until_confirmed() {
+        let mut p = Pairing::default();
+        let code = p.start();
+        for left in (0..TRIES).rev() {
+            assert_eq!(p.attempt(ip(7)), Ok((code.clone(), left)));
+            wait();
+        }
+        assert_eq!(
+            p.attempt(ip(7)),
+            Err(Check::Wrong { left: 0 }),
+            "out of tries"
+        );
+        assert_eq!(p.attempt(ip(8)), Ok((code.clone(), TRIES - 1)));
+        assert!(p.confirmed(&code));
+        wait();
+        assert_eq!(p.attempt(ip(8)), Err(Check::NoCode), "used");
     }
 
     #[test]

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- back_out.xml, right to left: to the left. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/fast_out_linear_in"
+    android:zAdjustment="top"
+    android:duration="200">
+    <translate android:fromXDelta="0" android:toXDelta="-25%" />
+    <alpha android:fromAlpha="1" android:toAlpha="0" />
+</set>

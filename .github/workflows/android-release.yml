@@ -1,0 +1,405 @@
+# The Android release, built by GitHub's runners instead of the maintainer's computer, unsigned:
+# libmdm.so with the release profile (fat LTO) for each edition and ABI in parallel (six jobs),
+# then one job makes the Google Play edition's AAB and the full edition's APKs from them with the
+# same script a release built locally uses (tools/android/build-android.mjs release --unsigned
+# --native), checks them (tools/android/verify-release.mjs) and records their build provenance.
+# Then both editions' x86_64 APKs of that release run in an emulator (the `smoke` job, signed
+# there with a throwaway key). The maintainer then signs them on their own computer (tools/android/sign-release.mjs, which
+# checks this run, the provenance and every file first): the signing key never comes here, no
+# secret holds it. android/RELEASING.md says how.
+name: Android release
+
+on:
+  push:
+    tags: ["v*"]
+    # To try a change to this workflow or the release build before it reaches main: push the
+    # commit to a branch of its own (android-release/<name>). sign-release.mjs signs a run from
+    # there only with --any-branch.
+    branches: ["android-release/**"]
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "versionName (empty: the workspace's version, Cargo.toml; another must have its X.Y.Z)"
+        type: string
+        default: ""
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # The NDK android/app/build.gradle.kts names, and the Gradle it is built with (its published
+  # checksum: https://services.gradle.org/distributions/gradle-8.14.3-bin.zip.sha256).
+  NDK_VERSION: "28.2.13676358"
+  GRADLE_VERSION: "8.14.3"
+  CARGO_NDK_VERSION: "4.1.2"
+
+jobs:
+  # Cargo.toml's version and Cargo.lock agree; a tag's run builds only a release's tag (v + Cargo's
+  # version, never a pre-release: RELEASING.md). A run by hand or from a branch may be a
+  # pre-release (unsigned; never published).
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: One version, and never a pre-release tag
+        run: python3 tools/release/version.py check
+
+  # libmdm.so for one edition and one ABI, as the Gradle build's own Rust step makes it
+  # (cargoBuild<Edition>, the release profile). Its dependencies' build is cached per ABI (both
+  # editions read it; runs on main write it, a tag's run reads main's): MDM's own crates are left
+  # out of the cache, as they change with every commit and fat LTO builds them again anyway.
+  native:
+    name: libmdm.so (${{ matrix.edition }}, ${{ matrix.abi }})
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: true
+      matrix:
+        edition: [play, full]
+        abi: [arm64-v8a, armeabi-v7a, x86_64]
+        include:
+          - { abi: arm64-v8a, triple: aarch64-linux-android }
+          - { abi: armeabi-v7a, triple: armv7-linux-androideabi }
+          - { abi: x86_64, triple: x86_64-linux-android }
+          - { edition: play, task: cargoBuildPlay }
+          - { edition: full, task: cargoBuildFull }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: cargo-ndk, cached
+        id: cargo-ndk
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-ndk
+          key: cargo-ndk-${{ env.CARGO_NDK_VERSION }}-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+
+      - name: Rust for Android
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add ${{ matrix.triple }}
+          if [ "${{ steps.cargo-ndk.outputs.cache-hit }}" != "true" ]; then
+            cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
+          fi
+          cargo ndk --version
+
+      # The runner's image carries this NDK; sdkmanager installs it if it ever doesn't (about 30
+      # seconds: not worth the 0.7 GB of the repository's cache it would take).
+      - name: NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      # CMake and libclang for BoringSSL, built from source for Android.
+      - name: Linux packages
+        timeout-minutes: 20
+        run: |
+          echo 'Acquire::Retries "3"; Acquire::http::Timeout "30"; Acquire::https::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/80-mdm-ci >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y cmake libclang-dev
+
+      # Both editions' jobs share one cache per ABI, so the cached folder has one path for both:
+      # the edition's own target folder (android-<edition> under CARGO_TARGET_DIR, as Gradle
+      # names it) is a link to it.
+      - name: Target folder
+        run: |
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/cargo" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/cargo" "$RUNNER_TEMP/rust-target"
+          ln -s "$RUNNER_TEMP/rust-target" "$RUNNER_TEMP/cargo/android-${{ matrix.edition }}"
+
+      - name: Rust cache
+        id: rust-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ runner.temp }}/rust-target
+          key: android-release-${{ matrix.abi }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml') }}
+          restore-keys: android-release-${{ matrix.abi }}-
+
+      - name: libmdm.so
+        run: |
+          start=$(date +%s)
+          node tools/android/build-android.mjs ${{ matrix.task }} -Pmdm.abis=${{ matrix.abi }} -Pmdm.cargoProfile=release --no-daemon --console=plain
+          so=android/app/build/generated/rust/${{ matrix.edition }}/${{ matrix.abi }}/libmdm.so
+          ls -l "$(dirname "$so")"
+          echo "| ${{ matrix.edition }} | ${{ matrix.abi }} | $(( ($(date +%s) - start) / 60 )) min | $(stat -c %s "$so") bytes | ${{ steps.rust-cache.outputs.cache-matched-key || 'none' }} |" >> "$GITHUB_STEP_SUMMARY"
+
+      # MDM's own crates out (rebuilt by every commit), the rest kept for the next run. A cache
+      # step never fails the release: at worst the next run builds the dependencies again.
+      - name: Rust cache, trimmed
+        id: trim
+        if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          ls -la "$RUNNER_TEMP/cargo" "$RUNNER_TEMP/rust-target"
+          found=0
+          for t in $(find -L "$RUNNER_TEMP/rust-target" -mindepth 2 -maxdepth 3 -type d -name deps -printf '%h\n'); do
+            found=1
+            echo "trimming $t"
+            rm -rf "$t/incremental" "$t/examples"
+            find "$t" -maxdepth 1 -type f -delete
+            for d in deps .fingerprint build; do
+              [ -d "$t/$d" ] || continue
+              find "$t/$d" -mindepth 1 -maxdepth 1 \
+                \( -name '*mdm*' -o -name '*misterdownloadmanager*' -o -name 'launcher-*' -o -name 'liblauncher-*' \) \
+                -exec rm -rf {} +
+            done
+          done
+          du -sh "$RUNNER_TEMP/rust-target"
+          [ "$found" = 1 ] || { echo "::warning::no Rust build under $RUNNER_TEMP/rust-target: nothing cached"; exit 1; }
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true' && steps.trim.outcome == 'success'
+        continue-on-error: true # the other edition's job may have saved this key first
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ runner.temp }}/rust-target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ matrix.edition }}-${{ matrix.abi }}
+          path: android/app/build/generated/rust/${{ matrix.edition }}/${{ matrix.abi }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The AAB and the APKs from those libraries, through the release script, as a release built
+  # locally: the same Gradle runs, versionCode and file names.
+  package:
+    name: AAB and APKs (unsigned)
+    needs: native
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write # build provenance: signs the attestation (Sigstore, keyless)
+      attestations: write # build provenance: stores it on the repository
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      # 7-Zip is built here, for each ABI, with the NDK.
+      - name: NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      # MDM's own ffmpeg for each ABI: main's build of this recipe, from the cache (built here
+      # when the recipe changed since).
+      - uses: ./.github/actions/ffmpeg-android
+        with:
+          abis: arm64-v8a,armeabi-v7a,x86_64
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: native-*
+          path: ${{ runner.temp }}/artifacts
+
+      # native-<edition>-<abi> -> <edition>/<abi>, as build-android.mjs --native takes them.
+      - name: Libraries
+        run: |
+          for d in "$RUNNER_TEMP"/artifacts/native-*; do
+            n=${d##*/native-}
+            mkdir -p "$RUNNER_TEMP/native/${n%%-*}"
+            mv "$d" "$RUNNER_TEMP/native/${n%%-*}/${n#*-}"
+          done
+          find "$RUNNER_TEMP/native" -type f | sort
+
+      - name: Release build (unsigned)
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          # Another versionName is MDM's format with Cargo.toml's release (build.gradle.kts checks).
+          if [ -n "$VERSION_NAME" ] && ! python3 tools/release/version.py get base --of "$VERSION_NAME" >/dev/null; then
+            echo "version_name: $VERSION_NAME isn't a version (0.6.0, 0.6.0-pre.1)" >&2
+            exit 1
+          fi
+          node tools/android/build-android.mjs release --unsigned --native "$RUNNER_TEMP/native" \
+            --out "$RUNNER_TEMP/release" ${VERSION_NAME:+--version-name "$VERSION_NAME"}
+
+      - name: Release checks
+        run: node tools/android/verify-release.mjs "$RUNNER_TEMP/release" --unsigned
+
+      # Build provenance: a signed record that each file was built here, by this workflow, from
+      # this commit; sign-release.mjs checks it (gh attestation verify) before it signs.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release/MisterDownloadManager-*
+
+      - name: Summary
+        run: |
+          {
+            echo '```'
+            cat "$RUNNER_TEMP/release/build-info.json"
+            ls -l "$RUNNER_TEMP/release"
+            cat "$RUNNER_TEMP/release/SHA256SUMS.txt"
+            echo '```'
+            echo "Sign it on the maintainer's computer: node tools/android/sign-release.mjs --run ${{ github.run_id }} (android/RELEASING.md)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-release-unsigned
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 30
+
+  # The lab server the emulator's smoke test downloads from (below), built while libmdm.so is.
+  labserver:
+    name: Lab server
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          cargo build -p mdm-labserver --locked
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: labserver
+          path: target/debug/labserver
+          if-no-files-found: error
+          retention-days: 1
+
+  # The release build itself in an emulator (Android 14, x86_64), as android.yml runs the debug
+  # build: each edition's x86_64 APK (the Play edition's made from its AAB by bundletool, as Play
+  # makes one) installed fresh and started, its first start showing the phone's language page,
+  # one download from the lab server finishing, and no crash (tools/android/smoke.sh --release).
+  # The release is unsigned here and Android installs only a signed APK: they are signed in this
+  # job with a throwaway key made in this job, never the release key, and nothing of it is kept.
+  # A run whose smoke test failed isn't signed: sign-release.mjs takes only a successful run.
+  smoke:
+    name: Emulator smoke test (release, x86_64)
+    needs: [package, labserver]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-release-unsigned
+          path: ${{ runner.temp }}/release
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: labserver
+          path: ${{ runner.temp }}/labserver
+
+      - name: Signed with a throwaway key
+        run: |
+          apks="$RUNNER_TEMP/smoke-apks"
+          mkdir -p "$apks"
+          ks="$RUNNER_TEMP/throwaway.p12"
+          keytool -genkeypair -keystore "$ks" -storetype PKCS12 -storepass android -keypass android \
+            -alias throwaway -keyalg RSA -keysize 2048 -validity 2 -dname "CN=MDM CI throwaway" -noprompt
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          echo "build-tools: $tools"
+          full=$(ls "$RUNNER_TEMP"/release/MisterDownloadManager-*-android-x86_64*.apk)
+          aab=$(ls "$RUNNER_TEMP"/release/MisterDownloadManager-*-android-play*.aab)
+          # The full edition's APK as it was built (aligned, 16 KB pages), signed. (Unsigned, the
+          # release's files are named ...-unsigned.apk and ...-unsigned.aab.)
+          if ! "$tools/zipalign" -c -P 16 4 "$full" > /dev/null; then
+            echo "::warning::$(basename "$full") isn't aligned for 16 KB pages: aligned here before signing"
+            "$tools/zipalign" -f -P 16 4 "$full" "$RUNNER_TEMP/full-aligned.apk"
+            full=$RUNNER_TEMP/full-aligned.apk
+          fi
+          "$tools/apksigner" sign --ks "$ks" --ks-pass pass:android --ks-key-alias throwaway \
+            --out "$apks/full.apk" "$full"
+          # The Play edition: the universal APK bundletool makes from the AAB, signed by it.
+          jar=$(node --input-type=module -e "import { resolveBundletool } from './tools/android/toolchain.mjs'; console.log('JAR=' + await resolveBundletool());" | sed -n 's/^JAR=//p')
+          java -jar "$jar" build-apks --bundle="$aab" --output="$RUNNER_TEMP/play.apks" --mode=universal \
+            --ks="$ks" --ks-pass=pass:android --ks-key-alias=throwaway --key-pass=pass:android
+          unzip -p "$RUNNER_TEMP/play.apks" universal.apk > "$apks/play.apk"
+          for apk in "$apks"/*.apk; do
+            "$tools/apksigner" verify "$apk"
+            ls -l "$apk"
+          done
+          rm -f "$ks" "$RUNNER_TEMP/play.apks" "$RUNNER_TEMP/full-aligned.apk"
+
+      - name: Lab server
+        run: |
+          chmod +x "$RUNNER_TEMP/labserver/labserver"
+          "$RUNNER_TEMP/labserver/labserver" --bind 127.0.0.1:8090 > "$RUNNER_TEMP/labserver.log" 2>&1 &
+          for i in $(seq 30); do curl -fs http://127.0.0.1:8090/ > /dev/null && exit 0; sleep 1; done
+          echo "the lab server didn't answer" >&2
+          cat "$RUNNER_TEMP/labserver.log" >&2
+          exit 1
+
+      # The emulator needs KVM: the runner's user may use it.
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Emulator smoke test
+        timeout-minutes: 30
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tools/android/smoke.sh --release "$RUNNER_TEMP/smoke-apks/full.apk" "$RUNNER_TEMP/smoke-apks/play.apk" "$RUNNER_TEMP/smoke"
+
+      - name: Lab server's log
+        if: always()
+        run: cp "$RUNNER_TEMP/labserver.log" "$RUNNER_TEMP/smoke/" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-release-smoke
+          path: ${{ runner.temp }}/smoke
+          if-no-files-found: warn
+          retention-days: 30

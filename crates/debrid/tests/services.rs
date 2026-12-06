@@ -477,3 +477,17 @@ async fn accounts_are_asked_in_their_order() {
         Some((2, ServiceKind::AllDebrid))
     );
 }
+
+/// The app's accounts all removed (#2640): every account and host list let go at once, without
+/// a client (the app makes none then: making one reads the system's certificates).
+#[tokio::test]
+async fn clearing_the_accounts_lets_every_host_go() {
+    let (_lab, http) = lab().await;
+    let d = account(&http, ServiceKind::AllDebrid, "good").await;
+    let link: Url = "http://hoster.test/file/1M/a.bin".parse().unwrap();
+    assert!(d.account_for(&link).is_some());
+    assert!(d.unlocker_for(&link).is_some());
+    d.clear();
+    assert!(d.account_for(&link).is_none());
+    assert!(d.unlocker_for(&link).is_none());
+}

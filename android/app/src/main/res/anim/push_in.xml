@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Forward: the new screen comes in from the trailing side (right), fading in, as the app's
+     pages do (crates/app/src/phonekit.rs, push_motion). BrowserActivity.kt's Motion. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/linear_out_slow_in"
+    android:zAdjustment="top"
+    android:duration="300">
+    <translate android:fromXDelta="25%" android:toXDelta="0" />
+    <alpha android:fromAlpha="0" android:toAlpha="1" />
+</set>

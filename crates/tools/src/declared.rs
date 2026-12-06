@@ -43,6 +43,8 @@ impl Declared {
             user_agent: from.user_agent.clone(),
             cookies: None,
             jar: from.jar.clone(),
+            google: from.google.clone(),
+            agent: from.agent.clone(),
         }
     }
 }
@@ -67,6 +69,13 @@ pub fn read_generically(first: &Result<(Looked, LookedUp), ProcError>) -> bool {
         Ok((Looked::List(_), _)) => false,
         Err(e) => e.to_string().contains("Unsupported URL"),
     }
+}
+
+fn direct_manifest(page: &str) -> bool {
+    Url::parse(page).ok().is_some_and(|url| {
+        let path = url.path().to_ascii_lowercase();
+        path.ends_with(".m3u8") || path.ends_with(".mpd")
+    })
 }
 
 /// The video `videos` (what the page at `page` declares) names clearly ([`DeclaredVideos::main`]),
@@ -112,6 +121,9 @@ pub fn look_up(
     reader: &crate::streams::Engine,
 ) -> Result<(Looked, LookedUp, Option<Declared>), ProcError> {
     let first = resolve::look_up_kept(exe, page, browser);
+    if direct_manifest(page) {
+        return first.map(|(l, o)| (l, o, None));
+    }
     let Some(url) = Url::parse(page)
         .ok()
         .filter(|u| matches!(u.scheme(), "http" | "https"))
@@ -226,7 +238,7 @@ pub fn lookable(url: &Url) -> Url {
 
 /// An address on this computer or its local network: `localhost` and its names, or a loopback,
 /// private, link-local or unspecified IP address.
-fn local(url: &Url) -> bool {
+pub(crate) fn local(url: &Url) -> bool {
     let ip = match url.host() {
         Some(url::Host::Domain(d)) => {
             let d = d.trim_end_matches('.').to_ascii_lowercase();
@@ -442,6 +454,8 @@ mod tests {
             user_agent: Some("UA".into()),
             cookies: Some("session=1".into()),
             jar: Vec::new(),
+            google: None,
+            agent: Default::default(),
         };
         let asked = d.browser(&browser);
         assert!(asked.private);
@@ -568,5 +582,15 @@ mod tests {
         assert!(!read_generically(&failed(
             "ERROR: [youtube] x: Video unavailable"
         )));
+    }
+
+    #[test]
+    fn direct_manifests_are_recognized_without_query_or_case_sensitivity() {
+        assert!(direct_manifest("https://cdn.example/stream.m3u8?token=abc"));
+        assert!(direct_manifest("https://cdn.example/stream.MPD"));
+        assert!(!direct_manifest("https://cdn.example/video.mp4"));
+        assert!(!direct_manifest(
+            "https://cdn.example/page?stream=video.m3u8"
+        ));
     }
 }

@@ -5,6 +5,8 @@
 //! atomically, never downgrade, and keep the previous version for rollback. MDM keeps its own
 //! copies up to date by itself (`autoupdate`, #1544).
 
+// The browser identities a video look-up may ask with, and the list that keeps them current (#2559).
+pub mod agents;
 /// The helpers on Android: bundled in the APK, run through its Python (android.rs).
 #[cfg(target_os = "android")]
 pub mod android;
@@ -36,6 +38,7 @@ pub mod playlist;
 pub mod proc;
 pub mod relay;
 pub mod resolve;
+pub mod roots;
 pub mod servers;
 pub mod streams;
 // System helper discovery, on every system (#452): a copy found on the PATH (a package manager's,
@@ -106,6 +109,26 @@ pub enum Error {
     /// The same list let no build of Mesa's software renderer in (`mesa`, #476).
     #[error("MDM's list of checked software renderers: {0}")]
     MesaList(ffmpeg::ListError),
+    /// The helpers stay as the app ships them ([`freeze_helpers`]: the Google Play edition):
+    /// none is downloaded.
+    #[error("this edition's helpers come with the app and are updated with it")]
+    Frozen,
+}
+
+/// Whether the helpers stay as the app ships them ([`freeze_helpers`]).
+static FROZEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// From now on no helper program (yt-dlp, ffmpeg, gallery-dl, Node.js, Deno) is downloaded or
+/// updated: the app's edition ships its own (the Google Play edition, whose store forbids
+/// downloading code from elsewhere). Every download of a helper's program fails with
+/// [`Error::Frozen`] ([`fetch_verified`], which every install and update goes through).
+pub fn freeze_helpers() {
+    FROZEN.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Whether [`freeze_helpers`] was called.
+pub fn helpers_frozen() -> bool {
+    FROZEN.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 impl Error {
@@ -157,21 +180,51 @@ impl Installed {
     }
 }
 
-/// `<data dir>/tools`.
+/// Where the helpers are kept: `<data dir>/tools` ([`own_tools_dir`]), or the place the app's
+/// start found instead when that one can't be written ([`use_tools_dir`], #2544).
 pub fn tools_dir() -> Option<PathBuf> {
+    if let Some(dir) = TOOLS_ELSEWHERE.read().ok().and_then(|d| d.clone()) {
+        return Some(dir);
+    }
+    own_tools_dir()
+}
+
+/// `<data dir>/tools`: where the helpers belong.
+pub fn own_tools_dir() -> Option<PathBuf> {
     mdm_ipc::data_dir().map(|d| d.join("tools"))
+}
+
+/// The system the helpers' own builds are chosen for: Rust's name for it
+/// (`std::env::consts::OS`), or `windows7` for Windows 7's build of MDM (docs/windows-7.md),
+/// whose helpers must start on Windows 7, which most of their Windows builds no longer do.
+pub(crate) const OS: &str = if update::WINDOWS_7 {
+    "windows7"
+} else {
+    std::env::consts::OS
+};
+
+static TOOLS_ELSEWHERE: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+
+/// The helpers go to `dir` from now on (`None`: back to [`own_tools_dir`]): the app's start
+/// check, when the data folder's `tools` can't be written (mdm_ipc::writable).
+pub fn use_tools_dir(dir: Option<PathBuf>) {
+    if let Ok(mut d) = TOOLS_ELSEWHERE.write() {
+        *d = dir;
+    }
 }
 
 /// yt-dlp's file name for this system and processor in its releases; None where it publishes
 /// none (the system's yt-dlp, or one chosen in Helpers, works there).
 pub fn ytdlp_asset() -> Option<&'static str> {
-    ytdlp_asset_for(std::env::consts::OS, std::env::consts::ARCH)
+    ytdlp_asset_for(OS, std::env::consts::ARCH)
 }
 
 /// yt-dlp's file name in its releases for a system and a processor, as Rust names them
 /// (`std::env::consts`). On Windows and macOS, its folder build (why, in `folder`): Windows on
 /// ARM and 32-bit Windows have their own; macOS's is one for both processors. On Linux, the
-/// single program for that processor.
+/// single program for that processor. None on Windows 7 (`windows7`, [`OS`]): yt-dlp's Windows
+/// builds need Windows 8 or later since 2024.11.04 (Python 3.8, the last Python for Windows 7,
+/// was dropped: yt-dlp's Changelog.md), so one chosen in Helpers is used there.
 fn ytdlp_asset_for(os: &str, arch: &str) -> Option<&'static str> {
     match (os, arch) {
         ("windows", "x86_64") => Some("yt-dlp_win.zip"),
@@ -270,6 +323,9 @@ pub(crate) async fn fetch_verified(
     progress: Option<&update::Progress>,
 ) -> Result<(), Error> {
     use mdm_engine::verify::{Algo, Hash, Origin};
+    if helpers_frozen() {
+        return Err(Error::Frozen);
+    }
     let url = url::Url::parse(url).map_err(|e| Error::BadRelease(e.to_string()))?;
     let host = url.host_str().unwrap_or_default().to_owned();
     let opts = mdm_engine::Options {
@@ -334,6 +390,15 @@ pub fn sum_for(sums: &str, name: &str) -> Option<[u8; 32]> {
 /// The yt-dlp to use: the person's own (`chosen`), else MDM's install in `dir`
 /// (`dir/yt-dlp/current.json`), if any and still there; else the system's.
 pub fn installed(dir: &Path) -> Option<Installed> {
+    // Android: the yt-dlp the APK carries, when it carries one (the Google Play edition's,
+    // updated only with the app), before any other.
+    #[cfg(target_os = "android")]
+    if let Some(exe) = android::bundled_ytdlp() {
+        return Some(Installed {
+            version: SYSTEM.to_owned(),
+            exe,
+        });
+    }
     let own = chosen::chosen(dir, chosen::Helper::YtDlp).or_else(|| own_ytdlp(dir));
     own.or_else(|| system::installed("yt-dlp"))
 }
@@ -676,10 +741,12 @@ mod tests {
         // No build of yt-dlp's own: the system's, or one chosen in Helpers.
         assert_eq!(ytdlp_asset_for("linux", "riscv64"), None);
         assert_eq!(ytdlp_asset_for("freebsd", "x86_64"), None);
-        assert_eq!(
-            ytdlp_asset(),
-            ytdlp_asset_for(std::env::consts::OS, std::env::consts::ARCH)
-        );
+        // Windows 7's build: none of yt-dlp's Windows builds starts there any more.
+        for arch in ["x86_64", "x86"] {
+            assert_eq!(ytdlp_asset_for("windows7", arch), None);
+        }
+        assert_eq!(ytdlp_asset(), ytdlp_asset_for(OS, std::env::consts::ARCH));
+        assert_eq!(OS == "windows7", update::WINDOWS_7);
     }
 
     #[test]

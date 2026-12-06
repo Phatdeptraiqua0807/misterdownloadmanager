@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Най-съвместим"
   },
+  "video_choice_expired": {
+    "message": "Този избор е изтекъл. Изберете отново качество."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Скриване на бутона за изтегляне в режим на цял екран"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "Сървърът не е достигнат"
+  },
+  "video_subs": {
+    "message": "Субтитри"
+  },
+  "video_sub_none": {
+    "message": "Нито един"
   }
 }

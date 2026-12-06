@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Paling serasi"
   },
+  "video_choice_expired": {
+    "message": "Pilihan ini telah tamat tempoh. Pilih kualiti sekali lagi."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Sembunyikan butang muat turun dalam skrin penuh"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "Pelayan tidak dapat dicapai"
+  },
+  "video_subs": {
+    "message": "Sari kata"
+  },
+  "video_sub_none": {
+    "message": "Tiada"
   }
 }

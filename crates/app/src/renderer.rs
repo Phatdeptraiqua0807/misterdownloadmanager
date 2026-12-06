@@ -28,6 +28,9 @@
 //! first frame late in the first minutes of a start with the session is the busy login's more
 //! likely than the API's: it is tried again at the next start ([`verdict`]).
 //!
+//! Windows 7's build has no wgpu (no Direct3D 12 there): OpenGL only, as on the BSDs; when it
+//! can't start, MDM says so in a message box (main.rs) instead of ending without a word.
+//!
 //! Windows: a card without Direct3D 12 draws with OpenGL, and with Direct3D 12 on Microsoft's
 //! software renderer (WARP) once OpenGL fails here (#847), remembered (`opengl-unfit.txt`, tried
 //! again as above): it can't start, it is too old to draw MDM ([`gl_unfit`], #835), its
@@ -125,8 +128,9 @@ pub const GPU: Option<Api> = if !cfg!(gpu) {
 /// (#89), OpenGL elsewhere (#206: Vulkan and Metal are choices until real cards have tried them).
 /// 32-bit Windows draws with OpenGL too: there wgpu's Direct3D 12 can't make egui's pipeline
 /// ("The parameter is incorrect", tried on an NVIDIA card), and the windows MDM opened after
-/// falling back stayed blank.
-pub const DEFAULT: Api = if cfg!(all(windows, not(target_arch = "x86"))) {
+/// falling back stayed blank. So does Windows 7's build, which has no wgpu (no `gpu`: Windows 7
+/// has no Direct3D 12, docs/windows-7.md).
+pub const DEFAULT: Api = if cfg!(all(windows, not(target_arch = "x86"), gpu)) {
     Api::Direct3D
 } else {
     Api::OpenGl
@@ -446,16 +450,26 @@ pub fn plan(setting: Option<Api>, overridden: Option<&str>, known: Known) -> Pla
     {
         attempts.insert(i, Attempt::Llvmpipe);
     }
-    let attempts: Vec<Attempt> = attempts
+    let mut attempts: Vec<Attempt> = attempts
         .into_iter()
-        .filter(|a| GPU.is_some() || *a == Attempt::OpenGl)
+        .filter(|a| {
+            GPU.is_some() || *a == Attempt::OpenGl || (LLVMPIPE_HERE && *a == Attempt::Llvmpipe)
+        })
         .collect();
+    let mut because = because;
+    if forced.is_none() && GL_ONLY_WITH_LLVMPIPE {
+        attempts = with_llvmpipe_gl_only(attempts, known);
+        // llvmpipe first: OpenGL can't draw MDM here (the log and the crash reports say so).
+        if attempts.first() == Some(&Attempt::Llvmpipe) {
+            because = Because::OpenGlUnfit;
+        }
+    }
     let watch = match forced {
         Some(_) => Vec::new(),
         None => attempts
             .iter()
             .copied()
-            .filter(|&a| watchable(&attempts, a, known))
+            .filter(|&a| watchable(&attempts, a, known, GL_ONLY_WITH_LLVMPIPE))
             .collect(),
     };
     Plan {
@@ -466,6 +480,32 @@ pub fn plan(setting: Option<Api>, overridden: Option<&str>, known: Known) -> Pla
     }
 }
 
+/// Windows 7's build (#2651): OpenGL is its only API (no Direct3D 12 there), so Mesa's llvmpipe
+/// is its only way out when OpenGL can't draw MDM ([`with_llvmpipe_gl_only`]).
+const GL_ONLY_WITH_LLVMPIPE: bool = GPU.is_none() && LLVMPIPE_HERE;
+
+/// Where OpenGL is the only API (Windows 7's build, #2651), with Mesa's llvmpipe downloaded and
+/// not failed here: llvmpipe first, once OpenGL is known not to draw MDM here (Windows' own
+/// OpenGL 1.1, no graphics card's driver: `[llvmpipe, OpenGL]`); else after OpenGL
+/// (`[OpenGL, llvmpipe]`: a graphics driver installed since, or OpenGL's failure forgotten),
+/// where OpenGL failing starts MDM again with llvmpipe first ([`run`]: Windows' own OpenGL,
+/// once loaded, can't be replaced in that start).
+fn with_llvmpipe_gl_only(attempts: Vec<Attempt>, known: Known) -> Vec<Attempt> {
+    let mut ways: Vec<Attempt> = attempts
+        .into_iter()
+        .filter(|&a| a != Attempt::Llvmpipe)
+        .collect();
+    if !known.llvmpipe || known.llvmpipe_failed {
+        return ways;
+    }
+    if known.gl_failed {
+        ways.insert(0, Attempt::Llvmpipe);
+    } else {
+        ways.push(Attempt::Llvmpipe);
+    }
+    ways
+}
+
 /// Is this way's start watched (in the app's own plan)? Only where remembering its failure
 /// changes the next start's plan (else a way that never draws would start MDM again and again):
 ///
@@ -474,11 +514,21 @@ pub fn plan(setting: Option<Api>, overridden: Option<&str>, known: Known) -> Pla
 ///   renderer, or any adapter, after it (#847).
 ///
 /// Never "any adapter" nor a way after OpenGL: OpenGL would come first again.
-fn watchable(attempts: &[Attempt], a: Attempt, known: Known) -> bool {
+///
+/// `gl_only` (Windows 7's build, [`GL_ONLY_WITH_LLVMPIPE`]): OpenGL not known to fail is watched
+/// too, its failure being what brings Mesa's llvmpipe (offered, or first at the next start), and
+/// llvmpipe with OpenGL after it (its failure leaves OpenGL).
+fn watchable(attempts: &[Attempt], a: Attempt, known: Known, gl_only: bool) -> bool {
     let at = |w: Attempt| attempts.iter().position(|&x| x == w);
     // Mesa's llvmpipe, with WARP after it: its failure leaves WARP to draw.
     if a == Attempt::Llvmpipe {
-        return at(a).is_some_and(|i| attempts[i..].contains(&Attempt::Gpu(Adapters::Software)));
+        return at(a).is_some_and(|i| {
+            attempts[i..].contains(&Attempt::Gpu(Adapters::Software))
+                || (gl_only && attempts[i..].contains(&Attempt::OpenGl))
+        });
+    }
+    if gl_only && a == Attempt::OpenGl {
+        return !known.gl_failed && at(a).is_some();
     }
     let Some((i, gl)) = at(a).zip(at(Attempt::OpenGl)) else {
         return false;
@@ -507,6 +557,16 @@ pub fn overridden(args: &[String]) -> Option<String> {
         .and_then(|i| args.get(i + 1).cloned())
         .or_else(|| std::env::var("MDM_RENDERER").ok())
         .filter(|s| !s.trim().is_empty())
+}
+
+/// `--self-check` (selfcheck.rs, #2544): can the system's API draw here? Asked as a start asks
+/// it, with the same instance, adapter choice (a card first, else its software renderer: WARP)
+/// and device, but without a window, and without the data folder's memory of failures (nothing
+/// of it is read or written). The adapter's description, or why there is none. Windows only: on
+/// Linux and macOS OpenGL draws by default, and Vulkan or Metal missing there stops nothing.
+#[cfg(all(gpu, windows))]
+pub fn probe() -> Result<String, String> {
+    gpu::probe()
 }
 
 // ---- Remembering a way that failed ----------------------------------------------------------
@@ -712,6 +772,8 @@ pub fn gl_failed() -> Option<Why> {
 /// For View → Draw with's note: why Mesa's llvmpipe can't draw here, if it can't (#476; Windows,
 /// where it draws).
 #[cfg(windows)]
+// Read by View → Draw with, which a build without wgpu (Windows 7's) doesn't have.
+#[cfg_attr(not(gpu), allow(dead_code))]
 pub fn llvmpipe_failed() -> Option<Why> {
     LLVMPIPE_FAILED_WHY.lock().ok().and_then(|f| *f)
 }
@@ -1383,6 +1445,11 @@ pub fn forget_gl_failure() {
     forget(&[Way::OpenGl, Way::Llvmpipe]);
 }
 
+/// OpenGL's failure is known in this process (remembered, or found in this start).
+fn gl_known_failed() -> bool {
+    GL_FAILED_WHY.lock().is_ok_and(|w| w.is_some())
+}
+
 /// Mesa's llvmpipe was just installed (#476; Windows, where it draws): a failure of another
 /// one's is forgotten, and the next start tries it.
 #[cfg(windows)]
@@ -1837,7 +1904,6 @@ fn gl_paint_failed(main: bool, error: &str, in_a_row: u32, failing_for: std::tim
             );
             remember_failure(Way::Llvmpipe, Why::LostTwice, &details);
             start_again(&why);
-            return;
         }
         if !WATCH_GL || known {
             tracing::error!("{details}: not started again (it would draw with OpenGL again)");
@@ -1853,8 +1919,11 @@ fn gl_paint_failed(main: bool, error: &str, in_a_row: u32, failing_for: std::tim
 
 /// End this copy and start MDM again: the new one waits for this one to be gone (as after
 /// an update), and draws as the failure markers now say.
-fn start_again(why: &str) {
+pub fn start_again(why: &str) -> ! {
     tracing::warn!("{why}: starting MDM again");
+    // The downloads aren't the window's: those running go on in the next copy (#2278). Each
+    // resumes from its last saved state; the list said them stopped at the next start before.
+    crate::interrupted::note_running();
     // The AppImage file itself on Linux (this program sits in its temporary mount).
     #[cfg(windows)]
     let program = std::env::current_exe().ok();
@@ -2112,6 +2181,17 @@ pub fn software() -> bool {
     SOFTWARE.load(Ordering::Relaxed)
 }
 
+/// Whether a way of drawing has started in this process (the app was made): false after
+/// [`run`] means none could, every way of the plan failed to start.
+static DREW: AtomicBool = AtomicBool::new(false);
+
+/// Whether a way of drawing started in this process ([`DREW`]). Asked on Windows only (lib.rs's
+/// message box when nothing could draw).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn drew() -> bool {
+    DREW.load(Ordering::Relaxed)
+}
+
 /// Mesa's llvmpipe draws now (#476), for View → Draw with.
 static LLVMPIPE: AtomicBool = AtomicBool::new(false);
 
@@ -2135,7 +2215,18 @@ pub fn run<A: eframe::App + 'static>(
     let creator = std::rc::Rc::new(std::cell::RefCell::new(Some(creator)));
     let mut result = Ok(());
     let mut instead: Option<String> = None;
+    // Windows' own OpenGL was tried in this start (and loaded: Mesa's can't take its place now).
+    let mut gl_tried = false;
     for &attempt in &plan.attempts {
+        // Windows 7's build (#2651): OpenGL failed before llvmpipe in this start. Mesa's llvmpipe
+        // draws from a fresh start, which now passes over OpenGL (its failure is remembered); a
+        // failure not remembered (just after a lost card) would only come back, so nothing more.
+        if attempt == Attempt::Llvmpipe && gl_tried && GL_ONLY_WITH_LLVMPIPE {
+            if gl_known_failed() {
+                start_again("OpenGL didn't start: Mesa's llvmpipe draws from a fresh start");
+            }
+            break;
+        }
         // A watched start (see `watchable`): marked until its first frame (one that ends before
         // is remembered at the next start), which must come in time, or MDM starts again the
         // next way.
@@ -2178,6 +2269,7 @@ pub fn run<A: eframe::App + 'static>(
         let mut opts = options();
         configure(&mut opts, attempt);
         tracing::info!("drawing with {}", attempt.name());
+        gl_tried |= attempt == Attempt::OpenGl;
         let make = creator.clone();
         let gl_checked = plan.gl_checked;
         // Why this way: the plan's reason for its first, the last one's failure for another.
@@ -2190,6 +2282,7 @@ pub fn run<A: eframe::App + 'static>(
             opts,
             Box::new(move |cc| {
                 let make = make.borrow_mut().take().ok_or("the app was already made")?;
+                DREW.store(true, Ordering::Relaxed);
                 started(cc, attempt, why_not, gl_checked);
                 pacing_known(cc);
                 // Making the app is MDM's own work, not the API's: off the first frame's clock.
@@ -2357,6 +2450,45 @@ pub fn test_device_lost() {
     gpu::lose_device();
 }
 
+/// Is a panic (`message` at `location`) wgpu's own on a lost device? wgpu-core unwraps some of
+/// the driver's results rather than tell the device-lost callback ([`gpu::watch_device`]):
+/// #2128's Radeon lost its Direct3D 12 device (`CreateCommandList` failed with
+/// DXGI_ERROR_DEVICE_REMOVED) as egui uploaded a texture, and `PendingWrites::activate`
+/// panicked with "called `Result::unwrap()` on an `Err` value: Lost" at
+/// `wgpu-core-30.0.1\src\device\queue.rs`. Only from wgpu's own code; `testing`
+/// (`/show crash-test:wgpu-lost`): MDM's own test panic with that message counts too.
+// No wgpu to lose a device in a build without it (Windows 7's).
+#[cfg_attr(not(gpu), allow(dead_code))]
+pub fn wgpu_lost_panic(message: &str, location: &str, testing: bool) -> bool {
+    // `DeviceError::Lost` debug-printed by an `unwrap`, or shown ("Parent device is lost",
+    // wgpu-hal's "Device is lost") by an `expect` or a panic of its own.
+    let lost = message.ends_with("`Err` value: Lost")
+        || message.to_ascii_lowercase().contains("device is lost");
+    let in_wgpu = location
+        .split(['/', '\\'])
+        .any(|part| part.starts_with("wgpu-core") || part.starts_with("wgpu-hal"));
+    lost && (in_wgpu || testing)
+}
+
+/// A panic is wgpu's own on a lost device ([`wgpu_lost_panic`]), in a session drawn with the
+/// system's API: handled as the device-lost callback handles a loss (noted; the second within 10
+/// minutes remembered as the card failing, so the next start draws with OpenGL), and MDM starts
+/// again instead of a crash report: this copy ends here. Otherwise it returns, and the panic is
+/// reported as any other.
+pub fn lost_panic(message: &str, location: &str) {
+    #[cfg(gpu)]
+    {
+        let testing = crate::offscreen() && crate::crash::testing();
+        let drew_gpu = ACTIVE.get().is_some_and(|&a| Some(a) == GPU);
+        if drew_gpu && wgpu_lost_panic(message, location, testing) {
+            gpu::lost(&format!(
+                "the graphics card was lost: wgpu panicked ({message} at {location})"
+            ));
+        }
+    }
+    let _ = (message, location);
+}
+
 /// eframe's wgpu set up for the system's API only: Direct3D 12, Vulkan or Metal.
 #[cfg(gpu)]
 mod gpu {
@@ -2432,26 +2564,34 @@ mod gpu {
             if reason != wgpu::DeviceLostReason::Unknown && !testing {
                 return;
             }
-            let why = format!("the graphics card was lost ({reason:?}: {message})");
-            let now = SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs());
-            let last = super::losses()[0];
-            if super::lost_again(last, now) {
-                // The card's, or its software renderer's when that is what drew.
-                let way = if super::software() {
-                    Way::Software
-                } else {
-                    Way::Card
-                };
-                let details = format!("{why}, twice within 10 minutes");
-                remember_failure(way, Why::LostTwice, &details);
-            } else if let Some(f) = file(GPU_LOST) {
-                let _ = std::fs::write(f, now.to_string());
-            }
-            start_again(&why);
+            lost(&format!(
+                "the graphics card was lost ({reason:?}: {message})"
+            ));
         });
         let _ = DEVICE.set(device.clone());
+    }
+
+    /// The device is lost (`why`, for the log): noted, or, the second time within 10 minutes,
+    /// remembered as the card (or its software renderer) failing here; then MDM starts again
+    /// (this copy ends), drawing as the markers now say.
+    pub fn lost(why: &str) {
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let last = super::losses()[0];
+        if super::lost_again(last, now) {
+            // The card's, or its software renderer's when that is what drew.
+            let way = if super::software() {
+                Way::Software
+            } else {
+                Way::Card
+            };
+            let details = format!("{why}, twice within 10 minutes");
+            remember_failure(way, Why::LostTwice, &details);
+        } else if let Some(f) = file(GPU_LOST) {
+            let _ = std::fs::write(f, now.to_string());
+        }
+        start_again(why);
     }
 
     static DEVICE: std::sync::OnceLock<wgpu::Device> = std::sync::OnceLock::new();
@@ -2472,6 +2612,36 @@ mod gpu {
             d.destroy();
             poll();
         }
+    }
+
+    /// [`super::probe`]: the instance, adapter and device a start with `Adapters::Any` would
+    /// make, without a surface (an adapter fits any window then), dropped at once.
+    #[cfg(windows)]
+    pub fn probe() -> Result<String, String> {
+        let config = options(Adapters::Any);
+        let WgpuSetup::CreateNew(setup) = &config.wgpu_setup else {
+            return Err("no instance to create".into());
+        };
+        let Some(select) = setup.native_adapter_selector.as_ref() else {
+            return Err("no adapter selector".into());
+        };
+        // wgpu's futures are ready at once on native systems: a plain runtime runs them.
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .map_err(|e| format!("no runtime: {e}"))?;
+        rt.block_on(async {
+            let instance = config.wgpu_setup.new_instance().await;
+            let list = instance
+                .enumerate_adapters(setup.instance_descriptor.backends)
+                .await;
+            let adapter = select(&list, None)?;
+            let info = adapter.get_info();
+            adapter
+                .request_device(&(setup.device_descriptor)(&adapter))
+                .await
+                .map_err(|e| format!("{} can't start: {e}", describe(&info)))?;
+            Ok(describe(&info))
+        })
     }
 
     pub fn options(adapters: Adapters) -> WgpuConfiguration {
@@ -2740,20 +2910,58 @@ mod tests {
         assert!(lost_again(Some(now + 30), now));
     }
 
+    /// #2128: wgpu's own panic on a lost Direct3D 12 device is a lost card; a panic elsewhere,
+    /// or another of wgpu's, isn't.
+    #[test]
+    fn wgpus_panic_on_a_lost_device_is_a_lost_card() {
+        let unwrapped = "called `Result::unwrap()` on an `Err` value: Lost";
+        // As #2128's report has it (Windows), and as a Linux or macOS build's path would.
+        let windows = r"cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-core-30.0.1\src\device\queue.rs:503:22";
+        let unix = "/home/me/.cargo/registry/src/index.crates.io-x/wgpu-hal-30.0.1/src/vulkan/device.rs:10:5";
+        assert!(wgpu_lost_panic(unwrapped, windows, false));
+        assert!(wgpu_lost_panic(unwrapped, unix, false));
+        assert!(wgpu_lost_panic("Parent device is lost", windows, false));
+        assert!(wgpu_lost_panic("Validation: Device is lost", unix, false));
+        // Another of wgpu's panics: a crash as any other.
+        let oom = "called `Result::unwrap()` on an `Err` value: OutOfMemory";
+        assert!(!wgpu_lost_panic(oom, windows, false));
+        // The same words from MDM's or egui's code: not wgpu's loss (unless testing).
+        let own = r"crates\app\src\crash.rs:900:21";
+        assert!(!wgpu_lost_panic(unwrapped, own, false));
+        assert!(!wgpu_lost_panic(
+            unwrapped,
+            "crates/egui-wgpu/src/winit.rs:914:9",
+            false
+        ));
+        assert!(wgpu_lost_panic(unwrapped, own, true));
+        assert!(!wgpu_lost_panic(
+            "crash test: a panic on purpose",
+            own,
+            true
+        ));
+        // A crate merely named like wgpu's isn't it.
+        assert!(!wgpu_lost_panic(
+            unwrapped,
+            "src/my-wgpu-core/lib.rs:1:1",
+            false
+        ));
+    }
+
     #[test]
     fn the_setting_or_an_override_then_the_other_way() {
         let gpu = Attempt::Gpu(Adapters::Hardware);
         let any = Attempt::Gpu(Adapters::Any);
         let soft = Attempt::Gpu(Adapters::Software);
         let Some(api) = GPU else {
-            // No wgpu here: OpenGL whatever was asked.
+            // No wgpu here: OpenGL whatever was asked; watched in Windows 7's build, where its
+            // failure brings Mesa's llvmpipe (#2651).
             for p in [
                 plan(None, None, NONE),
                 plan(Some(Api::Vulkan), None, NONE),
                 plan(None, Some("gpu"), NONE),
             ] {
                 assert_eq!(p.attempts, [Attempt::OpenGl]);
-                assert!(!p.watched());
+                assert_eq!(p.watched(), GL_ONLY_WITH_LLVMPIPE);
             }
             return;
         };
@@ -2855,7 +3063,7 @@ mod tests {
     /// Windows, a card without Direct3D 12 (#847): OpenGL, watched; once it failed there (no
     /// start, too old, no first frame, a freeze inside its driver), Direct3D 12 on WARP, watched;
     /// WARP failing too, OpenGL again, no longer watched.
-    #[cfg(windows)]
+    #[cfg(all(windows, gpu))]
     #[test]
     fn windows_draws_with_warp_once_opengl_failed() {
         let (d3d, warp, gl, any) = (
@@ -2920,6 +3128,76 @@ mod tests {
             assert!(failed.ends_with("opengl-unfit.txt"));
         }
         assert_eq!(warp.name(), "Direct3D 12 (WARP)");
+    }
+
+    /// Where OpenGL is the only API (Windows 7's build, #2651), Mesa's llvmpipe downloaded:
+    /// first once OpenGL is known not to draw MDM, else after OpenGL (a fresh start then); not
+    /// downloaded, or failed here: OpenGL alone. Its starts, and OpenGL's not known to fail, are
+    /// watched (their failures bring llvmpipe). Checked on every build: the rules are its own.
+    #[test]
+    fn opengl_only_draws_with_llvmpipe_once_opengl_failed() {
+        let (gl, mesa) = (Attempt::OpenGl, Attempt::Llvmpipe);
+        let known = |gl_failed, llvmpipe, llvmpipe_failed| Known {
+            gl_failed,
+            llvmpipe,
+            llvmpipe_failed,
+            ..NONE
+        };
+        let ways = |k: Known| with_llvmpipe_gl_only(vec![gl], k);
+        let watched = |ways: &[Attempt], k: Known| -> Vec<Attempt> {
+            ways.iter()
+                .copied()
+                .filter(|&a| watchable(ways, a, k, true))
+                .collect()
+        };
+        // No graphics driver (Windows' own OpenGL 1.1 failed, remembered), llvmpipe here.
+        let k = known(true, true, false);
+        assert_eq!(ways(k), [mesa, gl]);
+        assert_eq!(watched(&ways(k), k), [mesa]);
+        // OpenGL not known to fail (a driver installed since, or its failure forgotten): OpenGL
+        // first, watched, llvmpipe after it.
+        let k = known(false, true, false);
+        assert_eq!(ways(k), [gl, mesa]);
+        assert_eq!(watched(&ways(k), k), [gl]);
+        // llvmpipe not downloaded: OpenGL alone, watched until it failed (its failure is what
+        // the offer and the next start's plan go by).
+        let k = known(false, false, false);
+        assert_eq!(ways(k), [gl]);
+        assert_eq!(watched(&ways(k), k), [gl]);
+        let k = known(true, false, false);
+        assert_eq!(ways(k), [gl]);
+        assert!(watched(&ways(k), k).is_empty());
+        // llvmpipe failed here: OpenGL alone, as before.
+        let k = known(true, true, true);
+        assert_eq!(ways(k), [gl]);
+        // The override's llvmpipe isn't doubled.
+        assert_eq!(
+            with_llvmpipe_gl_only(vec![mesa, gl], known(true, true, false)),
+            [mesa, gl]
+        );
+    }
+
+    /// Windows 7's build itself (no `gpu`): its plan, as the rules above make it.
+    #[cfg(all(windows, not(gpu)))]
+    #[test]
+    fn windows_7_plans_llvmpipe_once_opengl_failed() {
+        let (gl, mesa) = (Attempt::OpenGl, Attempt::Llvmpipe);
+        let k = Known {
+            gl_failed: true,
+            llvmpipe: true,
+            ..NONE
+        };
+        let p = plan(None, None, k);
+        assert_eq!(p.attempts, [mesa, gl]);
+        assert_eq!(p.watch, [mesa]);
+        assert_eq!(p.because, Because::OpenGlUnfit);
+        let p = plan(None, None, NONE);
+        assert_eq!(p.attempts, [gl]);
+        assert_eq!(p.watch, [gl]);
+        // The override: llvmpipe, then OpenGL, never watched.
+        let p = plan(None, Some("llvmpipe"), k);
+        assert_eq!(p.attempts, [mesa, gl]);
+        assert!(!p.watched());
     }
 
     /// Windows, Mesa's llvmpipe downloaded (#476): it draws before WARP, watched, wherever
@@ -3118,11 +3396,32 @@ mod tests {
             "uxtheme.dll",
             "uxtheme.dll",
         ]);
+        // #2117: ATI Radeon HD 4600 (no Direct3D 12), an access violation inside atio6axx.dll
+        // as the frame was shown; the stack scan finds MDM's own frames below the driver's.
+        let radeon_hd = at(&[
+            "atio6axx.dll",
+            "?",
+            "atio6axx.dll",
+            "ntdll.dll",
+            "apphelp.dll",
+            "atio6axx.dll",
+            "KERNELBASE.dll",
+            "gdi32full.dll",
+            "opengl32.dll",
+            "atio6axx.dll",
+            mdm,
+            "atio6axx.dll",
+            "opengl32.dll",
+            "d3d11.dll",
+            "gdi32full.dll",
+            mdm,
+        ]);
         for (stack, driver) in [
             (d3d11.clone(), "d3d11.dll"),
             (at(&["D3D11.DLL"]), "D3D11.DLL"),
             (intel, "ig9icd64.dll"),
             (amd, "atio6axx.dll"),
+            (radeon_hd, "atio6axx.dll"),
             (at(&["nvoglv64.dll", "opengl32.dll", mdm]), "nvoglv64.dll"),
         ] {
             assert_eq!(gl_crash_frame(stack, None).as_deref(), Some(driver));
@@ -3154,7 +3453,7 @@ mod tests {
 
     /// Windows' plans are what they were before Vulkan and Metal (#206): the same attempts for
     /// every setting, failure and override.
-    #[cfg(windows)]
+    #[cfg(all(windows, gpu))]
     #[test]
     fn windows_plans_unchanged() {
         let d3d = Attempt::Gpu(Adapters::Hardware);
@@ -3656,6 +3955,9 @@ mod tests {
     /// The first frame's clock counts the API's time only: MDM's own work (making the app, its
     /// passes) is left out, so a slow start of MDM's isn't taken for Direct3D failing (#280: 10.7
     /// s from OpenGL's context to the first frame on the reporter's computer, at the 10 s limit).
+    // The clock's limit is wgpu's alone (`FIRST_FRAME_WITHIN`): not in a build without it
+    // (Windows 7's, the BSDs').
+    #[cfg(gpu)]
     #[test]
     fn the_first_frame_clock_leaves_out_mdms_own_work() {
         use std::time::{Duration, Instant};

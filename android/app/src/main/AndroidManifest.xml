@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Torrents' peers on the local network (UPnP, local peer discovery). -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- While downloads run: the CPU and Wi-Fi kept awake, and the app kept running in the
+         background (Transfers.kt): Android 14 and later by a user-initiated data transfer job,
+         older ones by a data sync foreground service. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The Scheduler's start time, as an alarm clock's (Settings → Alarms & reminders). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Downloads in the phone's Download folder: Android 10 and older need this to write there. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
+
+    <!-- The apps that act on a selected text (Translate, a search), listed in the text selection's
+         toolbar as Android's own text views list them (MainActivity.selectionBar). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
+        android:requestLegacyExternalStorage="true"
+        android:extractNativeLibs="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Mdm">
+
+        <!-- MDM's own interface (egui) draws in this activity; libmdm.so runs it (crates/android).
+             Configuration changes reach the app instead of starting the activity again: its list
+             and downloads stay as they are when the phone turns or the keyboard opens. All of
+             them: MDM draws itself and reads no resource Android would choose anew, and a process
+             can't start its native side twice (MainActivity.onDestroy). An emulator just booted
+             relaunched the activity 3 s after its start when a resource overlay was installed
+             (assetsPaths), as a SIM registering does (mcc, mnc). -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|fontScale|uiMode|locale|layoutDirection|mcc|mnc|touchscreen|colorMode|grammaticalGender|fontWeightAdjustment|assetsPaths"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.Mdm.Starting"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="mdm" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share a link (a page's address, a text with links) to MDM. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- A file's link handed to MDM with its type, of any type: a browser's "open the
+                 download with another app" (Firefox for Android's) asks for one. A filter that
+                 names a type matches only an intent that carries one, so a plain link tapped in
+                 another app (no type) never offers MDM, and web pages stay the browser's. -->
+            <intent-filter android:label="@string/app_name">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <!-- A web page's link (no type), with MDM picked as the browser or set as the default
+                 one: it opens in MDM's own browser (BrowserActivity, through MainActivity, so the
+                 app runs first). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+            <!-- A .torrent file opened with MDM (a file manager's, a browser's downloads), as a
+                 content: address only: never a file: one, another app's path. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/x-bittorrent" />
+            </intent-filter>
+            <!-- A .torrent file shared to MDM. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/x-bittorrent" />
+            </intent-filter>
+            <!-- Magnet links. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="magnet" />
+            </intent-filter>
+        </activity>
+        <!-- The phone's browser (BrowserActivity.kt): WebView, over the app's screen, in its task.
+             Opened by the app only. It takes the configuration changes itself, so its pages are
+             not loaded again when the phone turns or goes dark. -->
+        <activity
+            android:name=".BrowserActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|fontScale|uiMode|locale|layoutDirection|colorMode"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Mdm"
+            android:windowSoftInputMode="adjustResize" />
+        <!-- WebView sends Google no usage statistics from MDM's browser. -->
+        <meta-data
+            android:name="android.webkit.WebView.MetricsOptOut"
+            android:value="true" />
+        <!-- Starts the app again in a new process when Android starts its screen again
+             (MainActivity.onDestroy, Restart.kt): a moment in a process of its own, never seen. -->
+        <activity
+            android:name=".Restart"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:process=":restart"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Android 14 and later: the job that keeps downloads going in the background. -->
+        <service
+            android:name=".TransferJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- Android 13 and older: the foreground service that does. -->
+        <service
+            android:name=".TransferService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <!-- The notifications' Stop and Stop All: only the app's own reach it. -->
+        <receiver
+            android:name=".StopReceiver"
+            android:exported="false" />
+        <!-- Downloaded files given to other apps (Open, Open with) as content: addresses. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>

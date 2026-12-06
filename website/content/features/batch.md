@@ -55,3 +55,10 @@ Imported lists open in [Link grabber](/features/link-grabber.html): the links so
 packages, each one checked online with its real name and size, and offline links unticked. A
 batch download of links from a file host goes through your
 [debrid account](/features/debrid.html) when its service supports the host.
+
+<!--@coming 0.6.0-->
+
+## Links from anything you copy
+
+Copy a forum post or a list, in any shape, and MDM finds every link and opens them in Link
+grabber, ticked and sorted. Magnet links are added as torrents.

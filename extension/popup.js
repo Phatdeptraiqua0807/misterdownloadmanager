@@ -222,7 +222,7 @@ function tagOf(m) {
   if (m.kind === "hls") return "HLS";
   if (m.kind === "dash") return "DASH";
   const ext = typeof m.name === "string" ? m.ext : (/\.([a-z0-9]{2,4})$/i.exec(m.url.split(/[?#]/)[0]) || [])[1];
-  return (ext || TYPES[m.mime] || (m.kind === "audio" ? "AUDIO" : "VIDEO")).toUpperCase();
+  return (ext || TYPES[m.mime] || (m.kind === "audio" ? "AUDIO" : m.kind === "sub" ? "SUB" : "VIDEO")).toUpperCase();
 }
 
 // Its name: a file's as it will be saved (#800), else the address's last part, readable.
@@ -242,6 +242,7 @@ function metaOf(m) {
   const parts = [];
   if (m.width && m.heights.length === 1) parts.push(`${m.width}×${m.heights[0]}`);
   else if (m.heights.length) parts.push(m.heights.map((h) => `${h}p`).join(" · "));
+  if (typeof m.lang === "string" && m.lang) parts.push(m.lang.toUpperCase());
   if (m.live) parts.push(t("popup_media_live"));
   else if (m.duration > 0) parts.push(clockText(m.duration));
   if (m.size > 0) parts.push(sizeText(m.size, lang));

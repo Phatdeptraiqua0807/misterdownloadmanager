@@ -1,21 +1,33 @@
 # Build, lint and test main and every pull request: Windows and Linux, which must pass, and the
-# experimental macOS build (its failures are reported but don't fail the run). The other processors
+# experimental macOS build (its failures are reported but don't fail the run). Windows 7's build
+# (windows-7 below) is built and its imports checked on every pull request too. The other processors
 # MDM is published for (Windows on ARM and Linux on ARM on GitHub's ARM runners; 32-bit Windows on
-# the x64 runner, whose 64-bit Windows runs its tests too) on main and when run by hand only: on
-# every pull request they would add about an hour of runners, and their caches would push x64's
-# out of the repository's 10 GB. A pull request never saves their caches, as it never runs them.
+# the x64 runner, whose 64-bit Windows runs its tests too) on main, nightly and when run by hand
+# only: on every pull request they would add about an hour of runners, and their caches would push
+# x64's out of the repository's 10 GB. A pull request never saves their caches, as it never runs
+# them.
+#
+# A pull request runs what it affects (the `plan` job, tools/ci/affected.py, whose decision and
+# reasons are in the run's summary): Linux builds and tests every crate the change reaches through
+# the crate graph; Windows runs for the app's own files and Windows-only code; macOS for unix-only
+# code and the macOS build. A file no rule knows runs everything. Main, the nightly and a manual
+# run always run everything, every system and processor: what a scoped pull request skipped is
+# caught there, and a failed nightly opens (or adds to) one issue. `ci-ok` is the one result that
+# says the run passed: it fails when a job it needs failed, and passes when they were skipped.
 name: CI
 
 # Pushes to main only: a pull request's branch is tested once as the pull request (a bare push:
 # ran everything twice), and a release tag's commit was already tested on main.
 # A change to the website or the docs alone builds nothing here (the app embeds none of it; the
-# Website workflow builds the site). The app's own catalogs, i18n/*.tsv, still run everything.
+# Website workflow builds the site; tools/contributors.py feeds only the site and the release
+# notes). The app's own catalogs, i18n/*.tsv, build the app (the analyzer decides the rest).
 on:
   push:
     branches: [main]
     paths-ignore:
       - "website/**"
       - "tools/website/**"
+      - "tools/contributors.py"
       - "i18n/site/**"
       - "docs/**"
       - "**/*.md"
@@ -23,15 +35,20 @@ on:
     paths-ignore:
       - "website/**"
       - "tools/website/**"
+      - "tools/contributors.py"
       - "i18n/site/**"
       - "docs/**"
       - "**/*.md"
   # Actions -> CI -> Run workflow: every processor, on any branch.
   workflow_dispatch:
+  # Nightly, main: everything, every system and processor, caches saved.
+  schedule:
+    - cron: "23 1 * * *"
 
-# A newer commit on a pull request makes its older run moot: cancel it (main runs to the end).
+# A newer commit on a pull request makes its older run moot: cancel it (main runs to the end). The
+# nightly has a group of its own, so a push to main never replaces it while it waits.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -39,16 +56,44 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # No incremental build: every run starts on a fresh runner, so its files only made the cached
+  # `target` bigger (with the other caches, past GitHub's 10 GB a repository, which evicted the
+  # Android jobs' Gradle cache and sent them to Maven Central, which answered 429 at times).
+  CARGO_INCREMENTAL: "0"
 
 jobs:
+  # What this run needs (.github/actions/affected, tools/ci/affected.py): on a pull request, the
+  # crates its files reach and the systems they concern; on anything else, everything.
+  plan:
+    name: what to run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      rust: ${{ steps.affected.outputs.rust }}
+      cargo_args: ${{ steps.affected.outputs.cargo_args }}
+      matrix: ${{ steps.affected.outputs.matrix }}
+      extension: ${{ steps.affected.outputs.extension }}
+      translations: ${{ steps.affected.outputs.translations }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # A pull request's merge commit and its first parent, the base it is compared with.
+          fetch-depth: 2
+      - id: affected
+        uses: ./.github/actions/affected
+
   rust:
     name: ${{ matrix.name || matrix.os }}
+    needs: plan
+    if: needs.plan.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
-        # x64 on pull requests; with Windows on ARM, Linux on ARM and 32-bit Windows on main and
-        # by hand.
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"windows-latest"},{"os":"ubuntu-latest"},{"os":"macos-latest","experimental":true}]' || '[{"os":"windows-latest"},{"os":"ubuntu-latest"},{"os":"macos-latest","experimental":true},{"os":"windows-11-arm","name":"windows-arm64"},{"os":"ubuntu-24.04-arm","name":"linux-arm64"},{"os":"windows-latest","name":"windows-x86","target":"i686-pc-windows-msvc"}]') }}
+        # Full runs: x64 on pull requests; with Windows on ARM, Linux on ARM and 32-bit Windows on
+        # main, nightly and by hand. Scoped pull requests: Linux, with Windows and macOS when the
+        # change concerns them.
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.experimental == true }}
     # A cold build takes about 10 minutes; a hung runner (apt-get once hung for hours) is cut off
@@ -85,7 +130,10 @@ jobs:
         if: matrix.target
         run: rustup target add ${{ matrix.target }}
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Restored everywhere, saved from main only (the step after the tests): a pull request's
+      # own copy (up to 6 GB on Windows) counted against the repository's 10 GB as well.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cargo-cache
         with:
           path: |
             ~/.cargo/registry
@@ -125,23 +173,22 @@ jobs:
           sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
             libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev cmake libclang-dev
 
-      - name: Format
-        if: matrix.os == 'windows-latest' && !matrix.target
-        run: cargo fmt --all --check
-
-      # A text added to the code without running tools/i18n/extract.py fails here; missing
-      # translations don't (they show in English until tools/i18n/translate.py runs).
-      - name: English catalog matches the code
-        if: matrix.os == 'windows-latest' && !matrix.target
-        run: |
-          python tools/i18n/extract.py
-          git diff --exit-code -- i18n/en.tsv
-
+      # `--workspace`, or `-p <crate>` for each crate the pull request affects (crate names only:
+      # the analyzer checks them).
       - name: Clippy
-        run: cargo clippy --workspace --all-targets ${{ env.TARGET_ARGS }} -- -D warnings
+        run: cargo clippy ${{ needs.plan.outputs.cargo_args }} --all-targets ${{ env.TARGET_ARGS }} -- -D warnings
 
       - name: Tests
-        run: cargo test --workspace ${{ env.TARGET_ARGS }}
+        run: cargo test ${{ needs.plan.outputs.cargo_args }} ${{ env.TARGET_ARGS }}
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name != 'pull_request' && steps.cargo-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}-cargo-${{ hashFiles('Cargo.lock') }}
 
       # Safari's extension (macOS): its native half relays to the helper from inside the
       # sandbox Safari makes it run in. Safari itself isn't needed.
@@ -151,10 +198,142 @@ jobs:
           cargo build --release -p mdm-nmhost
           tools/safari/selftest.sh target/release/misterdownloadmanager-nmhost
 
+  # Windows 7 SP1's build (docs/windows-7.md): Rust's win7 targets with the pinned nightly and its
+  # rust-src (tools/win7/toolchain.txt, -Zbuild-std through tools/win7/cargo.ps1). GitHub has no
+  # Windows 7 runner, so what CI proves is the build, and that Windows 7 SP1 has every function its
+  # programs import (tools/win7/imports.py: a new import Windows 7 lacks fails here); the tests run
+  # on the runner's newer Windows. Pull requests: x64, the programs and the import check, without
+  # link-time optimisation (a whole program optimised at once imports no more than its parts).
+  # Main and by hand: x64 and x86, with the tests. Its cache holds cargo's downloads only, saved on
+  # main and by hand: these targets' builds would push x64's cache out of the repository's 10 GB.
+  windows-7:
+    name: windows-7-${{ matrix.arch }}
+    # Any Rust change can bring an import Windows 7 lacks: it runs whenever the Rust jobs do.
+    needs: plan
+    if: needs.plan.outputs.rust == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(github.event_name == 'pull_request' && '["x64"]' || '["x64","x86"]') }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      TARGET: ${{ matrix.arch == 'x86' && 'i686-win7-windows-msvc' || 'x86_64-win7-windows-msvc' }}
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_RELEASE_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Toolchain (the pinned nightly and its rust-src)
+        shell: pwsh
+        run: |
+          $toolchain = (Get-Content tools/win7/toolchain.txt -TotalCount 1).Trim()
+          rustup toolchain install $toolchain --profile minimal --component rust-src
+          if ($LASTEXITCODE) { throw "rustup failed" }
+
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cargo/registry
+          key: ${{ runner.os }}-win7-cargo-registry-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-win7-cargo-registry-
+
+      - name: NASM
+        # nasm.us at a pinned SHA256, Chocolatey's feed only if that download fails.
+        uses: ./.github/actions/nasm
+
+      - name: Build
+        shell: pwsh
+        run: ./tools/win7/cargo.ps1 -Arch ${{ matrix.arch }} build --release --no-default-features -p mdm-app -p mdm-nmhost -p mdm-cli -p mdm-mcp
+
+      - name: Windows 7 has every function the programs import
+        shell: pwsh
+        run: |
+          $programs = "misterdownloadmanager", "misterdownloadmanager-nmhost", "misterdownloadmanager-cli", "misterdownloadmanager-mcp" |
+            ForEach-Object { "target/$env:TARGET/release/$_.exe" }
+          python tools/win7/imports.py check @programs
+          if ($LASTEXITCODE) { throw "a program imports a function Windows 7 doesn't have" }
+
+      # The checker itself: its PE reader against every program, as LLVM's reader lists them.
+      - name: The import check's own tests
+        run: python tools/win7/test_imports.py
+
+      - name: Tests
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: ./tools/win7/cargo.ps1 -Arch ${{ matrix.arch }} test --workspace --no-default-features --features mdm-crash/native-symbols
+
+      # One copy for both processors (x86's run saves it if x64's hasn't).
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        with:
+          path: ~/.cargo/registry
+          key: ${{ runner.os }}-win7-cargo-registry-${{ hashFiles('Cargo.lock') }}
+
+  # The windows-link copies patched into every build for Windows 7's (Cargo.toml [patch.crates-io],
+  # tools/win7/windows-link): the published crates, checked against the checksums Cargo.lock had,
+  # with only their Windows 7 change. Cargo.lock carries no checksum for a patched path.
+  vendored:
+    name: vendored windows-link
+    # The copies are compiled into every Rust build: checked whenever the Rust jobs run.
+    needs: plan
+    if: needs.plan.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: The published crates with only the Windows 7 change
+        run: python3 tools/win7/check_windows_link.py
+
+  # Every run, whatever it affects: the formatting, the English catalog against the code, and the
+  # analyzer's own tests (every tracked file classified, every file a crate reads mapped to it).
+  checks:
+    name: format, catalog and CI analyzer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      # A text added to the code without running tools/i18n/extract.py fails here; missing
+      # translations don't (they show in English until tools/i18n/translate.py runs).
+      - name: English catalog matches the code
+        run: |
+          python3 tools/i18n/extract.py
+          git diff --exit-code -- i18n/en.tsv
+
+      - name: The CI analyzer's tests
+        run: python3 -I -m unittest discover -s tools/ci/tests -v
+
+      # One version source (Cargo.toml, read through tools/release/version.py): its forms against
+      # version-cases.json, Cargo.lock in step, and no script or file with a version of its own.
+      - name: One version source
+        run: |
+          python3 tools/release/version.py check
+          python3 -I -m unittest discover -s tools/release/tests -v
+
+      # The daily User-Agent list's gate (#2559): what is published from the look-ups, with
+      # made-up results (no network).
+      - name: The User-Agent list's gate
+        run: python3 -I -m unittest discover -s tools/useragents/tests -v
+
   # A translator's reviewed rows (no "#, machine" line) must survive every pull request: no
   # tool or merge may drop them or hand them back to machine translation.
   translations:
-    if: github.event_name == 'pull_request'
+    needs: plan
+    if: github.event_name == 'pull_request' && needs.plan.outputs.translations == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -166,6 +345,8 @@ jobs:
 
   extension:
     name: browser extension
+    needs: plan
+    if: needs.plan.outputs.extension == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -202,3 +383,51 @@ jobs:
             target/extension/mdm-chromium.zip
             target/extension/mdm-firefox.xpi
             target/extension/mdm-chrome-store.zip
+
+  # The run's one result: every job it needs passed, or was skipped as the plan said (a matrix leg
+  # marked experimental fails without failing its job). A future required check names this job.
+  ci-ok:
+    name: CI passed
+    if: always()
+    needs: [plan, rust, checks, translations, extension, windows-7, vendored]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every needed job passed or was skipped
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 -I -c '
+          import json, os, sys
+          needs = json.loads(os.environ["NEEDS"])
+          for job, v in sorted(needs.items()):
+              print(job + ": " + v["result"])
+          sys.exit(any(v["result"] not in ("success", "skipped") for v in needs.values()))
+          '
+
+  # A failed nightly opens one issue, or adds the run to it while it is open.
+  nightly-issue:
+    name: nightly failure issue
+    needs: [ci-ok]
+    if: always() && github.event_name == 'schedule' && needs.ci-ok.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          title="Nightly CI failed"
+          body="The nightly full run (every system and processor) failed on main at $SHA: $RUN_URL"
+          n=$(gh issue list --state open --search "in:title $title" --json number,title \
+                --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

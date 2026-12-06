@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "सर्वाधिक सुसंगत"
   },
+  "video_choice_expired": {
+    "message": "ही निवड कालबाह्य झाली आहे. कृपया पुन्हा गुणवत्ता निवडा."
+  },
   "popup_video_hide_fullscreen": {
     "message": "पूर्ण स्क्रीनमध्ये डाउनलोड बटण लपवा"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "सर्व्हरपर्यंत पोहोचले नाही"
+  },
+  "video_subs": {
+    "message": "सबटायटल्स"
+  },
+  "video_sub_none": {
+    "message": "काहीही नाही"
   }
 }

@@ -1,0 +1,6 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<!-- MDM's own: a page drawn in dashes (its file is gone) and Fluent's dismiss badge, at its regular weight. -->
+<path d="M10.5 21.25H6.25C5.42157 21.25 4.75 20.5784 4.75 19.75V4.25C4.75 3.42157 5.42157 2.75 6.25 2.75H12.75L19.25 9.25V10.5" stroke="#ffffff" stroke-width="1.5" stroke-dasharray="2.5 2" stroke-linejoin="round"/>
+<path d="M12.75 2.75V7.75C12.75 8.57843 13.4216 9.25 14.25 9.25H19.25" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>
+<path fill-rule="evenodd" d="M11.5 17a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0ZM18.308 14.631L19.369 15.692L18.061 17L19.369 18.308L18.308 19.369L17 18.061L15.692 19.369L14.631 18.308L15.939 17L14.631 15.692L15.692 14.631L17 15.939Z" fill="#ffffff"/>
+</svg>

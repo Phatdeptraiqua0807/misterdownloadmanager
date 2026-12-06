@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static">
+  <Period>
+    <AdaptationSet mimeType="video/mp4">
+      <Representation id="v720" bandwidth="1800000" width="720" height="1280" codecs="avc1.4d401f">
+        <SegmentTemplate media="v720-$Number$.m4s" duration="4" timescale="1"/>
+      </Representation>
+      <Representation id="v360" bandwidth="700000" width="360" height="640" codecs="avc1.42e01e">
+        <SegmentTemplate media="v360-$Number$.m4s" duration="4" timescale="1"/>
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet mimeType="audio/mp4">
+      <Representation id="a96" bandwidth="96000" codecs="mp4a.40.2">
+        <SegmentTemplate media="a96-$Number$.m4s" duration="4" timescale="1"/>
+      </Representation>
+    </AdaptationSet>
+  </Period>
+</MPD>

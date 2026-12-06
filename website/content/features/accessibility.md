@@ -43,6 +43,16 @@ all. The [keyboard shortcuts](keyboard-shortcuts.md) page has the same list, win
 Focus rings appear when you use the keyboard, and the focus moves on, or comes back, when a
 button greys itself or Escape closes a drop-down, so **Tab** never starts over at the top.
 
+## Copy any address or value
+
+<!--@coming 0.6.0-->
+
+A download's address, its folder, its status, a failure's reason: every value MDM shows, in
+**Properties**, the progress window and the dialogs, selects like text. Drag across part of it,
+double-click to select all of it, or **Tab** to it, then **Ctrl+C** or right-click → **Copy**. A
+long address cut with "..." shows whole once you click it, and copies whole. A screen reader
+reads each one as a read-only text box, with its name. On a phone, text selects as in Android: hold a word, drag the handles, then Android's own **Copy**, **Select all**, **Share** or **Translate**, and **Cut** and **Paste** in a field.
+
 ## Every row, and easier to read
 
 <!--@coming 0.5-->
@@ -60,3 +70,12 @@ than the screen scrolls the rest.
 
 ![The main window's toolbar and categories in the High contrast theme](images/help/theme-high-contrast.webp)
 *The High contrast theme.*
+
+<!--@coming 0.6.0-->
+
+## Your own font and size
+
+Draw all of MDM's text in a font file of your own, at 75 to 150 percent, apart from zooming
+windows. Status and category icons are clearer in every look, and error marks no longer rely on
+colour alone. The Android app is read aloud by TalkBack, and its text follows the system font
+size.

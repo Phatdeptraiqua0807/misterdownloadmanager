@@ -1,0 +1,54 @@
+{
+ "title": "basic",
+ "language": "en",
+ "format_id": "v720+a128",
+ "subtitles": {
+  "de": [
+   {}
+  ]
+ },
+ "formats": [
+  {
+   "format_id": "a128",
+   "ext": "m4a",
+   "width": null,
+   "height": null,
+   "fps": null,
+   "vcodec": "none",
+   "acodec": "mp4a.40.2",
+   "filesize": null,
+   "tbr": 128.0,
+   "protocol": "http_dash_segments",
+   "language": "en",
+   "dynamic_range": null
+  },
+  {
+   "format_id": "v360",
+   "ext": "mp4",
+   "width": 640,
+   "height": 360,
+   "fps": null,
+   "vcodec": "avc1.42e01e",
+   "acodec": "none",
+   "filesize": null,
+   "tbr": 800.0,
+   "protocol": "http_dash_segments",
+   "language": null,
+   "dynamic_range": "SDR"
+  },
+  {
+   "format_id": "v720",
+   "ext": "mp4",
+   "width": 1280,
+   "height": 720,
+   "fps": 30,
+   "vcodec": "avc1.4d401f",
+   "acodec": "none",
+   "filesize": null,
+   "tbr": 2500.0,
+   "protocol": "http_dash_segments",
+   "language": null,
+   "dynamic_range": "SDR"
+  }
+ ]
+}

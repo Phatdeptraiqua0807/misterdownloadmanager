@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Πιο συμβατό"
   },
+  "video_choice_expired": {
+    "message": "Αυτή η επιλογή έληξε. Επιλέξτε ξανά μια ποιότητα."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Απόκρυψη του κουμπιού λήψης σε πλήρη οθόνη"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "Ο διακομιστής δεν είναι προσβάσιμος"
+  },
+  "video_subs": {
+    "message": "Υπότιτλοι"
+  },
+  "video_sub_none": {
+    "message": "Καθόλου"
   }
 }

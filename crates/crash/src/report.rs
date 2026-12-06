@@ -386,6 +386,57 @@ pub fn make(
     }
 }
 
+impl Made {
+    /// The stack the report is about (the window thread for a freeze, the crashed thread
+    /// otherwise; a panic's from where it began): what an automatic report sends (auto.rs).
+    pub fn key_frames(&self) -> &[Frame] {
+        let input = Input {
+            kind: Some(self.kind),
+            notes: self.notes.clone(),
+            analysis: self.analysis.as_ref(),
+            ..Default::default()
+        };
+        let Some(t) = key_thread(self.kind, &input) else {
+            return &[];
+        };
+        let from = if self.kind == Kind::Panic {
+            panic_entry(&t.frames)
+        } else {
+            0
+        };
+        &t.frames[from.min(t.frames.len())..]
+    }
+
+    /// A freeze's verdict in one word: `over` (before the snapshot), `running` (a loop),
+    /// `waiting` (a deadlock or I/O), `starved` (a busy computer), or `unknown`.
+    pub fn freeze_verdict(&self) -> &'static str {
+        let input = Input {
+            kind: Some(self.kind),
+            notes: self.notes.clone(),
+            analysis: self.analysis.as_ref(),
+            ..Default::default()
+        };
+        if over_before_snapshot(self.kind, &input) {
+            return "over";
+        }
+        let Some(f) = &self.notes.freeze else {
+            return "unknown";
+        };
+        let top = key_thread(self.kind, &input).and_then(|t| t.frames.first());
+        match stuck(f, top, main_module(&input)) {
+            Some(Stuck::Running) => "running",
+            Some(Stuck::Waiting) => "waiting",
+            Some(Stuck::Starved) => "starved",
+            None => "unknown",
+        }
+    }
+}
+
+/// A function's name as reports name it (no parameters, generic arguments or closures).
+pub fn trimmed_function(f: &str) -> String {
+    trim_function(f)
+}
+
 /// The kind in a sentence.
 pub fn description(kind: Kind, notes: &Notes) -> &'static str {
     match kind {

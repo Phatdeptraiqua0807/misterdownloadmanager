@@ -14,9 +14,17 @@ __eh_frame), which dsymutil leaves out: without them (STACK CFI) the crash repor
 guesses from frame pointers and skips frames (#1515). Both are read into one .sym, with its
 inlined calls (INLINE), named after the program as a dump names it.
 dump_syms (Mozilla, pinned below) is fetched and its checksum checked first.
+
+Beside the zip: MisterDownloadManager-<version>-functions-<platform>.json, a small index of the
+programs' functions that MDM's crash relay checks a sent stack against (services/crash-relay,
+src/symbols.js): per program, as a dump names it, the address ranges its functions cover and the
+32-bit FNV-1a hashes of their names, trimmed as crash reports trim them (report.rs's
+trim_function), inlined ones included.
 """
 import hashlib
+import base64
 import io
+import json
 import os
 import platform
 import shutil
@@ -24,6 +32,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import struct
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -66,6 +75,72 @@ def fetch_dump_syms(work):
     return out
 
 
+def trim_function(f):
+    """report.rs's trim_function: no parameters, generic arguments or closures."""
+    f = f.split("(")[0].lstrip("<&")
+    out, depth = [], 0
+    for c in f:
+        if c == "<":
+            depth += 1
+        elif c == ">":
+            depth -= 1
+        elif depth == 0:
+            out.append(c)
+    out = "".join(out).split("::{{closure}}")[0]
+    while out.endswith("::"):
+        out = out[:-2]
+    return out
+
+
+def fnv1a32(s):
+    h = 0x811C9DC5
+    for b in s.encode("utf-8"):
+        h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
+    return h
+
+
+def function_index(sym):
+    """A .sym's functions: (merged address ranges, sorted name hashes), as base64 of u32 LE."""
+    ranges, names = [], set()
+    for line in sym.decode("utf-8", errors="replace").splitlines():
+        if line.startswith("FUNC "):
+            rest = line[len("FUNC "):]
+            if rest.startswith("m "):
+                rest = rest[2:]
+            parts = rest.split(" ", 3)
+            addr, size = int(parts[0], 16), int(parts[1], 16)
+            name = parts[3] if len(parts) > 3 else ""
+            if addr + size <= 0xFFFFFFFF:
+                ranges.append((addr, addr + size))
+            if name:
+                names.add(fnv1a32(trim_function(name)))
+        elif line.startswith("INLINE_ORIGIN "):
+            name = line.split(" ", 2)[2] if line.count(" ") >= 2 else ""
+            if name:
+                names.add(fnv1a32(trim_function(name)))
+    ranges.sort()
+    merged = []
+    for a, b in ranges:
+        # Functions a few bytes apart (alignment padding) are one range: the index stays small.
+        if merged and a <= merged[-1][1] + 16:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    flat = [v for r in merged for v in r]
+    pack = lambda vals: base64.b64encode(struct.pack(f"<{len(vals)}I", *vals)).decode()
+    return {"ranges": pack(flat), "names": pack(sorted(names))}
+
+
+def code_file(sym, debug_file):
+    """The program's name as a dump's module list has it (Windows: INFO CODE_ID's file)."""
+    for line in sym.split(b"\n", 20)[:20]:
+        if line.startswith(b"INFO CODE_ID "):
+            parts = line.decode(errors="replace").split()
+            if len(parts) >= 4:
+                return parts[3]
+    return debug_file[:-4] if debug_file.lower().endswith(".pdb") else debug_file
+
+
 def main():
     if len(sys.argv) < 5:
         sys.exit(__doc__)
@@ -74,6 +149,7 @@ def main():
     work = tempfile.mkdtemp()
     store = os.path.join(work, "store")
     dump_syms = fetch_dump_syms(work)
+    functions = {}
     for item in inputs:
         # Only a trailing :x86_64 / :arm64 picks an architecture (C:\… is a drive letter).
         path, arch = item, ""
@@ -114,6 +190,7 @@ def main():
         os.makedirs(dest, exist_ok=True)
         with open(os.path.join(dest, name + ".sym"), "wb") as f:
             f.write(sym)
+        functions[code_file(sym, debug_file)] = function_index(sym)
         lines = sym.split(b"\n")
         cfi = sum(1 for line in lines if line.startswith(b"STACK CFI"))
         inline = sum(1 for line in lines if line.startswith(b"INLINE "))
@@ -127,6 +204,11 @@ def main():
                 full = os.path.join(root, fn)
                 z.write(full, os.path.relpath(full, store).replace(os.sep, "/"))
     print(f"{zip_path} ({os.path.getsize(zip_path) / 1048576:.1f} MB)")
+    index_path = os.path.join(out_dir, f"MisterDownloadManager-{version}-functions-{plat}.json")
+    with open(index_path, "w", encoding="utf-8") as f:
+        json.dump({"schema": 1, "version": version, "platform": plat, "modules": functions}, f,
+                  separators=(",", ":"))
+    print(f"{index_path} ({os.path.getsize(index_path) / 1024:.0f} KB)")
     shutil.rmtree(work, ignore_errors=True)
 
 

@@ -20,6 +20,11 @@
 //!   look-up's addresses expire together, however late the download starts)
 //! - `GET /hop?to=URL&how=meta|header[&wait=S][&cookie=N=V]` — a page that sends the browser on to
 //!   `URL` itself (`<meta http-equiv="refresh">` or a `Refresh` header), as download sites' waiting pages do
+//! - `GET /dl/{token}?to=URL[&spent=STATUS]` — a one-time download link (an ebook site's, #2358): its
+//!   first request is a redirect (302) to `URL`, every later one a small page with `STATUS`
+//!   (410 unless it says; that site's is 517); logged
+//! - `GET /jump?to=URL&set=SET-COOKIE` — a redirect (302) that sets cookies on the way (#1540), as
+//!   a file host's sign-in step does before its CDN; logged with the Cookie it was sent
 //! - `GET /page`, `/formpage`, `/cookie`, `/assets/*` — web pages for the browser tests (`pages`)
 //! - `GET /declared` — a page that declares its video and hides another (#1076, `pages`)
 //! - `GET /hls/*`, `/dash/*` — adaptive streams (`streams`); `/hls2/*`, `/dash2/*` the same with
@@ -30,6 +35,8 @@
 //!   repair page
 //! - Rapidgator's on its own (`rapidgator`): a premium account's file pages, file hosts whose
 //!   links answer 404 once they expire
+//! - WeTransfer's on its own (`wetransfer`): short links, transfer pages, its API, a file host
+//!   whose signed addresses answer 403 once they expire
 //! - `GET /_log` — the request log as JSON; `DELETE /_log` clears it
 //!
 //! Every request is logged except `/`, `/_log` and `/redirect` (the engine's tests read the log
@@ -59,7 +66,7 @@ use tokio::task::JoinHandle;
 
 use crate::content;
 use crate::faults::{CLEARANCE, Faults, challenge_page, every, has_cookie, parse_flag};
-use crate::{debrid, drive, lulustream, mediafire, pages, rapidgator, streams};
+use crate::{debrid, drive, lulustream, mediafire, pages, rapidgator, streams, wetransfer};
 
 const CHUNK: u64 = 64 * 1024;
 
@@ -280,6 +287,8 @@ pub(crate) struct Shared {
     link_uses: Mutex<HashMap<String, u64>>,
     /// The first request of each link with `lasts_ms` (its `link`, else path and query), unix ms.
     link_first: Mutex<HashMap<String, u64>>,
+    /// Generated files stored compressed (`coding=`, [`coded_body`]), by coding, seed and size.
+    coded: Mutex<HashMap<String, Arc<[u8]>>>,
     conn_reqs: Mutex<HashMap<SocketAddr, u64>>,
     /// Each client's `max_conns` slots in use.
     active: Mutex<HashMap<IpAddr, Vec<Arc<SlotUse>>>>,
@@ -434,6 +443,7 @@ impl LabServer {
             used_once: Mutex::default(),
             link_uses: Mutex::default(),
             link_first: Mutex::default(),
+            coded: Mutex::default(),
             conn_reqs: Mutex::default(),
             active: Mutex::default(),
             log: Mutex::default(),
@@ -457,6 +467,8 @@ impl LabServer {
             .route("/declared", get(pages::declared))
             .route("/formpage", get(pages::formpage))
             .route("/cookie", get(pages::cookie))
+            .route("/jump", get(jump))
+            .route("/dl/{token}", get(spent_once))
             .route("/assets/{file}", get(pages::asset))
             .route("/hls/master.m3u8", get(streams::hls_master))
             .route("/hls/broken-audio.m3u8", get(streams::hls_broken_master))
@@ -486,6 +498,7 @@ impl LabServer {
             .route("/idx/{style}/{*rest}", get(index))
             // ZIPs whose files are taken out one by one (#1775, `zip`).
             .route("/zip/{name}", get(zipped))
+            .route("/zipgen/{size}/{name}", get(zipped_of_size))
             // A fake GitHub: its API rate limited, its release pages (#1337, `github`).
             .route("/gh/api/{*rest}", get(crate::github::api))
             .route(
@@ -757,7 +770,8 @@ impl Drop for LabServer {
 /// Every address the routes don't have, by its Host header: MediaFire's host names go to the fake
 /// MediaFire (`mediafire`), Rapidgator's to the fake Rapidgator (`rapidgator`), the rest to the
 /// fake Google Drive (`drive`, which answers 404 for any host but Google's). LuluStream's go to
-/// the fake LuluStream (`lulustream`), with the request's body (its form's POST).
+/// the fake LuluStream (`lulustream`), with the request's body (its form's POST), and
+/// WeTransfer's to the fake WeTransfer (`wetransfer`), with its API's JSON.
 async fn by_host(
     State(shared): State<Arc<Shared>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -781,6 +795,10 @@ async fn by_host(
     if lulustream::HOSTS.contains(&name) {
         let (name, port) = (name.to_owned(), port.to_owned());
         return lulustream::handle(shared, peer, method, uri, headers, &body, &name, &port).await;
+    }
+    if wetransfer::HOSTS.contains(&name) {
+        let (name, port) = (name.to_owned(), port.to_owned());
+        return wetransfer::handle(shared, peer, method, uri, headers, &body, &name, &port).await;
     }
     drive::handle(State(shared), ConnectInfo(peer), method, uri, headers).await
 }
@@ -822,6 +840,12 @@ GET|HEAD /gen/{size}[/{name}]?seed=N&<file params>&<faults>   size: 12345, 64K, 
                    pixels are the generated bytes) and is sent as image/bmp (unless type=): a
                    browser shows it at that size, whatever its name says, when SIZE is at least
                    62 + ceil(W/32)*4*H bytes (#1781, the add-on's Find images)
+    coding=gzip|deflate|gzip-damaged|NAME   the file stored compressed and served so, as S3 or
+                   CloudFront send an object with Content-Encoding in its metadata (#2643):
+                   Content-Encoding: gzip (or deflate), Content-Length and ranges of the
+                   compressed bytes; gzip-damaged: gzip with a byte of its data changed; any
+                   other NAME: Content-Encoding: NAME over the plain bytes (a coding a client
+                   doesn't know). SIZE (up to 256M) is the file's size before it is compressed
   faults (also server-wide with --faults; per-URL values override):
     rate=SIZE slow_every=N slow_rate=SIZE max_conns=N drop_after=SIZE drop_every=N
     fail_every=N fail_first=N no_range=1 no_range_every=N html=1 etag_change_every=N
@@ -849,12 +873,14 @@ GET|HEAD /gen/{size}[/{name}]?seed=N&<file params>&<faults>   size: 12345, 64K, 
                    at most SIZE at once (by default all it fell behind by)
     link_rate=SIZE one link of SIZE bytes/s that every response of the server shares: a
                    connection alone takes all of it, n connections a share each
+    hang_every=N hang_ms=N hang_after=SIZE   every Nth response goes silent for N ms after SIZE
+                   body bytes (default 0), then goes on (a path that stalls for a while)
     stall_at=SIZE  never send the file's byte at that offset: a response stops there and waits
                    (until the server's faults change, from a test; a URL's own value stays)
     garble=SIZE    /files only: the first answer for a path that carries the byte at that
                    offset sends 64 bytes from there inverted (a proxy that mangled a range);
                    later answers send them right
-    require_cookie=NAME=VALUE|NAME   403 unless the Cookie header has it
+    require_cookie=NAME=VALUE|NAME[,...]   403 unless the Cookie header has it (each of them)
     require_referer=PREFIX           403 unless the Referer starts with PREFIX (%-encode ? & =)
     refuse_agent=TEXT                403 when the User-Agent contains TEXT
     refuse_family=4|6                403 when the request came over that IP family (a link signed
@@ -893,6 +919,11 @@ GET /stream.php, /remote_control.php?id=N|file=NAME&size=1M&type=MIME|none&magic
     a generated file a server's program sends (#695, #800): no Content-Disposition, Content-Type
     video/mp4 (type= another, none for none at all), magic= its first bytes a media type's
 GET /redirect?to=URL[&ttl_ms=N][&uses=N][&code=3xx]   302 (or code) to URL (not logged); ttl_ms: a signed link expiring after N ms; uses: a new link each time, expiring after N requests
+GET /dl/{token}?to=URL[&spent=STATUS]   a one-time download link (an ebook site's, #2358): the first
+    request for the token is a 302 to URL, every later one a page answered STATUS (default 410;
+    that site's 517); logged
+GET /jump?to=URL&set=SET-COOKIE   (set repeatable, %-encoded) 302 to URL with each as a Set-Cookie
+    header (`gate=1; Domain=cdn.test; Path=/`), logged with the Cookie it was sent (#1540)
 /rd/rest/1.0/{user,hosts/domains,unrestrict/link,disable_access_token}, /rd/oauth/v2/{device/code,device/credentials,token}
                                               a fake Real-Debrid (#44): tokens good (premium), free; links http://hoster.test/file/SIZE/NAME[?gone=1&down=1&chunks=N&ttl_ms=N&rate=SIZE&busy=N]
 /ad/v4/{user,hosts/domains,link/unlock,link/delayed,pin/check}, /ad/v4.1/pin/get      a fake AllDebrid: the same tokens and links, plus delayed=N
@@ -919,6 +950,8 @@ GET /idx/{apache,nginx,iis}/TREE/[PATH/]   the folder as that web server lists i
 
 ZIPS  made-up archives for taking files out of a ZIP on its server (#1775, src/zip.rs)
 GET /zip/NAME[?no_range=1]   the archive, whole or one range (no_range=1: whole only)
+GET /zipgen/SIZE/NAME   a valid stored ZIP of exactly SIZE bytes (4K to 512M), one file of the
+generator's bytes inside: a demo archive whose test passes; ranges as /zip
     files.zip      stored and Deflate files, a folder, an empty file, a data descriptor, an
                    encrypted one and a BZIP2 one (refused), 1 MiB of generated bytes
     zip64.zip      the same files in ZIP64 records
@@ -1055,6 +1088,18 @@ LULUSTREAM  a fake one for the engine's tests, on LuluStream's host names (resol
                             which, posted back, answers with the file's link lasting TTL s
   s1.lulu-files.test        /v/01/CODE_MODE/NAME?t=<expiry unix ms>: the file until then, 403 after
 
+WETRANSFER  a fake one for the engine's tests, on WeTransfer's host names (resolve wetransfer.com,
+    we.tl and download.wetransfer.com to this server); hand-made answers (src/wetransfer.rs)
+  transfer ids: lab<SIZE>t<TTL ms> padded with z to 46, e.g. lab4Mt60000zzz...; security hash 1a2b3c
+  we.tl                     /t-ID: 303 to the transfer's page
+  wetransfer.com            /downloads/ID/1a2b3c: a page that downloads only with its scripts;
+                            POST /api/v4/transfers/ID/download {"security_hash":"1a2b3c",...}
+                            (JSON): {"direct_link": the file's address lasting TTL ms}, 404 for
+                            an unknown transfer; /download/local-bartender?id=...: 404 (only the
+                            browser's service worker answers it)
+  download.wetransfer.com   /t<expiry unix ms>/ID/NAME (file params and faults as /gen): the file
+                            until then, 403 after
+
 HTTPS  --tls serves all of it over HTTPS as localhost, its certificate from a test CA made at start
   (written next to the log, or printed); --tls-cert picks a faulty one (a connection's fault,
   before any request, so a server's, never a URL's):
@@ -1129,6 +1174,72 @@ async fn redirect(RawQuery(q): RawQuery) -> Response {
         .filter(StatusCode::is_redirection)
         .unwrap_or(StatusCode::FOUND);
     (code, [(header::LOCATION, to)]).into_response()
+}
+
+/// `/dl/{token}?to=URL[&spent=STATUS]`: a one-time download link, as an ebook site's `/dl/` links are
+/// (#2358): the first request for `token` is a redirect (302) to `URL`, where the file is; every
+/// later one gets a small web page with `STATUS` (4xx or 5xx, 410 unless it says; that site
+/// answers its own 517). A browser's download spends it before any extension knows it is one.
+async fn spent_once(
+    State(shared): State<Arc<Shared>>,
+    Path(token): Path<String>,
+    RawQuery(q): RawQuery,
+) -> Response {
+    let m = q
+        .and_then(|q| serde_urlencoded::from_str::<HashMap<String, String>>(&q).ok())
+        .unwrap_or_default();
+    let Some(to) = m.get("to") else {
+        return (
+            StatusCode::BAD_REQUEST,
+            "/dl/{token}?to=URL[&spent=STATUS]
+",
+        )
+            .into_response();
+    };
+    let spent = m
+        .get("spent")
+        .and_then(|c| c.parse::<u16>().ok())
+        .and_then(|c| StatusCode::from_u16(c).ok())
+        .filter(|c| c.is_client_error() || c.is_server_error())
+        .unwrap_or(StatusCode::GONE);
+    if shared
+        .used_once
+        .lock()
+        .unwrap()
+        .insert(format!("/dl/{token}"))
+    {
+        return (StatusCode::FOUND, [(header::LOCATION, to.clone())]).into_response();
+    }
+    (
+        spent,
+        Html("<!doctype html><title>Redirection</title><p>This link was already used.</p>"),
+    )
+        .into_response()
+}
+
+/// `/jump?to=URL&set=SET-COOKIE` (`set` repeatable): a redirect (302) to `URL` that sets each
+/// `set` as a `Set-Cookie` header of its own, whole (`gate=1; Domain=cdn.test; Path=/`), as a file
+/// host's sign-in step sets its session for the CDN it sends the download to (#1540). Logged
+/// (`log_simple`), with the Cookie header it was sent: what each hop of a chain got.
+async fn jump(RawQuery(q): RawQuery) -> Response {
+    let m: Vec<(String, String)> = q
+        .and_then(|q| serde_urlencoded::from_str(&q).ok())
+        .unwrap_or_default();
+    let Some(to) = m.iter().find(|(k, _)| k == "to").map(|(_, v)| v.clone()) else {
+        return (StatusCode::BAD_REQUEST, "/jump?to=URL&set=SET-COOKIE\n").into_response();
+    };
+    let mut resp = (StatusCode::FOUND, [(header::LOCATION, to)]).into_response();
+    for (_, v) in m.iter().filter(|(k, _)| k == "set") {
+        match v.parse() {
+            Ok(cookie) => {
+                resp.headers_mut().append(header::SET_COOKIE, cookie);
+            }
+            Err(_) => {
+                return (StatusCode::BAD_REQUEST, format!("bad cookie `{v}`\n")).into_response();
+            }
+        }
+    }
+    resp
 }
 
 /// `/hop?to=URL&how=meta|header[&wait=S][&cookie=NAME=VALUE]`: a web page (200) that sends the
@@ -1402,6 +1513,42 @@ async fn zipped(
         shared.record(entry, 404, "error");
         return (StatusCode::NOT_FOUND, "no such ZIP\n").into_response();
     };
+    send_zip(&shared, entry, method, query, data)
+}
+
+/// `GET /zipgen/{size}/{name}`: a valid stored ZIP of exactly `size` bytes (`zip::sized`), for
+/// demo downloads whose archive test must pass (the screenshots'); served as `/zip/` is.
+async fn zipped_of_size(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    method: Method,
+    Path((size, name)): Path<(String, String)>,
+    RawQuery(query): RawQuery,
+    headers: HeaderMap,
+) -> Response {
+    let entry = shared.begin(
+        peer,
+        &method,
+        format!("/zipgen/{size}/{name}"),
+        query.clone(),
+        &headers,
+        &[],
+    );
+    let Some(data) = crate::content::parse_size(&size).and_then(crate::zip::sized) else {
+        shared.record(entry, 404, "error");
+        return (StatusCode::NOT_FOUND, "no ZIP of that size\n").into_response();
+    };
+    send_zip(&shared, entry, method, query, &data)
+}
+
+/// The answer to a ZIP request: `data` whole or one range of it.
+fn send_zip(
+    shared: &Shared,
+    entry: LogEntry,
+    method: Method,
+    query: Option<String>,
+    data: &[u8],
+) -> Response {
     let asked = Faults::parse(query.as_deref().unwrap_or("")).unwrap_or_default();
     let ranges = shared.faults().overridden_by(&asked).no_range != Some(true);
     let size = data.len() as u64;
@@ -1709,6 +1856,9 @@ struct FileQuery {
     /// `endless=1` (#1780): a stream that never ends (an internet radio, a camera feed): no
     /// Content-Length, no ranges, the path's size ignored.
     endless: bool,
+    /// `coding=` (#2643): the file stored compressed and served with this `Content-Encoding`
+    /// ([`coded_body`]).
+    coding: Option<String>,
     faults: Faults,
 }
 
@@ -1979,6 +2129,20 @@ pub(crate) async fn serve(
         }
     }
 
+    // Stored compressed (#2643): the bytes sent, their size and ranges, are the compressed ones.
+    let coded = match q.coding.as_deref().filter(|_| !q.endless) {
+        Some(coding) => match coded_body(&shared, coding, q.seed, size, q.magic.as_deref()) {
+            Some(body) => Some((coding_header(coding).to_owned(), body)),
+            None => {
+                drop(slot);
+                shared.record(entry, 400, "error");
+                return (StatusCode::BAD_REQUEST, "coding: size over 256M\n").into_response();
+            }
+        },
+        None => None,
+    };
+    let size = coded.as_ref().map_or(size, |(_, body)| body.len() as u64);
+
     let generation = f.etag_change_every.filter(|k| *k > 0).map_or(0, |k| n / k);
     let etag = match f.etag.as_deref() {
         Some("weak") => Some(format!("W/\"{seed:x}-{size:x}-{generation}\"")),
@@ -2086,6 +2250,11 @@ pub(crate) async fn serve(
     if f.oss_encode == Some(true) {
         builder = builder.header("x-oss-meta-encode", "1");
     }
+    if let Some((coding, _)) = &coded
+        && let Ok(v) = HeaderValue::from_str(coding)
+    {
+        builder = builder.header(header::CONTENT_ENCODING, v);
+    }
     if status == StatusCode::PARTIAL_CONTENT {
         builder = builder.header(
             header::CONTENT_RANGE,
@@ -2127,11 +2296,16 @@ pub(crate) async fn serve(
                 Arc::from(content::movie_head(ms, video, audio, height, size))
             })
             .or(q.magic),
+        body: coded.map(|(_, body)| body),
         pos: start,
         end,
         rate,
         burst: f.burst,
         link_rate: f.link_rate.filter(|l| *l > 0),
+        hang: f
+            .hang_ms
+            .filter(|_| every(n, f.hang_every))
+            .map(|ms| (f.hang_after.unwrap_or(0), Duration::from_millis(ms))),
         drop_at,
         // A URL's own stall stays; the server's is lifted with `set_faults`.
         stall_at: f.stall_at.filter(|at| (start..end).contains(at)),
@@ -2305,6 +2479,7 @@ fn split_query(q: &str) -> Result<FileQuery, String> {
         magic: None,
         movie: None,
         endless: false,
+        coding: None,
         faults: Faults::default(),
     };
     let name = |k: &str, v: String| {
@@ -2370,6 +2545,7 @@ fn split_query(q: &str) -> Result<FileQuery, String> {
             "endless" => {
                 out.endless = parse_flag(&v).ok_or_else(|| format!("invalid endless `{v}`\n"))?
             }
+            "coding" => out.coding = name(&k, v)?,
             "cd" => out.cd = name(&k, v)?,
             "cdstar" => out.cdstar = name(&k, v)?,
             "cdraw" => out.cd_raw = name(&k, v)?,
@@ -2392,6 +2568,62 @@ fn split_query(q: &str) -> Result<FileQuery, String> {
     Ok(out)
 }
 
+/// The largest generated file `coding=` stores compressed (it is made in memory).
+const CODED_MAX: u64 = 256 << 20;
+
+/// The `Content-Encoding` a `coding=` value is served with (`gzip-damaged`: gzip).
+fn coding_header(coding: &str) -> &str {
+    match coding {
+        "gzip-damaged" => "gzip",
+        other => other,
+    }
+}
+
+/// The generated file of `seed` and `size` (its first bytes `magic`'s), stored as `coding=`
+/// says (#2643): gzip or zlib-wrapped Deflate, gzip with a byte of its data changed
+/// (`gzip-damaged`), else as it is (a coding no client knows). Made once per coding, seed and
+/// size. None: over [`CODED_MAX`].
+fn coded_body(
+    shared: &Shared,
+    coding: &str,
+    seed: u64,
+    size: u64,
+    magic: Option<&[u8]>,
+) -> Option<Arc<[u8]>> {
+    use std::io::Write;
+    if size > CODED_MAX {
+        return None;
+    }
+    let key = format!("{coding}:{seed}:{size}:{}", magic.map_or(0, <[u8]>::len));
+    if let Some(body) = shared.coded.lock().unwrap().get(&key) {
+        return Some(body.clone());
+    }
+    let mut plain = vec![0u8; size as usize];
+    content::fill_with_head(seed, 0, &mut plain, magic.unwrap_or_default());
+    let level = flate2::Compression::fast();
+    let body: Vec<u8> = match coding {
+        "gzip" | "gzip-damaged" => {
+            let mut e = flate2::write::GzEncoder::new(Vec::new(), level);
+            e.write_all(&plain).ok()?;
+            let mut out = e.finish().ok()?;
+            if coding == "gzip-damaged" && out.len() > 64 {
+                let mid = out.len() / 2;
+                out[mid] ^= 0x5a;
+            }
+            out
+        }
+        "deflate" => {
+            let mut e = flate2::write::ZlibEncoder::new(Vec::new(), level);
+            e.write_all(&plain).ok()?;
+            e.finish().ok()?
+        }
+        _ => plain,
+    };
+    let body: Arc<[u8]> = Arc::from(body);
+    shared.coded.lock().unwrap().insert(key, body.clone());
+    Some(body)
+}
+
 /// Streams one response body; logs the request when dropped. The outcome is decided there,
 /// because hyper stops polling once Content-Length bytes are out and never sees end-of-stream.
 struct Transfer {
@@ -2400,12 +2632,16 @@ struct Transfer {
     seed: u64,
     /// The file's first bytes, over the generated ones (`magic`).
     magic: Option<Arc<[u8]>>,
+    /// The bytes sent instead of generated ones (`coding=`: the file as stored, compressed).
+    body: Option<Arc<[u8]>>,
     pos: u64,
     end: u64,
     rate: Option<u64>,
     burst: Option<u64>,
     /// `link_rate`: the link this response shares with every other one.
     link_rate: Option<u64>,
+    /// `hang_*`: after this many body bytes, go silent this long (once).
+    hang: Option<(u64, Duration)>,
     drop_at: Option<u64>,
     /// The file offset this response stops at (`stall_at`), and whether `set_faults` can lift it.
     stall_at: Option<u64>,
@@ -2438,7 +2674,16 @@ impl Transfer {
                 }
                 t.stall_at = None;
             }
+            if let Some((_, pause)) = t.hang.filter(|(after, _)| t.sent >= *after) {
+                tokio::time::sleep(pause).await;
+                t.hang = None;
+                // `rate` paces from the start: the pause doesn't buy a burst afterwards.
+                t.started += pause;
+            }
             let mut n = CHUNK.min(t.end - t.pos);
+            if let Some((after, _)) = t.hang {
+                n = n.min(after - t.sent);
+            }
             if let Some(at) = t.stall_at {
                 n = n.min(at - t.pos);
             }
@@ -2467,12 +2712,15 @@ impl Transfer {
                 tokio::time::sleep_until(turn.into()).await;
             }
             let mut buf = vec![0u8; n as usize];
-            content::fill_with_head(
-                t.seed,
-                t.pos,
-                &mut buf,
-                t.magic.as_deref().unwrap_or_default(),
-            );
+            match &t.body {
+                Some(body) => buf.copy_from_slice(&body[t.pos as usize..(t.pos + n) as usize]),
+                None => content::fill_with_head(
+                    t.seed,
+                    t.pos,
+                    &mut buf,
+                    t.magic.as_deref().unwrap_or_default(),
+                ),
+            }
             t.pos += n;
             t.sent += n;
             if let Some(slot) = &t.slot {

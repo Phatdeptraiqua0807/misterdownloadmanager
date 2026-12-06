@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Najbolj združljivo"
   },
+  "video_choice_expired": {
+    "message": "Ta izbira je potekla. Ponovno izberite kakovost."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Skrij gumb za prenos v celozaslonskem načinu"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "Strežnik ni dosegljiv"
+  },
+  "video_subs": {
+    "message": "Podnapisi"
+  },
+  "video_sub_none": {
+    "message": "Brez"
   }
 }

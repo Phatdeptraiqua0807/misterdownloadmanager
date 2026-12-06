@@ -84,6 +84,14 @@ windows on Linux yet; and native Wayland windows can't place menus, so XWayland 
 default. macOS stays experimental: its builds are made and tested by GitHub Actions, not yet on a
 Mac of ours.
 
+## On a phone: Android
+
+<!--@coming 0.6.0-->
+
+MDM comes to Android phones and tablets with version 0.6.0 (Android 8.0 or later), in two
+editions: on Google Play, without downloads from YouTube, and as an APK from GitHub, with
+everything. The [Android app's page](/android.html) shows it screen by screen.
+
 ## Smaller Mac downloads, lighter Linux updates
 
 <!--@coming 0.5-->
@@ -94,3 +102,33 @@ universal `.dmg` of 80 MB. From 0.2.4 or older, update the Mac once by hand: **D
 through AppImageLauncher, Gear Lever and AppImageUpdate, which fetch only the parts that changed.
 Linux can draw with Vulkan and macOS with Metal, from **View → Draw with**, while OpenGL stays the
 default there. In a Wayland session, MDM runs through XWayland so its menus open where you click.
+
+<!--@coming 0.6.0-->
+
+## Pop-ups wait while you play
+
+While a full-screen game, video or presentation is on, or the screen is locked, MDM's windows
+wait and show when you are back. Full-screen detection differs from one system to the next, so
+it works best on Windows.
+
+## On the Mac and in Linux docks
+
+On the experimental macOS builds, MDM can wait in the Mac's menu bar, where a right-click lists
+downloads with their percentage, and the Dock shows their progress. Linux docks that can draw
+progress show it too. We haven't tried the macOS builds on a real Mac.
+
+## A setup that checks MDM can run
+
+The Windows setup tests that MDM starts. If a Microsoft component is missing, it says so in
+plain words and offers Microsoft's own installer, checked as signed by Microsoft. On a server or
+virtual machine without a graphics card, MDM offers a lighter software renderer (a one-time
+download).
+
+## One window for the first start
+
+Language, video helpers and the browser add-on are steps of one **Welcome** window.
+
+## The files for more computers
+
+Files for Windows on ARM, 32-bit Windows 10 and Linux on ARM come with this version. They are
+there for you to try. MDM also starts on the very first Windows 10 and on older graphics cards.

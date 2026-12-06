@@ -60,7 +60,13 @@ pub struct ZipPreview {
     ticked: Vec<String>,
     /// The first files to tick once the table is read (`/show zip-preview:N`).
     tick_first: usize,
+    /// On a phone (zipphone.rs): how many rows the page draws.
+    phone_shown: usize,
 }
+
+// The phone's Zip preview page, built from phonekit's parts.
+#[path = "zipphone.rs"]
+mod phonepage;
 
 impl ZipPreview {
     /// For the archive `archive` (its name) at `url`: `listing` its table when Download File
@@ -100,6 +106,7 @@ impl ZipPreview {
             rows: None,
             ticked,
             tick_first: 0,
+            phone_shown: 0,
         }
     }
 
@@ -126,115 +133,128 @@ impl ZipPreview {
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<Chosen> {
         self.take_read();
-        let out = dialogs::window(
-            ctx,
-            &self.id,
-            // i18n: title of the window that lists the files inside a ZIP on its server, to tick those to download (#1775)
-            "Zip preview",
-            [548.0, 440.0],
-            false,
-            LIGHT_BG(),
-            |ui, o| {
-                let p = ui.painter().clone();
-                let line = |ui: &mut egui::Ui, y: f32, id: &str, s: &str| {
-                    let (rect, cut) =
-                        winui::text_fit(&p, o.x + 18.0, o.y + y, s, winui::TEXT(), o.x + 528.0);
-                    winui::copyable(ui, rect, (id, &self.id), s, cut);
-                };
-                let mut ok = false;
-                match &mut self.rows {
-                    None => line(
-                        ui,
-                        24.0,
-                        "zip-preview-heading",
-                        // i18n: Zip preview, while the ZIP's list of files is being read from its server
-                        crate::i18n::t("Reading the ZIP's list of files..."),
-                    ),
-                    Some(Err(why)) => line(ui, 24.0, "zip-preview-heading", why),
-                    Some(Ok(rows)) => {
-                        line(ui, 24.0, "zip-preview-heading", &rows.heading);
-                        let table_o = o + egui::vec2(0.0, TABLE_DY);
-                        let body_bottom =
-                            table_o.y + 299.0 + crate::progress::table_body_height(SHOWN);
-                        if let Some(k) = crate::progress::zip_table(
+        let out = if crate::app::phone::active(ctx) {
+            self.phone_page(ctx)
+        } else {
+            dialogs::window(
+                ctx,
+                &self.id,
+                // i18n: title of the window that lists the files inside a ZIP on its server, to tick those to download (#1775)
+                "Zip preview",
+                [548.0, 440.0],
+                false,
+                LIGHT_BG(),
+                |ui, o| {
+                    let p = ui.painter().clone();
+                    let line = |ui: &mut egui::Ui, y: f32, id: &str, s: &str| {
+                        winui::select_fit(
                             ui,
-                            &p,
-                            table_o,
-                            &format!("zip-preview-{}", self.id),
-                            &rows.cells,
-                            &rows.ticks,
-                            SHOWN,
-                        ) {
-                            rows.ticks[k] = !rows.ticks[k];
-                        }
-                        let mut all = !rows.ticks.is_empty() && rows.ticks.iter().all(|t| *t);
-                        let response = winui::checkbox(
+                            o.x + 18.0,
+                            o.y + y,
+                            s,
+                            winui::TEXT(),
+                            o.x + 528.0,
+                            false,
+                            (id, &self.id),
+                        );
+                    };
+                    let mut ok = false;
+                    match &mut self.rows {
+                        None => line(
                             ui,
-                            egui::pos2(o.x + 20.0, body_bottom + 12.0),
-                            &mut all,
-                            crate::i18n::t("Select all"),
-                            !rows.ticks.is_empty(),
-                        );
-                        if response.changed() {
-                            rows.ticks.iter_mut().for_each(|t| *t = all);
-                        }
-                        let (n, size) = rows
-                            .ticks
-                            .iter()
-                            .zip(&rows.sizes)
-                            .filter(|(t, _)| **t)
-                            .fold((0u64, 0u64), |(n, s), (_, z)| (n + 1, s + z));
-                        let picked = crate::i18n::fmt(
-                            // i18n: Zip preview, under the list: {files} how many files are ticked ("3 files"), {size} their size together ("12.4 MB")
-                            crate::i18n::t("Ticked: {files}, {size}"),
-                            &[
-                                ("files", &crate::i18n::tn(n, "{n} file", "{n} files")),
-                                ("size", &crate::model::size(size)),
-                            ],
-                        );
-                        line(ui, body_bottom + 46.0 - o.y, "zip-preview-ticked", &picked);
-                        if rows.refused + rows.left_out > 0 {
-                            let note = crate::i18n::fmt(
-                                // i18n: Zip preview, under the list: {n} files of the ZIP aren't listed because MDM can't take them out on their own: encrypted ones, ones packed in a way MDM can't unpack from the server, links, or names that would leave their folder; the whole archive still downloads
-                                crate::i18n::t(
-                                    "{n} more can't be taken out on their own (encrypted, packed another way, or links)",
-                                ),
-                                &[(
-                                    "n",
-                                    &crate::i18n::integer((rows.refused + rows.left_out) as u64),
-                                )],
-                            );
-                            line(ui, body_bottom + 66.0 - o.y, "zip-preview-note", &note);
-                        }
-                        ok = n > 0;
-                    }
-                }
-                let row = winui::buttons_light_right(
-                    ui,
-                    o,
-                    528.0,
-                    407.0,
-                    &[
-                        (
-                            crate::i18n::mark("OK"),
-                            if ok {
-                                ButtonKind::Default
-                            } else {
-                                ButtonKind::Disabled
-                            },
+                            24.0,
+                            "zip-preview-heading",
+                            // i18n: Zip preview, while the ZIP's list of files is being read from its server
+                            crate::i18n::t("Reading the ZIP's list of files..."),
                         ),
-                        (crate::i18n::mark("Cancel"), ButtonKind::Normal),
-                    ],
-                );
-                if row[1].clicked() || winui::escape_pressed(ui) {
-                    Outcome::Closed
-                } else if ok && (row[0].clicked() || winui::enter_pressed(ui)) {
-                    Outcome::Done(())
-                } else {
-                    Outcome::Open
-                }
-            },
-        );
+                        Some(Err(why)) => line(ui, 24.0, "zip-preview-heading", why),
+                        Some(Ok(rows)) => {
+                            line(ui, 24.0, "zip-preview-heading", &rows.heading);
+                            let table_o = o + egui::vec2(0.0, TABLE_DY);
+                            let body_bottom =
+                                table_o.y + 299.0 + crate::progress::table_body_height(SHOWN);
+                            if let Some(k) = crate::progress::zip_table(
+                                ui,
+                                &p,
+                                table_o,
+                                &format!("zip-preview-{}", self.id),
+                                &rows.cells,
+                                &rows.ticks,
+                                SHOWN,
+                            ) {
+                                rows.ticks[k] = !rows.ticks[k];
+                            }
+                            let mut all = !rows.ticks.is_empty() && rows.ticks.iter().all(|t| *t);
+                            let response = winui::checkbox(
+                                ui,
+                                egui::pos2(o.x + 20.0, body_bottom + 12.0),
+                                &mut all,
+                                crate::i18n::t("Select all"),
+                                !rows.ticks.is_empty(),
+                            );
+                            if response.changed() {
+                                rows.ticks.iter_mut().for_each(|t| *t = all);
+                            }
+                            let (n, size) = rows
+                                .ticks
+                                .iter()
+                                .zip(&rows.sizes)
+                                .filter(|(t, _)| **t)
+                                .fold((0u64, 0u64), |(n, s), (_, z)| (n + 1, s + z));
+                            let picked = crate::i18n::fmt(
+                                // i18n: Zip preview, under the list: {files} how many files are ticked ("3 files"), {size} their size together ("12.4 MB")
+                                crate::i18n::t("Ticked: {files}, {size}"),
+                                &[
+                                    ("files", &crate::i18n::tn(n, "{n} file", "{n} files")),
+                                    ("size", &crate::model::size(size)),
+                                ],
+                            );
+                            line(ui, body_bottom + 46.0 - o.y, "zip-preview-ticked", &picked);
+                            if rows.refused + rows.left_out > 0 {
+                                let note = crate::i18n::fmt(
+                                    // i18n: Zip preview, under the list: {n} files of the ZIP aren't listed because MDM can't take them out on their own: encrypted ones, ones packed in a way MDM can't unpack from the server, links, or names that would leave their folder; the whole archive still downloads
+                                    crate::i18n::t(
+                                        "{n} more can't be taken out on their own (encrypted, packed another way, or links)",
+                                    ),
+                                    &[(
+                                        "n",
+                                        &crate::i18n::integer(
+                                            (rows.refused + rows.left_out) as u64,
+                                        ),
+                                    )],
+                                );
+                                line(ui, body_bottom + 66.0 - o.y, "zip-preview-note", &note);
+                            }
+                            ok = n > 0;
+                        }
+                    }
+                    let row = winui::buttons_light_right(
+                        ui,
+                        o,
+                        528.0,
+                        407.0,
+                        &[
+                            (
+                                crate::i18n::mark("OK"),
+                                if ok {
+                                    ButtonKind::Default
+                                } else {
+                                    ButtonKind::Disabled
+                                },
+                            ),
+                            (crate::i18n::mark("Cancel"), ButtonKind::Normal),
+                        ],
+                    );
+                    if row[1].clicked() || winui::escape_pressed(ui) {
+                        Outcome::Closed
+                    } else if ok && (row[0].clicked() || winui::enter_pressed(ui)) {
+                        Outcome::Done(())
+                    } else {
+                        Outcome::Open
+                    }
+                },
+            )
+        };
         match out {
             Outcome::Open => Outcome::Open,
             Outcome::Closed => Outcome::Closed,

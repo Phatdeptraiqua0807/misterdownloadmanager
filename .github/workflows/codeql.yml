@@ -3,7 +3,10 @@
 # Rust workspace, the JavaScript of the browser extension and the tools, and the workflows
 # themselves (GitHub Actions). None needs a build (build-mode: none: CodeQL reads the source), so
 # it runs on every pull request to main, every push to main, and weekly, as new queries arrive.
-# Results go to the Security tab (Code scanning), and a pull request shows those it adds.
+# Results go to the Security tab (Code scanning), and a pull request shows those it adds. A pull
+# request analyses the languages whose sources it changes (the `plan` job, tools/ci/affected.py:
+# Rust for the crates, JavaScript for .js/.mjs/.html and the like, every language for a workflow
+# or this configuration); pushes, the weekly run and manual runs analyse all three.
 name: CodeQL
 
 on:
@@ -24,8 +27,28 @@ permissions:
   contents: read
 
 jobs:
+  # The languages this run analyses (.github/actions/affected, tools/ci/affected.py): on a pull
+  # request, those whose sources it changes; on anything else, all three.
+  plan:
+    name: what to run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      codeql: ${{ steps.affected.outputs.codeql }}
+      languages: ${{ steps.affected.outputs.codeql_languages }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # A pull request's merge commit and its first parent, the base it is compared with.
+          fetch-depth: 2
+      - id: affected
+        uses: ./.github/actions/affected
+
   analyze:
     name: ${{ matrix.language }}
+    needs: plan
+    if: needs.plan.outputs.codeql == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -34,19 +57,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [rust, javascript-typescript, actions]
+        # rust, javascript-typescript and actions; on a pull request, those it changes.
+        language: ${{ fromJSON(needs.plan.outputs.languages) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
-      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           languages: ${{ matrix.language }}
           build-mode: none
           # What is left out (third-party code, the test server, the test tooling) and why.
           config-file: ./.github/codeql/codeql-config.yml
 
-      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           category: /language:${{ matrix.language }}

@@ -183,10 +183,10 @@ fn run_monitor(m: mdm_crash::MonitorArgs) {
         std::thread::sleep(Duration::from_millis(ms));
     }
     let (tx, rx) = std::sync::mpsc::channel();
-    let (socket, data) = (m.socket.clone(), m.data.clone());
+    let (socket, data, parent) = (m.socket.clone(), m.data.clone(), m.parent);
     let (failed, gone) = (tx.clone(), tx.clone());
     std::thread::spawn(move || {
-        if let Err(e) = monitor::serve(&socket, &data, tx) {
+        if let Err(e) = monitor::serve(&socket, &data, parent, tx) {
             let _ = failed.send(Event::ServeFailed(e));
         }
     });

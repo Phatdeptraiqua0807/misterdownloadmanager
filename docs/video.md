@@ -6,6 +6,18 @@ MDM downloads videos from their web pages: YouTube, Vimeo, Dailymotion, Twitch, 
 
 ## Start a video download
 
+With the browser extension, open the menu on **Download video** and choose a video quality or
+an audio format.
+
+When **Options → Downloads → Show start download dialog** is on, MDM opens its video window
+with that choice already selected. Check **Save to** and **File name**, then click **Download Now**
+to start, or **Later** to queue it without starting. **Cancel** closes the window without adding
+a download.
+
+With the setting off, MDM adds the choice directly, starting it or leaving it queued according
+to your download settings. **All qualities and subtitles...** opens the full video window so
+you can choose a quality and subtitles there.
+
 - Give the video's page address to **Add URL** (**Ctrl+N**). MDM recognises video pages and opens the video window, already looking the page up.
 - Or choose **Tasks → Download video from a page...**, paste the address into **Page address** and click **Look up**.
 
@@ -27,8 +39,8 @@ downloads them from their official releases with its own downloader, so a cut co
 resumes, and uses your proxy settings:
 
 - **yt-dlp** (about 23 MB) looks the page up and finds where the video and its sound come from; MDM downloads them ([How a video comes down](#how-a-video-comes-down)). The first time, click **Install yt-dlp**. MDM checks the download against the signature yt-dlp's developers publish before it uses it.
-- **ffmpeg** (about 80 MB) joins a video and its sound when a site keeps them apart, which most sites do for the higher qualities, and turns the sound into an MP3, Opus or FLAC file. Click **Install ffmpeg** when MDM offers it. MDM installs only a build its maintainers checked: the download must match the SHA-256 in MDM's own list of builds, which carries MDM's signature. When that list can't be downloaded or checked, MDM says so and installs nothing; you can still choose your own ffmpeg in **Helpers...**.
-- **Each processor gets its own build:** yt-dlp's for x64, ARM64 and 32-bit Windows and for Linux on ARM, and ffmpeg's for x64 and ARM64 Windows. No ffmpeg is built for 32-bit Windows that MDM can check, so there MDM offers none: choose your own in **Helpers...** (below), or download the qualities that come with their sound.
+- **ffmpeg** (about 7 MB) joins a video and its sound when a site keeps them apart, which most sites do for the higher qualities, and turns the sound into an MP3, Opus or FLAC file. Click **Install ffmpeg** when MDM offers it. MDM installs only a build its maintainers checked: the download must match the SHA-256 in MDM's own list of builds, which carries MDM's signature. When that list can't be downloaded or checked, MDM says so and installs nothing; you can still choose your own ffmpeg in **Helpers...**.
+- **Each processor gets its own build:** yt-dlp's for x64, ARM64 and 32-bit Windows and for Linux on ARM, and ffmpeg's for x64, ARM64 and 32-bit Windows. MDM's ffmpeg is a slim build of its own, made from ffmpeg's source with only what MDM uses, and tested with every video feature on each processor before a release.
 
 You can install them ahead of time too: in **Helpers...**, a helper that isn't there yet says *Not installed yet*, and **Install yt-dlp**, **Install ffmpeg** or **Install gallery-dl** in its row downloads MDM's own copy, checked the same way, and keeps it up to date from then on. Where MDM has no copy for your system, the button is greyed out and the row says what to do instead.
 
@@ -169,6 +181,10 @@ When the video has subtitles, the **Subtitles** list offers them: the uploader's
 
 MDM offers the same choice again for the next video when it has that language.
 
+### Subtitles the page's own player shows
+
+Many sites play their subtitles from files of their own (`.vtt`, `.srt`, `.ass`, `.ttml`) that yt-dlp doesn't know of. The browser add-on notes the subtitle tracks the page's player declares and the subtitle files it loads (not the picture strips some players use for previews), and offers them in the **Subtitles** list too, by their name and language, and in the **Download video** button's menu, where **None** downloads the video without them. The one you choose is saved beside the video as SRT when ffmpeg is there (a name already taken gets a number, a file you had is never replaced), and put into the video with **Put them into the video** (MP4, MKV or WebM). Subtitles of an address on your computer or your local network are only taken from a page that is there too.
+
 A site may refuse subtitles when it's asked too often: YouTube does, most of all for its translated captions. The video is saved all the same. MDM asks for the subtitles once more after 20 seconds, and if they still don't come, the **Download complete** window and the download's log say which ones are missing and why. Try them again later. When subtitles meant to go inside the video only come on that second try, they're saved beside it instead.
 
 ## Chapters
@@ -295,6 +311,32 @@ or its folder; empty, the profile used last.
 ## When a video server can't be reached
 
 Some sites, YouTube among them, send each viewer to a nearby video server, sometimes one inside the internet provider's own network. If that server can't be reached from your connection, a browser quietly switches to another one, but yt-dlp on its own would give up. Before each video download MDM checks the servers in the video's links and, if one doesn't answer, switches to the next one the site lists. The download's log says when this happens.
+
+## Which browser a look-up asks as {#user-agent}
+
+Sites answer each browser with the page made for it, and some answer an old browser, or a phone's, with a page yt-dlp can't read (TikTok's "Video not available, status code 0"). So when MDM looks a video up:
+
+1. It asks as before. From the browser extension, that is as your browser. From MDM's phone browser, it asks as a computer, never as the phone: yt-dlp reads the pages computers get. Otherwise it asks as the browser that last worked for that site, or as yt-dlp itself.
+2. If the site answers in a way another browser can fix (a refused or unexpected page, TikTok's "status code 0"), MDM asks again as each of today's Chrome and Firefox, newest first, then as yt-dlp itself, within the look-up's usual time. Sign-ins, private, removed or region-locked videos are never retried: no browser changes those.
+3. The one that worked is remembered for that site and asked as first the next time. It's forgotten when it stops working.
+
+The page's address and cookies go with every try, and the video's own download asks as the look-up did. The list of browsers comes with MDM. At most once a day, and only when a video is looked up, MDM fetches the current one from its repository ([`data/user-agents.json`](https://github.com/anefzaoui/misterdownloadmanager/blob/main/data/user-agents.json)), without cookies, and checks every entry. If it can't, it keeps the one it has. MDM's log says which browser each look-up asked as.
+
+### How the list is tested
+
+The list only holds browsers proven to work on real videos. Every day a workflow in MDM's repository ([`user-agents.yml`](https://github.com/anefzaoui/misterdownloadmanager/blob/main/.github/workflows/user-agents.yml), run by [`tools/useragents/update.py`](https://github.com/anefzaoui/misterdownloadmanager/blob/main/tools/useragents/update.py)):
+
+1. Takes today's Chrome and Firefox, for Windows and macOS, from the browsers' own release feeds, plus the ones the list holds now.
+2. Looks up six test videos as each of them: two on TikTok, two on YouTube and two on Instagram, famous videos that have been up for years, from the sites' own accounts where they have them ([`tools/useragents/videos.json`](https://github.com/anefzaoui/misterdownloadmanager/blob/main/tools/useragents/videos.json) says why each was chosen). A look-up reads the video's details the way MDM does, and never downloads it.
+3. Does this with every yt-dlp MDM runs: Windows', macOS' and Linux's builds, and the one inside the Android app, under the same kind of Python the phone has. The Android one runs on a Linux computer, not on a phone.
+4. Looks each video up as yt-dlp itself first. When that fails too (the site turns away the test's data-centre computers, wants a sign-in, or the video is gone), the video says nothing about any browser that day. A browser is dropped only when it fails where yt-dlp itself worked. Each failure is tried once more after a pause, and look-ups are a few seconds apart, one environment at a time.
+5. Publishes a browser only if it passed every video, on every one of those environments. When a new release fails, the one before it stays. The file records, for each browser, the day it was tested and the environments and videos it passed.
+
+When fewer than two browsers pass, or two or more environments couldn't tell anything, the list stays as it was, and the workflow says so in a tracking issue (label `user-agents`). It says so too when a test video looks removed two days in a row, so that someone replaces it.
+
+A new list isn't published by the workflow itself: it pushes it to a `user-agents/<day>` branch and posts the day's results and a link in the tracking issue. A maintainer checks it and opens the pull request; the list on `main` changes only through that reviewed pull request. The file is rewritten only when the browsers that pass change, so on most days nothing is proposed.
+
+To replace a test video: pick a public video that has been up for years, check that yt-dlp finds it (`python tools/useragents/update.py probe --env check --yt-dlp <yt-dlp> --js-runtime node --videos-only`), change its entry in `videos.json` (its site, id, address, why it was chosen and the day it was checked), keep two per site in the same order, and say why in the pull request.
 
 ## If a video won't download
 

@@ -9,7 +9,7 @@ There are several ways to give MDM something to download. Most of them end in th
 1. Copy the file's address (in a browser: right-click the link → **Copy link**).
 2. Click **Add URL** on the toolbar, choose **Tasks → Add new download**, or press **Ctrl+N**.
 3. **Enter new address to download** opens. If the clipboard holds a web address, it is already filled in. The arrow at the end of **Address** lists the last 20 addresses you entered; pick one to use it again. Right-click the box for **Cut**, **Copy**, **Paste**, **Delete** and **Select all**.
-4. If the server needs a user name and password, tick **Use authorization** and type them.
+4. If the server needs a user name and password, tick **Use authorization** and type them. On a phone, if a file returns HTTP 401, tap the shield on its failed row. **Sign in** shows the server, asks for the user name and password, and **Retry** resumes the same download.
 5. Click **OK**.
 
 MDM takes `http://`, `https://`, `ftp://`, `ftps://`, `ftpes://` and `magnet:` addresses. Anything else gets **Invalid address**.
@@ -97,6 +97,23 @@ URL**, or right-click it in the browser and choose **Download with Mister Downlo
 Link grabber lists its files and its subfolders' to download into the same folders. See
 [Google Drive folders](link-grabber.md#google-drive-folders).
 
+## WeTransfer links
+
+A WeTransfer transfer downloads through MDM whichever way it comes:
+
+- click **Download** on the transfer's page in the browser, with the add-on on;
+- or paste the transfer's link in **Add URL**: its page (`https://wetransfer.com/downloads/…`,
+  or its preview, `https://wetransfer.com/previews/…`) or its short link (`https://we.tl/t-…`).
+
+MDM asks WeTransfer's API for the file's address and downloads it over several
+connections; a download stopped and started again later goes on from where it was, MDM getting a
+fresh address by itself when the old one expired. A transfer of several files comes as the one
+ZIP WeTransfer makes of them, or, with a single file picked on the page, as that file.
+
+A transfer that expired or that its sender deleted says **this WeTransfer link has expired or was
+deleted**: ask the sender for a new one. An end-to-end encrypted transfer can only be opened by
+the browser, so the add-on leaves it there.
+
 ## Download File Info
 
 MDM asks the server for the file's name and size, and shows them in **Download File Info**:
@@ -105,6 +122,7 @@ MDM asks the server for the file's name and size, and shows them in **Download F
 - **Category** — chosen from the file's type (Compressed, Documents, Music, Programs, Video or General). Each category has its own folder. **+** beside it makes a new category.
 - **Save As** — the folder and file name. You can type another, pick one of the last 20 folders you saved to from the arrow at its end, or choose the folder and the file name in the system's Save dialog with **...** (a name typed there without an extension keeps the download's). If you choose a file that is already there and answer **Yes** when the dialog asks whether to replace it, the download replaces it once it is complete; until then the old file stays as it was, so it is kept if the download fails or you cancel it. A name of a file that is already there that you type in **Save As** itself is asked about as you press **Start Download** or **Download Later**: **Add the duplicate with a numbered file name** takes the next free name, such as `name (1).zip`; **Add the duplicate and overwrite the existing file** replaces it once the download is complete, as above; **Cancel** goes back to the dialog. A name MDM gave that is taken by the time the download starts is numbered without asking.
 - **Remember this path for "…" category** — tick it to make the folder you typed the category's folder from now on. With **Save every download in "General" category's folder** ticked in **Options → Save to**, every download starts in General's folder, and this box names General: the folder you typed becomes the one for every download.
+- **Free** — under the file's size, the free space in the folder in **Save As**, as the download counts it when it starts. It follows the folder as you change it, and turns red when the file won't fit there with the room MDM keeps free beyond it (128 MB); **Start Download** then says so and leaves the dialog open, so you can choose another folder, or use **Download Later** and start it once there is room.
 - **Description** — a note of your own. It shows in the list's **Description** column and Find can search it.
 - **Server** — where the server is: its country's flag and name, and how long a round trip to it takes. See [Where the server is](connections-and-speed.md#where-the-server-is). It stays blank when the browser handed the download over with its name and size, since MDM didn't need to ask the server.
 
@@ -184,7 +202,7 @@ The downloads go to a queue. As with Download Later, MDM asks which queue unless
 To add every link in a text file:
 
 1. Choose **Tasks → Import → From text file**.
-2. Pick the file. **Link grabber** lists every web address MDM found in it, in packages. While MDM reads a long file, the strip under the list of downloads says **Reading** and the file's name; you can go on using MDM meanwhile. Import reads files of up to 64 MB, far more than any list of links holds: a larger file (a video, an archive, a backup picked by mistake) is refused with a message.
+2. Pick the file. Import reads UTF-8 lists and recognizes UTF-16 lists by their byte-order mark. **Link grabber** lists every web address MDM found in it, in packages. While MDM reads a long file, the strip under the list of downloads says **Reading** and the file's name; you can go on using MDM meanwhile. Import reads files of up to 64 MB, far more than any list of links holds: a larger file (a video, an archive, a backup picked by mistake) is refused with a message.
 3. Untick the addresses you don't want (**Check all** and **Uncheck all** help), then click **Add to queue**.
 
 ![Link grabber listing the links of a page in packages, with their names, sizes and whether they are online](images/help/link-grabber.webp)
@@ -198,7 +216,7 @@ To save your own list, use **Tasks → Export → To text file** (one address pe
 
 ## When the address is already in the list
 
-By default MDM asks what to do when you add an address it already has. You can choose a fixed answer in **Options → Downloads → If a duplicate download link is added**:
+By default MDM asks what to do when you add an address it already has. When a browser captures two different file names from the same download address, MDM adds each file separately. Capturing the same name again follows your duplicate setting, even if you renamed its local copy. You can choose a fixed answer in **Options → Downloads → If a duplicate download link is added**:
 
 - **Show a dialog and ask what to do.**
 - **Add the duplicate with a numbered file name**

@@ -1,0 +1,36 @@
+{
+ "title": "content_length",
+ "language": null,
+ "format_id": "137+140",
+ "subtitles": {},
+ "formats": [
+  {
+   "format_id": "140",
+   "ext": "m4a",
+   "width": null,
+   "height": null,
+   "fps": null,
+   "vcodec": "none",
+   "acodec": "mp4a.40.2",
+   "filesize": 960000,
+   "tbr": 128.0,
+   "protocol": "http",
+   "language": null,
+   "dynamic_range": null
+  },
+  {
+   "format_id": "137",
+   "ext": "mp4",
+   "width": 1920,
+   "height": 1080,
+   "fps": null,
+   "vcodec": "avc1.640028",
+   "acodec": "none",
+   "filesize": 22500000,
+   "tbr": 3000.0,
+   "protocol": "http",
+   "language": null,
+   "dynamic_range": "SDR"
+  }
+ ]
+}

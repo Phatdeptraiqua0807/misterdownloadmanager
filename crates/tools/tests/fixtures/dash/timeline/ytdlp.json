@@ -1,0 +1,50 @@
+{
+ "title": "timeline",
+ "language": null,
+ "format_id": "v1+a1",
+ "subtitles": {},
+ "formats": [
+  {
+   "format_id": "a1",
+   "ext": "m4a",
+   "width": null,
+   "height": null,
+   "fps": null,
+   "vcodec": "none",
+   "acodec": "mp4a.40.2",
+   "filesize": null,
+   "tbr": 128.0,
+   "protocol": "http_dash_segments",
+   "language": null,
+   "dynamic_range": null
+  },
+  {
+   "format_id": "v2",
+   "ext": "mp4",
+   "width": 854,
+   "height": 480,
+   "fps": 25,
+   "vcodec": "avc1.4d401e",
+   "acodec": "none",
+   "filesize": null,
+   "tbr": 1200.0,
+   "protocol": "http_dash_segments",
+   "language": null,
+   "dynamic_range": "SDR"
+  },
+  {
+   "format_id": "v1",
+   "ext": "mp4",
+   "width": 1280,
+   "height": 720,
+   "fps": 25,
+   "vcodec": "avc1.4d401f",
+   "acodec": "none",
+   "filesize": null,
+   "tbr": 2500.0,
+   "protocol": "http_dash_segments",
+   "language": null,
+   "dynamic_range": "SDR"
+  }
+ ]
+}

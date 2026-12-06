@@ -1,0 +1,55 @@
+# Releasing
+
+How MDM's version is set, and what a release changes. [GOVERNANCE.md](GOVERNANCE.md) says who
+releases; [android/RELEASING.md](android/RELEASING.md) has the Android app's own steps.
+
+## One version, in one place
+
+The version is written once: `Cargo.toml`, `[workspace.package] version`. Everything else reads
+it:
+
+- the Rust programs through `env!("CARGO_PKG_VERSION")` and the `mdm-version` crate
+  (`crates/version`): About, the window's title, the update check, crash reports;
+- every script through [`tools/release/version.py`](tools/release/version.py): the Windows
+  installer, the Linux packages, the macOS bundle, the browser add-on, the release workflows and
+  the website;
+- the Android app's versionName (`android/app/build.gradle.kts`).
+
+It is `X.Y.Z` for a release, and `X.Y.Z-pre.N` on `main` between releases, where `X.Y.Z` is the
+next release and `N` counts up from 1. Each number has at most four digits. No script, manifest
+or installer file has a version of its own; `tools/release/tests` fails if one does.
+
+Each system takes the version in the form it accepts. For `0.6.0-pre.1` and `0.6.0`:
+
+| Form | `0.6.0-pre.1` | `0.6.0` | Where |
+|---|---|---|---|
+| display | `0.6.0-pre.1` | `0.6.0` | About, the title, `misterdownloadmanager-mcp --version`, the files' names, Apps & features, Android's versionName |
+| win4 | `0.5.65535.1` | `0.6.0.0` | the programs' and the setup's Windows file version |
+| deb, rpm | `0.6.0~pre.1` | `0.6.0` | the `.deb` and `.rpm` packages |
+| addon | `0.5.65535.1` | `0.6.0` | the browser add-on's manifest `version` |
+| addon_name | `0.6.0-pre.1` | (none) | its `version_name` (Chromium, Safari) |
+| base, apple | `0.6.0` | `0.6.0` | the macOS bundle, the website's "Coming with version 0.6.0" |
+
+A pre-release's numbers (win4, addon) are its release's predecessor with `N` as a fourth part, so
+they sort after every earlier release and before their own. `python tools/release/version.py
+json` prints them all; [`tools/release/version-cases.json`](tools/release/version-cases.json) is
+the table every implementation is tested against.
+
+A pre-release is never released: the release workflows refuse a tag that isn't `v` plus a
+release version, so nothing marked `-pre` reaches GitHub's releases, the add-on stores, Docker,
+winget, AUR or any other package.
+
+## Releasing X.Y.Z
+
+1. A pull request "Version X.Y.Z": `python tools/release/version.py set X.Y.Z` changes the
+   `Cargo.toml` line and `Cargo.lock`. In [CHANGELOG.md](CHANGELOG.md), `## [Unreleased]`
+   becomes `## [X.Y.Z] - YYYY-MM-DD`; [ROADMAP.md](ROADMAP.md) moves the version to done. The
+   website's "Coming with version X.Y.Z" notes go by themselves.
+2. Once it is merged and verified, the tag `vX.Y.Z` on that commit. The release workflow checks
+   the tag (`version.py check`), then builds, signs and publishes as before.
+
+## Opening the next cycle
+
+Right after the release: a pull request "Main is X.Y.(Z+1)-pre.1" (or the next minor version's)
+with `python tools/release/version.py set X.Y.Z-pre.1` and a new `## [Unreleased]` in the
+changelog. A later test build of the same cycle is `-pre.2`, and so on.

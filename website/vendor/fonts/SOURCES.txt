@@ -1,0 +1,16 @@
+The fonts for the scripts Archivo doesn't write, self-hosted, each loaded only on the pages of the
+languages that use it (tools/website/fonts.py writes the stylesheets here and says how).
+
+  arabic.css      ar, fa      IBM Plex Sans Arabic 400 and 600 (text), Noto Kufi Arabic 700-900 (titles)
+  cyrillic.css    ru, uk      Inter 400-600 (text), Oswald 600-700 (titles)
+  devanagari.css  hi          Noto Sans Devanagari 400-700
+  bengali.css     bn          Noto Sans Bengali 400-700
+  thai.css        th          Noto Sans Thai 400-700
+  sc.css          zh-hans     Noto Sans SC 400-700, in Google's numbered slices
+  jp.css          ja          Noto Sans JP 400-700, in Google's numbered slices
+  kr.css          ko          Noto Sans KR 400-700, in Google's numbered slices
+
+Each file is Google Fonts' own WOFF2 slice (fonts.googleapis.com/css2, fonts.gstatic.com),
+downloaded 2026-12-05 and unchanged; faces.json lists each file with its unicode-range.
+All are under the SIL Open Font License 1.1: the licence and the copyright notices are in each
+family's folder (OFL.txt, from github.com/google/fonts).

@@ -136,6 +136,10 @@ fn load_from(p: &Path, empty: Loaded) -> Loaded {
                 // Downloads that were running when the app closed are now stopped (resumable).
                 if i.status == Status::Downloading {
                     i.status = Status::Stopped;
+                    // Android: the app was ended without saying so (its process killed); the
+                    // download goes on at this start (`crate::interrupted`).
+                    #[cfg(target_os = "android")]
+                    crate::interrupted::note(&[i.id]);
                 }
                 // Each row as saved: the downloads' own folders aren't touched here. Their resume
                 // states (the record of what is on disk) are read beside the window once it is
@@ -602,6 +606,7 @@ mod tests {
                 i.video = Some(crate::model::VideoSpec {
                     selector: "bv*[height<=1080]+ba/b[height<=1080]".into(),
                     subs: Default::default(),
+                    external_subs: Vec::new(),
                     parts: Vec::new(),
                     named: false,
                     chapter_files: Vec::new(),
@@ -860,5 +865,30 @@ mod tests {
         std::fs::write(&p, b"garbage").unwrap();
         save_to(&p, 5, &[], &layout, &Settings::default(), &[]).unwrap();
         assert_eq!(parse(&backup_path(&p)).unwrap().next_id, 3);
+    }
+
+    /// #2116: a download interrupted by crash/force-close reloads Stopped with its last saved
+    /// active_ms unchanged, no live session, and no time added while MDM was closed.
+    #[test]
+    fn crashed_downloading_item_reloads_stopped_with_same_active_ms() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("downloads.json");
+        let mut item = Item::new(
+            1,
+            "https://files.example.com/big.iso".parse().unwrap(),
+            dir.path().join("big.iso"),
+            crate::model::Category::General,
+        );
+        item.status = Status::Downloading;
+        item.active_ms = Some(12_345);
+        let layout = crate::list::ListState::default().layout();
+        save_to(&p, 2, &[item], &layout, &Settings::default(), &[]).unwrap();
+        let raw = std::fs::read_to_string(&p).unwrap();
+        assert!(!raw.contains("active_at"), "Instant is never persisted");
+        let loaded = load_from(&p, empty());
+        assert_eq!(loaded.items.len(), 1);
+        assert_eq!(loaded.items[0].status, Status::Stopped);
+        assert!(loaded.items[0].live.is_none());
+        assert_eq!(loaded.items[0].active_ms(), Some(12_345));
     }
 }

@@ -159,7 +159,7 @@
     "message": "“选项”→“常规”中已关闭“使用高级浏览器集成”。"
   },
   "declined_torrents": {
-    "message": "这是一个种子文件，并且“在 Torrent 设置中用 Mister Download Manager 打开磁力链接和 .torrent 文件”已关闭。"
+    "message": "这是一个种子文件，并且“种子设置”中的“使用 Mister Download Manager 打开磁力链接和 .torrent 文件”已关闭。"
   },
   "declined_site_access": {
     "message": "此扩展无权读取此网站（浏览器的网站访问权限）。"
@@ -404,6 +404,9 @@
   },
   "video_compatible": {
     "message": "最兼容"
+  },
+  "video_choice_expired": {
+    "message": "此选择已过期。请重新选择质量。"
   },
   "popup_video_hide_fullscreen": {
     "message": "全屏时隐藏下载按钮"
@@ -681,10 +684,10 @@
     }
   },
   "popup_act_resume": {
-    "message": "恢复"
+    "message": "续传"
   },
   "popup_act_resume_named": {
-    "message": "恢复 $file$",
+    "message": "续传 $file$",
     "placeholders": {
       "file": {
         "content": "$1",
@@ -843,7 +846,7 @@
     "message": "视频上的下载按钮"
   },
   "popup_video_reset_sub": {
-    "message": "您移动它的位置，以及其菜单的筛选器，在每个网站上"
+    "message": "每个网站上您把它移到的位置，以及其菜单的筛选器"
   },
   "popup_video_reset": {
     "message": "重置"
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "服务器未响应"
+  },
+  "video_subs": {
+    "message": "字幕"
+  },
+  "video_sub_none": {
+    "message": "无"
   }
 }

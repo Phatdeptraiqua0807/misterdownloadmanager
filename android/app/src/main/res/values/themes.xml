@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- GameActivity is an AppCompatActivity; MDM draws everything itself. Its window's
+         background is the app's own page colour (light, and dark in values-night), the colour
+         of the first frame: nothing grey shows before it. -->
+    <style name="Theme.Mdm" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/mdm_page</item>
+    </style>
+
+    <!-- The launch screen's theme (the activity's in the manifest; MainActivity switches to
+         Theme.Mdm): before Android 12, the window's background is the app's colour with MDM's
+         icon in its middle; Android 12 and later draw their own launch screen from values-v31. -->
+    <style name="Theme.Mdm.Starting" parent="Theme.Mdm">
+        <item name="android:windowBackground">@drawable/launch</item>
+    </style>
+
+    <!-- Android's time picker (a queue's start and stop times) in the app's own colours. -->
+    <style name="Theme.Mdm.TimePicker" parent="android:Theme.Material.Light.Dialog">
+        <item name="android:colorAccent">@color/mdm_primary</item>
+        <item name="android:colorPrimary">@color/mdm_primary</item>
+        <item name="android:colorControlActivated">@color/mdm_primary</item>
+        <item name="android:windowBackground">@drawable/picker_back</item>
+    </style>
+</resources>

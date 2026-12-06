@@ -11,9 +11,11 @@ fn main() {
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let windows = os == "windows";
     // `cfg(gpu)`: wgpu is built, with this system's own graphics API (renderer.rs, #89, #206):
-    // Direct3D 12 on Windows, Vulkan on Linux, Metal on macOS (Cargo.toml).
+    // Direct3D 12 on Windows, Vulkan on Linux, Metal on macOS (Cargo.toml). Not in Windows 7's
+    // builds (target vendor `win7`): no Direct3D 12 there, OpenGL only (docs/windows-7.md).
     println!("cargo::rustc-check-cfg=cfg(gpu)");
-    if matches!(os.as_str(), "windows" | "linux" | "macos") {
+    let win7 = std::env::var("CARGO_CFG_TARGET_VENDOR").as_deref() == Ok("win7");
+    if matches!(os.as_str(), "windows" | "linux" | "macos") && !win7 {
         println!("cargo::rustc-cfg=gpu");
     }
     if windows && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
@@ -31,6 +33,15 @@ fn main() {
     if windows {
         println!("cargo:rerun-if-changed=assets/icons/app/mdm.ico");
         let mut res = winresource::WindowsResource::new();
+        // The four numbers Windows compares (`0.5.65535.1` for 0.6.0-pre.1, `0.6.0.0` for 0.6.0:
+        // a release is never older than its pre-releases); the texts say the version itself.
+        let v = mdm_version::Version::current();
+        let [a, b, c, d] = v.win4().map(u64::from);
+        let packed = (a << 48) | (b << 32) | (c << 16) | d;
+        res.set_version_info(winresource::VersionInfo::FILEVERSION, packed)
+            .set_version_info(winresource::VersionInfo::PRODUCTVERSION, packed)
+            .set("FileVersion", &v.display())
+            .set("ProductVersion", &v.display());
         res.set_icon("assets/icons/app/mdm.ico")
             .set("ProductName", "Mister Download Manager")
             .set("FileDescription", "Mister Download Manager")
@@ -48,18 +59,31 @@ fn main() {
 }
 
 /// Embed every translation catalog, `i18n/<locale>.tsv` at the repository root (craft-i18n's
-/// format; D-019), packed for `i18n::catalogs` to unpack once at start (#25):
-/// `OUT_DIR/catalogs.br`, all of them in one brotli stream (quality 11: 12.4 MB of text in
-/// about 0.8 MB, about 11 ms to unpack), and `OUT_DIR/catalogs.rs`, each locale's code and its
-/// range in the unpacked text. The comment lines (`#`: translators' notes, `#, machine`) are
-/// more than half of the text and craft-i18n skips them unread, so they are blanked, each kept as
-/// an empty line so a problem's "line N" still points into the catalog file.
+/// format; D-019), each language packed on its own, so MDM unpacks only the one it shows
+/// (`i18n::load`, #2445; all of them unpacked took 22 MB):
+///
+/// - `OUT_DIR/catalogs.br`: brotli streams (quality 11) one after the other. First the context
+///   and source text of every row, once for all languages (the two columns each catalog
+///   repeats), one per line; then each language's rows, each as `\x1f<n>\t<translation>`, `<n>`
+///   the line of its context and source text in the first stream, left out when it is the line
+///   after the previous row's. 23 MB of text in 2.9 MB, a little less than one stream of them all;
+/// - `OUT_DIR/catalogs.rs`: each locale's code and the range of its stream in `catalogs.br`;
+///   `OUT_DIR/catalog_keys.rs` the range of the first one.
+///
+/// The comment lines (`#`: translators' notes, `#, machine`) are more than half of the text and
+/// craft-i18n skips them unread, so they are blanked, each kept as an empty line so a problem's
+/// "line N" still points into the catalog file. A line that isn't a row of three columns is
+/// kept as it is, for craft-i18n to report.
 fn catalogs() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../i18n");
     println!("cargo:rerun-if-changed={}", root.display());
     let out_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let mut text_all = String::new();
-    let mut rows = Vec::new();
+    // Every row's context and source text (joined by a tab), in the order first met, and the
+    // line of each.
+    let mut keys: Vec<String> = Vec::new();
+    let mut key_line: std::collections::HashMap<String, usize> = Default::default();
+    // Each language's code and its rows, encoded as above.
+    let mut encoded: Vec<(String, String)> = Vec::new();
     if let Ok(dir) = std::fs::read_dir(&root) {
         let mut files: Vec<_> = dir.flatten().map(|e| e.path()).collect();
         files.sort();
@@ -77,25 +101,95 @@ fn catalogs() {
             }
             println!("cargo:rerun-if-changed={}", path.display());
             let text = std::fs::read_to_string(&path).expect("a translation catalog");
-            let rows_only: Vec<&str> = text
-                .split('\n')
-                .map(|line| if line.starts_with('#') { "" } else { line })
-                .collect();
-            let start = text_all.len();
-            text_all.push_str(&rows_only.join("\n"));
-            rows.push(format!("    ({stem:?}, {start}, {}),", text_all.len()));
+            let mut lines = Vec::new();
+            let mut next = 0;
+            for line in text.split('\n') {
+                assert!(
+                    !line.starts_with('\x1f'),
+                    "{}: a line starts with U+001F",
+                    path.display()
+                );
+                if line.starts_with('#') {
+                    lines.push(String::new());
+                    continue;
+                }
+                let mut columns = line.splitn(3, '\t');
+                let (Some(context), Some(source), Some(translation)) =
+                    (columns.next(), columns.next(), columns.next())
+                else {
+                    lines.push(line.to_owned());
+                    continue;
+                };
+                let key = format!("{context}\t{source}");
+                let n = *key_line.entry(key.clone()).or_insert_with(|| {
+                    keys.push(key);
+                    keys.len() - 1
+                });
+                lines.push(if n == next {
+                    format!("\x1f\t{translation}")
+                } else {
+                    format!("\x1f{n}\t{translation}")
+                });
+                next = n + 1;
+            }
+            encoded.push((stem, lines.join("\n")));
         }
     }
-    let params = brotli::enc::BrotliEncoderParams {
-        quality: 11,
-        lgwin: 24,
-        size_hint: text_all.len(),
-        ..Default::default()
+    // Quality 11 is slow (some 20 s for all of them on one core): the languages are packed side
+    // by side, on as many threads as Cargo gives this build (`NUM_JOBS`). A catalog is under
+    // 1 MB, its stream's window 1 MB.
+    let pack = |text: &str| {
+        let params = brotli::enc::BrotliEncoderParams {
+            quality: 11,
+            lgwin: 20,
+            size_hint: text.len(),
+            ..Default::default()
+        };
+        let mut packed = Vec::new();
+        brotli::BrotliCompress(&mut text.as_bytes(), &mut packed, &params)
+            .expect("packing the catalogs");
+        packed
     };
-    let mut packed = Vec::new();
-    brotli::BrotliCompress(&mut text_all.as_bytes(), &mut packed, &params)
-        .expect("packing the catalogs");
-    std::fs::write(out_dir.join("catalogs.br"), packed).unwrap();
+    let threads = std::env::var("NUM_JOBS")
+        .ok()
+        .and_then(|n| n.parse::<usize>().ok())
+        .unwrap_or(1)
+        .clamp(1, 16);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut streams: Vec<(usize, Vec<u8>)> = std::thread::scope(|s| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut out = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some((_, text)) = encoded.get(i) else {
+                            break out;
+                        };
+                        out.push((i, pack(text)));
+                    }
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|w| w.join().expect("packing the catalogs"))
+            .collect()
+    });
+    streams.sort_by_key(|(i, _)| *i);
+    let mut all = pack(&keys.join("\n"));
+    std::fs::write(
+        out_dir.join("catalog_keys.rs"),
+        format!("(0, {})\n", all.len()),
+    )
+    .unwrap();
+    let mut rows = Vec::new();
+    for ((code, _), (_, stream)) in encoded.iter().zip(&streams) {
+        let start = all.len();
+        all.extend_from_slice(stream);
+        rows.push(format!("    ({code:?}, {start}, {}),", all.len()));
+    }
+    std::fs::write(out_dir.join("catalogs.br"), all).unwrap();
     std::fs::write(
         out_dir.join("catalogs.rs"),
         format!("&[\n{}\n]\n", rows.join("\n")),

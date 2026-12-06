@@ -1,0 +1,47 @@
+{
+  "about": "The videos every candidate User-Agent is looked up on before it is published (tools/useragents/update.py, #2559): metadata only, never a download. Famous, long-lived public videos, from the sites' own official accounts where they have them. To replace one: pick a public video that has stayed up for years, check it with `python tools/useragents/update.py probe --env check --videos-only` (yt-dlp's own User-Agent must find it), change its entry here (site, id, url, why, checked), and say why in the pull request. Keep two per site, listed site by site in turn so that look-ups to one site are spaced out.",
+  "videos": [
+    {
+      "site": "tiktok",
+      "id": "6584979523391982853",
+      "url": "https://www.tiktok.com/@tiktok/video/6584979523391982853",
+      "why": "TikTok's own account, 2018-08-02: \"Welcome to TikTok!\", posted when musical.ly became TikTok. Up for eight years.",
+      "checked": "2026-12-05"
+    },
+    {
+      "site": "youtube",
+      "id": "jNQXAC9IVRw",
+      "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+      "why": "\"Me at the zoo\", 2005-04-24: the first video on YouTube, by a co-founder; YouTube keeps it up as its history.",
+      "checked": "2026-12-05"
+    },
+    {
+      "site": "instagram",
+      "id": "BQ0eAlwhDrw",
+      "url": "https://www.instagram.com/p/BQ0eAlwhDrw/",
+      "why": "Instagram's own account, 2017-02-22: a post of three videos. Up for nearly ten years; also an album, which MDM takes the first video of.",
+      "checked": "2026-12-05"
+    },
+    {
+      "site": "tiktok",
+      "id": "7195323866963578154",
+      "url": "https://www.tiktok.com/@tiktok/video/7195323866963578154",
+      "why": "TikTok's own account, 2023-02-01: its most viewed post (over 900 million views).",
+      "checked": "2026-12-05"
+    },
+    {
+      "site": "youtube",
+      "id": "dQw4w9WgXcQ",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "why": "Rick Astley's official \"Never Gonna Give You Up\", on his own channel since 2009-10-25, among YouTube's most watched music videos.",
+      "checked": "2026-12-05"
+    },
+    {
+      "site": "instagram",
+      "id": "Chunk8-jurw",
+      "url": "https://www.instagram.com/reel/Chunk8-jurw/",
+      "why": "Instagram's own account, 2022-08-26: a reel. Also one of yt-dlp's own test videos, so a change at Instagram that breaks it is noticed upstream too.",
+      "checked": "2026-12-05"
+    }
+  ]
+}

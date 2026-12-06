@@ -13,20 +13,24 @@ publish.workspace = true
 aws-lc-rs.workspace = true
 axum.workspace = true
 hex.workspace = true
+mdns-sd.workspace = true
 mdm-engine.workspace = true
 mdm-ipc.workspace = true
 # The self-signed certificate, made once and kept.
 rcgen.workspace = true
+# Sending to another MDM (#2141, client.rs): its certificate pinned.
+reqwest = { workspace = true, features = ["json"] }
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+spake2.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true
 tracing.workspace = true
+url.workspace = true
 
 [dev-dependencies]
-reqwest = { workspace = true, features = ["json"] }
 # Paused time for the idle-connection test (tls.rs).
 tokio = { workspace = true, features = ["test-util"] }
 tempfile.workspace = true

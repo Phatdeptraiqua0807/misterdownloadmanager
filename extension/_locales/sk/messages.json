@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Najkompatibilnejší"
   },
+  "video_choice_expired": {
+    "message": "Táto voľba vypršala. Znova vyberte kvalitu."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Skryť tlačidlo sťahovania v režime celej obrazovky"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "Server nebol dosiahnutý"
+  },
+  "video_subs": {
+    "message": "Titulky"
+  },
+  "video_sub_none": {
+    "message": "Žiadne"
   }
 }

@@ -1,0 +1,63 @@
+name: MDM's ffmpeg for Android
+description: >-
+  MDM's own ffmpeg for the Android app (tools/ffmpeg/build.sh android-<abi>, #2349): each ABI's
+  zip from the cache, keyed by the recipe (tools/ffmpeg/build.sh and components.txt), or built
+  here with the NDK the recipe names when the recipe changed. The zips end in <dir>/<abi>/, and
+  MDM_ANDROID_FFMPEG names <dir> for the Gradle build (android/app/build.gradle.kts, slimFfmpeg)
+  for the rest of the job. A run on main fills the cache that pull requests and tags read.
+inputs:
+  abis:
+    description: "the ABIs, comma-separated (arm64-v8a, armeabi-v7a, x86_64)"
+    required: true
+outputs:
+  dir:
+    description: "the folder with <abi>/mdm-ffmpeg-*-android-<abi>.zip"
+    value: ${{ steps.done.outputs.dir }}
+runs:
+  using: composite
+  steps:
+    # One cache per ABI: a pull request's x86_64 alone reads main's.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: contains(format(',{0},', inputs.abis), ',arm64-v8a,')
+      with:
+        path: ~/mdm-ffmpeg-android/arm64-v8a
+        key: mdm-ffmpeg-android-arm64-v8a-${{ hashFiles('tools/ffmpeg/build.sh', 'tools/ffmpeg/components.txt') }}
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: contains(format(',{0},', inputs.abis), ',armeabi-v7a,')
+      with:
+        path: ~/mdm-ffmpeg-android/armeabi-v7a
+        key: mdm-ffmpeg-android-armeabi-v7a-${{ hashFiles('tools/ffmpeg/build.sh', 'tools/ffmpeg/components.txt') }}
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: contains(format(',{0},', inputs.abis), ',x86_64,')
+      with:
+        path: ~/mdm-ffmpeg-android/x86_64
+        key: mdm-ffmpeg-android-x86_64-${{ hashFiles('tools/ffmpeg/build.sh', 'tools/ffmpeg/components.txt') }}
+
+    - name: ffmpeg for Android
+      id: done
+      shell: bash
+      env:
+        ABIS: ${{ inputs.abis }}
+      run: |
+        dir=~/mdm-ffmpeg-android
+        missing=()
+        for abi in ${ABIS//,/ }; do
+          case "$abi" in arm64-v8a|armeabi-v7a|x86_64) ;; *) echo "unknown ABI $abi" >&2; exit 1 ;; esac
+          ls "$dir/$abi"/mdm-ffmpeg-*-android-"$abi".zip >/dev/null 2>&1 || missing+=("$abi")
+        done
+        if [ "${#missing[@]}" -gt 0 ]; then
+          echo "building for ${missing[*]} (the recipe changed)"
+          ndk=$(sed -n 's/^NDK_REVISION=//p' tools/ffmpeg/build.sh)
+          # (yes ends with SIGPIPE when sdkmanager is done: not a failure under pipefail.)
+          [ -d "$ANDROID_HOME/ndk/$ndk" ] || { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > /dev/null
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends nasm meson ninja-build pkg-config zip
+          for abi in "${missing[@]}"; do
+            ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/$ndk" WORK="$RUNNER_TEMP/ffmpeg-build-$abi" \
+              bash tools/ffmpeg/build.sh "android-$abi" "$dir/$abi"
+            rm -rf "$RUNNER_TEMP/ffmpeg-build-$abi"
+          done
+        fi
+        ls -lR "$dir"
+        echo "MDM_ANDROID_FFMPEG=$dir" >> "$GITHUB_ENV"
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"

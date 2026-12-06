@@ -11,3 +11,9 @@ can be swapped for another file of the same name.
 
 The title bar's Minimize, Maximize, Restore and Close are drawn by the theme's title bar itself
 (crates/app/src/winui.rs); every other need has a picture here.
+
+tb-preview (the preview pane's toggle; mirrored where the pane is on the left) and
+tb-delete-missing (Delete the entries whose file is gone, #2574) came later, made by
+tools/icon/era_toolbar_icons.py: the window drawn by it in the set's manner, the second composed
+of the set's own blank page (ft-generic), faded with its edge in dashes, and its own red cross
+(tb-delete).

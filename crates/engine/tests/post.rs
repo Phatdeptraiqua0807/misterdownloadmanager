@@ -18,6 +18,8 @@ struct Seen {
     body: Vec<u8>,
     content_type: Option<String>,
     range: Option<String>,
+    authorization: Option<String>,
+    cookie: Option<String>,
 }
 
 /// What the server answers: status, headers, body.
@@ -116,6 +118,8 @@ async fn serve(
         body,
         content_type: header("content-type"),
         range: header("range"),
+        authorization: header("authorization"),
+        cookie: header("cookie"),
     };
     seen.lock().unwrap().push(req.clone());
     let (status, headers, data) = handler(&req);
@@ -264,6 +268,173 @@ fn is_form_post(r: &Seen) -> bool {
     r.method == "POST"
         && r.body == FORM
         && r.content_type.as_deref() == Some("application/x-www-form-urlencoded")
+}
+
+/// A spent form that answers with HTML must not be saved as the browser's PDF.
+/// Its final address is fetched without reposting the form or its body headers.
+#[tokio::test]
+async fn a_spent_form_uses_the_browsers_final_address_as_get() {
+    let all = data(4096);
+    let file_data = all.clone();
+    let s = Server::start(move |r| match r.path.as_str() {
+        "/submit" if is_form_post(r) => (
+            200,
+            vec![("Content-Type".into(), "text/html".into())],
+            b"<!doctype html><title>Form expired</title>".to_vec(),
+        ),
+        "/report.pdf" if r.method == "GET" => file(r, &file_data, false),
+        _ => (405, vec![], vec![]),
+    })
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let req = Request {
+        url: s.url("/submit"),
+        headers: form_headers(),
+        dest: Destination::File(dir.path().join("report.pdf")),
+    };
+    let opts = Options {
+        browser_final: Some(s.url("/report.pdf")),
+        expected_type: Some("application/pdf".into()),
+        ..post_opts()
+    };
+    let output = Download::start(req, opts)
+        .wait()
+        .await
+        .expect("download succeeds");
+    assert_eq!(std::fs::read(output.path).unwrap(), all);
+    let seen = s.seen();
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert!(is_form_post(&seen[0]), "{seen:?}");
+    assert_eq!(seen[1].method, "GET");
+    assert_eq!(seen[1].path, "/report.pdf");
+    assert!(seen[1].body.is_empty());
+    assert_eq!(seen[1].content_type, None);
+}
+
+#[tokio::test]
+async fn a_refused_form_uses_a_redirected_final_address_without_reposting() {
+    let all = data(2 << 20);
+    let file_data = all.clone();
+    let s = Server::start(move |r| match r.path.as_str() {
+        "/submit" if is_form_post(r) => (403, vec![], vec![]),
+        "/browser-result" if r.method == "GET" => {
+            (303, vec![("Location".into(), "/report.pdf".into())], vec![])
+        }
+        "/report.pdf" if r.method == "GET" => file(r, &file_data, true),
+        _ => (405, vec![], vec![]),
+    })
+    .await;
+    let opts = Options {
+        browser_final: Some(s.url("/browser-result")),
+        expected_type: Some("application/pdf".into()),
+        ..post_opts()
+    };
+    fetch(&s, "/submit", opts, &all).await;
+    let seen = s.seen();
+    assert!(is_form_post(&seen[0]), "{seen:?}");
+    assert!(
+        seen.iter()
+            .skip(1)
+            .all(|r| r.method == "GET" && r.body.is_empty() && r.content_type.is_none()),
+        "{seen:?}"
+    );
+    assert!(seen.iter().any(|r| r.path == "/report.pdf"));
+}
+
+#[tokio::test]
+async fn a_probe_keeps_the_final_get_for_a_form_download() {
+    let all = data(4096);
+    let file_data = all.clone();
+    let s = Server::start(move |r| match r.path.as_str() {
+        "/submit" if is_form_post(r) => (403, vec![], vec![]),
+        "/report.pdf" if r.method == "GET" => file(r, &file_data, false),
+        _ => (405, vec![], vec![]),
+    })
+    .await;
+    let opts = Options {
+        browser_final: Some(s.url("/report.pdf")),
+        expected_type: Some("application/pdf".into()),
+        ..post_opts()
+    };
+    let url = s.url("/submit");
+    let (_, kept) = mdm_engine::probe_kept(url.clone(), form_headers(), &opts)
+        .await
+        .unwrap();
+    assert!(kept.is_some());
+    let dir = tempfile::tempdir().unwrap();
+    let req = Request {
+        url,
+        headers: form_headers(),
+        dest: Destination::File(dir.path().join("report.pdf")),
+    };
+    let out = Download::start_with(req, opts, kept).wait().await.unwrap();
+    assert_eq!(std::fs::read(out.path).unwrap(), all);
+    let seen = s.seen();
+    assert_eq!(seen.len(), 2, "the kept response is reused: {seen:?}");
+    assert!(is_form_post(&seen[0]));
+    assert_eq!(seen[1].method, "GET");
+    assert!(seen[1].body.is_empty());
+    assert_eq!(seen[1].content_type, None);
+}
+
+#[tokio::test]
+async fn an_expected_html_form_answer_remains_a_download() {
+    let html = b"<!doctype html><title>Report</title>".to_vec();
+    let body = html.clone();
+    let s = Server::start(move |_| {
+        (
+            200,
+            vec![("Content-Type".into(), "text/html".into())],
+            body.clone(),
+        )
+    })
+    .await;
+    let opts = Options {
+        expected_type: Some("text/html".into()),
+        ..post_opts()
+    };
+    fetch(&s, "/report.html", opts, &html).await;
+    assert_eq!(s.seen().len(), 1);
+    assert!(is_form_post(&s.seen()[0]));
+}
+
+#[tokio::test]
+async fn a_form_fallback_does_not_send_credentials_to_another_origin() {
+    let all = data(1024);
+    let file_data = all.clone();
+    let destination = Server::start(move |r| file(r, &file_data, false)).await;
+    let source = Server::start(|_| (403, vec![], vec![])).await;
+    let mut headers = form_headers();
+    headers.insert(
+        "authorization",
+        HeaderValue::from_static("Bearer test-token"),
+    );
+    headers.insert("cookie", HeaderValue::from_static("session=test"));
+    // Another host (a cookie is the host's whatever its port): a name of its own, answered on
+    // 127.0.0.1 (`Options::hosts`).
+    let mut browser_final = destination.url("/report.pdf");
+    browser_final.set_host(Some("files.test")).unwrap();
+    let opts = Options {
+        browser_final: Some(browser_final),
+        expected_type: Some("application/pdf".into()),
+        hosts: vec![("files.test".into(), vec!["127.0.0.1".parse().unwrap()])],
+        ..post_opts()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let req = Request {
+        url: source.url("/submit"),
+        headers,
+        dest: Destination::File(dir.path().join("report.pdf")),
+    };
+    let out = Download::start(req, opts).wait().await.unwrap();
+    assert_eq!(std::fs::read(out.path).unwrap(), all);
+    let sent = destination.seen();
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0].method, "GET");
+    assert_eq!(sent[0].authorization, None);
+    assert_eq!(sent[0].cookie, None);
+    assert_eq!(sent[0].content_type, None);
+    assert!(sent[0].body.is_empty());
 }
 
 #[tokio::test]

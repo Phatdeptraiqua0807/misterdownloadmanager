@@ -1,4 +1,5 @@
-// The site's live figures (GET /api/stats, src/stats.js) with GitHub, the Firefox add-ons API and
+// The site's live figures (GET /api/stats, src/stats.js) with GitHub (its releases and the
+// repository's stars), the Firefox add-ons API and
 // the Chrome Web Store's listing stood in for, and the Cache API with a Map.
 //
 //   npm test (node --test test/*.test.mjs)
@@ -76,13 +77,15 @@ beforeEach(() => {
     "https://api.github.com/repos/anefzaoui/misterdownloadmanager/releases?per_page=100&page=1": () => Response.json(releases),
     "https://addons.mozilla.org/api/v5/addons/addon/mister-download-manager/": () => Response.json({ average_daily_users: 11286 }),
     "https://chromewebstore.google.com/detail/mister-download-manager/": () => new Response(cwsPage(300000)),
+    "https://api.github.com/repos/anefzaoui/misterdownloadmanager": () => Response.json({ stargazers_count: 21306 }),
   };
   globalThis.fetch = async (url, init) => {
     const u = String(url);
     asked.push(u);
     assert.equal(init.headers["User-Agent"], "misterdownloadmanager-stats");
     assert.ok(init.signal, "every request has a timeout");
-    const key = Object.keys(answers).find((k) => u.startsWith(k));
+    // The longest key the address starts with (the repository's is the start of its releases').
+    const key = Object.keys(answers).filter((k) => u.startsWith(k)).sort((a, b) => b.length - a.length)[0];
     if (!key) throw new Error(`unexpected fetch ${u}`);
     return answers[key]();
   };
@@ -117,6 +120,7 @@ describe("the live figures", () => {
       downloads: { value: 1825, ...at(t) },
       chrome: { value: 300000, ...at(t) },
       firefox: { value: 11286, ...at(t) },
+      stars: { value: 21306, ...at(t) },
     });
   });
 
@@ -131,14 +135,14 @@ describe("the live figures", () => {
 
   it("asks the sources at most once every 15 minutes, then answers the stale figures while it reads them again", async () => {
     await call();
-    assert.equal(asked.length, 3);
+    assert.equal(asked.length, 4);
     now += (FRESH_S - 1) * 1000;
     await call();
-    assert.equal(asked.length, 3, "fresh: nothing asked");
+    assert.equal(asked.length, 4, "fresh: nothing asked");
 
     forget(); // another isolate in the same location: the Cache API's copy
     await call();
-    assert.equal(asked.length, 3);
+    assert.equal(asked.length, 4);
 
     now += 2000;
     answers["https://addons.mozilla.org/api/v5/addons/addon/mister-download-manager/"] = () => Response.json({ average_daily_users: 12000 });
@@ -146,7 +150,7 @@ describe("the live figures", () => {
     assert.equal(stale.firefox.value, 11286, "the stale answer at once");
     assert.equal(pending.length, 1, "read again in the background");
     await settle();
-    assert.equal(asked.length, 6);
+    assert.equal(asked.length, 8);
     const fresh = await (await call()).json();
     assert.equal(fresh.firefox.value, 12000);
     assert.equal(fresh.firefox.fetched, new Date(now).toISOString());
@@ -160,9 +164,11 @@ describe("the live figures", () => {
     answers["https://api.github.com/repos/anefzaoui/misterdownloadmanager/releases?per_page=100&page=1"] = () => {
       throw new TypeError("network");
     };
+    answers["https://api.github.com/repos/anefzaoui/misterdownloadmanager"] = () => new Response("rate limited", { status: 403 });
     await call();
     await settle();
     const later = await (await call()).json();
+    assert.deepEqual(later.stars, first.stars);
     assert.deepEqual(later.chrome, first.chrome);
     assert.deepEqual(later.firefox, first.firefox);
     assert.deepEqual(later.downloads, first.downloads);
@@ -176,6 +182,20 @@ describe("the live figures", () => {
     await call();
     await settle();
     assert.equal((await (await call()).json()).chrome.value, 300000);
+  });
+
+  it("reads the repository's stars, and keeps the last good count when it falls by half", async () => {
+    assert.equal((await (await call()).json()).stars.value, 21306);
+    now += (FRESH_S + 1) * 1000;
+    answers["https://api.github.com/repos/anefzaoui/misterdownloadmanager"] = () => Response.json({ stargazers_count: 21400 });
+    await call();
+    await settle();
+    assert.equal((await (await call()).json()).stars.value, 21400);
+    now += (FRESH_S + 1) * 1000;
+    answers["https://api.github.com/repos/anefzaoui/misterdownloadmanager"] = () => Response.json({ stargazers_count: 12 });
+    await call();
+    await settle();
+    assert.equal((await (await call()).json()).stars.value, 21400);
   });
 
   it("says null for a figure never read, and never makes one up", async () => {

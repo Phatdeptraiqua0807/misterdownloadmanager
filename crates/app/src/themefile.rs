@@ -180,6 +180,11 @@ pub type Followed = (PathBuf, Stamp);
 /// theme isn't made from it.
 static PYWAL_READ: std::sync::Mutex<Option<Followed>> = std::sync::Mutex::new(None);
 
+/// Held by the tests that set or clear [`PYWAL_READ`] (directly, or by picking a theme), so
+/// one never clears it while another is checking what it holds.
+#[cfg(test)]
+pub(crate) static PYWAL_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// A file's [`Stamp`] (a look at its details on the disk).
 pub fn stamp(path: &Path) -> Stamp {
     let meta = std::fs::metadata(path).ok();
@@ -931,6 +936,7 @@ mod tests {
 
     #[test]
     fn a_rewritten_pywal_file_is_seen() {
+        let _one_at_a_time = PYWAL_TEST.lock().unwrap_or_else(|e| e.into_inner());
         let dir = temp_dir("wal-follow");
         let file = dir.join("colors.json");
         std::fs::write(&file, WAL).unwrap();

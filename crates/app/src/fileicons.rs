@@ -10,7 +10,7 @@ use std::collections::{HashMap, VecDeque};
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Condvar, LazyLock, Mutex};
 
 use egui::emath::GuiRounding as _;
 use egui::{Color32, ImageSource, Painter, Rect, Ui, pos2};
@@ -1347,6 +1347,9 @@ struct Pictures {
 
 static PICTURES: LazyLock<Mutex<Pictures>> = LazyLock::new(Default::default);
 
+/// Woken each time a popup icon's lookup is done (with [`PICTURES`]), so a waiter needs no clock.
+static PICTURE_DONE: Condvar = Condvar::new();
+
 /// The system's icon for `what` at `px` pixels as a `data:` address for the browser popup's list
 /// (#1496): a PNG (a Linux icon theme's SVG as it is), Tango's where the system has none. None
 /// while it is looked up: asked now, on a thread of its own as [`paint`]'s are (a type's first
@@ -1380,6 +1383,7 @@ fn start_pictures() -> Sender<(What, u32)> {
                     .unwrap_or_else(|e| e.into_inner())
                     .urls
                     .insert((what, px), Some(url));
+                PICTURE_DONE.notify_all();
             }
         });
     if spawned.is_err() {
@@ -1587,6 +1591,13 @@ static TANGO: &[Tango] = tango!(
     "x-office-spreadsheet-template",
 );
 
+/// The kind of file `name` is, by its extension, as the icons sort types: Tango's icon name
+/// (`audio-x-generic`, `video-x-generic`, `image-x-generic`, `package-x-generic`...), the plain
+/// page's (`text-x-generic`) for an unknown type. The phone's torrent file list filters by it.
+pub fn kind_name(name: &str) -> &'static str {
+    tango_name(&What::of(Kind::File(name)))
+}
+
 /// Tango's icon for `what`: by the type's kind, the plain page when it is none of them.
 fn tango_name(what: &What) -> &'static str {
     let ext = match what {
@@ -1690,17 +1701,23 @@ mod tests {
         let tango = tango_url(&What::File(Some("zip".into())), 32);
         assert_eq!(decoded(&tango).dimensions(), (32, 32));
         assert!(tango_url(&What::Folder, 24).starts_with("data:image/svg+xml;base64,"));
-        // Asked once, ready later (a thread looks it up), then the same each time.
+        // Asked once, ready later (a thread looks it up), then the same each time. The system's
+        // first lookup of a type can take seconds on a busy machine (it loads the type's shell
+        // handler), so the test waits for the lookup thread's signal, not a clock; the bound only
+        // stops a hang.
         let what = What::File(Some("pdf".into()));
-        let mut url = data_url(&what, 20);
-        for _ in 0..200 {
-            if url.is_some() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(25));
-            url = data_url(&what, 20);
-        }
-        let url = url.expect("the icon came");
+        data_url(&what, 20);
+        let key = (what.clone(), 20);
+        let (p, waited) = PICTURE_DONE
+            .wait_timeout_while(
+                PICTURES.lock().unwrap_or_else(|e| e.into_inner()),
+                std::time::Duration::from_secs(120),
+                |p| !matches!(p.urls.get(&key), Some(Some(_))),
+            )
+            .unwrap_or_else(|e| e.into_inner());
+        assert!(!waited.timed_out(), "the icon came");
+        drop(p);
+        let url = data_url(&what, 20).expect("the icon came");
         assert!(url.starts_with("data:image/"), "{url}");
         assert_eq!(data_url(&what, 20), Some(url));
     }

@@ -1,0 +1,8 @@
+Emoji shown on the website, from Microsoft's Fluent Emoji (3D style), MIT License (LICENSE.txt
+beside this file, Copyright (c) Microsoft Corporation): https://github.com/microsoft/fluentui-emoji
+Downloaded 2026-12-05 from its main branch, resized from 256 to 64 px and saved as WebP.
+
+loudly-crying-face.webp            assets/Loudly crying face/3D/loudly_crying_face_3d.png
+                                   Under the Google Play badge: "No YouTube downloads".
+smiling-face-with-heart-eyes.webp  assets/Smiling face with heart-eyes/3D/smiling_face_with_heart-eyes_3d.png
+                                   Under the APK button: "YouTube downloads too".

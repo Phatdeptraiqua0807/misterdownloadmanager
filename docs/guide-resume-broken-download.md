@@ -24,14 +24,14 @@ MDM saves each download's progress as it goes, so a Windows crash, a power cut o
 
 Many sites hand out links that only work for a while, or only while you are signed in. Resuming then fails, because the old address no longer answers.
 
-1. Right-click the download and choose **Refresh download address**.
-2. MDM opens the web page the link came from (when it knows it), and the download's **File Properties**. For a download the browser handed over, that's the page you started it from; for an older one, the address the browser sent with it (often only the site's home page).
-3. On the web page, start the download again. When the browser hands it to MDM, MDM sees it's the same file (from the same site, with the same name, and the same size when both are known) and gives its address to the waiting download, which continues from where it stopped. There's nothing more to do.
-4. Or copy the new download link (right-click → **Copy link**), paste it into **Address** in **File Properties**, click **OK**, then click **Resume**.
+1. Right-click the download and choose **Refresh download address**. A small window opens, naming the file, and waits.
+2. Go back to the page you downloaded it from, and start the download again there. **Open page** opens that page when MDM knows it (for a download the browser handed over, the page you started it from). The browser add-on hands the new link to MDM by itself: MDM checks it is the same file and gives its address to the waiting download, which continues from where it stopped. There's nothing more to do.
+3. Instead of the add-on, copy the new download link (right-click → **Copy link**), then paste it into the window: **Ctrl+V**, or **Paste link**. A `thunder://`, `flashget://` or `qqdl://` link is taken as well.
+4. Or edit the address by hand: **Properties...** in the window opens the download's **File Properties**; paste the link into **Address**, click **OK**, then **Resume**.
+
+The new address has to point at the same file. MDM checks its size, and the ETag, Last-Modified or digest the site gives when it knows them too, before writing anything; a web page answering in place of the file is refused. A link that doesn't match says why, and the window keeps waiting for the next one. If the file itself changed on the server, MDM stops with **the file changed on the server**.
 
 A Rapidgator download that stopped because its link expired or was refused waits for a new address the same way, without **Refresh download address**: starting the download again in the browser is enough. For other sites, choose **Refresh download address** first. Only a download the browser hands over by itself gives its address to a waiting one: not **Download with MDM** from the right-click menu, the command line or a script, and never a private window's download, or a private window's waiting one. For Rapidgator, MDM asks the file's page you started the download from for a fresh link by itself, with your browser's sign-in, and goes on without stopping. LuluStream's links expire too: a download added with the video's own link (its watch page or player) gets a fresh one from that link by itself, and one taken from the site's **Download** button gets it from the video's page you started it from.
-
-The new address has to point at the same file. If it doesn't, MDM stops with **the file changed on the server**.
 
 ![File Properties with the download's address](images/help/resume-properties.webp)
 *Paste the new link into Address, then resume.*

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The screen a section fades in over (or out from): still, as it is, for the fade's time. -->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
+    android:zAdjustment="bottom"
+    android:fromAlpha="1"
+    android:toAlpha="1"
+    android:duration="200" />

@@ -1,0 +1,64 @@
+{
+ "title": "webm",
+ "language": "en",
+ "format_id": "248+251",
+ "subtitles": {},
+ "formats": [
+  {
+   "format_id": "140",
+   "ext": "m4a",
+   "width": null,
+   "height": null,
+   "fps": null,
+   "vcodec": "none",
+   "acodec": "mp4a.40.2",
+   "filesize": null,
+   "tbr": 128.0,
+   "protocol": "http_dash_segments",
+   "language": "en",
+   "dynamic_range": null
+  },
+  {
+   "format_id": "251",
+   "ext": "webm",
+   "width": null,
+   "height": null,
+   "fps": null,
+   "vcodec": "none",
+   "acodec": "opus",
+   "filesize": null,
+   "tbr": 160.0,
+   "protocol": "http_dash_segments",
+   "language": "en",
+   "dynamic_range": null
+  },
+  {
+   "format_id": "244",
+   "ext": "webm",
+   "width": 854,
+   "height": 480,
+   "fps": 30,
+   "vcodec": "vp9",
+   "acodec": "none",
+   "filesize": null,
+   "tbr": 900.0,
+   "protocol": "http_dash_segments",
+   "language": null,
+   "dynamic_range": "SDR"
+  },
+  {
+   "format_id": "248",
+   "ext": "webm",
+   "width": 1920,
+   "height": 1080,
+   "fps": 60,
+   "vcodec": "vp9",
+   "acodec": "none",
+   "filesize": null,
+   "tbr": 1800.0,
+   "protocol": "http_dash_segments",
+   "language": null,
+   "dynamic_range": "SDR"
+  }
+ ]
+}

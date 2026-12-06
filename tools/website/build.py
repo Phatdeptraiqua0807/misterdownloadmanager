@@ -37,11 +37,14 @@ import markdown
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import barcode  # noqa: E402
+import fonts  # noqa: E402  (tools/website/fonts.py: the fonts for scripts Archivo lacks, per language)
 import contributors  # noqa: E402  (tools/contributors.py: the people the site thanks)
 import vitrine  # noqa: E402  (tools/website/vitrine.py: the lightbox and dialogs, website/vitrine/)
 import sitei18n  # noqa: E402
 import tallies  # noqa: E402  (tools/website/tallies.py: the stores' figures and our own ratings)
 import pagemd  # noqa: E402  (tools/website/pagemd.py: each page as Markdown)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "release"))
+import version as mdm_version  # noqa: E402  (tools/release/version.py: Cargo.toml's version)
 import agents  # noqa: E402  (tools/website/agents.py: robots.txt, the API catalog, the MCP server card)
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -73,12 +76,15 @@ STATS_API_LIVE = "https://ratings.misterdownloadmanager.com/api/stats"
 STATS_API = os.environ.get("MDM_STATS_API", STATS_API_LIVE)
 TURNSTILE_SITEKEY = os.environ.get("MDM_TURNSTILE_SITEKEY", TURNSTILE_SITEKEY_LIVE)
 NAME = "Mister Download Manager"
-# The next release, as the site announces it. What is in the source but not in a download yet
-# says "Coming with version <this>" (coming_banner(): the feature pages, the Themes page, the
-# features' tiles), shown for a feature whose `since` is this version or later. At that release
-# set it to "" and every banner goes at once; a published release at or past it hides them too.
-UPCOMING = "0.6.0"
-CARGO_VERSION = re.search(r'(?m)^version\s*=\s*"([^"]+)"', (ROOT / "Cargo.toml").read_text("utf-8")).group(1)
+# Cargo.toml's version (tools/release/version.py), and the next release as the site announces it:
+# main between releases is a pre-release of it (0.6.0-pre.1 -> 0.6.0), a release has none. What is
+# in the source but not in a download yet says "Coming with version <this>" (coming_banner(): the
+# feature pages, the Themes page, the features' tiles), shown for a feature whose `since` is this
+# version or later. The release itself (Cargo.toml says 0.6.0) clears it, and every banner goes
+# at once; a published release at or past it hides them too.
+CARGO = mdm_version.current()
+CARGO_VERSION = CARGO.display
+UPCOMING = CARGO.base if CARGO.pre is not None else ""
 
 
 def github(path: str):
@@ -176,10 +182,22 @@ FILES = {
     "setup_x86": f"{RELEASE}-setup-x86.exe",
     "portable_x86": f"{RELEASE}-portable-x86.zip",
     "zip_x86": f"{RELEASE}-x86.zip",
+    # Windows 7 SP1's own build (build.ps1 -Windows7, docs/windows-7.md).
+    "setup_win7_x64": f"{RELEASE}-setup-win7-x64.exe",
+    "portable_win7_x64": f"{RELEASE}-portable-win7-x64.zip",
+    "zip_win7_x64": f"{RELEASE}-win7-x64.zip",
+    "setup_win7_x86": f"{RELEASE}-setup-win7-x86.exe",
+    "portable_win7_x86": f"{RELEASE}-portable-win7-x86.zip",
+    "zip_win7_x86": f"{RELEASE}-win7-x86.zip",
     "appimage_arm64": f"{RELEASE}-linux-arm64.AppImage",
     "deb_arm64": f"{RELEASE}-linux-arm64.deb",
     "rpm_arm64": f"{RELEASE}-linux-arm64.rpm",
     "tar_arm64": f"{RELEASE}-linux-arm64.tar.gz",
+    # The Android app's full edition (android/RELEASING.md; from version 0.6.0): build.py APKS.
+    "apk_universal": f"{RELEASE}-android-universal.apk",
+    "apk_arm64": f"{RELEASE}-android-arm64-v8a.apk",
+    "apk_arm32": f"{RELEASE}-android-armeabi-v7a.apk",
+    "apk_x86_64": f"{RELEASE}-android-x86_64.apk",
     "chromium": f"{RELEASE}-extension-chromium.zip",
     "sums": f"{REPO}/releases/download/v{VERSION}/SHA256SUMS.txt",
     "sums_sig": f"{REPO}/releases/download/v{VERSION}/SHA256SUMS.txt.sig",
@@ -231,6 +249,9 @@ def repo_stats() -> dict[str, str]:
         "stars": short_num(repo.get("stargazers_count", 0)),
         "forks": short_num(repo.get("forks_count", 0)),
         "watchers": short_num(repo.get("subscribers_count", 0)),
+        # The exact figure, for the home page's star band (star_band): written the page language's
+        # way by main.js, and refreshed there from the ratings Worker's /api/stats.
+        "stars_n": str(repo.get("stargazers_count", 0)),
     }
     if issues is not None:
         out["issues"] = short_num(issues.get("total_count", 0))
@@ -244,10 +265,13 @@ STATS: dict[str, str] = {}
 # section out, /contributors.html says so, and the News page thanks nobody (with a warning).
 CREW: list[dict] | None = None
 CREW_RELEASES: list[dict] | None = None
+# The maintainer, /contributors.html's first section (contributors.maintainer()); None: no figures.
+LEAD: dict | None = None
 
 
 def load_crew() -> None:
-    global CREW, CREW_RELEASES
+    global CREW, CREW_RELEASES, LEAD
+    LEAD = contributors.maintainer()
     CREW = contributors.everyone()
     CREW_RELEASES = contributors.releases() if CREW is not None else None
     if CREW is None:
@@ -255,10 +279,11 @@ def load_crew() -> None:
               "them (set GITHUB_TOKEN if the rate limit ran out)", file=sys.stderr)
 
 
-def face(p: dict, size: int) -> str:
-    """One contributor's round photo, linked to their GitHub profile; the login is the link's
-    name, shown over the photo on hover and focus (never translated)."""
-    return (f'<li translate="no"><a class="face" href="{esc(p["profile"])}"><img src="{esc(contributors.avatar(p["avatar"], size * 2))}" '
+def face(p: dict, size: int, href: str = "") -> str:
+    """One contributor's round photo, linked to their GitHub profile (or `href`: the home page's
+    row opens /contributors.html); the login is the link's name, shown over the photo on hover
+    and focus (never translated)."""
+    return (f'<li translate="no"><a class="face" href="{esc(href or p["profile"])}"><img src="{esc(contributors.avatar(p["avatar"], size * 2))}" '
             f'width="{size}" height="{size}" alt="" loading="lazy" decoding="async">'
             f'<span class="face-name">{esc(p["login"])}</span></a></li>')
 
@@ -278,13 +303,27 @@ def people_count(n: int) -> str:
 PILE_TIERS = [(0, 7), (561, 11), (1200, 15)]
 
 
+def crew_lead() -> str:
+    """The home page's maker, above the thanks: his photo and name (real text, for search
+    engines too), both opening /contributors.html's first section, and his GitHub."""
+    lead = LEAD or {"login": contributors.MAINTAINER, "name": "Ahmed Nefzaoui", "avatar": "",
+                    "profile": f"https://github.com/{contributors.MAINTAINER}"}
+    pic = (f'<a class="lead-mini-pic" href="/contributors.html#crew-lead" tabindex="-1" aria-hidden="true">'
+           f'<img src="{esc(contributors.avatar(lead["avatar"], 96))}" width="48" height="48" alt="" loading="lazy" decoding="async"></a>'
+           if lead["avatar"] else "")
+    return (f'<div class="lead-mini">{pic}<p>Created and maintained by '
+            f'<a class="lead-mini-name" href="/contributors.html#crew-lead" translate="no">{esc(lead["name"])}</a>'
+            f'<a class="lead-mini-gh" href="{esc(lead["profile"])}" rel="me noopener" title="GitHub">'
+            f'<svg aria-hidden="true"><use href="#i-github"/></svg><span class="sr-only">{esc(lead["name"])} on GitHub</span></a></p></div>')
+
+
 def crew_pile() -> str:
     """The home page's thanks, on the board beside the hero's label (under the window; after the
     label on a phone): "Made possible by these amazing humans", a row of round photos, overlapping,
     and "+N" for the ones the row has no room for; then the tallies (what they made)."""
     if not CREW:
         board = tallies_board()
-        return f'<div class="parcel-crew">\n          {board}\n        </div>' if board else ""
+        return f'<div class="parcel-crew">\n          {crew_lead()}\n          {board}\n        </div>'
     n = len(CREW)
     shown = max(cap for _, cap in PILE_TIERS)
     # "+N" for each width where the row is full: its count there, and only there.
@@ -293,8 +332,9 @@ def crew_pile() -> str:
                f'<span class="sr-only">Everyone who helped</span></a></li>' if more else "")
     full = " ".join(f"pile-full-{cap}" for _, cap in PILE_TIERS if n > cap)
     return f"""<div class="parcel-crew">
+          {crew_lead()}
           <p class="crew-title" id="crew-title">Made possible by these amazing humans</p>
-          <ul class="faces pile {full}" style="--face: 44px" role="list" aria-labelledby="crew-title">{"".join(face(p, 44) for p in CREW[:shown])}{more_li}</ul>
+          <ul class="faces pile {full}" style="--face: 44px" role="list" aria-labelledby="crew-title">{"".join(face(p, 44, "/contributors.html") for p in CREW[:shown])}{more_li}</ul>
           <p class="crew-fine">{people_count(n)} who sent a pull request, reported a problem or joined a conversation on GitHub. <a href="/contributors.html">Meet them all</a></p>
           {tallies_board()}
         </div>"""
@@ -414,8 +454,20 @@ ICONS = """<svg width="0" height="0" class="defs" aria-hidden="true">
   <symbol id="os-windows" viewBox="0 0 24 24"><path d="M2 4.6 10 3.5v7.9H2zM11 3.4 22 2v9.4H11zM2 12.4h8v7.9l-8-1.1zM11 12.4h11V22l-11-1.5z"/></symbol>
   <symbol id="os-macos" viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol>
   <symbol id="os-linux" viewBox="0 0 24 24"><path d="M12 1.5c-2.6 0-4.3 2-4.3 4.6 0 1.4.3 2.3-.6 3.6C5.6 11.9 4.6 14 4.6 16.3c0 3.2 3.1 5.7 7.4 5.7s7.4-2.5 7.4-5.7c0-2.3-1-4.4-2.5-6.6-.9-1.3-.6-2.2-.6-3.6 0-2.6-1.7-4.6-4.3-4.6z"/><path d="M12 9.6c-2.4 0-4.1 2.9-4.1 6.2 0 2.6 1.8 4.4 4.1 4.4s4.1-1.8 4.1-4.4c0-3.3-1.7-6.2-4.1-6.2z" fill="var(--paper)"/><circle cx="10.5" cy="5.6" r=".95" fill="var(--paper)"/><circle cx="13.5" cy="5.6" r=".95" fill="var(--paper)"/><path d="M10.3 7.3h3.4L12 9.2z" fill="#f2b630"/><path d="M3.6 21.6c.4-2.2 2.6-3.3 4.6-2.3-.2 2-2.6 3.3-4.6 2.3zm16.8 0c-.4-2.2-2.6-3.3-4.6-2.3.2 2 2.6 3.3 4.6 2.3z" fill="#f2b630"/></symbol>
+  <symbol id="os-android" viewBox="0 -31 152 152"><path d="M151.025 85.224q-.071-.464-.147-.92a75.665 75.665 0 0 0-7.546-22.597 76.5 76.5 0 0
+    0-5.511-8.995 76 76 0 0 0-8.322-9.808 76.034 76.034 0 0 0-13.398-10.626q.042-.074.085-.148 2.286-3.948 4.572-7.897l4.47-7.712a3946 3946 0 0 0
+    3.208-5.54q.38-.658.604-1.355a6.97 6.97 0 0 0-.652-5.702 6.9 6.9 0 0 0-2.406-2.398 7 7 0 0 0-2.954-.95 7 7 0 0 0-2.376.206 6.93 6.93 0 0 0-4.22
+    3.227q-1.606 2.77-3.208 5.54l-4.47 7.712c-1.523 2.634-3.05 5.263-4.573
+    7.897q-.25.43-.5.865c-.232-.092-.46-.184-.692-.272-8.398-3.205-17.511-4.958-27.036-4.958q-.39-.001-.78.004A75.7 75.7 0 0 0 50.977
+    25q-1.317.46-2.608.968-.234-.404-.467-.806-2.286-3.95-4.573-7.897l-4.47-7.713a4385 4385 0 0 1-3.208-5.54A6.93 6.93 0 0 0 29.055.58a6.9 6.9 0 0
+    0-2.954.95 6.92 6.92 0 0 0-3.157 4.185 6.96 6.96 0 0 0 .703 5.27l3.208 5.54 4.47 7.713c1.523 2.634 3.05 5.263 4.573
+    7.897.01.022.025.044.036.066a76.3 76.3 0 0 0-13.527 10.711 76.5 76.5 0 0 0-8.322 9.808 75.4 75.4 0 0 0-5.51 8.995 75.7 75.7 0 0 0-7.546 22.597
+    76.038 76.038 0 0 0-.581 4.247h151a77 77 0 0 0-.434-3.327z"/><path fill="var(--paper)" d="M115.225 67.663c3.022-2.012
+    3.461-6.668.981-10.4-2.48-3.73-6.939-5.123-9.96-3.11-3.021 2.012-3.46 6.668-.98 10.4 2.479 3.73 6.938 5.123 9.959 3.11M46.762 64.564c2.48-3.73
+    2.04-8.387-.98-10.4-3.022-2.012-7.481-.619-9.96 3.112s-2.041 8.387.98 10.4 7.48.62 9.96-3.112"/></symbol>
   <symbol id="i-github" viewBox="0 0 24 24"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.8l2.84 5.76 6.36.92-4.6 4.49 1.08 6.33L12 17.31l-5.68 2.99 1.08-6.33-4.6-4.49 6.36-.92z"/></symbol>
+  <symbol id="i-star-line" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="M12 2.8l2.84 5.76 6.36.92-4.6 4.49 1.08 6.33L12 17.31l-5.68 2.99 1.08-6.33-4.6-4.49 6.36-.92z"/></symbol>
   <symbol id="i-fork" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 3v4a4 4 0 0 0 4 4h4a4 4 0 0 0 4-4V3M12 11v10"/><circle cx="6" cy="4" r="2"/><circle cx="18" cy="4" r="2"/><circle cx="12" cy="20" r="2"/></symbol>
   <symbol id="i-issue" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.2"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></symbol>
@@ -469,9 +521,15 @@ def os_menu() -> str:
         ("macos", "macOS Intel", ".dmg · Macs with an Intel processor · experimental", FILES["dmg_intel"]),
         ("linux", "Linux AppImage", "any distribution", FILES["appimage"]),
         ("linux", "Linux .deb / .rpm", "Debian, Ubuntu · Fedora, openSUSE", "/download.html#linux"),
+        # The phone: Play's edition (no YouTube downloads, Play's rules) and the full one, the
+        # universal APK that works on any phone (the smaller ones are on the download page).
+        ("android", "Android · Google Play", "No YouTube downloads" + ("" if PLAY_LISTING else " · coming soon"), PLAY_HREF),
+        ("android", "Android · APK", "Full version · works on any phone"
+         + ("" if apk_out() else f" · with version {ANNOUNCE[1]}"), apk_href() if apk_out() else "/download.html#android"),
     ]
     items = "".join(
-        f'<li><a href="{href}"><svg class="os-ico" aria-hidden="true"><use href="#os-{os_}"/></svg>'
+        f'<li{" class=\"split-droid\"" if os_ == "android" and label.endswith("Play") else ""}><a href="{href}">'
+        f'<svg class="os-ico" aria-hidden="true"><use href="#os-{os_}"/></svg>'
         f'<span><b>{label}</b><small>{sub}</small></span></a></li>' for os_, label, sub, href in rows)
     return (f'<ul class="split-menu" role="list">{items}'
             f'<li class="split-all"><a href="/download.html">All files, extensions and checksums →</a></li></ul>')
@@ -582,6 +640,374 @@ def store_buttons() -> str:
     return f'<div class="store-set"><div class="store-btns">{store_pick("firefox")}{store_pick("chrome")}</div>{stores_asof()}</div>'
 
 
+# ---- The coming release, the stars, the Android app's two editions -----------------------------
+
+# The banner over every page's header while this version is still to come (upcoming()): what it
+# brings, its three biggest changes for users (CHANGELOG.md's Unreleased section), and a star.
+# Hidden for good by its close button (main.js, localStorage "mdm-ann" = this version, read before
+# the first paint by THEME_SCRIPT, so a hidden banner never flashes). The release clears it.
+ANNOUNCE = ("0.6.0", "0.6")
+
+
+def announce_bar() -> str:
+    """A paper label in warm yellow over the header (the owner's choice: it must look like a
+    banner, unlike anything else on the page), the same yellow in dark mode: a NEW stamp inked at
+    its start, the news in dark ink, a perforated lower edge (styles.css .ann)."""
+    if upcoming() != ANNOUNCE[0]:
+        return ""
+    return f"""<aside class="ann" aria-label="Coming next" data-ann="{ANNOUNCE[0]}">
+    <div class="wrap ann-inner">
+      <span class="ann-stamp">New</span>
+      <p class="ann-text"><b>Version {ANNOUNCE[1]} is on its way</b> <span class="ann-feats">with <a href="/android.html">the Android app</a>, videos over every connection, and Windows and Linux on ARM.</span> <a class="ann-star" href="{REPO}">Star it on GitHub and stay tuned</a></p>
+      <button class="icon-btn ann-x" type="button" aria-label="Hide this notice" title="Hide" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+  </aside>"""
+
+
+def star_band() -> str:
+    """Under the home page's first view: the ask, set large, and GitHub's star button drawn at the
+    same size, with the repository's real star count (the build's, then main.js asks the ratings
+    Worker's /api/stats again). The mark is GitHub's own, unchanged, in black or white, as a link
+    to the project (brand.github.com/foundations/logo). Without a count, the button alone."""
+    n = int(STATS.get("stars_n") or 0)
+    count = (f'<span class="star-n"><svg aria-hidden="true"><use href="#i-star-line"/></svg>'
+             f'<span class="num" translate="no" data-num="{n}" data-stars="{n}">{n:,}</span>'
+             f'<span class="sr-only"> stars</span></span>' if n else "")
+    api = f' data-stats-api="{esc(STATS_API)}"' if STATS_API else ""
+    return f"""<section class="sec star-sec" id="star" aria-labelledby="star-title">
+      <div class="wrap star-inner">
+        <h2 id="star-title" class="star-head">Like it? Give it a star.</h2>
+        <a class="star-btn" href="{REPO}"{api}><span class="star-act"><svg class="gh-mark" aria-hidden="true"><use href="#i-github"/></svg>Star</span>{count}</a>
+        <p class="star-fine">A star on GitHub costs nothing and helps other people find MDM. It's how a free project without an advertising budget gets seen.</p>
+      </div>
+    </section>"""
+
+
+# Google Play: the app's listing, once it is public. Until then "", and every Google Play badge on
+# the site (home, Android page, download page, the download menu) leads to the Android page's
+# "stay tuned" section with "Coming soon" beside it. The day the listing is public, this one line
+# sends them all to it and the "Coming soon" tags go.
+PLAY_LISTING = ""
+PLAY_HREF = PLAY_LISTING or "/android.html#get-it"
+
+# Google's own badge per site language (website/assets/play/, SOURCES.txt), unchanged. Google
+# draws it in two layouts: these four with an empty margin round a smaller badge, the others
+# filling the file's width; styles.css sizes each by the badge, so all are as tall on the page.
+PLAY_PADDED = {"en", "ar", "fa", "bn"}
+
+# The full edition's APKs (android/RELEASING.md; release.yml publishes them with 0.6.0): the
+# universal one, for any phone, then one per processor, smaller. (FILES key, the file's ending,
+# who it's for, in plain words.)
+APKS = [
+    ("apk_universal", "android-universal.apk", "Any phone or tablet: the one to take if you're not sure"),
+    ("apk_arm64", "android-arm64-v8a.apk", "Most phones (2017 and newer)"),
+    ("apk_arm32", "android-armeabi-v7a.apk", "Older phones"),
+    ("apk_x86_64", "android-x86_64.apk", "Chromebooks and emulators"),
+]
+
+
+def apk_out() -> bool:
+    """Whether the latest published release has the APKs (from version 0.6.0)."""
+    return published(APKS[0][1])
+
+
+def apk_href() -> str:
+    """The universal APK once a release has it; until then the releases, where it will be."""
+    return FILES["apk_universal"] if apk_out() else f"{REPO}/releases"
+
+
+def play_badge() -> str:
+    """Google's "Get it on Google Play" badge, Google's file unchanged (English here; sitei18n
+    gives each language its own, see per_language()), at its required size and clear space."""
+    return (f'<a class="play-badge" href="{PLAY_HREF}">'
+            f'<img class="play-img play-pad" src="/assets/play/en.png" width="646" height="250" '
+            f'alt="Get it on Google Play" decoding="async"></a>')
+
+
+def apk_button() -> str:
+    """The APK's button, drawn to match the Play badge (same shape, height and weight, black, a
+    grey rim): Google's Android robot (CC BY 3.0, credited where it is shown) and two lines, the
+    small one in caps as the badge's "GET IT ON" is."""
+    return (f'<a class="apk-btn" href="{apk_href()}">'
+            f'<img class="apk-robot" src="/assets/android/android-head.svg" width="152" height="89" alt="">'
+            f'<span class="apk-words"><small>Download the APK</small><b>Full version</b></span></a>')
+
+
+def coming_soon_tag(text: str) -> str:
+    """A small Coming sticker beside a button (never on it): dashed, in transit, never green."""
+    return f'<span class="soon-tag"><svg aria-hidden="true"><use href="#i-clock"/></svg>{text}</span>'
+
+
+def get_android(where: str = "board") -> str:
+    """The Android app's two editions as two real buttons, the one shared component on the home
+    page, the Android page and the download page (`where`: "board" on the blue, "sheet" on label
+    stock): Google's Play badge with "Coming soon" beside it until the listing is public, and the
+    APK's matching button; under each, what sets it apart, with a Fluent emoji (the owner's choice,
+    website/assets/emoji/SOURCES.txt: loudly crying for Play, which can't download from YouTube by
+    Play's rules, heart-eyes for the APK);
+    then "Which one?" in one sentence."""
+    play_tag = "" if PLAY_LISTING else coming_soon_tag("Coming soon")
+    apk_tag = "" if apk_out() else coming_soon_tag(f"With version {ANNOUNCE[1]}")
+    return f"""<div class="getapp getapp-{where}">
+          <div class="getapp-opt">
+            <div class="getapp-row">{play_badge()}{play_tag}</div>
+            <p class="getapp-note"><img class="getapp-face" src="/assets/emoji/loudly-crying-face.webp" width="64" height="64" alt="">No YouTube downloads</p>
+          </div>
+          <div class="getapp-opt">
+            <div class="getapp-row">{apk_button()}{apk_tag}</div>
+            <p class="getapp-note"><img class="getapp-face" src="/assets/emoji/smiling-face-with-heart-eyes.webp" width="64" height="64" alt="">YouTube downloads too</p>
+          </div>
+          <p class="getapp-which"><b>Which one?</b> If you download from YouTube, take the APK. Everything else is the same in both.</p>
+        </div>"""
+
+
+def android_credits() -> str:
+    """The trademark and licence lines that go wherever the badge and the robot are shown."""
+    return ("Google Play and the Google Play logo are trademarks of Google LLC; Android is a "
+            "trademark of Google LLC. The Android robot is reproduced or modified from work created "
+            "and shared by Google and used according to terms described in the "
+            '<a href="https://creativecommons.org/licenses/by/3.0/">Creative Commons 3.0 Attribution License</a>.')
+
+
+def android_files() -> str:
+    """The download page's Android rows: the universal APK first, then the smaller ones per
+    processor in plain words, then Google Play. Links only to files a release has; before that,
+    the names, and the "Coming with version" tag on the block (no dead links)."""
+    out = apk_out()
+    rows = []
+    for key, tail, who in APKS:
+        name = tail.removeprefix("android-")
+        label = f'<a class="file" href="{FILES[key]}">{name}</a>' if out else f'<span class="file">{name}</span>'
+        rows.append(f'<div><dt>{label}</dt><dd>{who}</dd></div>')
+    rows.append(f'<div><dt><a href="{PLAY_HREF}">Google Play</a></dt><dd>Everything except downloads '
+                f'from YouTube{"" if PLAY_LISTING else "; coming soon"}</dd></div>')
+    return "\n              ".join(rows)
+
+
+def per_language(doc: str, code: str) -> str:
+    """What a page in language `code` gets of its own beyond its words: the fonts for its
+    script, only there (fonts.py), and Google's Play badge in its language."""
+    doc = doc.replace('<link rel="stylesheet" href="/styles.css">',
+                      f'<link rel="stylesheet" href="/styles.css">\n  {fonts.head_links(code)}'.rstrip(), 1)
+    if code != "en" and (WEB / "assets" / "play" / f"{code}.png").is_file():
+        layout = "play-pad" if code in PLAY_PADDED else "play-full"
+        doc = doc.replace('<img class="play-img play-pad" src="/assets/play/en.png"',
+                          f'<img class="play-img {layout}" src="/assets/play/{code}.png"')
+    return doc
+
+
+def per_language_pages(available: dict[str, list[str]]) -> None:
+    """per_language() on every page sitei18n.localize wrote, each in its language. Done here, after
+    it, so sitei18n.py (which the app's help.rs reads) doesn't change for the website alone."""
+    for path, codes in available.items():
+        for code in codes:
+            page = sitei18n.file_of(OUT, path if code == "en" else sitei18n.lang_path(path, code))
+            if page.is_file():
+                doc = page.read_text("utf-8")
+                new = per_language(doc, code)
+                if new != doc:
+                    page.write_text(new, "utf-8", newline="\n")
+
+
+# ---- Home: goals, then proof (website/content/source-0-6/home-blocks-0-6.md) ----------------------
+# Seven blocks, each a goal in plain words, the items that keep it (each a link to its page), and
+# its proof: a few seconds of the real app (muted, looping, only while in view, main.js) over its
+# still frame, the only thing shown to visitors who asked for less motion or have no scripts.
+
+GOALS_MD = WEB / "content" / "source-0-6" / "home-blocks-0-6.md"
+# Each block's proof: its folder in website/assets/goals/ (website/assets/goals/SOURCES.txt), the
+# clip's smaller version for phones ("" for a still), and what its still frame shows.
+GOAL_MEDIA = {
+    "never-die": ("b1-never-dies", "-720", "MDM's window: a download whose link expired, and the small window that waits for its new address from the browser"),
+    "video": ("b2-video", "", "Download video from a page: every quality with its file type, codec, frame rate and size"),
+    "torrents": ("b3-torrents", "-720", "Add torrent: a torrent's files, each with a tick and its size, and the folder they go to"),
+    "phone": ("b4-phone", "-540", "MDM on a phone: Add a link, with a file's address, its folder and Start download"),
+    "fast": ("b5-fast", "-720", "A download's progress window: its speed, the time left, and each connection's part of the file"),
+    "works": ("b6-works-your-way", "-720", "The inside of a ZIP file: its files with their sizes, three of them ticked to download"),
+    "free": ("b7-free-open", "-720", "About Mister Download Manager: its version, its licence (the GNU GPL), and links to the source code"),
+}
+
+
+def goal_blocks() -> list[dict]:
+    """The blocks of GOALS_MD: their headline, their plain lines and their items."""
+    _, body = front(GOALS_MD.read_text("utf-8"))
+    body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+    blocks = []
+    for m in re.finditer(r"^## (.+?) \{#([\w-]+)\}\n(.*?)(?=^## |\Z)", body, re.M | re.S):
+        title, key, text = m.groups()
+        lines, items = [], []
+        for raw in text.strip().splitlines():
+            s = raw.strip()
+            # The clip's brief, a note to the builder, the link to What's new: not the block's words.
+            if not s or s.startswith(("Clip ", "(")) or " -> " in s:
+                continue
+            if s.startswith("- "):
+                it = re.fullmatch(r"- (.+?) \((/[^)\s]*)\)", s)
+                if not it:
+                    sys.exit(f"{GOALS_MD.name}: an item without its link: {s}")
+                words, href = it.groups()
+                existing = " [existing]" in words
+                head, sep, rest = words.replace(" [existing]", "").partition(": ")
+                items.append({"title": head, "text": (rest[:1].upper() + rest[1:]) if sep else "", "href": href,
+                              "existing": existing})
+            else:
+                lines.append(s)
+        if key not in GOAL_MEDIA:
+            sys.exit(f"{GOALS_MD.name}: block {key} has no picture in GOAL_MEDIA")
+        blocks.append({"key": key, "title": title, "lines": " ".join(lines), "items": items})
+    return blocks
+
+
+def goal_media(key: str) -> str:
+    """A block's proof, in the frame the site's theme picks (mist by day, navy by night)."""
+    folder, small, alt = GOAL_MEDIA[key]
+    base = f"/assets/goals/{folder}/"
+    if not small:  # a still: no clip was made for it
+        imgs = ""
+        for t in ("light", "dark"):
+            w, h = image_size(WEB / "assets" / "goals" / folder / f"still-{t}.webp")
+            imgs += (f'<img class="for-{t}" src="{base}still-{t}.webp" srcset="{base}still-{t}.webp 1x, '
+                     f'{base}still-{t}@2x.webp 2x" width="{w}" height="{h}" alt="{esc(alt)}" loading="lazy" decoding="async">')
+        return f'<figure class="goal-media goal-still" data-lightbox><span class="goal-frame">{imgs}</span></figure>'
+    w, h = image_size(WEB / "assets" / "goals" / folder / "poster-light.webp")
+    imgs = "".join(f'<img class="for-{t}" src="{base}poster-{t}.webp" width="{w}" height="{h}" alt="{esc(alt)}" '
+                   f'loading="lazy" decoding="async">' for t in ("light", "dark"))
+    return f"""<figure class="goal-media" data-clip="{folder}" data-small="{small}">
+          <span class="goal-frame">{imgs}<video class="goal-clip" width="{w}" height="{h}" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video></span>
+          <button type="button" class="goal-toggle" aria-pressed="false" hidden><svg class="goal-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg><svg class="goal-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg><span class="sr-only">Pause the clip</span></button>
+        </figure>"""
+
+
+def goals_section() -> str:
+    """The home page's goals, then proof; the "In MDM now" marks and the note on what is still
+    to come go with UPCOMING's release."""
+    soon = upcoming()
+    out = []
+    for i, b in enumerate(goal_blocks()):
+        items = "".join(
+            f'<li><a href="{esc(it["href"])}"><b>{esc(it["title"])}</b>'
+            + (f'<span>{esc(it["text"])}</span>' if it["text"] else "")
+            + ('<em class="goal-now">In MDM now</em>' if it["existing"] and soon else "")
+            + '<svg class="goal-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a></li>'
+            for it in b["items"])
+        cls = "goal" + (" flip" if i % 2 else "") + (" goal-tall" if b["key"] == "phone" else "") \
+            + (" goal-narrow" if not GOAL_MEDIA[b["key"]][1] else "")
+        out.append(f"""      <article class="{cls}" id="goal-{b["key"]}" aria-labelledby="goal-{b["key"]}-title">
+        <div class="goal-text">
+          <h2 id="goal-{b["key"]}-title">{esc(b["title"])}</h2>
+          <p class="goal-line">{esc(b["lines"])}</p>
+          <ul class="goal-items" role="list">{items}</ul>
+        </div>
+        {goal_media(b["key"])}
+      </article>""")
+    note = (f'<p class="coming coming-section goals-coming"><svg aria-hidden="true"><use href="#i-clock"/></svg>'
+            f'<span><b>Most of this comes with version {soon}</b> <small>It is in the source code now. '
+            f'What is in the download today is marked In MDM now.</small></span></p>') if soon else ""
+    return f"""<section class="sec goals" id="goals" aria-label="What MDM does for you">
+      <div class="wrap">
+        {note}
+{chr(10).join(out)}
+        <p class="goals-more"><a href="/whats-new-0-6.html"><span>Everything new in 0.6</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
+      </div>
+    </section>"""
+
+
+# ---- Feature pages' pictures: the slots their Markdown marks -----------------------------------
+# A slot is a comment where a picture goes (`<!-- slot <page>/<id>: shot <name>.webp, light and
+# dark (what it shows). Alt: "..." -->`); it shows once website/assets/features/<name>-light.webp
+# is there (with -dark and @2x), framed for its theme, and stays a comment until then.
+SLOT = re.compile(r'<!-- slot [\w-]+/F\d+: shot ([\w-]+)\.webp\b[^>]*?Alt: "([^"]+)" -->')
+
+
+def slot_figures(body: str) -> str:
+    def fig(m: re.Match) -> str:
+        name, alt = m.groups()
+        imgs = ""
+        for t in ("light", "dark"):
+            size = image_size(WEB / "assets" / "features" / f"{name}-{t}.webp")
+            if not size:
+                return m.group(0)
+            src = f"/assets/features/{name}-{t}"
+            imgs += (f'<img class="for-{t}" src="{src}.webp" srcset="{src}.webp 1x, {src}@2x.webp 2x" '
+                     f'width="{size[0]}" height="{size[1]}" alt="{esc(alt)}" loading="lazy" decoding="async">')
+        return f'\n<figure class="feature-fig">{imgs}</figure>\n'
+    return SLOT.sub(fig, body)
+
+
+# ---- What's new in 0.6 (website/content/source-0-6/whats-new-0-6.md) -------------------------------
+
+WHATS_NEW_MD = WEB / "content" / "source-0-6" / "whats-new-0-6.md"
+WHATS_NEW = "/whats-new-0-6.html"
+WHATS_NEW_LINK = f'<a href="{WHATS_NEW}">What&#39;s new in 0.6</a>'
+
+
+def whats_new_groups() -> list[dict]:
+    _, body = front(WHATS_NEW_MD.read_text("utf-8"))
+    body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+    groups = []
+    for g in re.finditer(r"^## (.+?) \{#([\w-]+)\}\n(.*?)(?=^## |\Z)", body, re.M | re.S):
+        name, key, text = g.groups()
+        head = text.strip().split("\n\n", 1)[0]
+        items = []
+        for it in re.finditer(r"^### (.+?) \{#(f\d+)\}\n\n(.+?)\n\n\*(Coming in 0\.6|Already in MDM)\*([^\n]*)",
+                              text, re.M | re.S):
+            title, fid, line, mark, rest = it.groups()
+            parts = [p.strip() for p in rest.split(" · ") if p.strip()]
+            on = next((p for p in parts if not p.startswith("[")), "")
+            link = next((re.fullmatch(r"\[(.+?)\]\((.+?)\)", p) for p in parts if p.startswith("[")), None)
+            items.append({"id": fid, "title": title, "line": " ".join(line.split()), "new": mark.startswith("Coming"),
+                          "on": "" if on == "other" else on, "link": link.groups() if link else None})
+        if not items:
+            sys.exit(f"{WHATS_NEW_MD.name}: group {key} has no items")
+        groups.append({"key": key, "name": name, "line": "" if head.startswith("###") else " ".join(head.split()),
+                       "items": items})
+    return groups
+
+
+def build_whats_new() -> None:
+    meta, _ = front(WHATS_NEW_MD.read_text("utf-8"))
+    groups = whats_new_groups()
+    total = sum(len(g["items"]) for g in groups)
+    soon = upcoming()
+    chips = "".join(f'<li><a href="#{g["key"]}">{esc(g["name"])}<span translate="no">{len(g["items"])}</span></a></li>'
+                    for g in groups)
+    secs = []
+    for g in groups:
+        items = []
+        for it in g["items"]:
+            tag = (coming_banner("tag") if it["new"] else
+                   ('<span class="wn-already">Already in MDM</span>' if soon else ""))
+            on = f'<span class="wn-on">{esc(it["on"])}</span>' if it["on"] else ""
+            more = (f'<a class="wn-more" href="{esc(it["link"][1])}">{esc(it["link"][0])}'
+                    f'<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>') if it["link"] else ""
+            items.append(f'<li class="wn-item" id="{it["id"]}"><h3>{esc(it["title"])}</h3><p>{esc(it["line"])}</p>'
+                         f'<p class="wn-meta">{tag}{on}{more}</p></li>')
+        line = f'<p class="wn-group-line">{esc(g["line"])}</p>' if g["line"] else ""
+        secs.append(f"""      <section class="wn-group" id="{g["key"]}" aria-labelledby="{g["key"]}-title" data-wn-group>
+        <div class="wn-group-head"><h2 id="{g["key"]}-title">{esc(g["name"])}</h2>{line}</div>
+        <ul class="wn-list" role="list">{"".join(items)}</ul>
+      </section>""")
+    lede = ("Version 0.6 is in the source code now, not in the download yet. What is marked Coming arrives "
+            "with it; what is marked Already in MDM is in the download today." if soon else
+            f"Everything version 0.6 brought, grouped by what it does for you: {total} things in all.")
+    fine = "The macOS builds are experimental. Nothing here is a promise for every site: sites change."
+    trail = [("Home", "/"), ("What's new in 0.6", WHATS_NEW)]
+    body = f"""{page_head("What's new in 0.6", lede, trail, fine)}
+    <div class="wrap whats-new">
+      <div class="wn-tools" data-wn-search hidden>
+        <label class="wn-search"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 0 1 5.96 12.05l4.25 4.24-1.42 1.42-4.24-4.25A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z"/></svg><span class="sr-only">Search what's new</span><input type="search" placeholder="Search: subtitles, proxy, phone…" autocomplete="off" spellcheck="false"></label>
+        <p class="wn-count" aria-live="polite" data-total="{total}"></p>
+      </div>
+      <nav class="wn-chips" aria-label="Groups"><ul role="list">{chips}</ul></nav>
+      <p class="wn-empty" hidden>Nothing here matches that. Try another word, or clear the search.</p>
+{chr(10).join(secs)}
+    </div>"""
+    ld = [crumbs_ld(trail), {"@context": "https://schema.org", "@type": "WebPage", "name": meta["title"],
+                             "description": meta["description"], "inLanguage": "en",
+                             "about": {"@type": "SoftwareApplication", "name": NAME}}]
+    write(WHATS_NEW, f'{meta["title"]} — {NAME}', meta["description"], body, jsonld=ld, priority="0.8")
+
+
 def header(section: str = "") -> str:
     links = "\n        ".join(
         f'<a href="{href}"{" aria-current=\"page\"" if key == section else ""}>{label}</a>'
@@ -589,6 +1015,7 @@ def header(section: str = "") -> str:
     )
     return f"""<a class="skip-link" href="#main">Skip to content</a>
   {ICONS}
+  {announce_bar()}
   <header class="top">
     <div class="wrap top-inner">
       <a class="brand" href="/">
@@ -610,6 +1037,7 @@ def header(section: str = "") -> str:
           <summary class="icon-btn" aria-label="Menu"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
           <nav class="menu-panel" aria-label="Main">
             {links}
+            <a href="/android.html">Android</a>
             <a href="/languages.html">Languages</a>
             <a href="/contributing.html">Contribute</a>
             <a href="{REPO}">GitHub</a>
@@ -669,6 +1097,7 @@ def footer() -> str:
             <li><a href="/download.html#windows">Windows</a></li>
             <li><a href="/download.html#macos">macOS</a></li>
             <li><a href="/download.html#linux">Linux</a></li>
+            <li><a href="/android.html">Android</a></li>
             <li><a href="/download.html#extension">Browser extension</a></li>
             <li><a href="/features/">Features</a></li>
             <li><a href="/themes.html">Themes</a></li>
@@ -734,9 +1163,11 @@ THEME_SCRIPT = """<link rel="preload" href="/vendor/archivo/archivo-latin.woff2"
       try {
         var t = q ? q[1] : localStorage.getItem('mdm-theme');
         if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t);
+        // The news banner (build.py announce_bar), once its close button hid this one.
+        if (localStorage.getItem('mdm-ann') === '@ANN@') d.classList.add('ann-off');
       } catch (e) { if (q) d.setAttribute('data-theme', q[1]); }
     })();
-  </script>"""
+  </script>""".replace("@ANN@", ANNOUNCE[0])
 
 
 def head(path: str, title: str, desc: str, *, jsonld: list | None = None, og_type: str = "website",
@@ -1272,6 +1703,31 @@ def build_news() -> None:
 
 # ---- Contributors: tools/contributors.py ----------------------------------------------------------
 
+# The badge after the maintainer's name: a 12-point rosette (r = 10.7 + 0.95 cos 12a), 24x24.
+LEAD_BADGE = (
+    "M12.0 0.4L12.7 0.7L13.4 1.4L14.0 2.2L14.5 2.6L15.2 2.5L16.1 2.1L17.0 1.8L17.8 1.9L18.3 2.5"
+    "L18.5 3.5L18.6 4.5L18.9 5.1L19.5 5.4L20.5 5.5L21.5 5.7L22.1 6.2L22.2 7.0L21.9 7.9L21.5 8.8"
+    "L21.4 9.5L21.8 10.0L22.6 10.6L23.3 11.3L23.6 12.0L23.3 12.7L22.6 13.4L21.8 14.0L21.4 14.5L"
+    "21.5 15.2L21.9 16.1L22.2 17.0L22.1 17.8L21.5 18.3L20.5 18.5L19.5 18.6L18.9 18.9L18.6 19.5L"
+    "18.5 20.5L18.3 21.5L17.8 22.1L17.0 22.2L16.1 21.9L15.2 21.5L14.5 21.4L14.0 21.8L13.4 22.6L"
+    "12.7 23.3L12.0 23.6L11.3 23.3L10.6 22.6L10.0 21.8L9.5 21.4L8.8 21.5L7.9 21.9L7.0 22.2L6.2 "
+    "22.1L5.7 21.5L5.5 20.5L5.4 19.5L5.1 18.9L4.5 18.6L3.5 18.5L2.5 18.3L1.9 17.8L1.8 17.0L2.1 "
+    "16.1L2.5 15.2L2.6 14.5L2.2 14.0L1.4 13.4L0.7 12.7L0.4 12.0L0.7 11.3L1.4 10.6L2.2 10.0L2.6 "
+    "9.5L2.5 8.8L2.1 7.9L1.8 7.0L1.9 6.2L2.5 5.7L3.5 5.5L4.5 5.4L5.1 5.1L5.4 4.5L5.5 3.5L5.7 2."
+    "5L6.2 1.9L7.0 1.8L7.9 2.1L8.8 2.5L9.5 2.6L10.0 2.2L10.6 1.4L11.3 0.7Z"
+)
+
+
+# The maintainer's links' icons (Simple Icons, CC0; "website" a globe), 24x24 paths.
+SOCIAL_ICONS = {
+    "github": "M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12",
+    "twitter": "M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z",
+    "linkedin": "M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z",
+    "facebook": "M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z",
+    "website": "M12 0a12 12 0 1 0 0 24 12 12 0 0 0 0-24Zm7.9 7h-3.3a17 17 0 0 0-1.5-4.5A10 10 0 0 1 19.9 7ZM12 2c.9 1.3 1.6 3 2 5h-4c.4-2 1.1-3.7 2-5ZM2.3 14a10 10 0 0 1 0-4h3.4a19 19 0 0 0 0 4H2.3Zm.8 3h3.3c.4 1.7.9 3.2 1.5 4.5A10 10 0 0 1 3.1 17ZM6.4 7H3.1a10 10 0 0 1 4.8-4.5C7.3 3.8 6.8 5.3 6.4 7ZM12 22c-.9-1.3-1.6-3-2-5h4c-.4 2-1.1 3.7-2 5Zm2.3-7H9.7a17 17 0 0 1 0-4h4.6a17 17 0 0 1 0 4Zm.8 6.5c.6-1.3 1.1-2.8 1.5-4.5h3.3a10 10 0 0 1-4.8 4.5ZM18.3 14a19 19 0 0 0 0-4h3.4a10 10 0 0 1 0 4h-3.4Z",
+}
+
+
 def build_contributors() -> None:
     """/contributors.html: everyone the home page thanks, in their groups, with what they did."""
     path = "/contributors.html"
@@ -1299,8 +1755,57 @@ def build_contributors() -> None:
         <h2 class="sheet-band" id="crew-{key}"><b>{name}</b><span>{people_count(len(people))}</span></h2>
         <ul class="roster" role="list">{"".join(rows)}</ul>
       </section>""")
+    # The maintainer first, alone and centred: the way people find his GitHub (the owner, 12-01).
+    lead = LEAD or {"login": contributors.MAINTAINER, "name": "Ahmed Nefzaoui", "avatar": "",
+                    "profile": f"https://github.com/{contributors.MAINTAINER}"}
+    mine = f"{REPO}/{{}}?q=" + "+".join(["is%3A{}", f"author%3A{contributors.MAINTAINER}"])
+    links = [("prs", "pull request", "pull requests", mine.format("pulls", "pr")),
+             ("issues", "issue", "issues", mine.format("issues", "issue")),
+             ("commits", "commit", "commits", f"{REPO}/commits?author={contributors.MAINTAINER}")]
+    stats = "".join(
+        f'<li><a href="{esc(url)}">'
+        + (f'<b translate="no">{num(lead[k])}</b> {one if lead[k] == 1 else many}' if lead.get(k) else many.capitalize())
+        + "</a></li>"
+        for k, one, many, url in links)
+    pic = (f'<a class="lead-pic" href="{esc(lead["profile"])}" tabindex="-1" aria-hidden="true"><img src="{esc(contributors.avatar(lead["avatar"], 224))}" '
+           f'width="112" height="112" alt="" decoding="async"></a>' if lead["avatar"] else "")
+    # His own words and links, as his GitHub profile has them (read at every build).
+    bio = (f'<p class="lead-bio" translate="no">{esc(lead["bio"])}</p>' if lead.get("bio") else "")
+    names = {"github": "GitHub", "twitter": "X", "linkedin": "LinkedIn", "facebook": "Facebook",
+             "instagram": "Instagram", "youtube": "YouTube", "mastodon": "Mastodon", "bluesky": "Bluesky",
+             "website": "Website"}
+    social_links = [("github", lead["profile"])] + list(lead.get("social") or [])
+    social = "".join(
+        f'<li><a href="{esc(url)}" rel="me noopener" title="{names.get(kind, kind.capitalize())}">'
+        f'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{SOCIAL_ICONS.get(kind, SOCIAL_ICONS["website"])}"/></svg>'
+        f'<span class="sr-only">{esc(lead["name"])} on {names.get(kind, kind.capitalize())}</span></a></li>'
+        for kind, url in social_links)
+    social = f'<ul class="lead-social" role="list">{social}</ul>'
+    person = {"@context": "https://schema.org", "@type": "Person", "name": lead["name"],
+              "alternateName": lead["login"], "url": lead["profile"],
+              "jobTitle": f"Creator and maintainer of {NAME}",
+              "sameAs": [url for _, url in social_links]}
+    if lead.get("avatar"):
+        person["image"] = contributors.avatar(lead["avatar"], 460)
+    if lead.get("bio"):
+        person["description"] = lead["bio"]
+    # The roster's own sheet, alone and centred above the lists.
+    sheets.insert(0, f"""<section class="sheet sheet-labelled lead-sheet" aria-labelledby="crew-lead">
+        <p class="sheet-band"><b>Maintainer</b><span>From the first line</span></p>
+        <div class="lead">
+          {pic}
+          <h2 class="lead-name" id="crew-lead"><a href="{esc(lead["profile"])}" translate="no">{esc(lead["name"])}</a><svg class="lead-mark" viewBox="0 0 24 24" role="img" aria-label="Maintainer"><path d="{LEAD_BADGE}"/><path class="lead-tick" d="M7.6 12.2l3 3 5.8-6" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></h2>
+          <p class="lead-headline">Creator and maintainer of {NAME}</p>
+          {bio}
+          <ul class="lead-stats" role="list">{stats}</ul>
+          {social}
+          <p class="lead-go"><a class="btn lead-btn" href="{esc(lead["profile"])}"><svg aria-hidden="true"><use href="#i-github"/></svg><span><span translate="no">@{esc(lead["login"])}</span> on GitHub</span></a></p>
+        </div>
+      </section>""")
     if CREW is None:
-        body = f"""<div class="page-body prose">
+        sheets = sheets[:1]
+        body = sheets[0] + f"""
+      <div class="page-body prose">
         <p>The list couldn't be read from GitHub when this page was built. Everyone is on GitHub meanwhile, in the project's <a href="{REPO}/pulls?q=is%3Apr">pull requests</a> and <a href="{REPO}/issues?q=is%3Aissue">issues</a>.</p>
       </div>"""
     else:
@@ -1316,7 +1821,7 @@ def build_contributors() -> None:
     <div class="wrap crew-page">
       {body}
       <p class="crew-join"><a class="btn btn-line" href="/contributing.html">Join them: the contributing guide</a></p>
-    </div>""", jsonld=[crumbs_ld(trail)], priority="0.5")
+    </div>""", jsonld=[crumbs_ld(trail), person], priority="0.5")
 
 
 # ---- What others say: the stores' figures, quotes, /press.html ------------------------------------
@@ -1770,6 +2275,12 @@ PROCESSORS = {
         ("32-bit Windows", "windows-x86", [("setup-x86.exe", "setup_x86"),
                                            ("portable-x86.zip", "portable_x86"),
                                            ("x86.zip", "zip_x86")]),
+        ("Windows 7 SP1, 64-bit (experimental)", "windows-7-x64",
+         [("setup-win7-x64.exe", "setup_win7_x64"), ("portable-win7-x64.zip", "portable_win7_x64"),
+          ("win7-x64.zip", "zip_win7_x64")]),
+        ("Windows 7 SP1, 32-bit (experimental)", "windows-7-x86",
+         [("setup-win7-x86.exe", "setup_win7_x86"), ("portable-win7-x86.zip", "portable_win7_x86"),
+          ("win7-x86.zip", "zip_win7_x86")]),
     ],
     "linux": [
         ("ARM64", "linux-arm64", [(".AppImage", "appimage_arm64"), (".deb", "deb_arm64"),
@@ -1819,15 +2330,34 @@ def fill(text: str) -> str:
     for system in PROCESSORS:
         text = text.replace(f"<!--@processors {system}-->", processor_rows(system))
         text = text.replace("{{" + system.upper() + "_CPUS}}", processor_names(system))
+    # What Windows 7 needs (<!--@windows7 ...-->): said once the latest release has its files.
+    text = re.sub(r"<!--@windows7 (.*?)-->", lambda m: m.group(1) if processor_out("setup_win7_x64") else "",
+                  text, flags=re.S)
     if "{{BENCH_REPORT}}" in text:
         text = text.replace("{{BENCH_REPORT}}", bench_report())
     for k in ("stars", "forks", "issues", "watchers"):
         text = text.replace("{{" + k.upper() + "}}", STATS.get(k, "–"))
+    text = text.replace("<!--@star-->", star_band()).replace("<!--@editions-->", get_android())
+    if "<!--@goals-->" in text:
+        text = text.replace("<!--@goals-->", goals_section())
+    text = text.replace("<!--@android-files-->", android_files()).replace("<!--@android-credits-->", android_credits())
+    text = text.replace("{{PLAY_HREF}}", PLAY_HREF).replace("<!--@tallies-->", tallies_board())
+    text = text.replace("<!--@editions-sheet-->", get_android("sheet"))
+    text = text.replace("{{ANDROID_TAG}}", '<span class="tag stable">Stable</span>' if apk_out() else coming_banner("tag"))
+    text = text.replace("{{STATS_API}}", esc(STATS_API))
     text = text.replace("<!--@split-->", split_button()).replace("<!--@gh-->", gh_pill("btn btn-ghost btn-big gh-big"))
     text = text.replace("<!--@stores-->", store_buttons()).replace("<!--@amo-->", store_pick("firefox"))
     text = text.replace("<!--@cws-->", store_pick("chrome")).replace("<!--@stores-asof-->", stores_asof())
     # Our own rating in the structured data only where the page shows it (rate_sheet).
     software_ld = dict(SOFTWARE_LD)
+    # The author with his photo and every profile (sameAs), as /contributors.html has him.
+    if LEAD:
+        software_ld["author"] = {
+            "@type": "Person", "name": LEAD["name"], "alternateName": LEAD["login"], "url": LEAD["profile"],
+            "jobTitle": f"Creator and maintainer of {NAME}",
+            "sameAs": [LEAD["profile"]] + [url for _, url in LEAD.get("social") or []],
+            **({"image": contributors.avatar(LEAD["avatar"], 460)} if LEAD.get("avatar") else {}),
+        }
     if "<!--@rate-->" in text and rating_ld():
         software_ld["aggregateRating"] = rating_ld()
     text = text.replace("<!--@rate-->", rate_sheet())
@@ -1865,10 +2395,10 @@ GROUPS = [("downloading", "Downloading"), ("organising", "Organising"), ("networ
 FEATURE_IMAGES: set[str] = set()
 
 
-def vparts(v: str) -> tuple[int, ...]:
-    """A version's numbers, padded to three: "0.5" and "0.5.0" are the same version."""
-    parts = tuple(int(x) for x in re.findall(r"\d+", v or ""))
-    return parts + (0,) * (3 - len(parts))
+def vparts(v: str) -> tuple:
+    """A version's order (SemVer: "0.5" and "0.5.0" are the same version, 0.6.0-pre.1 comes
+    before 0.6.0): tools/release/version.py's."""
+    return mdm_version.sort_key(v or "0")
 
 
 def upcoming() -> str:
@@ -2019,7 +2549,7 @@ def build_features() -> None:
       <div class="feature-parcel{"" if shot else " no-shot"}">{shot}{feature_label(m)}</div>
     </div>
     <div class="wrap narrow page-body prose feature-body">
-      {site_md(m["body"])}
+      {site_md(slot_figures(m["body"]))}
       <aside class="related more-features"><h2>More in {esc(group)}</h2><ul>{more}<li><a href="/features/">Every feature</a></li></ul></aside>
       {page_tools(f"website/content/features/{m['slug']}.md", path, m["name"])}
       {cta_band()}
@@ -2028,7 +2558,7 @@ def build_features() -> None:
                                  "description": m["description"], "inLanguage": "en",
                                  "about": {"@type": "SoftwareApplication", "name": NAME}}]
         write(path, f'{m["title"]} — {NAME}', m["description"], body, section="features", jsonld=ld, priority="0.7")
-    body = f"""{page_head("Everything it does", "Every feature has a page of its own: what it does, where it is in the app, and the real window. All of it is free, in every copy.", index_trail)}
+    body = f"""{page_head("Everything it does", "Every feature has a page of its own: what it does, where it is in the app, and the real window. All of it is free, in every copy.", index_trail, WHATS_NEW_LINK)}
     <div class="wrap features-index">
       {manifest(feats, "h2")}
     </div>"""
@@ -2254,7 +2784,8 @@ def bust_caches() -> None:
     hash, so a browser never pairs a new page with an old cached stylesheet."""
     import hashlib
     tags = {}
-    for name in ("styles.css", "main.js", "bench.js", "rate.js") + tuple(f"vitrine/{n}" for n in vitrine.FILES):
+    fonts_css = tuple(f"vendor/fonts/{f.name}" for f in sorted((OUT / "vendor" / "fonts").glob("*.css")))
+    for name in ("styles.css", "main.js", "bench.js", "rate.js") + tuple(f"vitrine/{n}" for n in vitrine.FILES) + fonts_css:
         tags[name] = hashlib.sha256((OUT / name).read_bytes()).hexdigest()[:10]
     for page in OUT.rglob("*.html"):
         text = page.read_text("utf-8")
@@ -2314,6 +2845,10 @@ def main() -> None:
         sys.exit("website/vitrine/ doesn't match vitrine.lock.json (change Vitrine upstream, then "
                  "`python tools/website/vitrine.py fetch`):\n  " + "\n  ".join(bad))
     STATS.update(repo_stats())
+    # The exact star count for the star band: this build's, else the last known (website/content).
+    known_stars = tallies.stars(int(STATS["stars_n"]) if STATS.get("stars_n") else None).get("stars")
+    if known_stars:
+        STATS["stars_n"] = str(known_stars)
     STORES.update(tallies.stores())
     DOWNLOADS.update(tallies.downloads())
     RATINGS.update(tallies.ratings(RATINGS_API, save=RATINGS_API == RATINGS_API_LIVE))
@@ -2323,6 +2858,7 @@ def main() -> None:
     build_templated("download.html", "/download.html", "download", "0.9")
     build_templated("benchmark.html", "/benchmark.html", "bench", "0.8")
     build_templated("idm-alternative.html", "/idm-alternative.html", "compare", "0.9")
+    build_templated("android.html", "/android.html", "android", "0.9")
     build_templated("404.html", "/404.html", "", "0")
     build_help()
     build_faq()
@@ -2333,14 +2869,19 @@ def main() -> None:
     build_press()
     build_content_pages()
     build_features()
+    build_whats_new()
     build_themes()
     copy_feature_images()
     build_llms()
     # The same pages in every language with a catalog (i18n/site/<lang>.json), under /<lang>/.
     # MDM_SITE_ENGLISH_ONLY=1 (translate_site.py's own build): English pages only.
     only = ["none"] if os.environ.get("MDM_SITE_ENGLISH_ONLY") == "1" else None
+    # MDM_SITE_LANGS=de,ar,ja: only these languages besides English (a quicker local check).
+    if not only and os.environ.get("MDM_SITE_LANGS"):
+        only = [c.strip() for c in os.environ["MDM_SITE_LANGS"].split(",") if c.strip()]
     # MDM_SITE_PREVIEW=1: the English pages with their language picker, nothing translated (fast).
     available = sitei18n.localize(OUT, SITE, only, translated=os.environ.get("MDM_SITE_PREVIEW") != "1")
+    per_language_pages(available)
     finish(available)
     langs = len({c for v in available.values() for c in v})
     print(f"{len(PAGES)} pages in {langs} language(s) -> {OUT}")

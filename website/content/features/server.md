@@ -48,3 +48,9 @@ settings, or isn't added. Don't publish the port on the internet: reach your hom
 a VPN instead.
 
 Server mode is new, so please [tell us how it goes](https://github.com/anefzaoui/misterdownloadmanager/issues).
+
+<!--@coming 0.6.0-->
+
+## Your own categories
+
+A headless or Docker MDM can be given custom categories through a setting.

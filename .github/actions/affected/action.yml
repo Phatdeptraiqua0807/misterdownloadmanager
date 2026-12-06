@@ -1,0 +1,59 @@
+name: What to run
+description: >-
+  tools/ci/affected.py's decision for this run (the crates a change affects, the systems to build
+  them on, and whether Android, CodeQL, fuzzing, the extension and the translations guard run),
+  as outputs and in the job's summary. Needs a checkout with fetch-depth 2: a pull request's merge
+  commit is compared with its first parent, the base it merges into. A pull request is judged by
+  the base branch's analyzer (the pull request's own only while the base has none), so a pull
+  request can't loosen the rules that judge it. Anything but a pull request runs everything.
+outputs:
+  mode:
+    description: "scoped or full"
+    value: ${{ steps.decide.outputs.mode }}
+  reason:
+    description: "why, in one line"
+    value: ${{ steps.decide.outputs.reason }}
+  rust:
+    description: "true when a crate is affected"
+    value: ${{ steps.decide.outputs.rust }}
+  cargo_args:
+    description: "--workspace, or -p <crate> for each affected crate"
+    value: ${{ steps.decide.outputs.cargo_args }}
+  matrix:
+    description: "the rust job's legs, as a JSON include list"
+    value: ${{ steps.decide.outputs.matrix }}
+  android:
+    description: "true when the Android app is affected"
+    value: ${{ steps.decide.outputs.android }}
+  fuzz:
+    description: "true when a crate the fuzz targets read, or the targets, changed"
+    value: ${{ steps.decide.outputs.fuzz }}
+  extension:
+    description: "true when the browser extension or its inputs changed"
+    value: ${{ steps.decide.outputs.extension }}
+  translations:
+    description: "true when the catalogs changed (pull requests)"
+    value: ${{ steps.decide.outputs.translations }}
+  codeql:
+    description: "true when a CodeQL language has changed sources"
+    value: ${{ steps.decide.outputs.codeql }}
+  codeql_languages:
+    description: "the CodeQL languages to analyse, as a JSON list"
+    value: ${{ steps.decide.outputs.codeql_languages }}
+runs:
+  using: composite
+  steps:
+    - id: decide
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+      run: |
+        analyzer=tools/ci/affected.py
+        if [ "$EVENT" = pull_request ] && git cat-file -e "HEAD^1:$analyzer" 2>/dev/null; then
+          git show "HEAD^1:$analyzer" > "$RUNNER_TEMP/affected.py"
+          analyzer="$RUNNER_TEMP/affected.py"
+          echo "The base branch's analyzer judges this pull request."
+        elif [ "$EVENT" = pull_request ]; then
+          echo "::warning::The base branch has no tools/ci/affected.py yet: this run uses the pull request's own copy."
+        fi
+        python3 -I "$analyzer" --repo "$GITHUB_WORKSPACE" --base HEAD^1 --event "$EVENT" --github-output --summary

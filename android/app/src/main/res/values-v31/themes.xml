@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12 and later: the system's launch screen in the app's own page colour (light,
+         and dark in values-night), MDM's icon inside the circle it shows, until the app's first
+         frame (MainActivity.keepLaunchScreen). -->
+    <style name="Theme.Mdm.Starting" parent="Theme.Mdm">
+        <item name="android:windowSplashScreenBackground">@color/mdm_page</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+    </style>
+</resources>

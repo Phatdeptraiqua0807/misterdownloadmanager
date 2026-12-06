@@ -30,7 +30,6 @@ use base64::Engine;
 use bytes::{Bytes, BytesMut};
 use percent_encoding::percent_decode_str;
 use reqwest::header::{AUTHORIZATION, HeaderMap};
-use rustls::pki_types::CertificateDer;
 use suppaftp::tokio::{
     AsyncRustlsConnector, AsyncRustlsFtpStream, AsyncRustlsStream, TransferStream,
 };
@@ -690,19 +689,14 @@ pub(crate) fn client_config(extra: &[Vec<u8>]) -> Result<rustls::ClientConfig, r
         .with_no_client_auth())
 }
 
-/// The system's verifier, with Mozilla's roots and `extra` also trusted.
+/// The system's verifier, with Mozilla's roots and `extra` also trusted (`tls::system_verifier`:
+/// on Linux, its CA bundle as read once, #2640).
 #[cfg(not(target_os = "android"))]
 pub(crate) fn verifier(
     extra: &[Vec<u8>],
     provider: Arc<rustls::crypto::CryptoProvider>,
 ) -> Result<Arc<dyn rustls::client::danger::ServerCertVerifier>, rustls::Error> {
-    let extra = extra.iter().map(|c| CertificateDer::from(c.clone()));
-    Ok(Arc::new(
-        rustls_platform_verifier::Verifier::new_with_extra_roots(
-            crate::tls::mozilla_roots().chain(extra),
-            provider,
-        )?,
-    ))
+    crate::tls::system_verifier(extra, provider)
 }
 
 /// Android's platform verifier asks the system's trust store through Java and takes no extra
@@ -721,7 +715,7 @@ pub(crate) fn verifier(
         let _ = roots.add(c);
     }
     for c in extra {
-        roots.add(CertificateDer::from(c.clone()))?;
+        roots.add(rustls::pki_types::CertificateDer::from(c.clone()))?;
     }
     rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider)
         .build()

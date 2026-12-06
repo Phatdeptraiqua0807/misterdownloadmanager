@@ -98,23 +98,59 @@ fn fits(to: &Path, len: u64, disk: &Disk) -> Result<(), String> {
     }
 }
 
+/// Whether a finished file's move may still land ([`move_file`], `mover.rs`): open until MDM's
+/// end closes it, just before the list is written for the last time, so no file changes place
+/// after the list has said where it is.
+#[derive(Default)]
+pub struct Gate(std::sync::Mutex<bool>);
+
+impl Gate {
+    /// Run `land` (a rename that puts a file in its new place) unless the gate is closed: then
+    /// nothing is done and the move fails. Closing waits for a landing under way.
+    pub fn land<T>(&self, land: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+        let closed = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if *closed {
+            // Only in the log: MDM is quitting, nobody is shown this.
+            return Err("MDM is closing".into());
+        }
+        land()
+    }
+
+    /// No move lands from now on (MDM's end).
+    pub fn close(&self) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    }
+}
+
 /// Move a finished file to `to` (its name too): a rename on the same drive, else a copy (when it
-/// fits) and the original deleted. A copy whose original can't go (open in another program) is
-/// taken back: the file stays in one place. The folder is made if it isn't there.
-pub fn move_file(from: &Path, to: &Path, disk: &Disk) -> Result<(), String> {
+/// fits) under a temporary name beside `to` (`<name>.mdm.part`, held with `to`), which takes `to`'s
+/// name only once it is whole, then the original deleted. A copy cut short (MDM closed, a drive
+/// unplugged) never leaves a short file under the final name. A copy whose original can't go
+/// (open in another program) is taken back: the file stays in one place. The folder is made if it
+/// isn't there. The file lands (the rename, or the whole copy taking its name) only through
+/// `gate`.
+pub fn move_file(from: &Path, to: &Path, disk: &Disk, gate: &Gate) -> Result<(), String> {
     make_folder(to)?;
-    if (disk.rename)(from, to).is_ok() {
+    if gate.land(|| Ok((disk.rename)(from, to).is_ok()))? {
         return Ok(());
     }
     let len = std::fs::metadata(from).map_err(|e| e.to_string())?.len();
     fits(to, len, disk)?;
-    if let Err(e) = (disk.copy)(from, to) {
-        let _ = (disk.remove)(to);
+    let temp = part_path(to);
+    if let Err(e) = (disk.copy)(from, &temp) {
+        let _ = (disk.remove)(&temp);
         return Err(e.to_string());
     }
-    (disk.remove)(from).map_err(|e| {
-        let _ = (disk.remove)(to);
-        e.to_string()
+    gate.land(|| {
+        // Beside it in its own folder: always a rename, never a copy.
+        std::fs::rename(&temp, to).map_err(|e| e.to_string())?;
+        (disk.remove)(from).map_err(|e| {
+            let _ = (disk.remove)(to);
+            e.to_string()
+        })
+    })
+    .inspect_err(|_| {
+        let _ = (disk.remove)(&temp);
     })
 }
 
@@ -480,8 +516,43 @@ mod tests {
         let from = dir.path().join("done.bin");
         std::fs::write(&from, PART).unwrap();
         let to = dir.path().join("x").join("y").join("done.bin");
-        move_file(&from, &to, &OTHER_DRIVE).unwrap();
+        move_file(&from, &to, &OTHER_DRIVE, &Gate::default()).unwrap();
         assert_eq!(std::fs::read(&to).unwrap(), PART);
         assert!(!from.exists());
+        assert!(!part_path(&to).exists(), "its temporary name is gone");
+    }
+
+    /// A finished file's copy to another drive that fails part-way leaves nothing under its new
+    /// name, nor its temporary one, and the file where it was, whole.
+    #[test]
+    fn a_finished_file_whose_copy_fails_part_way_stays_whole_where_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("done.bin");
+        std::fs::write(&from, PART).unwrap();
+        let to = dir.path().join("x").join("done.bin");
+        let unplugged = Disk {
+            copy: copy_half_then_fail,
+            ..OTHER_DRIVE
+        };
+        let e = move_file(&from, &to, &unplugged, &Gate::default()).unwrap_err();
+        assert!(e.contains("unplugged"), "{e}");
+        assert_eq!(std::fs::read(&from).unwrap(), PART);
+        assert!(!to.exists() && !part_path(&to).exists());
+    }
+
+    /// Once MDM's end has closed the gate (its list written for the last time), a copy under way
+    /// doesn't take its new name: the file stays where the list says it is.
+    #[test]
+    fn a_copy_that_ends_after_the_gate_closed_doesnt_land() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("done.bin");
+        std::fs::write(&from, PART).unwrap();
+        let to = dir.path().join("x").join("done.bin");
+        let gate = Gate::default();
+        gate.close();
+        assert!(move_file(&from, &to, &OTHER_DRIVE, &gate).is_err());
+        assert!(move_file(&from, &to, &Disk::REAL, &gate).is_err());
+        assert_eq!(std::fs::read(&from).unwrap(), PART);
+        assert!(!to.exists() && !part_path(&to).exists());
     }
 }

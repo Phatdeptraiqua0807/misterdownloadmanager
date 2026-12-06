@@ -1,0 +1,50 @@
+{
+ "title": "my clip",
+ "language": null,
+ "format_id": "v720+a96",
+ "subtitles": {},
+ "formats": [
+  {
+   "format_id": "a96",
+   "ext": "m4a",
+   "width": null,
+   "height": null,
+   "fps": null,
+   "vcodec": "none",
+   "acodec": "mp4a.40.2",
+   "filesize": null,
+   "tbr": 96.0,
+   "protocol": "http_dash_segments",
+   "language": null,
+   "dynamic_range": null
+  },
+  {
+   "format_id": "v360",
+   "ext": "mp4",
+   "width": 360,
+   "height": 640,
+   "fps": null,
+   "vcodec": "avc1.42e01e",
+   "acodec": "none",
+   "filesize": null,
+   "tbr": 700.0,
+   "protocol": "http_dash_segments",
+   "language": null,
+   "dynamic_range": "SDR"
+  },
+  {
+   "format_id": "v720",
+   "ext": "mp4",
+   "width": 720,
+   "height": 1280,
+   "fps": null,
+   "vcodec": "avc1.4d401f",
+   "acodec": "none",
+   "filesize": null,
+   "tbr": 1800.0,
+   "protocol": "http_dash_segments",
+   "language": null,
+   "dynamic_range": "SDR"
+  }
+ ]
+}

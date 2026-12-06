@@ -1,16 +1,22 @@
 # Builds the downloads: Windows (tools/installer/build.ps1: installer, portable zip, plain zip)
-# for x64, ARM64 and 32-bit (x86), the browser extension (tools/extension/pack.ps1: the Chromium
+# for x64, ARM64 and 32-bit (x86), Windows 7 SP1's own build for x64 and x86 (build.ps1 -Windows7,
+# experimental: docs/windows-7.md), the browser extension (tools/extension/pack.ps1: the Chromium
 # zip; Firefox's add-on goes to addons.mozilla.org only), Linux for x86-64 and ARM64
 # (build-linux.sh: AppImage, tar.gz, .deb, .rpm) and, experimental and not yet tested by us,
 # macOS (build-macos.sh: a .dmg for Apple Silicon, one for Intel; named "-experimental"). Each
 # build's programs are tried on the machine that built them first (tools/installer/smoke.py): the
 # processor they are for, and a download.
+# MDM's own ffmpeg for Windows (ffmpeg.yml: built from source with only what MDM uses, tested on
+# each processor's Windows) is published with them and named in the signed ffmpeg-builds.txt.
 # - A pushed tag vX.Y.Z (matching Cargo.toml's version) publishes a GitHub release with them and
 #   SHA256SUMS.txt, its notes from CHANGELOG.md (Help -> Check for updates sees it at once). The
 #   release waits for x64 Windows and the extensions: a failed build of another processor or
 #   system leaves its files out.
 # - Run by hand (Actions -> Release -> Run workflow) it only builds and keeps them as artifacts:
 #   nothing is published, and nothing is sent to addons.mozilla.org or the Chrome Web Store.
+# - A pre-release is never released (RELEASING.md): the first job (tools/release/version.py check)
+#   refuses a tag that isn't exactly v + Cargo.toml's release version, so a pre-release tag
+#   (v0.6.0-pre.1) builds nothing and reaches no GitHub release, store, Docker image or package.
 name: Release
 
 on:
@@ -26,7 +32,20 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  version:
+    # Cargo.toml's version and Cargo.lock agree; on a tag, the tag is v + that version and not a
+    # pre-release. Every other job waits for it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: One version, and never a pre-release tag
+        run: python3 tools/release/version.py check
+
   geo:
+    needs: version
     # Where a download's server is (#140): this month's IP-to-country table (DB-IP's IP to Country
     # Lite, CC BY 4.0) for every build. A failed download keeps the committed one, with a warning.
     runs-on: ubuntu-latest
@@ -105,12 +124,9 @@ jobs:
           key: release-${{ runner.os }}-${{ matrix.target }}-cargo-${{ hashFiles('Cargo.lock') }}
           restore-keys: release-${{ runner.os }}-${{ matrix.target }}-cargo-
 
-      - name: Tag matches Cargo.toml
+      - name: Tag matches Cargo.toml, and is a release's
         if: startsWith(github.ref, 'refs/tags/')
-        shell: pwsh
-        run: |
-          $v = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
-          if ("v$v" -ne "${{ github.ref_name }}") { throw "tag ${{ github.ref_name }} but Cargo.toml says $v" }
+        run: python tools/release/version.py check
 
       # BoringSSL, under the browser-like connection (#668, crates/engine/src/browserlike.rs), and
       # AWS-LC are built with NASM for x64 and 32-bit Windows; the runner has CMake and LLVM's
@@ -172,7 +188,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }} # downloads the build's helpers signed in (fetch_release.py)
         run: |
-          $v = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
+          $v = python tools/release/version.py get
           $exes = "misterdownloadmanager", "misterdownloadmanager-nmhost", "misterdownloadmanager-cli", "misterdownloadmanager-mcp" |
             ForEach-Object { "target/${{ matrix.target }}/release/$_.exe" }
           python tools/installer/symbols.py windows-${{ matrix.arch }} $v target/dist @exes
@@ -184,7 +200,95 @@ jobs:
           name: ${{ matrix.arch == 'x64' && 'windows' || format('windows-{0}', matrix.arch) }}
           path: target/dist/*
 
+  windows7:
+    # Windows 7 SP1's build (docs/windows-7.md): Rust's win7 targets with the pinned nightly and
+    # its rust-src (tools/win7/toolchain.txt, -Zbuild-std through tools/win7/cargo.ps1), without
+    # the browser-like connection. build.ps1 -Windows7 checks that Windows 7 has every function
+    # its programs import (tools/win7/imports.py); GitHub has no Windows 7 runner, so the tests and
+    # the smoke test run them on the runner's newer Windows. Files named "win7" and the processor
+    # (setup-win7-x64.exe...), which only Windows 7 copies update to. A failed build leaves its
+    # files out of the release, as another processor's does. Its cache holds cargo's downloads only:
+    # each target's build would push the others' caches out of the repository's 10 GB.
+    name: windows7-${{ matrix.arch }}
+    needs: geo
+    # As the Windows job's.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-win7-windows-msvc
+          - arch: x86
+            target: i686-win7-windows-msvc
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: geo-data
+          path: crates/geo/data
+
+      - name: Toolchain (the pinned nightly and its rust-src)
+        shell: pwsh
+        run: |
+          $toolchain = (Get-Content tools/win7/toolchain.txt -TotalCount 1).Trim()
+          rustup toolchain install $toolchain --profile minimal --component rust-src
+          if ($LASTEXITCODE) { throw "rustup failed" }
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: release-${{ runner.os }}-win7-cargo-registry-${{ hashFiles('Cargo.lock') }}
+          restore-keys: release-${{ runner.os }}-win7-cargo-registry-
+
+      # AWS-LC (rustls's) is built with NASM, as in the Windows job.
+      - name: NASM
+        # nasm.us at a pinned SHA256, Chocolatey's feed only if that download fails.
+        uses: ./.github/actions/nasm
+
+      - name: Tests
+        shell: pwsh
+        run: ./tools/win7/cargo.ps1 -Arch ${{ matrix.arch }} test --workspace --no-default-features --features mdm-crash/native-symbols
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+
+      # Builds, checks every import against Windows 7's (tools/win7/imports.py), then packs.
+      - name: Installer and portable zip
+        shell: pwsh
+        run: ./tools/installer/build.ps1 -Arch ${{ matrix.arch }} -Windows7
+
+      - name: Smoke test
+        run: python tools/installer/smoke.py target/${{ matrix.target }}/release ${{ matrix.arch }}
+
+      - name: Symbols
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }} # downloads the build's helpers signed in (fetch_release.py)
+        run: |
+          $v = python tools/release/version.py get
+          $exes = "misterdownloadmanager", "misterdownloadmanager-nmhost", "misterdownloadmanager-cli", "misterdownloadmanager-mcp" |
+            ForEach-Object { "target/${{ matrix.target }}/release/$_.exe" }
+          python tools/installer/symbols.py windows-win7-${{ matrix.arch }} $v target/dist @exes
+          if ($LASTEXITCODE) { throw "symbols failed" }
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows7-${{ matrix.arch }}
+          path: target/dist/*
+
   extension:
+    needs: version
     # The extension as its own download for the Chromium browsers that can't use the Chrome Web
     # Store (unzip, then load the folder unpacked). Firefox's isn't one (#1613): an unsigned .xpi
     # lasts in Firefox only until it restarts, so Firefox gets it from addons.mozilla.org, and the
@@ -218,7 +322,7 @@ jobs:
         run: |
           ./tools/extension/pack.ps1
           node tools/extension/check-pack.mjs
-          $v = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
+          $v = python3 tools/release/version.py get
           New-Item -ItemType Directory -Force target/dist | Out-Null
           Copy-Item target/extension/mdm-chromium.zip "target/dist/MisterDownloadManager-$v-extension-chromium.zip"
           # For the Chrome Web Store (the next step, or its dashboard by hand): kept with the
@@ -395,6 +499,12 @@ jobs:
           name: macos
           path: target/dist/*
 
+  ffmpeg:
+    # MDM's own ffmpeg (#2316): x64, ARM64 and 32-bit Windows' zips, each tested on its own
+    # Windows. A failed build or test leaves them out, and the list names BtbN's builds only.
+    needs: version
+    uses: ./.github/workflows/ffmpeg.yml
+
   publish:
     permissions:
       contents: write # the release
@@ -408,7 +518,10 @@ jobs:
     if: >-
       always() && startsWith(github.ref, 'refs/tags/') && needs.windows.result != 'cancelled' &&
       needs.extension.result == 'success'
-    needs: [windows, extension, linux, macos]
+    # Windows 7's build (windows7) as another processor's: publish waits for it to finish (or time
+    # out, 90 minutes), and its failure doesn't stop the release (always() above): its files are in
+    # the release when it built.
+    needs: [windows, windows7, extension, linux, macos, ffmpeg]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -428,16 +541,28 @@ jobs:
         with:
           subject-path: dist/MisterDownloadManager-*
 
+      # Again, right before publishing: never a pre-release, never a tag Cargo.toml doesn't say.
+      - name: A release's tag
+        run: python3 tools/release/version.py check
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           MDM_RELEASE_KEY: ${{ secrets.MDM_RELEASE_KEY }}
+          FFMPEG_RESULT: ${{ needs.ffmpeg.result }}
         shell: pwsh
         run: |
           # The release waits for x64 Windows (the names every copy before had): its files or none.
           $v = "${{ github.ref_name }}".TrimStart("v")
           foreach ($f in "setup.exe", "portable.zip", "x64.zip") {
             if (-not (Test-Path "dist/MisterDownloadManager-$v-$f")) { throw "x64 Windows' $f isn't there: no release" }
+          }
+          # MDM's own ffmpeg (ffmpeg.yml): its test media is no release file, and its zips are only
+          # when every one of them was built and passed its tests.
+          Remove-Item dist/ffmpeg-test-media.tar -ErrorAction SilentlyContinue
+          if ($env:FFMPEG_RESULT -ne "success") {
+            Write-Warning "MDM's own ffmpeg wasn't built or tested ($env:FFMPEG_RESULT): the list names BtbN's builds only."
+            Remove-Item dist/mdm-ffmpeg-*.zip -ErrorAction SilentlyContinue
           }
           # One SHA256SUMS.txt for every file (each build wrote its own).
           Remove-Item dist/SHA256SUMS*.txt -ErrorAction SilentlyContinue
@@ -462,6 +587,13 @@ jobs:
             # its latest release and installs only a build it names (crates/tools/src/ffmpeg.rs).
             # Beside SHA256SUMS.txt, not in it: a newer list signed between releases replaces it.
             Copy-Item tools/release/ffmpeg-builds.txt dist/ffmpeg-builds.txt
+            # MDM's own builds, published with this release, named first (`own` lines; an MDM from
+            # before them keeps taking BtbN's `build` lines).
+            if (Test-Path dist/mdm-ffmpeg-*.zip) {
+              python3 tools/release/ffmpeg_list.py own --dist dist --tag "${{ github.ref_name }}" `
+                --repo "${{ github.repository }}" --list dist/ffmpeg-builds.txt
+              if ($LASTEXITCODE) { throw "naming MDM's own ffmpeg in ffmpeg-builds.txt failed" }
+            }
             gpg --batch --yes --detach-sign --local-user 5826D399249DE856EA087D802E293C28E8A69D74 `
               --output dist/ffmpeg-builds.txt.sig dist/ffmpeg-builds.txt
             if ($LASTEXITCODE) { throw "signing ffmpeg-builds.txt failed" }
@@ -532,6 +664,7 @@ jobs:
       - name: Image tags
         id: tags
         run: |
+          python3 tools/release/version.py check
           ref="${GITHUB_REF_NAME#v}"
           repo="${GITHUB_REPOSITORY,,}"
           echo "tags=ghcr.io/${repo}:latest,ghcr.io/${repo}:${GITHUB_REF_NAME},ghcr.io/${repo}:${ref}" >> "$GITHUB_OUTPUT"

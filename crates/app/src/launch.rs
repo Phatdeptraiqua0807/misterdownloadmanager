@@ -38,8 +38,54 @@ pub fn run_detached_with_fallback(
 /// and Linux, until it exits on macOS).
 pub fn open(target: impl AsRef<OsStr>) {
     let target = target.as_ref().to_owned();
+    if crate::hands_off() {
+        tracing::info!(
+            "open (off-screen or a test, not opened): {}",
+            target.to_string_lossy()
+        );
+        return;
+    }
     spawn("launch", move || {
-        let _ = open::that_detached(&target);
+        // Android: an address to its browser, a folder to its Downloads, a file to its app.
+        #[cfg(target_os = "android")]
+        {
+            let t = target.to_string_lossy();
+            let kind = if t.contains("://") {
+                "url"
+            } else if std::path::Path::new(&target).is_dir() {
+                "folder"
+            } else {
+                "view"
+            };
+            if let Err(e) = crate::android::open_with_system(kind, &t) {
+                tracing::warn!("open {t}: {e}");
+            }
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = open::that_detached(&target);
+        }
+    });
+}
+
+/// Make `dir` when it isn't there yet and open it in the file manager, on a thread of its own:
+/// `create_dir_all` on a sleeping drive or a network share that doesn't answer waits for the disk
+/// (#743, #1170), as the launcher itself can.
+pub fn open_folder(dir: std::path::PathBuf) {
+    open_folder_with(dir, |d| {
+        if !crate::hands_off() {
+            let _ = open::that_detached(d);
+        }
+    });
+}
+
+fn open_folder_with(
+    dir: std::path::PathBuf,
+    launch: impl FnOnce(&std::path::Path) + Send + 'static,
+) {
+    spawn("launch", move || {
+        let _ = std::fs::create_dir_all(&dir);
+        launch(&dir);
     });
 }
 
@@ -47,8 +93,8 @@ pub fn open(target: impl AsRef<OsStr>) {
 /// Never in an off-screen test run (MDM_OFFSCREEN), whose clicks come from scripts, not from a
 /// person at the browser: its log says what would have opened.
 pub fn open_page(url: &str) {
-    if crate::offscreen() {
-        tracing::info!("open in the browser (off-screen, not opened): {url}");
+    if crate::hands_off() {
+        tracing::info!("open in the browser (off-screen or a test, not opened): {url}");
     } else {
         open(url);
     }
@@ -576,5 +622,26 @@ mod asked_tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(asked.get(&"x".into(), long, NO_WAIT, None, slow), Some(1));
+    }
+
+    #[test]
+    fn open_folder_makes_the_folder_beside_the_caller() {
+        let root = tempfile::tempdir().unwrap();
+        let nested = root.path().join("category").join("sub");
+        let gate = Arc::new(Mutex::new(()));
+        let held = gate.lock().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let start = Instant::now();
+        open_folder_with(nested.clone(), {
+            let gate = gate.clone();
+            move |d| {
+                drop(gate.lock().unwrap());
+                let _ = tx.send(d.is_dir());
+            }
+        });
+        assert!(start.elapsed() < Duration::from_millis(500));
+        drop(held);
+        assert_eq!(rx.recv_timeout(STUCK), Ok(true));
+        assert!(nested.is_dir());
     }
 }

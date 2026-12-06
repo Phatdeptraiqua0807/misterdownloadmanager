@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT45.5S">
+  <Period>
+    <AdaptationSet contentType="video" mimeType="video/webm">
+      <Representation id="248" bandwidth="1800000" width="1920" height="1080" frameRate="60" codecs="vp9">
+        <SegmentTemplate initialization="init-248.webm" media="seg-248-$Number$.webm" duration="4" timescale="1"/>
+      </Representation>
+      <Representation id="244" bandwidth="900000" width="854" height="480" frameRate="30" codecs="vp9">
+        <SegmentTemplate initialization="init-244.webm" media="seg-244-$Number$.webm" duration="4" timescale="1"/>
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet contentType="audio" mimeType="audio/webm" lang="en">
+      <Representation id="251" bandwidth="160000" codecs="opus">
+        <SegmentTemplate initialization="init-251.webm" media="seg-251-$Number$.webm" duration="4" timescale="1"/>
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet contentType="audio" mimeType="audio/mp4" lang="en">
+      <Representation id="140" bandwidth="128000" codecs="mp4a.40.2">
+        <SegmentTemplate initialization="init-140.m4a" media="seg-140-$Number$.m4a" duration="4" timescale="1"/>
+      </Representation>
+    </AdaptationSet>
+  </Period>
+</MPD>

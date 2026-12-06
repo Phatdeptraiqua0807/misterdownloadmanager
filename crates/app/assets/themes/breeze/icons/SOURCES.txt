@@ -25,6 +25,8 @@ Which icon each need is (and the stand-ins, where Breeze has no icon of that mea
   tb-scheduler: appointment-new
   tb-start-queue: kt-start-all
   tb-stop-queue: kt-stop-all
+  tb-preview: MDM's own (below)
+  tb-delete-missing: MDM's own (below)
   cat-all: folder
   cat-compressed: package-x-generic
   cat-documents: x-office-document
@@ -70,4 +72,7 @@ MDM's own, drawn for MDM in Breeze's flat style (GPL-3.0-or-later, as MDM), at 1
 48 pixels: ft-pdf (a page with "PDF" letters, ft-pdf.png), instead of Breeze's application-pdf,
 whose mark recalls a brand's, and ui-to-tray (a window going down to the notification area,
 where Breeze has no icon of that meaning), a one-colour picture (ui-to-tray-symbolic.png) drawn
-in the theme's text colour. Either can be swapped for another file of the same name.
+in the theme's text colour; tb-preview (a window with a preview pane; mirrored where the pane is
+on the left) and tb-delete-missing (a page in dashes and a red cross: Delete the entries whose
+file is gone, #2574), one-colour drawings (<need>-symbolic.svg, its red kept) on its 16- and
+22-pixel grids. Any can be swapped for another file of the same name.

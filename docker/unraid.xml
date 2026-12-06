@@ -19,4 +19,5 @@
   <Config Name="Downloads" Target="/downloads" Default="/mnt/user/downloads" Mode="rw" Description="Where downloads land (a folder per category inside)." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/downloads</Config>
   <Config Name="Page address" Target="MDM_REMOTE_URL" Default="" Mode="" Description="The address you open the page with, such as https://192.168.1.10:8463/ (shown with the pairing code)." Type="Variable" Display="always" Required="false" Mask="false"></Config>
   <Config Name="Server names" Target="MDM_REMOTE_HOSTS" Default="tower.local" Mode="" Description="Names besides the address the page may be opened by, separated by commas." Type="Variable" Display="advanced" Required="false" Mask="false">tower.local</Config>
+  <Config Name="Categories" Target="MDM_CATEGORIES" Default="" Mode="" Description="Custom categories, separated by commas (Name, Name:EXT1 EXT2, or Name:EXT1:/dir)." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
 </Container>

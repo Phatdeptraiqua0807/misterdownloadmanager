@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Najkompatibilnije"
   },
+  "video_choice_expired": {
+    "message": "Ovaj je odabir istekao. Ponovno odaberite kvalitetu."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Sakrij gumb za preuzimanje u načinu cijelog zaslona"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "Poslužitelj nije dostupan"
+  },
+  "video_subs": {
+    "message": "Podnaslovi"
+  },
+  "video_sub_none": {
+    "message": "Ništa"
   }
 }

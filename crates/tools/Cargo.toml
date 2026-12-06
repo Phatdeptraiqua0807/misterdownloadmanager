@@ -18,6 +18,8 @@ hex.workspace = true
 mdm-engine.workspace = true
 mdm-ipc.workspace = true
 reqwest.workspace = true
+# The system's trusted roots, written for yt-dlp where its Python can't read them (#2330).
+rustls-native-certs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

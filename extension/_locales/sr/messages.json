@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Најкомпатибилније"
   },
+  "video_choice_expired": {
+    "message": "Овај избор је истекао. Поново изаберите квалитет."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Сакриј дугме за преузимање у режиму целог екрана"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "Сервер није доступан"
+  },
+  "video_subs": {
+    "message": "Титлови"
+  },
+  "video_sub_none": {
+    "message": "Ниједан"
   }
 }

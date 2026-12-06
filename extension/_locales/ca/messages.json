@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Més compatible"
   },
+  "video_choice_expired": {
+    "message": "Aquesta opció ha caducat. Tria una qualitat de nou."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Amaga el botó de baixada en pantalla completa"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "No s'ha pogut contactar amb el servidor"
+  },
+  "video_subs": {
+    "message": "Subtítols"
+  },
+  "video_sub_none": {
+    "message": "Cap"
   }
 }

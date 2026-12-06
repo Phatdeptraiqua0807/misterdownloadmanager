@@ -1,0 +1,19 @@
+Google's "Get it on Google Play" badge, one per site language, as Google publishes it, unchanged
+(not cropped, recoloured or re-encoded): https://play.google.com/intl/en_us/badges/ (which leads to
+Google's Partner Marketing Hub), each file from
+https://play.google.com/intl/en_us/badges/static/images/badges/<code>_badge_web_generic.png,
+downloaded 2026-12-05, 646 x 250 px PNG. Saved here under the site's language code:
+
+  en, es, pt-br, pt, fr, de, ru, ar, ja, ko, tr, it, id, vi, hi, fa, pl, nl, th, bn   <code> = the same
+  zh-hans                                                                              <code> = zh-cn
+  uk                                                                                   <code> = ua
+
+Two layouts come from Google: en, ar, fa and bn have 41 px of empty margin round a 564 x 168 badge
+("play-pad" in build.py), the others fill the width with a 646 x 192 badge ("play-full").
+styles.css sizes each by the badge itself, not the file, so every language's badge is the same
+height on the page, at least Google's minimum (28 px), with a quarter of its height clear round it
+(Google's rules for the badge).
+
+Google Play and the Google Play logo are trademarks of Google LLC. Used only to point at the app's
+Google Play listing (build.py PLAY_LISTING; until it is public, the Android page's "stay tuned"
+section, with "Coming soon" beside the badge, never on it).

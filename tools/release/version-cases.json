@@ -1,0 +1,45 @@
+{
+  "_": "The one definition of MDM's version forms (tools/release/version.py, crates/version, extension/background.js displayVersion), checked by each one's tests. The source is Cargo.toml's [workspace.package] version: X.Y.Z for a release, X.Y.Z-pre.N for main between releases. RELEASING.md says how it changes.",
+  "rows": [
+    {"v": "0.5.2", "display": "0.5.2", "base": "0.5.2", "pre": null, "tag": "v0.5.2", "win4": "0.5.2.0", "apple": "0.5.2", "deb": "0.5.2", "rpm": "0.5.2", "addon": "0.5.2", "addon_name": null},
+    {"v": "0.6.0-pre.1", "display": "0.6.0-pre.1", "base": "0.6.0", "pre": 1, "tag": "v0.6.0-pre.1", "win4": "0.5.65535.1", "apple": "0.6.0", "deb": "0.6.0~pre.1", "rpm": "0.6.0~pre.1", "addon": "0.5.65535.1", "addon_name": "0.6.0-pre.1"},
+    {"v": "0.6.0-pre.12", "display": "0.6.0-pre.12", "base": "0.6.0", "pre": 12, "tag": "v0.6.0-pre.12", "win4": "0.5.65535.12", "apple": "0.6.0", "deb": "0.6.0~pre.12", "rpm": "0.6.0~pre.12", "addon": "0.5.65535.12", "addon_name": "0.6.0-pre.12"},
+    {"v": "0.6.0", "display": "0.6.0", "base": "0.6.0", "pre": null, "tag": "v0.6.0", "win4": "0.6.0.0", "apple": "0.6.0", "deb": "0.6.0", "rpm": "0.6.0", "addon": "0.6.0", "addon_name": null},
+    {"v": "0.6.1-pre.1", "display": "0.6.1-pre.1", "base": "0.6.1", "pre": 1, "tag": "v0.6.1-pre.1", "win4": "0.6.0.1", "apple": "0.6.1", "deb": "0.6.1~pre.1", "rpm": "0.6.1~pre.1", "addon": "0.6.0.1", "addon_name": "0.6.1-pre.1"},
+    {"v": "0.7.0-pre.3", "display": "0.7.0-pre.3", "base": "0.7.0", "pre": 3, "tag": "v0.7.0-pre.3", "win4": "0.6.65535.3", "apple": "0.7.0", "deb": "0.7.0~pre.3", "rpm": "0.7.0~pre.3", "addon": "0.6.65535.3", "addon_name": "0.7.0-pre.3"},
+    {"v": "1.0.0-pre.2", "display": "1.0.0-pre.2", "base": "1.0.0", "pre": 2, "tag": "v1.0.0-pre.2", "win4": "0.65535.65535.2", "apple": "1.0.0", "deb": "1.0.0~pre.2", "rpm": "1.0.0~pre.2", "addon": "0.65535.65535.2", "addon_name": "1.0.0-pre.2"},
+    {"v": "1.0.0", "display": "1.0.0", "base": "1.0.0", "pre": null, "tag": "v1.0.0", "win4": "1.0.0.0", "apple": "1.0.0", "deb": "1.0.0", "rpm": "1.0.0", "addon": "1.0.0", "addon_name": null},
+    {"v": "0.0.1-pre.1", "display": "0.0.1-pre.1", "base": "0.0.1", "pre": 1, "tag": "v0.0.1-pre.1", "win4": "0.0.0.1", "apple": "0.0.1", "deb": "0.0.1~pre.1", "rpm": "0.0.1~pre.1", "addon": "0.0.0.1", "addon_name": "0.0.1-pre.1"},
+    {"v": "9999.9999.9999-pre.9999", "display": "9999.9999.9999-pre.9999", "base": "9999.9999.9999", "pre": 9999, "tag": "v9999.9999.9999-pre.9999", "win4": "9999.9999.9998.9999", "apple": "9999.9999.9999", "deb": "9999.9999.9999~pre.9999", "rpm": "9999.9999.9999~pre.9999", "addon": "9999.9999.9998.9999", "addon_name": "9999.9999.9999-pre.9999"}
+  ],
+  "_order": "Each list is in strictly increasing order by every form: display (SemVer), win4 and addon (numbers part by part), deb (dpkg) and rpm (rpmvercmp).",
+  "order": [
+    ["0.0.1-pre.1", "0.0.1", "0.5.2", "0.6.0-pre.1", "0.6.0-pre.2", "0.6.0-pre.10", "0.6.0-pre.12", "0.6.0", "0.6.1-pre.1", "0.6.1-pre.2", "0.6.1", "0.6.2", "0.7.0-pre.3", "0.7.0", "0.10.0-pre.1", "0.10.0", "1.0.0-pre.2", "1.0.0", "1.0.1-pre.1", "1.0.1", "9999.9999.9999-pre.9999", "9999.9999.9999"]
+  ],
+  "_invalid": "Not a version Cargo.toml may carry (the format has no other suffix, no build metadata, numbers of at most four digits without leading zeros; 0.0.0 has no pre-release, it has nothing before it).",
+  "invalid": ["", "0.6", "0.6.0.0", "v0.6.0", " 0.6.0", "0.6.0 ", "06.0.0", "0.06.0", "0.6.00", "10000.0.0", "0.6.0-pre", "0.6.0-pre.0", "0.6.0-pre.01", "0.6.0-pre.10000", "0.6.0-pre.1.1", "0.6.0-rc.1", "0.6.0-PRE.1", "0.6.0~pre.1", "0.6.0-pre.1+x", "0.6.0+build", "0.0.0-pre.1", "-1.0.0", "1.0.0-", "a.b.c"],
+  "_newer": "newer(a, b): a is a later version than b. It takes any tag a release feed may name (SemVer's pre-release rules: numbers numerically, words by ASCII, fewer parts first; two numbers are three with a zero).",
+  "newer": [
+    ["0.2.0", "0.1.0", true],
+    ["0.10.0", "0.9.9", true],
+    ["1.0", "0.9.9", true],
+    ["1.0.0", "1.0.0-rc.1", true],
+    ["0.1.0", "0.1.0", false],
+    ["0.1.0-beta", "0.1.0", false],
+    ["0.0.9", "0.1.0", false],
+    ["0.6.0", "0.6.0-pre.1", true],
+    ["0.6.0-pre.1", "0.6.0", false],
+    ["0.6.0-pre.1", "0.5.2", true],
+    ["0.5.2", "0.6.0-pre.1", false],
+    ["0.6.0-pre.2", "0.6.0-pre.1", true],
+    ["0.6.0-pre.10", "0.6.0-pre.2", true],
+    ["0.6.0-pre.1", "0.6.0-pre.1", false],
+    ["0.6.0-pre.1", "0.6.0-pre", true],
+    ["0.6.0-pre", "0.6.0-pre.1", false],
+    ["0.6.0-rc.1", "0.6.0-pre.9", true],
+    ["0.6.0-pre.1", "0.6.0-rc.1", false],
+    ["0.6.1-pre.1", "0.6.0", true],
+    ["1.0", "1.0.0", false],
+    ["1.0.0", "1.0", false]
+  ]
+}

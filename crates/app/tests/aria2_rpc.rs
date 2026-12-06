@@ -1,0 +1,384 @@
+//! The aria2 RPC (#2171) end to end: the real app, headless, with its own data and download
+//! folders, its aria2 RPC on a free port of 127.0.0.1 (it listens nowhere else: a test copy is
+//! held to 127.0.0.1, `MDM_LOOPBACK_ONLY`), downloads from the lab server (127.0.0.1 too), driven
+//! with plain JSON-RPC over HTTP and a WebSocket as aria2's programs drive aria2: add, see it
+//! finish, pause, unpause, remove, results cleared, a paused add kept with its GID across a
+//! restart.
+
+use std::path::Path;
+use std::process::{Child, Command};
+use std::time::{Duration, Instant};
+
+use futures::{SinkExt, StreamExt};
+use mdm_labserver::{Config, Faults, LabServer};
+use serde_json::{Value, json};
+use tokio_tungstenite::tungstenite::Message;
+
+const APP: &str = env!("CARGO_BIN_EXE_misterdownloadmanager");
+const SECRET: &str = "integration-test-secret";
+
+/// A port free a moment ago on 127.0.0.1.
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+/// The app, headless, on `data` and `downloads`, its aria2 RPC on `port`.
+fn launch(data: &Path, downloads: &Path, port: u16) -> Child {
+    Command::new(APP)
+        .args(["--headless", "--data"])
+        .arg(data)
+        .arg("--downloads")
+        .arg(downloads)
+        .env("MDM_DATA_DIR", data)
+        .env("MDM_REMOTE", "off")
+        .env("MDM_LOOPBACK_ONLY", "1")
+        .env("MDM_OFFSCREEN", "1")
+        .env("MDM_ARIA2", "on")
+        .env("MDM_ARIA2_PORT", port.to_string())
+        .env("MDM_ARIA2_SECRET", SECRET)
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap()
+}
+
+/// Save and quit (`/exit`, as the installer does), and wait for it.
+fn quit(mut app: Child, data: &Path) {
+    let _ = Command::new(APP)
+        .arg("/exit")
+        .env("MDM_DATA_DIR", data)
+        .env("MDM_OFFSCREEN", "1")
+        .status();
+    let until = Instant::now() + Duration::from_secs(30);
+    while app.try_wait().unwrap().is_none() {
+        if Instant::now() > until {
+            let _ = app.kill();
+            panic!("the app didn't quit");
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+struct Rpc {
+    url: String,
+    http: reqwest::Client,
+}
+
+impl Rpc {
+    async fn call(&self, method: &str, params: Value) -> Value {
+        let mut p = vec![json!(format!("token:{SECRET}"))];
+        if let Value::Array(a) = params {
+            p.extend(a);
+        }
+        let body = json!({"jsonrpc": "2.0", "id": "it", "method": method, "params": p});
+        let r: Value = self
+            .http
+            .post(&self.url)
+            .body(body.to_string())
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        r
+    }
+
+    async fn ok(&self, method: &str, params: Value) -> Value {
+        let r = self.call(method, params).await;
+        assert!(r.get("error").is_none(), "{method}: {r}");
+        r["result"].clone()
+    }
+
+    /// Until the app answers (it is starting), at most 60 s.
+    async fn ready(&self) {
+        let until = Instant::now() + Duration::from_secs(60);
+        loop {
+            if let Ok(r) = self.http.post(&self.url).body(
+                json!({"jsonrpc":"2.0","id":1,"method":"aria2.getVersion","params":[format!("token:{SECRET}")]}).to_string(),
+            ).send().await
+                && let Ok(v) = r.json::<Value>().await
+                && v["result"].is_object()
+            {
+                return;
+            }
+            assert!(Instant::now() < until, "the aria2 RPC never answered");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
+
+    /// `gid`'s status, until `want` (at most `wait`).
+    async fn status_until(&self, gid: &str, want: &str, wait: Duration) -> Value {
+        let until = Instant::now() + wait;
+        loop {
+            let s = self.call("aria2.tellStatus", json!([gid])).await;
+            if s["result"]["status"] == want {
+                return s["result"].clone();
+            }
+            assert!(Instant::now() < until, "{gid} never {want}: {s}");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
+}
+
+type Socket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+/// The notifications the WebSocket sent so far, waited for until `method` about `gid` came.
+async fn told(ws: &mut Socket, seen: &mut Vec<(String, String)>, method: &str, gid: &str) {
+    let until = Instant::now() + Duration::from_secs(60);
+    while !seen.iter().any(|(m, g)| m == method && g == gid) {
+        assert!(Instant::now() < until, "no {method} for {gid}: {seen:?}");
+        if let Ok(Some(Ok(Message::Text(t)))) =
+            tokio::time::timeout(Duration::from_secs(2), ws.next()).await
+        {
+            let v: Value = serde_json::from_str(t.as_str()).unwrap();
+            if let (Some(m), Some(g)) = (v["method"].as_str(), v["params"][0]["gid"].as_str()) {
+                seen.push((m.to_owned(), g.to_owned()));
+            }
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn aria2_programs_drive_mdm() {
+    let lab = LabServer::start(Config {
+        faults: Faults::parse("").unwrap(),
+        ..Config::default()
+    })
+    .await
+    .unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let downloads = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let app = launch(data.path(), downloads.path(), port);
+    let rpc = Rpc {
+        url: format!("http://127.0.0.1:{port}/jsonrpc"),
+        http: reqwest::Client::new(),
+    };
+    rpc.ready().await;
+    // It listens on 127.0.0.1 only.
+    let opts = rpc.ok("aria2.getGlobalOption", json!([])).await;
+    assert_eq!(opts["rpc-listen-all"], "false", "{opts}");
+
+    let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://127.0.0.1:{port}/jsonrpc"))
+        .await
+        .unwrap();
+    let mut seen = Vec::new();
+    // The WebSocket answers calls as HTTP does.
+    ws.send(Message::text(
+        json!({"jsonrpc":"2.0","id":"w","method":"aria2.getGlobalStat","params":[format!("token:{SECRET}")]})
+            .to_string(),
+    ))
+    .await
+    .unwrap();
+    loop {
+        let Some(Ok(Message::Text(t))) = ws.next().await else {
+            panic!("the WebSocket closed");
+        };
+        let v: Value = serde_json::from_str(t.as_str()).unwrap();
+        if v["id"] == "w" {
+            assert!(v["result"]["numActive"].is_string(), "{v}");
+            break;
+        }
+    }
+
+    // A small file, named and placed by the program.
+    let folder = downloads.path().join("from-aria2");
+    let gid = rpc
+        .ok(
+            "aria2.addUri",
+            json!([[lab.url("/gen/3M?seed=7")], {"dir": folder.to_string_lossy(), "out": "first.bin", "split": "4"}]),
+        )
+        .await;
+    let gid = gid.as_str().unwrap().to_owned();
+    told(&mut ws, &mut seen, "aria2.onDownloadComplete", &gid).await;
+    let s = rpc
+        .status_until(&gid, "complete", Duration::from_secs(60))
+        .await;
+    assert_eq!(s["totalLength"], (3u64 << 20).to_string());
+    assert_eq!(s["completedLength"], (3u64 << 20).to_string());
+    assert_eq!(s["errorCode"], "0");
+    let file = folder.join("first.bin");
+    assert_eq!(std::fs::metadata(&file).unwrap().len(), 3 << 20);
+    assert_eq!(
+        Path::new(s["files"][0]["path"].as_str().unwrap()),
+        file.as_path()
+    );
+    let o = rpc.ok("aria2.getOption", json!([gid])).await;
+    assert_eq!(o["split"], "4", "{o}");
+
+    // A slow one: paused, unpaused, removed.
+    let slow = rpc
+        .ok(
+            "aria2.addUri",
+            json!([[lab.url("/gen/40M?seed=8&rate=300000")], {"out": "slow.bin"}]),
+        )
+        .await;
+    let slow = slow.as_str().unwrap().to_owned();
+    told(&mut ws, &mut seen, "aria2.onDownloadStart", &slow).await;
+    let active = rpc.ok("aria2.tellActive", json!([["gid", "status"]])).await;
+    assert!(
+        active.as_array().unwrap().iter().any(|r| r["gid"] == slow),
+        "{active}"
+    );
+    assert_eq!(rpc.ok("aria2.pause", json!([slow])).await, slow);
+    rpc.status_until(&slow, "paused", Duration::from_secs(20))
+        .await;
+    told(&mut ws, &mut seen, "aria2.onDownloadPause", &slow).await;
+    let waiting = rpc.ok("aria2.tellWaiting", json!([0, 100, ["gid"]])).await;
+    assert!(
+        waiting.as_array().unwrap().iter().any(|r| r["gid"] == slow),
+        "{waiting}"
+    );
+    assert_eq!(rpc.ok("aria2.unpause", json!([slow])).await, slow);
+    rpc.status_until(&slow, "active", Duration::from_secs(20))
+        .await;
+    assert_eq!(rpc.ok("aria2.remove", json!([slow])).await, slow);
+    rpc.status_until(&slow, "removed", Duration::from_secs(20))
+        .await;
+    told(&mut ws, &mut seen, "aria2.onDownloadStop", &slow).await;
+    let stopped = rpc
+        .ok("aria2.tellStopped", json!([0, 100, ["gid", "status"]]))
+        .await;
+    assert!(
+        stopped
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["gid"] == slow && r["status"] == "removed")
+    );
+    assert_eq!(
+        rpc.ok("aria2.removeDownloadResult", json!([slow])).await,
+        "OK"
+    );
+    assert_eq!(
+        rpc.call("aria2.tellStatus", json!([slow])).await["error"]["code"],
+        1
+    );
+
+    // A paused add keeps its GID (the program's own) across a restart.
+    let kept = "0123456789abcdef";
+    rpc.ok(
+        "aria2.addUri",
+        json!([[lab.url("/gen/1M?seed=9")], {"pause": "true", "gid": kept, "out": "later.bin"}]),
+    )
+    .await;
+    rpc.status_until(kept, "paused", Duration::from_secs(10))
+        .await;
+    // Cleared results stay in MDM's list, and out of aria2's view.
+    assert_eq!(rpc.ok("aria2.purgeDownloadResult", json!([])).await, "OK");
+    assert_eq!(
+        rpc.call("aria2.tellStatus", json!([gid])).await["error"]["code"],
+        1
+    );
+    // A multicall, as AriaNg polls; the wrong secret in one of its calls.
+    let m = rpc.call("system.multicall", json!([])).await;
+    assert!(m.get("error").is_some());
+    let body = json!({"jsonrpc":"2.0","id":"m","method":"system.multicall","params":[[
+        {"methodName":"aria2.tellActive","params":[format!("token:{SECRET}")]},
+        {"methodName":"aria2.getGlobalStat","params":["token:nope"]},
+    ]]});
+    let m: Value = rpc
+        .http
+        .post(&rpc.url)
+        .body(body.to_string())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(m["result"][0][0].is_array(), "{m}");
+    assert_eq!(m["result"][1]["message"], "Unauthorized");
+    drop(ws);
+    quit(app, data.path());
+
+    let app = launch(data.path(), downloads.path(), port);
+    rpc.ready().await;
+    let s = rpc
+        .status_until(kept, "paused", Duration::from_secs(10))
+        .await;
+    assert!(
+        s["files"][0]["path"]
+            .as_str()
+            .unwrap()
+            .ends_with("later.bin"),
+        "{s}"
+    );
+    // Still out of view after the restart: its result was cleared.
+    assert_eq!(
+        rpc.call("aria2.tellStatus", json!([gid])).await["error"]["code"],
+        1
+    );
+    quit(app, data.path());
+    assert!(file.exists(), "a cleared result keeps its file");
+}
+
+/// Without `MDM_ARIA2_SECRET`, a headless run makes a secret and keeps it in the data folder's
+/// `aria2-secret`, readable by its user only, and says where it is: its output, often kept in a
+/// server's logs, never holds the secret itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_keeps_its_secret_out_of_its_output() {
+    let data = tempfile::tempdir().unwrap();
+    let downloads = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let app = Command::new(APP)
+        .args(["--headless", "--data"])
+        .arg(data.path())
+        .arg("--downloads")
+        .arg(downloads.path())
+        .env("MDM_DATA_DIR", data.path())
+        .env("MDM_REMOTE", "off")
+        .env("MDM_LOOPBACK_ONLY", "1")
+        .env("MDM_OFFSCREEN", "1")
+        .env("MDM_ARIA2", "on")
+        .env("MDM_ARIA2_PORT", port.to_string())
+        .env_remove("MDM_ARIA2_SECRET")
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let file = data.path().join("aria2-secret");
+    let until = Instant::now() + Duration::from_secs(60);
+    while !file.exists() {
+        assert!(Instant::now() < until, "no aria2-secret");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let secret = std::fs::read_to_string(&file).unwrap();
+    assert!(secret.len() >= 32, "a long secret");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+    // It works with that secret.
+    let http = reqwest::Client::new();
+    let url = format!("http://127.0.0.1:{port}/jsonrpc");
+    let until = Instant::now() + Duration::from_secs(60);
+    loop {
+        let body = json!({"jsonrpc":"2.0","id":1,"method":"aria2.getVersion","params":[format!("token:{secret}")]});
+        if let Ok(r) = http.post(&url).body(body.to_string()).send().await
+            && let Ok(v) = r.json::<Value>().await
+            && v["result"].is_object()
+        {
+            break;
+        }
+        assert!(Instant::now() < until, "the aria2 RPC never answered");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    let _ = Command::new(APP)
+        .arg("/exit")
+        .env("MDM_DATA_DIR", data.path())
+        .env("MDM_OFFSCREEN", "1")
+        .status();
+    let out = tokio::task::spawn_blocking(move || app.wait_with_output().unwrap())
+        .await
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("aria2-secret"), "{said}");
+    assert!(!said.contains(&secret), "the secret was printed");
+}

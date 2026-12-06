@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by tools/android/phone-tokens.py from phonekit.rs (its LIGHT and DARK
+     palettes, its sizes): the phone's design tokens for Android's own views. Don't edit
+     by hand. -->
+<resources>
+    <color name="mdm_surface">#0C1A33</color>
+    <color name="mdm_container_low">#0F1F3C</color>
+    <color name="mdm_container">#142646</color>
+    <color name="mdm_container_high">#1A2E52</color>
+    <color name="mdm_container_highest">#21375E</color>
+    <color name="mdm_on_surface">#EEF1F6</color>
+    <color name="mdm_on_surface_variant">#C3CAD6</color>
+    <color name="mdm_text_tertiary">#98A1B1</color>
+    <color name="mdm_outline">#8590A4</color>
+    <color name="mdm_outline_variant">#2A3D63</color>
+    <color name="mdm_primary">#8DB5FF</color>
+    <color name="mdm_on_primary">#0A2A63</color>
+    <color name="mdm_primary_container">#1D4590</color>
+    <color name="mdm_on_primary_container">#DAE5FF</color>
+    <color name="mdm_secondary_container">#253A63</color>
+    <color name="mdm_on_secondary_container">#D9E3F8</color>
+    <color name="mdm_go">#57CC5A</color>
+    <color name="mdm_on_go">#08200B</color>
+    <color name="mdm_success">#6BDB6E</color>
+    <color name="mdm_warning">#F2C46B</color>
+    <color name="mdm_error">#FFB4AB</color>
+    <color name="mdm_on_error">#690005</color>
+    <color name="mdm_error_container">#8C1D18</color>
+    <color name="mdm_on_error_container">#FFDAD6</color>
+    <color name="mdm_progress_track">#2A4270</color>
+    <color name="mdm_inverse">#E3E8F1</color>
+    <color name="mdm_on_inverse">#1A2236</color>
+    <color name="mdm_inverse_primary">#1957C2</color>
+    <color name="mdm_primary_text">#8DB5FF</color>
+</resources>

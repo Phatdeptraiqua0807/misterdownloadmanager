@@ -128,7 +128,9 @@ seed() {
            open-data-2026.csv:12M "ubuntu-26.04-desktop-amd64.iso:6G:?rate=64K"; do
     IFS=: read -r name size q <<<"$f"
     [ "$finished_only" = 1 ] && [ -n "$q" ] && continue
-    timeout 20 "$app" /d "$base/gen/$size/$name${q:-}" /p "$work/Downloads" /n >/dev/null 2>&1
+    # A demo .zip comes from /zipgen (a valid stored ZIP of that size), not /gen (random bytes): MDM tests every finished archive and would show the random one Damaged.
+    route=gen; case $name in *.zip) route=zipgen ;; esac
+    timeout 20 "$app" /d "$base/$route/$size/$name${q:-}" /p "$work/Downloads" /n >/dev/null 2>&1
   done
   # The finished ones' dialogs (Download complete) closed as they come, never the main window.
   for _ in $(seq 40); do

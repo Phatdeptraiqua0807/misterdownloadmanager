@@ -64,3 +64,9 @@ megabytes every few hours. When the limit is reached, downloads wait, and they c
 themselves when the period is over.
 
 [Download overnight](guide-download-overnight.md) walks through it step by step.
+
+<!--@coming 0.6.0-->
+
+## Reorder by dragging
+
+In the Scheduler, drag files to a new place in the running order, then **Apply**.

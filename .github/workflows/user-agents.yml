@@ -1,0 +1,305 @@
+# The browsers' User-Agent list a video look-up may ask with (data/user-agents.json, #2559),
+# rebuilt daily. Only User-Agents proven on real videos are published (tools/useragents/update.py,
+# its rules in tools/useragents/gate.py):
+#
+# 1. candidates: Chrome's and Firefox's current releases (their own feeds), plus the list's own;
+# 2. probe: in every environment MDM ships (the yt-dlp builds it runs: Windows', macOS', Linux's,
+#    and Android's zipapp under a plain Python with no curl_cffi), each test video of
+#    tools/useragents/videos.json is looked up as yt-dlp's own User-Agent (the baseline) and as
+#    each candidate, metadata only (`-J`), never a download; one environment at a time, a few
+#    seconds between look-ups;
+# 3. gate: a candidate is published when it passed every video each environment's baseline
+#    passed; at least two, or the list stays as it is;
+# 4. propose (main only): a changed list is pushed to a `user-agents/<day>` branch, and one
+#    tracking issue (label `user-agents`) gets the day's table and a compare link. A maintainer
+#    opens the pull request from that branch after checking it: this repository doesn't let
+#    Actions open pull requests, and main changes only through a reviewed one. A push by the
+#    workflow's token starts no CI itself (the file is data only); the pull request does.
+#    The same issue says when a human must look (a removed test video, too few User-Agents, too
+#    many environments that couldn't tell).
+name: User-Agent list
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: user-agents-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # yt-dlp's release the environments run, each file pinned by its SHA2-256SUMS line. The
+  # Android leg's zipapp is the one android/app/build.gradle.kts bundles (ytDlpVersion).
+  YTDLP_VERSION: "2026.11.23"
+
+jobs:
+  candidates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: The browsers' current User-Agents
+        run: python3 -I tools/useragents/update.py candidates --out "$RUNNER_TEMP/candidates.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidates
+          path: ${{ runner.temp }}/candidates.json
+          retention-days: 7
+
+  probe:
+    needs: candidates
+    strategy:
+      fail-fast: false
+      # One environment at a time: the sites see one look-up every few seconds, not four.
+      max-parallel: 1
+      matrix:
+        include:
+          - env: windows
+            os: windows-latest
+            asset: yt-dlp_win.zip
+            sha256: 824860984b96ca01de09f98f7bfd74ed7bbdce72a3340b51af8b9dc5ee037a5f
+            program: yt-dlp.exe
+            py: python
+          - env: macos
+            os: macos-latest
+            asset: yt-dlp_macos.zip
+            sha256: 43fc87fc581f64b48c366ce20b9cacb9c2949cc1ac4b9eca56fe25ac52dbb63b
+            program: yt-dlp_macos
+            py: python3
+          - env: linux
+            os: ubuntu-latest
+            asset: yt-dlp_linux
+            sha256: 249ddb058234276bc449b9cd9492aad9f133bda5923c61a9e39983ae114ef17d
+            program: yt-dlp_linux
+            py: python3
+          # The phone's yt-dlp and Python flavour on a Linux runner, not a phone: the zipapp the
+          # app bundles, run by a plain CPython 3.12 (the APK's) with no curl_cffi (the phone
+          # has none).
+          - env: android
+            os: ubuntu-24.04
+            asset: yt-dlp
+            sha256: e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256
+            program: yt-dlp
+            py: /usr/bin/python3
+            zipapp: true
+    name: probe (${{ matrix.env }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidates
+          path: ${{ runner.temp }}/in
+
+      - name: yt-dlp ${{ env.YTDLP_VERSION }} (${{ matrix.asset }}, checked)
+        env:
+          ASSET: ${{ matrix.asset }}
+          SUM: ${{ matrix.sha256 }}
+          PY: ${{ matrix.py }}
+        run: |
+          tmp="$RUNNER_TEMP"
+          if command -v cygpath >/dev/null; then tmp=$(cygpath -m "$RUNNER_TEMP"); fi
+          dir="$tmp/ytdlp"
+          mkdir -p "$dir"
+          curl -fsSL --retry 2 -o "$dir/$ASSET" \
+            "https://github.com/yt-dlp/yt-dlp/releases/download/$YTDLP_VERSION/$ASSET"
+          got=$("$PY" -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$dir/$ASSET")
+          if [ "$got" != "$SUM" ]; then
+            echo "yt-dlp checksum $got, expected $SUM" >&2
+            exit 1
+          fi
+          case "$ASSET" in
+            *.zip) unzip -q "$dir/$ASSET" -d "$dir" ;;
+            *) chmod +x "$dir/$ASSET" ;;
+          esac
+
+      - name: The phone's Python (3.12, no curl_cffi)
+        if: matrix.zipapp
+        env:
+          PY: ${{ matrix.py }}
+        run: |
+          "$PY" -I -c 'import sys; assert sys.version_info[:2] == (3, 12), sys.version; print(sys.version)'
+          if "$PY" -I -c 'import curl_cffi' 2>/dev/null; then
+            echo "this Python has curl_cffi; the phone's has none" >&2
+            exit 1
+          fi
+
+      - name: Look the test videos up
+        env:
+          ENV_NAME: ${{ matrix.env }}
+          PROGRAM: ${{ matrix.program }}
+          PY: ${{ matrix.py }}
+          ZIPAPP: ${{ matrix.zipapp }}
+        run: |
+          tmp="$RUNNER_TEMP"
+          if command -v cygpath >/dev/null; then tmp=$(cygpath -m "$RUNNER_TEMP"); fi
+          # MDM tells yt-dlp which JavaScript runtime to use (Node.js on a computer, QuickJS on a
+          # phone); here the runner's Node.js. It solves YouTube's page challenges; the requests'
+          # identity is the User-Agent under test.
+          python_arg=()
+          if [ "$ZIPAPP" = "true" ]; then python_arg=(--python "$PY"); fi
+          "$PY" -I tools/useragents/update.py probe --env "$ENV_NAME" \
+            --candidates "$tmp/in/candidates.json" \
+            --yt-dlp "$tmp/ytdlp/$PROGRAM" "${python_arg[@]}" --js-runtime node \
+            --out "$tmp/out/$ENV_NAME.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: results-${{ matrix.env }}
+          path: ${{ runner.temp }}/out/${{ matrix.env }}.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  gate:
+    needs: [candidates, probe]
+    # An environment that failed is one that gave no information; the gate still decides.
+    if: ${{ !cancelled() && needs.candidates.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.gate.outputs.changed }}
+      alert: ${{ steps.gate.outputs.alert }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidates
+          path: ${{ runner.temp }}/in
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: results-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/results
+
+      # What the gate keeps from day to day (a test video found removed, and since when).
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/state
+          key: user-agents-state-${{ github.run_id }}
+          restore-keys: user-agents-state-
+
+      - name: Decide what is published
+        id: gate
+        run: |
+          mkdir -p "$RUNNER_TEMP/proposal"
+          python3 -I tools/useragents/update.py gate \
+            --candidates "$RUNNER_TEMP/in/candidates.json" \
+            --results "$RUNNER_TEMP/results" \
+            --expect windows,macos,linux,android \
+            --state "$RUNNER_TEMP/state/state.json" \
+            --report "$RUNNER_TEMP/proposal/report.md" \
+            --alert "$RUNNER_TEMP/proposal/alert.md"
+          cat "$RUNNER_TEMP/proposal/report.md" >> "$GITHUB_STEP_SUMMARY"
+          cp data/user-agents.json "$RUNNER_TEMP/proposal/"
+          if git diff --quiet -- data/user-agents.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            { echo; echo '```diff'; git diff -- data/user-agents.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f "$RUNNER_TEMP/proposal/alert.md" ]; then
+            echo "alert=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "alert=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always()
+        with:
+          path: ${{ runner.temp }}/state
+          key: user-agents-state-${{ github.run_id }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proposal
+          path: ${{ runner.temp }}/proposal/
+          retention-days: 7
+
+  # Main's runs only: a run on another branch shows its table in the summary and writes nothing.
+  propose:
+    needs: gate
+    if: >-
+      github.ref == 'refs/heads/main'
+      && (needs.gate.outputs.changed == 'true' || needs.gate.outputs.alert == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # push the tested list's branch
+      issues: write # the tracking issue
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: proposal
+          path: ${{ runner.temp }}/proposal
+
+      - name: Push the tested list, tell the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CHANGED: ${{ needs.gate.outputs.changed }}
+          ALERT: ${{ needs.gate.outputs.alert }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          day=$(date -u +%F)
+          body="$RUNNER_TEMP/body.md"
+          : > "$body"
+          if [ "$CHANGED" = "true" ]; then
+            branch="user-agents/$day"
+            cp "$RUNNER_TEMP/proposal/user-agents.json" data/user-agents.json
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git switch -c "$branch"
+            git add data/user-agents.json
+            git commit -m "User-Agent list: the browsers proven on $day (#2559)"
+            git push --force "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/$branch"
+            {
+              echo "A new list passed today's test: branch \`$branch\`."
+              echo "Check it, then open its pull request: https://github.com/$REPO/compare/main...$branch?expand=1"
+              echo
+            } >> "$body"
+          fi
+          if [ "$ALERT" = "true" ]; then
+            echo "**This run needs a look** (see the end of the table)." >> "$body"
+            echo >> "$body"
+          fi
+          cat "$RUNNER_TEMP/proposal/report.md" >> "$body"
+          { echo; echo "The run: $RUN_URL"; } >> "$body"
+          gh label create user-agents --repo "$REPO" --color c5def5 --force \
+            --description "The daily User-Agent list (#2559)"
+          issue=$(gh issue list --repo "$REPO" --state open --label user-agents \
+            --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --repo "$REPO" --body-file "$body"
+          else
+            gh issue create --repo "$REPO" --label user-agents \
+              --title "User-Agent list: the daily test's news" --body-file "$body"
+          fi

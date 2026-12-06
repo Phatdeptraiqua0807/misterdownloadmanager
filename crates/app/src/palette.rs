@@ -82,6 +82,30 @@ const fn classic_segments(dark: bool) -> Segments {
     s
 }
 
+/// The segment bar on the phone's download page: the classic rows; in dark mode the "not here
+/// yet" rows are the same gradient laid faintly over the phone's navy surface.
+const fn phone_segments(dark: bool) -> Segments {
+    let mut s = classic_segments(false);
+    if dark {
+        // The phone's dark surface (`phone.surface`), and how much of each row shows on it.
+        const NAVY: (u32, u32, u32) = (0x0c, 0x1a, 0x33);
+        const fn over(navy: u32, x: u8) -> u8 {
+            (navy + (x as u32 - navy) * 14 / 100) as u8
+        }
+        let mut i = 0;
+        while i < 13 {
+            let m = s.missing[i];
+            s.missing[i] = rgb(
+                over(NAVY.0, m.r()),
+                over(NAVY.1, m.g()),
+                over(NAVY.2, m.b()),
+            );
+            i += 1;
+        }
+    }
+    s
+}
+
 /// Declares [`Palette`]: one `Color32` field per role, its theme-file key and what it colours,
 /// with the classic dark and light values.
 macro_rules! palette {
@@ -102,6 +126,8 @@ macro_rules! palette {
             pub tree_chevrons: bool,
             /// The progress window's segment bar.
             pub segments: Segments,
+            /// The segment bar on the phone's download page ([`phone_segments`]).
+            pub phone_segments: Segments,
             $(#[doc = $doc] pub $field: Color32,)*
         }
 
@@ -136,6 +162,7 @@ macro_rules! palette {
                     access_keys_always: dark,
                     tree_chevrons: dark,
                     segments: classic_segments(dark),
+                    phone_segments: phone_segments(dark),
                     $($field: if dark { $dark } else { $light },)*
                 }
             }
@@ -316,6 +343,20 @@ palette! {
     caption_close_inactive: "caption.close.inactive", "Close at rest while the window isn't the active one, where the style shows its face (transparent: its own, faded into the bar)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
     caption_glyph_inactive: "caption.glyph.inactive", "The caption buttons' symbols while the window isn't the active one, where the style shows a face (transparent: their own, faded)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
     caption_edge_inactive: "caption.edge.inactive", "The caption buttons' edge while the window isn't the active one, where the style draws one (transparent: as when active)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
+    // ---- MDM's green: the "go" actions (Start download, Add link) ----
+    go: "go", "A go action's face (Start download, Add link): MDM's green" = rgb(0x57, 0xcc, 0x5a), rgb(0x57, 0xcc, 0x5a);
+    go_edge: "go.edge", "A go action's bottom edge" = rgb(0x3e, 0x9e, 0x41), rgb(0x3e, 0x9e, 0x41);
+    go_ink: "go.ink", "Text and glyphs on a go action" = rgb(0x08, 0x20, 0x0b), rgb(0x08, 0x20, 0x0b);
+    // ---- the phone's layout (Android): its older parts; the rest are phonekit.rs `Tones` ----
+    phone_button: "phone.button", "A button's face on the phone" = rgb(0x13, 0x25, 0x4a), grey(0xfd);
+    phone_button_border: "phone.button.border", "A button's border on the phone" = rgb(0x2a, 0x3d, 0x63), grey(0xd0);
+    phone_button_bottom: "phone.button.bottom", "A button's bottom edge on the phone" = rgb(0x06, 0x10, 0x1f), grey(0xba);
+    phone_kind_video: "phone.kind.video", "A video's type on its tile" = rgb(0xc3, 0xa8, 0xff), rgb(0x6a, 0x3f, 0xc8);
+    phone_kind_program: "phone.kind.program", "A program's type on its tile" = rgb(0x7f, 0xc8, 0xff), rgb(0x00, 0x67, 0xc0);
+    phone_kind_torrent: "phone.kind.torrent", "A torrent's tile" = rgb(0xc3, 0xa8, 0xff), rgb(0x7e, 0x4f, 0xd0);
+    phone_kind_compressed: "phone.kind.compressed", "An archive's type on its tile" = rgb(0xf2, 0xc4, 0x6b), rgb(0x8a, 0x5a, 0x00);
+    phone_kind_music: "phone.kind.music", "Music's type on its tile" = rgb(0xff, 0x9f, 0xc3), rgb(0xb0, 0x24, 0x5a);
+    phone_kind_document: "phone.kind.document", "A document's type on its tile" = rgb(0x86, 0xdc, 0xa0), rgb(0x1e, 0x7a, 0x3b);
     // ---- other ----
     drop_edge: "drop-target.edge", "The drop target's edge at rest" = grey(0x8d), grey(0x8d);
     // ---- egui's own widgets (tooltips, multi-line boxes' scroll bars) ----
@@ -818,7 +859,7 @@ mod tests {
             ..Default::default()
         }));
         for t in &themes {
-            let high = t.id == "high-contrast" || t.light.focus_ring == t.light.accent;
+            let high = t.id == "high-contrast" || t.light.field_border == t.light.text;
             let min = if high { 7.0 } else { 4.5 };
             for p in [&t.light, &t.dark] {
                 let pairs = [
@@ -1109,6 +1150,46 @@ mod tests {
                         ratio(line, bg)
                     );
                 }
+            }
+        }
+    }
+
+    /// Regression for #2603: derived themes keep `muted` readable (>= 4.5:1 on both the window
+    /// and the list) yet clearly quieter (~4.5-5.5:1) than primary text instead of collapsing
+    /// near black/white.
+    #[test]
+    fn derived_themes_keep_muted_distinct_from_text_and_readable() {
+        use crate::derive::contrast;
+        for t in builtins()
+            .iter()
+            .filter(|t| t.id != "classic" && t.id != "high-contrast")
+        {
+            for p in [&t.light, &t.dark] {
+                let on_window = contrast(p.muted, p.window);
+                let on_list = contrast(p.muted, p.list);
+                let text_on_list = contrast(p.text, p.list);
+                assert!(
+                    (4.5..=5.8).contains(&on_window),
+                    "{} {}: muted contrast on window {on_window:.2} ({:?} on {:?})",
+                    t.id,
+                    p.dark,
+                    p.muted,
+                    p.window
+                );
+                assert!(
+                    on_list >= 4.5,
+                    "{} {}: muted contrast on list {on_list:.2}",
+                    t.id,
+                    p.dark
+                );
+                assert!(
+                    text_on_list - on_list >= 5.0,
+                    "{} {}: muted {:?} ({on_list:.2}) too close to text {:?} ({text_on_list:.2})",
+                    t.id,
+                    p.dark,
+                    p.muted,
+                    p.text
+                );
             }
         }
     }

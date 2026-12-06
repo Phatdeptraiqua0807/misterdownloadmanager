@@ -14,6 +14,10 @@ pub enum Icon {
     StopAll,
     Delete,
     DeleteCompleted,
+    /// Delete the entries whose file is gone (#2574): Lucide "file-x", its page in dashes, the
+    /// toolbar button next to Delete Completed, with its picture in every icon set
+    /// (`tb-delete-missing`).
+    DeleteMissing,
     Options,
     Scheduler,
     StartQueue,
@@ -179,6 +183,11 @@ impl Icon {
                 r#"<path d="M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2"/>"#,
                 r#"<circle cx="13" cy="7" r="1"/><rect x="8" y="2" width="14" height="14" rx="2"/>"#,
             ),
+            Icon::DeleteMissing => concat!(
+                r#"<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h4" stroke-dasharray="2.6 2.4"/>"#,
+                r#"<path d="M15 2l5 5v4"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>"#,
+                r#"<path d="m14.5 14.5 5 5"/><path d="m19.5 14.5-5 5"/>"#,
+            ),
             Icon::PreviewPane => {
                 r#"<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/><path d="M17.5 8h1"/><path d="M17.5 11h1"/>"#
             }
@@ -200,6 +209,8 @@ impl Icon {
             Icon::AddTorrent => ("#b07ad9", "#7d5fd0"),
             Icon::Resume | Icon::Stop | Icon::StopAll | Icon::Delete => ("#e2e2e2", "#b4b4b4"),
             Icon::DeleteCompleted => ("#df6a9c", "#8180c0"),
+            // Delete Completed's, its neighbour on the band.
+            Icon::DeleteMissing => ("#df6a9c", "#8180c0"),
             Icon::Options => ("#7883c2", "#9b84d0"),
             Icon::Scheduler => ("#a986d2", "#c0957a"),
             Icon::StartQueue => ("#93b6f2", "#90c6b6"),
@@ -234,6 +245,7 @@ impl Icon {
             Icon::StopAll => "stop-all",
             Icon::Delete => "delete",
             Icon::DeleteCompleted => "delete-completed",
+            Icon::DeleteMissing => "delete-missing",
             Icon::Options => "options",
             Icon::Scheduler => "scheduler",
             Icon::StartQueue => "start-queue",
@@ -297,23 +309,35 @@ impl Icon {
             Icon::StopAll => "tb-stop-all",
             Icon::Delete => "tb-delete",
             Icon::DeleteCompleted => "tb-delete-completed",
+            Icon::DeleteMissing => "tb-delete-missing",
             Icon::Options => "tb-options",
             Icon::Scheduler => "tb-scheduler",
             Icon::StartQueue => "tb-start-queue",
             Icon::StopQueue => "tb-stop-queue",
+            // One picture for both sides: mirrored where the pane is on the left.
+            Icon::PreviewPane | Icon::PreviewPaneLeft => "tb-preview",
             _ => return None,
         })
     }
 
     /// The icon, enabled or greyed: the theme's own where its icon set has one (a one-colour
-    /// icon in the text colour), else the classic outline.
+    /// icon in the text colour; the preview pane's mirrored when the pane is on the left), else
+    /// the classic outline.
     pub fn image(self, enabled: bool) -> Image<'static> {
         let ink = crate::themeicons::ink(enabled);
         if let Some((src, tint)) = self
             .need()
             .and_then(|need| crate::themeicons::source(need, 32.0, ink, enabled))
         {
-            return Image::new(src).tint(tint);
+            let img = Image::new(src).tint(tint);
+            return if self == Icon::PreviewPaneLeft {
+                img.uv(egui::Rect::from_min_max(
+                    egui::pos2(1.0, 0.0),
+                    egui::pos2(0.0, 1.0),
+                ))
+            } else {
+                img
+            };
         }
         Image::new(self.source(enabled))
     }
@@ -781,6 +805,35 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The preview pane's toggle and Delete the entries whose file is gone (#2574) are toolbar
+    /// needs a theme's set can draw, the toggle one picture for both sides; the classic outline
+    /// of the latter draws.
+    #[test]
+    fn the_new_toolbar_icons_are_theme_needs() {
+        assert_eq!(Icon::PreviewPane.need(), Some("tb-preview"));
+        assert_eq!(Icon::PreviewPaneLeft.need(), Some("tb-preview"));
+        assert_eq!(Icon::DeleteMissing.need(), Some("tb-delete-missing"));
+        for need in ["tb-preview", "tb-delete-missing"] {
+            assert!(crate::themeicons::NEEDS.iter().any(|(n, _)| *n == need));
+        }
+        let ctx = egui::Context::default();
+        egui_extras::install_image_loaders(&ctx);
+        let ImageSource::Bytes { uri, bytes } = Icon::DeleteMissing.source(true) else {
+            panic!("not bytes")
+        };
+        ctx.include_bytes(uri.clone(), bytes);
+        let hint = egui::load::SizeHint::Size {
+            width: 32,
+            height: 32,
+            maintain_aspect_ratio: true,
+        };
+        let Ok(egui::load::ImagePoll::Ready { image }) = ctx.try_load_image(&uri, hint) else {
+            panic!("{uri}: not drawn");
+        };
+        let inked = image.pixels.iter().filter(|c| c.a() > 100).count();
+        assert!(inked > 60, "{uri}: {inked} pixels");
     }
 
     /// Each status names a need theme authors can draw (themeicons::NEEDS lists it).

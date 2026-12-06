@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "الأكثر توافقا"
   },
+  "video_choice_expired": {
+    "message": "انتهى هذا الاختيار. اختر جودة مرة أخرى."
+  },
   "popup_video_hide_fullscreen": {
     "message": "إخفاء زر التنزيل في وضع ملء الشاشة"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "لم يتم الوصول إلى الخادم"
+  },
+  "video_subs": {
+    "message": "الترجمات"
+  },
+  "video_sub_none": {
+    "message": "لا شيء"
   }
 }

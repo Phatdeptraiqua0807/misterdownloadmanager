@@ -120,10 +120,11 @@ async fn options_automatic_configuration_script() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_proxy_switch_wins_over_options() {
     let lab = lab().await;
-    // Options' proxy: a port nothing listens on.
-    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    // Options' proxy: a port that refuses, bound and never listened on for the whole test (a
+    // port let go could be given to another test's server meanwhile, #1575).
+    let closed = tokio::net::TcpSocket::new_v4().unwrap();
+    closed.bind(([127, 0, 0, 1], 0).into()).unwrap();
     let dead = closed.local_addr().unwrap().port();
-    drop(closed);
     let data = data_with(serde_json::json!({
         "proxy_mode": 3,
         "proxy_host": "127.0.0.1",

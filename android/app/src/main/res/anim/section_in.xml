@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Another of the app's sections (the bottom bar): no push, the new screen fades in over the
+     old one, which stays still under it (section_hold.xml). -->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/linear_out_slow_in"
+    android:zAdjustment="top"
+    android:fromAlpha="0"
+    android:toAlpha="1"
+    android:duration="200" />

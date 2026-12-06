@@ -1,11 +1,12 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-# The fuzz targets are a workspace of their own (nightly, libFuzzer): see fuzz/Cargo.toml.
-exclude = ["fuzz"]
+# windows-link's copies for Windows 7's build ([patch.crates-io] below) are patches, not members;
+# the fuzz targets are a workspace of their own (nightly, libFuzzer): see fuzz/Cargo.toml.
+exclude = ["tools/win7/windows-link", "fuzz"]
 
 [workspace.package]
-version = "0.5.2"
+version = "0.6.0-pre.1"
 edition = "2024"
 rust-version = "1.98"
 license = "GPL-3.0-or-later"
@@ -13,6 +14,8 @@ authors = ["Ahmed Nefzaoui"]
 publish = false
 
 [workspace.dependencies]
+mdm-adblock = { path = "crates/adblock" }
+mdm-aria2 = { path = "crates/aria2" }
 mdm-cli = { path = "crates/cli" }
 mdm-cnl = { path = "crates/cnl" }
 mdm-crash = { path = "crates/crash", default-features = false }
@@ -27,6 +30,8 @@ mdm-mcp = { path = "crates/mcp" }
 mdm-remote = { path = "crates/remote" }
 mdm-tools = { path = "crates/tools" }
 mdm-torrent = { path = "crates/torrent" }
+# The version and its forms (tools/release/version.py is its twin).
+mdm-version = { path = "crates/version" }
 
 # storytold craft-libs (D-003), pinned by commit.
 craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "3eb5b528b08211844bc5c95c5a4fd169894d52ff" }
@@ -46,7 +51,7 @@ skrifa = { version = "0.44.0", default-features = false, features = ["std"] }
 # A font from the system for a script MDM's own font lists don't name (theme.rs, #1125): the
 # system's own choice (DirectWrite, CoreText) through fontique, in the same egui fork; the font
 # files are mapped, not read into memory.
-egui_system_font_provider = { git = "https://github.com/anefzaoui/egui.git", rev = "249819b7e9b37c515f1d13e15a92f1961ed7d886" }
+egui_system_font_provider = { git = "https://github.com/anefzaoui/egui.git", rev = "a85363f7280e384541454fc2ffc4294f9f76e386" }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "bmp", "ico", "tiff", "tga", "pnm", "hdr", "dds", "webp", "gif", "qoi"] }
 dirs = "7.0.0"
 # Gzipped IP blocklists, read to convert them for librqbit (crates/torrent blocklist.rs).
@@ -95,7 +100,7 @@ bytes = "1.12.1"
 clap = { version = "4.6.7", features = ["derive"] }
 futures = "0.3.34"
 hex = "0.4.3"
-http-range-header = "0.4.2"
+http-range-header = "1.1.0"
 httpdate = "1.0.3"
 # Checksum verification (crates/engine/src/verify.rs).
 md-5 = "0.11.0"
@@ -109,7 +114,7 @@ proptest = "1.12.0"
 # bot check refused MDM's own connection is asked once more the way a browser connects (its TLS
 # handshake, HTTP/2 settings and header order), on BoringSSL. Builds BoringSSL from source:
 # CMake, a C/C++ compiler, libclang and, on Windows, NASM.
-wreq = { version = "=0.16.3", default-features = false, features = ["webpki-roots", "tokio-rt", "socks", "stream", "gzip", "brotli", "zstd", "deflate"] }
+wreq = { version = "=0.16.4", default-features = false, features = ["webpki-roots", "tokio-rt", "socks", "stream", "gzip", "brotli", "zstd", "deflate"] }
 # emulation-compression: the profile's own Accept-Encoding, in Chrome's place and words (#1494).
 wreq-util = { version = "=0.2.1", default-features = false, features = ["emulation", "emulation-compression"] }
 # Its trusted certificates: Mozilla's (as wreq's own default) and the system's, which MDM's own
@@ -117,7 +122,11 @@ wreq-util = { version = "=0.2.1", default-features = false, features = ["emulati
 rustls-native-certs = "0.8.5"
 webpki-root-certs = "1.0.11"
 webpki-roots = "1.0.12"
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "stream", "system-proxy", "socks"] }
+# cookies: a download's own cookie jar (crates/engine/src/cookies.rs, #1540), asked on every redirect.
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "stream", "system-proxy", "socks", "cookies"] }
+# Cookies kept by their Domain, Path, Secure and expiry rules (RFC 6265), as reqwest's own jar
+# does (already in the tree through reqwest's "cookies").
+cookie_store = { version = "0.22.1", default-features = false }
 # FTP and FTPS (crates/engine/src/ftp.rs), with TLS through the rustls and platform verifier
 # reqwest uses. "deprecated" is what enables implicit FTPS (ftps://, port 990).
 suppaftp = { version = "12.2.1", default-features = false, features = ["tokio-rustls-aws-lc-rs", "deprecated"] }
@@ -157,6 +166,12 @@ tokio = { version = "1.54.1", features = ["full"] }
 tokio-util = "0.7.20"
 percent-encoding = "2.3.2"
 url = { version = "2.5.8", features = ["serde"] }
+# Finding the other MDMs on the local network (#2200, crates/remote discovery.rs): DNS-SD over
+# multicast DNS, pure Rust, its own thread; without its async and log features.
+mdns-sd = { version = "0.22.0", default-features = false }
+# Pairing two MDMs over the code one shows (#2141, crates/remote pake.rs): SPAKE2 (RustCrypto),
+# so the code never crosses the network and a relay between the two can't be paired.
+spake2 = "0.4.0"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 
@@ -183,6 +198,23 @@ debug = "line-tables-only"
 # runs' spread; the time is the disk's). "s" keeps loops vectorised ("z" doesn't).
 opt-level = "s"
 
+# The Android app's CI build (.github/workflows/android.yml): optimised as a release is, without
+# its whole-program optimisation and debug info, so the emulator's test has its APKs in minutes.
+[profile.android-ci]
+inherits = "release"
+lto = false
+codegen-units = 16
+debug = false
+strip = true
+
+# A test build of the Android app for a phone (`node tools/android/build-android.mjs dev`): the
+# CI build's optimisation, built incrementally in many small units, so that after a change only
+# what changed is compiled again (android/RELEASING.md has the times).
+[profile.android-dev]
+inherits = "android-ci"
+incremental = true
+codegen-units = 256
+
 # Hashing is unusably slow unoptimised (a 3 MiB SHA-256 took seconds in debug tests): build
 # the checksum crates optimised in dev too.
 [profile.dev.package.sha2]
@@ -202,6 +234,33 @@ opt-level = 3
 opt-level = 3
 # Unpacking them at each start (crates/app/src/i18n.rs), in debug builds too.
 [profile.dev.package.brotli-decompressor]
+opt-level = 3
+
+# The phone browser's ad blocker checks every request a page makes: unoptimised, a check took
+# 90 ms on the emulator (a page waited seconds); optimised, microseconds. In dev too.
+[profile.dev.package.adblock]
+opt-level = 3
+[profile.dev.package.mdm-adblock]
+opt-level = 3
+[profile.dev.package.regex]
+opt-level = 3
+[profile.dev.package.regex-automata]
+opt-level = 3
+[profile.dev.package.regex-syntax]
+opt-level = 3
+[profile.dev.package.aho-corasick]
+opt-level = 3
+[profile.dev.package.memchr]
+opt-level = 3
+[profile.dev.package.seahash]
+opt-level = 3
+[profile.dev.package.flatbuffers]
+opt-level = 3
+[profile.dev.package.addr]
+opt-level = 3
+[profile.dev.package.psl]
+opt-level = 3
+[profile.dev.package.idna]
 opt-level = 3
 
 # Dependencies' debug info: file:line only, so backtraces still name them, in debug symbols a
@@ -244,9 +303,24 @@ overflow-checks = false
 # window OpenGL can't paint for a moment (its context can't be made current on it, a frame that
 # can't be shown) is painted again 100 ms later instead of a panic, the context kept, and the app
 # is told (`ViewportHooks::gl_paint_failed`, #1448); and a texture let go during a frame is freed
-# after the frame's last paint, not at a dialog's paint inside it (#1639).
+# after the frame's last paint, not at a dialog's paint inside it (#1639); and (branch
+# mdm/eframe-wait-before-window, on top) a window event before the first window (Android: a
+# configuration change in the first instants after a cold start) waits instead of ending the
+# app's loop (#2179); and (branch mdm/immediate-viewport-runs-its-ui, on top) a dialog whose
+# window can't be made ready yet (a busy driver) runs its UI all the same and is tried again
+# 100 ms later, instead of egui's panic "the user callback was never called" (#2094).
 # craft-libs can take the same commits to share one egui again.
 [patch.crates-io]
+# Windows 7's build (docs/windows-7.md): windows-link, through which windows-rs (windows-core,
+# windows-result...) names each function's DLL, with one change that acts on Rust's win7 targets
+# only: what it links from Windows 8's combase.dll comes from ole32.dll, which Windows 7 has
+# (tools/win7/windows-link/<version>/src/lib.rs says more): 0.2.1, the one version in the tree.
+# A [patch] can't be limited to one target: these copies are compiled into every build,
+# Windows 10 and 11, Linux and macOS too (where the macro expands as windows-link's own), and
+# Cargo.lock carries no checksum for them. CI checks instead that they are the published crates
+# (their .crate files' SHA-256 as Cargo.lock had it) with that one change and nothing else
+# (tools/win7/check_windows_link.py).
+windows-link = { path = "tools/win7/windows-link/0.2.1" }
 # librqbit 9.1.0 with per-torrent rate limits that change while a torrent runs (#39), and a
 # magnet lookup's progress counted (#92), and every socket bound to one address (`bind_ip`,
 # #143), and every HTTP client of a session built through MDM's TLS setup (`configure_http_client`:
@@ -262,32 +336,38 @@ overflow-checks = false
 # (`Session::network_changed`, its watcher) and a pause's piece map on disk before it returns;
 # and (branch mdm/release-files) a paused torrent's files closed and a finished one's held
 # read-only on Windows (`TorrentStorage::close_files`, `on_file_completed`, ikatson/rqbit#369).
+# And (branch mdm/names-sanitize) each name of a torrent made a plain name for this system as it
+# is read, instead of a torrent refused for a `/` or `\` inside one name (#2077). And (branch
+# mdm/drop-unselected-inflight) a piece in flight that no chosen file needs any more dropped when
+# the choice changes, its late chunks let go unwritten (#2247); and (branch mdm/utp-required)
+# `ListenerOptions::require_utp`: a start whose uTP can't bind fails instead of going on over
+# TCP alone, so MDM picks another port (#1589). Both together: branch mdm/utp-required-and-drop.
 # Every crate of that repository from the same commit.
-librqbit = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ee59e8ae532d12580dba8b84670c8a23fa818c23" }
-librqbit-bencode = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ee59e8ae532d12580dba8b84670c8a23fa818c23" }
-librqbit-buffers = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ee59e8ae532d12580dba8b84670c8a23fa818c23" }
-librqbit-clone-to-owned = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ee59e8ae532d12580dba8b84670c8a23fa818c23" }
-librqbit-core = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ee59e8ae532d12580dba8b84670c8a23fa818c23" }
-librqbit-dht = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ee59e8ae532d12580dba8b84670c8a23fa818c23" }
-librqbit-lsd = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ee59e8ae532d12580dba8b84670c8a23fa818c23" }
-librqbit-peer-protocol = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ee59e8ae532d12580dba8b84670c8a23fa818c23" }
-librqbit-sha1-wrapper = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ee59e8ae532d12580dba8b84670c8a23fa818c23" }
-librqbit-tracker-comms = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ee59e8ae532d12580dba8b84670c8a23fa818c23" }
-librqbit-upnp = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ee59e8ae532d12580dba8b84670c8a23fa818c23" }
+librqbit = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ce99e75b75a9d03cf4eca2ff58c58f33e7af969f" }
+librqbit-bencode = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ce99e75b75a9d03cf4eca2ff58c58f33e7af969f" }
+librqbit-buffers = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ce99e75b75a9d03cf4eca2ff58c58f33e7af969f" }
+librqbit-clone-to-owned = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ce99e75b75a9d03cf4eca2ff58c58f33e7af969f" }
+librqbit-core = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ce99e75b75a9d03cf4eca2ff58c58f33e7af969f" }
+librqbit-dht = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ce99e75b75a9d03cf4eca2ff58c58f33e7af969f" }
+librqbit-lsd = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ce99e75b75a9d03cf4eca2ff58c58f33e7af969f" }
+librqbit-peer-protocol = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ce99e75b75a9d03cf4eca2ff58c58f33e7af969f" }
+librqbit-sha1-wrapper = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ce99e75b75a9d03cf4eca2ff58c58f33e7af969f" }
+librqbit-tracker-comms = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ce99e75b75a9d03cf4eca2ff58c58f33e7af969f" }
+librqbit-upnp = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ce99e75b75a9d03cf4eca2ff58c58f33e7af969f" }
 # librqbit's uTP (#1384) as merged upstream after 0.7.0, until a release has it
 # (ikatson/librqbit-utp#3, #4): on Windows, one packet sent to a closed port (or one oversized
 # datagram) no longer stops uTP for the whole session, and ringbuf 0.5.
 librqbit-utp = { git = "https://github.com/ikatson/librqbit-utp.git", rev = "06e1c53c8df6edb2830d6aab64a6d4bed8479908" }
-ecolor = { git = "https://github.com/anefzaoui/egui.git", rev = "249819b7e9b37c515f1d13e15a92f1961ed7d886" }
-emath = { git = "https://github.com/anefzaoui/egui.git", rev = "249819b7e9b37c515f1d13e15a92f1961ed7d886" }
-epaint = { git = "https://github.com/anefzaoui/egui.git", rev = "249819b7e9b37c515f1d13e15a92f1961ed7d886" }
-epaint_default_fonts = { git = "https://github.com/anefzaoui/egui.git", rev = "249819b7e9b37c515f1d13e15a92f1961ed7d886" }
-egui = { git = "https://github.com/anefzaoui/egui.git", rev = "249819b7e9b37c515f1d13e15a92f1961ed7d886" }
-egui-winit = { git = "https://github.com/anefzaoui/egui.git", rev = "249819b7e9b37c515f1d13e15a92f1961ed7d886" }
-egui_glow = { git = "https://github.com/anefzaoui/egui.git", rev = "249819b7e9b37c515f1d13e15a92f1961ed7d886" }
-egui-wgpu = { git = "https://github.com/anefzaoui/egui.git", rev = "249819b7e9b37c515f1d13e15a92f1961ed7d886" }
-egui_extras = { git = "https://github.com/anefzaoui/egui.git", rev = "249819b7e9b37c515f1d13e15a92f1961ed7d886" }
-eframe = { git = "https://github.com/anefzaoui/egui.git", rev = "249819b7e9b37c515f1d13e15a92f1961ed7d886" }
+ecolor = { git = "https://github.com/anefzaoui/egui.git", rev = "a85363f7280e384541454fc2ffc4294f9f76e386" }
+emath = { git = "https://github.com/anefzaoui/egui.git", rev = "a85363f7280e384541454fc2ffc4294f9f76e386" }
+epaint = { git = "https://github.com/anefzaoui/egui.git", rev = "a85363f7280e384541454fc2ffc4294f9f76e386" }
+epaint_default_fonts = { git = "https://github.com/anefzaoui/egui.git", rev = "a85363f7280e384541454fc2ffc4294f9f76e386" }
+egui = { git = "https://github.com/anefzaoui/egui.git", rev = "a85363f7280e384541454fc2ffc4294f9f76e386" }
+egui-winit = { git = "https://github.com/anefzaoui/egui.git", rev = "a85363f7280e384541454fc2ffc4294f9f76e386" }
+egui_glow = { git = "https://github.com/anefzaoui/egui.git", rev = "a85363f7280e384541454fc2ffc4294f9f76e386" }
+egui-wgpu = { git = "https://github.com/anefzaoui/egui.git", rev = "a85363f7280e384541454fc2ffc4294f9f76e386" }
+egui_extras = { git = "https://github.com/anefzaoui/egui.git", rev = "a85363f7280e384541454fc2ffc4294f9f76e386" }
+eframe = { git = "https://github.com/anefzaoui/egui.git", rev = "a85363f7280e384541454fc2ffc4294f9f76e386" }
 winit = { git = "https://github.com/storytold/winit.git", rev = "a517b3846ee8457d84ee4975110bfda6797c44dc" }
 # wgpu-hal 30.0.1 (the v30.0.1 release commit) with one change: a window's Direct3D 12 swap chain
 # is made with DXGI_SCALING_NONE instead of STRETCH, so while a dialog resizes, Windows shows the

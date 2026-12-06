@@ -10,52 +10,161 @@
 //! addresses, paths) is never looked up; inside a translated sentence it is wrapped in `ltr()` so
 //! it keeps its own direction in a right-to-left language.
 
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Mutex, RwLock};
 
 pub use craft_i18n::Lang;
 use craft_i18n::{Digits, Embedded, Format, I18n, Region};
 
-/// Every catalog in one brotli stream, and each locale's code and range in the unpacked text
-/// (build.rs).
+/// The catalogs, each language in a brotli stream of its own, after one stream of every row's
+/// context and source text (build.rs); each locale's code and the range of its stream, and the
+/// range of that first stream.
 static PACKED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/catalogs.br"));
 static RANGES: &[(&str, usize, usize)] = include!(concat!(env!("OUT_DIR"), "/catalogs.rs"));
+static KEYS: (usize, usize) = include!(concat!(env!("OUT_DIR"), "/catalog_keys.rs"));
 
-/// The catalogs as craft-i18n reads them: unpacked once (about 6 MB, 11 ms) and kept for the
-/// program's life, as craft-i18n wants them all from the start (#25).
-fn catalogs() -> &'static Embedded {
-    static C: OnceLock<&'static Embedded> = OnceLock::new();
-    C.get_or_init(|| {
+/// The languages unpacked so far, by code (#2445). Only the interface language is (and its
+/// region's parent, `pt` for `pt-br`, which fills its gaps; English is the source text and
+/// needs none): some 0.3 MB of text, where all 86 took 22 MB. A language is unpacked when it is
+/// first used, in about a millisecond, and kept: lookups hand out its text for the program's
+/// life.
+static LOADED: Mutex<Vec<(&'static str, &'static str)>> = Mutex::new(Vec::new());
+
+/// The catalogs as craft-i18n reads them: every locale, those not unpacked as empty catalogs
+/// (still offered by code and system language). Built again each time a language is unpacked;
+/// the one before is kept, as what it handed out may still be in use, and Lang values stay the
+/// same from one to the next (the same locales in the same order).
+static CURRENT_I18N: RwLock<Option<&'static I18n>> = RwLock::new(None);
+
+/// The text of `code`'s catalog, as `i18n/<code>.tsv` with its comment lines blank.
+fn unpack(code: &str) -> Option<String> {
+    let read = |(start, end): (usize, usize)| {
         let mut text = String::new();
-        let unpacked = std::io::Read::read_to_string(
-            &mut brotli_decompressor::Decompressor::new(PACKED, 64 * 1024),
+        std::io::Read::read_to_string(
+            &mut brotli_decompressor::Decompressor::new(PACKED.get(start..end)?, 64 * 1024),
             &mut text,
-        );
-        if let Err(e) = unpacked {
-            // Built in at compile time, so this can't happen; English then, rather than a crash.
-            eprintln!("translations: unpacking failed ({e})");
-            return &[];
+        )
+        .ok()?;
+        Some(text)
+    };
+    let &(_, start, end) = RANGES.iter().find(|r| r.0 == code)?;
+    let rows = read((start, end))?;
+    let keys = read(KEYS)?;
+    let keys: Vec<&str> = keys.split('\n').collect();
+    let mut text = String::with_capacity(rows.len() * 3 / 2);
+    let mut next = 0;
+    for (i, line) in rows.split('\n').enumerate() {
+        if i > 0 {
+            text.push('\n');
         }
-        let text: &'static str = Box::leak(text.into_boxed_str());
-        let embedded: Vec<(&'static str, &'static str, &'static str)> = RANGES
-            .iter()
-            .filter_map(|&(code, start, end)| Some((code, "", text.get(start..end)?)))
-            .collect();
-        Box::leak(embedded.into_boxed_slice())
-    })
+        let Some(row) = line.strip_prefix('\x1f') else {
+            text.push_str(line);
+            continue;
+        };
+        let (n, translation) = row.split_once('\t')?;
+        let n = if n.is_empty() { next } else { n.parse().ok()? };
+        text.push_str(keys.get(n)?);
+        text.push('\t');
+        text.push_str(translation);
+        next = n + 1;
+    }
+    Some(text)
 }
 
-/// The catalogs, indexed once.
-pub fn i18n() -> &'static I18n {
-    static I: OnceLock<I18n> = OnceLock::new();
-    I.get_or_init(|| {
-        let catalogs = catalogs();
-        let offered: Vec<&str> = catalogs.iter().map(|(code, _, _)| *code).collect();
-        let (i, problems) = I18n::new(catalogs, &offered);
-        for p in problems {
-            eprintln!("translations: {p}");
+/// The language `code` falls back to: its parent without the region (`pt` for `pt-br`), as
+/// craft-i18n's lookups do; a script (`sr-latn`) has none.
+fn parent(code: &str) -> Option<&str> {
+    let (parent, region) = code.rsplit_once('-')?;
+    let region_like = (region.len() == 2 && region.bytes().all(|b| b.is_ascii_alphabetic()))
+        || (region.len() == 3 && region.bytes().all(|b| b.is_ascii_digit()));
+    region_like.then_some(parent)
+}
+
+/// The catalogs with `codes` unpacked as well, if they aren't: a new [`I18n`] when one is
+/// unpacked here, else the current one. One thread loads at a time; the lookups ([`t`] and the
+/// others, on any thread: the window's) never wait for it ([`publish`]).
+fn load(codes: &[&str]) -> &'static I18n {
+    let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+    let mut added = false;
+    for &code in codes {
+        let Some(&(code, _, _)) = RANGES.iter().find(|r| r.0.eq_ignore_ascii_case(code)) else {
+            continue;
+        };
+        if loaded.iter().any(|(c, _)| *c == code) {
+            continue;
         }
-        i
-    })
+        let started = std::time::Instant::now();
+        let Some(text) = unpack(code) else {
+            // Built in at compile time, so this can't happen; English then, rather than a crash.
+            tracing::error!("translations: unpacking {code} failed");
+            continue;
+        };
+        tracing::info!(
+            "translations: {code} unpacked, {} KB in {} ms",
+            text.len() / 1024,
+            started.elapsed().as_millis()
+        );
+        loaded.push((code, Box::leak(text.into_boxed_str())));
+        added = true;
+    }
+    if !added && let Some(i) = *CURRENT_I18N.read().unwrap_or_else(|e| e.into_inner()) {
+        return i;
+    }
+    publish(&loaded)
+}
+
+/// A new [`I18n`] from the languages `loaded`, made the current one. Built before the current
+/// one is replaced, never while it is locked: a lookup on another thread goes on with the one
+/// before meanwhile (a language unpacked later only adds texts). Building takes a moment (every
+/// loaded catalog is read again), and with the lock held for it the window's thread waited
+/// behind each language a test unpacked (over 5 s on a busy macOS runner, the access keys'
+/// test going through all of them). Called with [`LOADED`] held: one builder at a time.
+fn publish(loaded: &[(&'static str, &'static str)]) -> &'static I18n {
+    #[cfg(test)]
+    tests::building();
+    let embedded: Vec<(&'static str, &'static str, &'static str)> = RANGES
+        .iter()
+        .map(|&(code, _, _)| {
+            let text = loaded.iter().find(|(c, _)| *c == code).map_or("", |l| l.1);
+            (code, "", text)
+        })
+        .collect();
+    let embedded: &'static Embedded = Box::leak(embedded.into_boxed_slice());
+    let offered: Vec<&str> = RANGES.iter().map(|r| r.0).collect();
+    let (i, problems) = I18n::new(embedded, &offered);
+    for p in problems {
+        eprintln!("translations: {p}");
+    }
+    let i: &'static I18n = Box::leak(Box::new(i));
+    // Numbers are written the interface language's way in this one too.
+    if let Some(l) = *CURRENT.read().unwrap_or_else(|e| e.into_inner()) {
+        i.set_format(number_format(i.code(l), &Region::system()));
+    }
+    *CURRENT_I18N.write().unwrap_or_else(|e| e.into_inner()) = Some(i);
+    i
+}
+
+/// The catalogs as they are: the languages not unpacked yet are empty.
+fn base() -> &'static I18n {
+    if let Some(i) = *CURRENT_I18N.read().unwrap_or_else(|e| e.into_inner()) {
+        return i;
+    }
+    load(&[])
+}
+
+/// The catalogs, the interface language's unpacked.
+pub fn i18n() -> &'static I18n {
+    lang();
+    base()
+}
+
+/// The catalogs with `lang` unpacked (and its region's parent), for texts in a language other
+/// than the interface's: a web page in its browser's language, a test. It stays unpacked.
+pub fn i18n_with(lang: Lang) -> &'static I18n {
+    let code = base().code(lang);
+    if code == "en" {
+        return base();
+    }
+    load(&[code, parent(code).unwrap_or(code)])
 }
 
 static CURRENT: RwLock<Option<Lang>> = RwLock::new(None);
@@ -70,11 +179,11 @@ pub fn lang() -> Lang {
     // the tests run on (Windows' display language is Chinese on many contributors' PCs, where
     // every English assertion failed). Tests that want another language set one.
     #[cfg(test)]
-    let l = i18n()
+    let l = base()
         .from_code("en")
-        .unwrap_or_else(|| i18n().system_lang());
+        .unwrap_or_else(|| base().system_lang());
     #[cfg(not(test))]
-    let l = i18n().system_lang();
+    let l = base().system_lang();
     use_lang(l);
     l
 }
@@ -82,16 +191,17 @@ pub fn lang() -> Lang {
 /// Use `code` (a catalog's locale, e.g. `ar`, `pt-br`), or follow Windows again with `None`.
 pub fn set_lang(code: Option<&str>) {
     let l = code
-        .and_then(|c| i18n().from_code(c))
-        .unwrap_or_else(|| i18n().system_lang());
+        .and_then(|c| base().from_code(c))
+        .unwrap_or_else(|| base().system_lang());
     use_lang(l);
 }
 
-/// The interface language becomes `l`, and numbers (counts, sizes, speeds, percentages) are
-/// written its way from now on.
+/// The interface language becomes `l` (unpacked first, if it isn't), and numbers (counts,
+/// sizes, speeds, percentages) are written its way from now on.
 fn use_lang(l: Lang) {
+    let i = i18n_with(l);
     *CURRENT.write().unwrap() = Some(l);
-    i18n().set_format(number_format(i18n().code(l), &Region::system()));
+    i.set_format(number_format(i.code(l), &Region::system()));
 }
 
 /// How numbers are written in the interface language `code` (#128): as the system region
@@ -115,13 +225,15 @@ pub fn number_format(code: &str, system: &Region) -> Format {
 
 /// The interface language's code (`en`, `ar`…).
 pub fn code() -> &'static str {
-    i18n().code(lang())
+    let l = lang();
+    base().code(l)
 }
 
 /// Is the interface written right to left (Arabic, Persian, Hebrew, Urdu, Uyghur)? Then every
 /// window is laid out from the right (winui's surfaces).
 pub fn rtl() -> bool {
-    i18n().rtl(lang())
+    let l = lang();
+    base().rtl(l)
 }
 
 /// Is `code` a Chinese, Japanese or Korean language? Its glyphs are denser than Latin at the
@@ -143,17 +255,20 @@ pub const fn mark(source: &'static str) -> &'static str {
 
 /// The translation of `source` (English); `source` itself when there is none.
 pub fn t(source: &str) -> &str {
-    i18n().t(lang(), source)
+    let l = lang();
+    base().t(l, source)
 }
 
 /// The translation of `source` in `context` (the same English with different meanings).
 pub fn tc<'a>(context: &str, source: &'a str) -> &'a str {
-    i18n().tc(lang(), context, source)
+    let l = lang();
+    base().tc(l, context, source)
 }
 
 /// A count: `one` / `other` templates with `{n}` (plural rules of the language).
 pub fn tn(n: u64, one: &str, other: &str) -> String {
-    i18n().trn(lang(), n, one, other)
+    let l = lang();
+    base().trn(l, n, one, other)
 }
 
 /// Fill a translated template's `{name}` slots.
@@ -392,12 +507,61 @@ pub fn info(code: &str) -> Option<Info> {
 
 /// The code of Windows' display language as MDM offers it (English when none fits).
 pub fn system_code() -> &'static str {
-    i18n().code(i18n().system_lang())
+    base().code(base().system_lang())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A catalog built ([`publish`]) on a thread that [`GATED`] waits here while a test holds
+    /// this; the other tests' builds never do.
+    static BUILD_GATE: Mutex<()> = Mutex::new(());
+    /// Whether the gated build has reached [`BUILD_GATE`].
+    static AT_GATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    thread_local! {
+        static GATED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    pub(super) fn building() {
+        if GATED.with(std::cell::Cell::get) {
+            AT_GATE.store(true, std::sync::atomic::Ordering::SeqCst);
+            drop(BUILD_GATE.lock().unwrap_or_else(|e| e.into_inner()));
+        }
+    }
+
+    /// A lookup never waits for a language being unpacked on another thread (the access keys'
+    /// test unpacks all of them; the window's `t` waited behind each build on macOS's runner,
+    /// failing a test of the window's start that allows it 5 s): with a build held half-way,
+    /// a lookup on a third thread answers.
+    #[test]
+    fn a_lookup_never_waits_for_a_language_being_unpacked() {
+        let _ = t("Started");
+        let gate = BUILD_GATE.lock().unwrap_or_else(|e| e.into_inner());
+        AT_GATE.store(false, std::sync::atomic::Ordering::SeqCst);
+        let builder = std::thread::spawn(|| {
+            GATED.with(|g| g.set(true));
+            let loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+            publish(&loaded);
+        });
+        while !AT_GATE.load(std::sync::atomic::Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let lookup = std::thread::spawn(move || {
+            let _ = tx.send((
+                t("Started").to_owned(),
+                i18n().t(lang(), "Started").to_owned(),
+            ));
+        });
+        // Only a lookup that waits for the build (held until the gate opens) takes this long.
+        let answered = rx.recv_timeout(std::time::Duration::from_secs(10));
+        drop(gate);
+        builder.join().unwrap();
+        lookup.join().unwrap();
+        assert!(answered.is_ok(), "the lookup waited for the build");
+    }
 
     const LRI: char = '\u{2066}';
     const FSI: char = '\u{2068}';
@@ -415,11 +579,62 @@ mod tests {
         assert_eq!(sentence_start_in("", "en"), "");
     }
 
+    /// Every catalog unpacked, as one [`I18n`] of its own (MDM unpacks one language).
+    fn every_catalog() -> I18n {
+        let codes: Vec<&str> = RANGES.iter().map(|r| r.0).collect();
+        let catalogs = RANGES.iter().map(|&(code, _, _)| {
+            (
+                code.to_owned(),
+                String::new(),
+                unpack(code).expect("a catalog"),
+            )
+        });
+        I18n::from_owned(catalogs, &codes).0
+    }
+
+    /// #2445: each language unpacks to its catalog file as it is, its comment lines blank (so a
+    /// problem's line number is the file's).
+    #[test]
+    fn each_language_unpacks_to_its_catalog() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../i18n");
+        assert!(RANGES.len() > 80, "{} catalogs", RANGES.len());
+        for &(code, _, _) in RANGES {
+            let file = std::fs::read_to_string(root.join(format!("{code}.tsv"))).expect(code);
+            let blanked: Vec<&str> = file
+                .split('\n')
+                .map(|l| if l.starts_with('#') { "" } else { l })
+                .collect();
+            assert!(unpack(code).expect(code) == blanked.join("\n"), "{code}");
+        }
+        assert_eq!(unpack("xx"), None);
+    }
+
+    /// #2445: using a language unpacks it and its region's parent.
+    #[test]
+    fn only_the_languages_used_are_unpacked() {
+        let pt_br = base().from_code("pt-br").expect("pt-br");
+        let i = i18n_with(pt_br);
+        assert_eq!(i.t(pt_br, "Options"), every_catalog().t(pt_br, "Options"));
+        assert_ne!(i.t(pt_br, "Options"), "Options");
+        // The tests share one process, some of them looking up every language: which others
+        // are unpacked depends on them (a real start unpacks one, its log says so).
+        let loaded: Vec<&str> = LOADED.lock().unwrap().iter().map(|l| l.0).collect();
+        assert!(
+            loaded.contains(&"pt-br") && loaded.contains(&"pt"),
+            "{loaded:?}"
+        );
+        assert_eq!(parent("pt-br"), Some("pt"));
+        assert_eq!(parent("es-mx"), Some("es"));
+        assert_eq!(parent("sr-latn"), None);
+        assert_eq!(parent("ca-es-valencia"), None);
+        assert_eq!(parent("de"), None);
+    }
+
     /// Every embedded catalog parses with no problem (craft-i18n's own checks: placeholders,
     /// plural forms, the trailing ellipsis…), and every language of i18n/languages.tsv has one.
     #[test]
     fn every_catalog_is_clean_and_offered() {
-        let problems = i18n().check_all();
+        let problems = every_catalog().check_all();
         assert!(problems.is_empty(), "{}", problems.join("\n"));
         for row in TABLE.iter().filter(|r| r.0 != "en") {
             assert!(
@@ -617,8 +832,7 @@ mod tests {
     #[test]
     fn counts_sizes_and_speeds_in_the_interface_language() {
         let us = Region::from_tag("en-US");
-        let codes: Vec<&str> = catalogs().iter().map(|c| c.0).collect();
-        let (i, _) = I18n::new(catalogs(), &codes);
+        let i = every_catalog();
         let fr_count = format!("10{NNBSP}200");
         for (code, count, size, speed) in [
             ("de", "10.200", "1,50", "512,000"),

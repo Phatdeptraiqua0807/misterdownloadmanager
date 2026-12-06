@@ -11,4 +11,7 @@ MDM's own, drawn for MDM at Fluent's regular weight (GPL-3.0-or-later, as MDM): 
 cat-torrents (a magnet) and ft-torrent (Fluent's document with a small magnet), drawings as the
 others; and ui-to-tray (a window going down to the notification area, where Fluent has no icon
 of that meaning), a one-colour picture at 16, 24, 32 and 48 pixels (ui-to-tray-symbolic.png)
-that MDM draws in the theme's text colour, as the others.
+that MDM draws in the theme's text colour, as the others; tb-preview (a window with a preview
+pane, at 16 and 24, mirrored where the pane is on the left) and tb-delete-missing (a page in
+dashes with Fluent's dismiss badge: Delete the entries whose file is gone, #2574), drawings at
+Fluent's regular weight, as the magnet.

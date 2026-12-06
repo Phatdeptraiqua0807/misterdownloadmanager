@@ -1,0 +1,32 @@
+# MDM's crash relay (services/crash-relay/: a Cloudflare Worker that files crash reports): its tests,
+# on every change to it. They run the Worker with D1 (node:sqlite), KV, GitHub and the releases stood in for, so
+# they need no packages and no Cloudflare account. Deploying is by hand (its README.md).
+name: Crash relay
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/crash-relay/**"
+      - ".github/workflows/crash-relay.yml"
+  pull_request:
+    paths:
+      - "services/crash-relay/**"
+      - ".github/workflows/crash-relay.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Test the Worker
+        working-directory: services/crash-relay
+        run: node --test test/*.test.js

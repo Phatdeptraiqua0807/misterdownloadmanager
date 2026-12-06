@@ -9,6 +9,60 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+#[cfg(target_os = "macos")]
+pub(crate) fn region_formats() -> Option<crate::regional::Regional> {
+    use crate::regional::{DateOrder, Regional};
+    use objc2_core_foundation::{CFCalendar, CFDateFormatter, CFDateFormatterStyle, CFLocale};
+
+    let locale = CFLocale::current()?;
+    // SAFETY: None selects the default allocator and the retained locale is valid for the call.
+    #[allow(unsafe_code)]
+    let formatter = unsafe {
+        CFDateFormatter::new(
+            None,
+            Some(&locale),
+            CFDateFormatterStyle::ShortStyle,
+            CFDateFormatterStyle::ShortStyle,
+        )
+    }?;
+    let pattern = formatter.format()?.to_string();
+
+    // Date format patterns put literal text in single quotes.
+    let mut fields = pattern.split('\'').step_by(2).flat_map(str::chars);
+    let year = fields
+        .clone()
+        .position(|field| matches!(field, 'y' | 'u'))?;
+    let month = fields
+        .clone()
+        .position(|field| matches!(field, 'M' | 'L'))?;
+    let day = fields.clone().position(|field| field == 'd')?;
+    let order = if year < month && month < day {
+        DateOrder::Ymd
+    } else if month < day && day < year {
+        DateOrder::Mdy
+    } else if day < month && month < year {
+        DateOrder::Dmy
+    } else {
+        return None;
+    };
+    let clock24 = fields.find_map(|field| match field {
+        'H' | 'k' => Some(true),
+        'h' | 'K' => Some(false),
+        _ => None,
+    })?;
+
+    let first_weekday = CFCalendar::current()?.first_weekday();
+    if !(1..=7).contains(&first_weekday) {
+        return None;
+    }
+    Some(Regional {
+        custom: false,
+        order,
+        clock24,
+        week_start: u8::try_from(first_weekday - 1).ok()?,
+    })
+}
+
 /// Inode and birth time: a freed inode is soon given to another file, so the inode alone can
 /// name a file the person saved later. The device is left out on purpose: its number depends on
 /// the order disks were plugged in and changes across a reboot or a replug, which would make
@@ -17,8 +71,21 @@ use std::process::{Command, Stdio};
 pub fn torrent_file_identity(file: &std::fs::File) -> std::io::Result<[u64; 5]> {
     use std::os::unix::fs::MetadataExt;
     let metadata = file.metadata()?;
-    let born = metadata
-        .created()?
+    let born = match metadata.created() {
+        Ok(born) => born,
+        // Android: Rust reads no birth time there at all, and the phone's shared storage (a
+        // FUSE file system) keeps none, so no torrent file had an identity and none was ever
+        // deleted (#2475). From Android 11 the system shows an app only the files it made
+        // itself in shared storage, so the inode tells MDM's own files apart: one MDM didn't
+        // make can't be seen here, and so can't be named by an inode a file of MDM's had.
+        // Android 10 and older let MDM see every file: no identity, the files are kept.
+        #[cfg(target_os = "android")]
+        Err(_) if android_api_level() >= 30 => {
+            return Ok([ANDROID_OWN_FILES, metadata.ino(), 0, 0, 0]);
+        }
+        Err(e) => return Err(e),
+    };
+    let born = born
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(std::io::Error::other)?;
     if born.is_zero() {
@@ -31,6 +98,34 @@ pub fn torrent_file_identity(file: &std::fs::File) -> std::io::Result<[u64; 5]> 
         born.as_secs(),
         u64::from(born.subsec_nanos()),
     ])
+}
+
+/// The first number of an Android identity made without a birth time (an inode the system
+/// shows MDM only for its own files): never a device number, which identities leave at 0.
+#[cfg(target_os = "android")]
+const ANDROID_OWN_FILES: u64 = u64::from_be_bytes(*b"mdm-andr");
+
+/// The phone's Android API level (`ro.build.version.sdk`), read once; 0 when it can't be read.
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)]
+pub fn android_api_level() -> u32 {
+    static LEVEL: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *LEVEL.get_or_init(|| {
+        let mut value = [0u8; 92]; // PROP_VALUE_MAX
+        // SAFETY: the name is NUL-ended and the buffer is PROP_VALUE_MAX bytes, as bionic's
+        // __system_property_get requires; it writes a NUL-ended value of at most that length.
+        let n = unsafe {
+            libc::__system_property_get(
+                c"ro.build.version.sdk".as_ptr(),
+                value.as_mut_ptr().cast::<libc::c_char>(),
+            )
+        };
+        let n = usize::try_from(n).unwrap_or(0).min(value.len());
+        std::str::from_utf8(&value[..n])
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0)
+    })
 }
 
 /// The identity of the plain file or folder at `path` (the folders MDM made for a torrent are
@@ -699,15 +794,19 @@ pub fn set_run_at_startup(on: bool) {
     let (Some(file), Some(exe)) = (startup_file(), program()) else {
         return;
     };
+    write_startup_entry(&file, &exe, on);
+}
+
+fn write_startup_entry(file: &Path, exe: &Path, on: bool) {
     if !on {
-        let _ = std::fs::remove_file(&file);
+        let _ = std::fs::remove_file(file);
         return;
     }
-    let text = startup_entry(&exe, cfg!(target_os = "macos"));
+    let text = startup_entry(exe, cfg!(target_os = "macos"));
     if let Some(dir) = file.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let _ = std::fs::write(&file, text);
+    let _ = std::fs::write(file, text);
 }
 
 /// The startup entry written again for this program, at each start: one written without its
@@ -755,6 +854,11 @@ const REGISTER_LIMIT: std::time::Duration = std::time::Duration::from_secs(20);
 /// copied to the data folder with the AppImage's path beside it (`app-path`: the host starts
 /// that when MDM isn't running), and registered from there (#253).
 pub fn register_browsers() {
+    // Android: a phone's browsers take no add-on's native messaging host; links come to MDM
+    // through Share and Open with instead (the Android app's manifest).
+    if cfg!(target_os = "android") {
+        return;
+    }
     let started = std::thread::Builder::new()
         .name("register-browsers".into())
         .spawn(|| register_browsers_now(REGISTER_LIMIT, "--repair"));
@@ -1169,6 +1273,15 @@ const SHOW_ITEMS_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// at the limit by crate::launch (zbus's blocking calls have no time limit of their own, and a
 /// connection to the session bus would be made for this one call).
 pub fn show_in_folder(path: &Path) {
+    // Android has no folder view to give a file to: its Downloads, where MDM's folder is.
+    #[cfg(target_os = "android")]
+    {
+        if let Err(e) = crate::android::open_with_system("folder", &path.to_string_lossy()) {
+            tracing::warn!("show in folder: {e}");
+        }
+        return;
+    }
+    #[cfg_attr(target_os = "android", allow(unreachable_code))]
     let dir = path.parent().map(Path::to_path_buf);
     if !path.exists() {
         if let Some(dir) = dir.filter(|d| d.is_dir()) {
@@ -2174,6 +2287,57 @@ pub fn window_system() -> &'static WindowSystem {
     })
 }
 
+/// Whether no program can run from `dir` because its drive is mounted `noexec` (selfcheck.rs, the
+/// helpers' folder, #2544): then yt-dlp and ffmpeg downloaded there don't start. None when the
+/// system can't tell.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[allow(unsafe_code)]
+pub fn mounted_noexec(dir: &std::path::Path) -> Option<bool> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+    #[cfg(target_os = "linux")]
+    {
+        // SAFETY: a plain C struct, all zeros a valid value; statvfs fills it for the
+        // NUL-terminated path and reads nothing else.
+        let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+        if unsafe { libc::statvfs(path.as_ptr(), &mut st) } != 0 {
+            return None;
+        }
+        Some(st.f_flag & libc::ST_NOEXEC != 0)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: as above, with statfs (macOS's statvfs has no noexec flag).
+        let mut st: libc::statfs = unsafe { std::mem::zeroed() };
+        if unsafe { libc::statfs(path.as_ptr(), &mut st) } != 0 {
+            return None;
+        }
+        Some(st.f_flags & libc::MNT_NOEXEC as u32 != 0)
+    }
+}
+
+/// `--self-check` (selfcheck.rs, #2544): the libraries the window system MDM would choose here
+/// lacks (each by its usual name), as [`window_system`] decides, but connecting to no display and
+/// without View → Window system's saved choice (the settings aren't read): `MDM_WAYLAND`, else X11
+/// where both are there, Wayland's when X11's libraries are missing. None without a display
+/// session (a server: `--headless` needs no window).
+#[cfg(target_os = "linux")]
+pub fn window_libraries_missing() -> Option<Vec<&'static str>> {
+    let set = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+    let (wayland, x11) = (set("WAYLAND_DISPLAY"), set("DISPLAY"));
+    if !wayland && !x11 {
+        return None;
+    }
+    let ws = choose_window_system(
+        wayland,
+        x11,
+        Pick::of(std::env::var_os("MDM_WAYLAND").as_deref(), None),
+        || X11Fit::Unscaled,
+        |lib| lib.names.iter().any(|n| loads(n)),
+    );
+    Some(ws.missing.iter().map(|l| l.names[0]).collect())
+}
+
 /// How X11's windows would look here (#624): looked after by the desktop (a settings daemon owns
 /// XSETTINGS on the X server, or the desktop is one that starts one with XWayland,
 /// `desktop_looks_after_x11`), else scaled when a Wayland screen has a scale above 1
@@ -2597,9 +2761,10 @@ pub fn gl_vendor(gl: &eframe::glow::Context) -> String {
 /// Hyprland gives it no border and doesn't slide or pop it in as it does a new window (it only
 /// fades it, as any X11 menu), where a managed one came down from the top of the screen (#277).
 /// Its type says which menu it is (`menu_window_type`), for the compositors that style each.
-/// Never activated either way: the main window keeps the keyboard, and the menu's keys reach it
-/// (chrome::popup). Native Wayland (`MDM_WAYLAND=1`) ignores both: winit 0.30 has no popup
-/// windows (xdg_popup) there, so a menu is a window the compositor places and animates as any.
+/// Never activated either way: the main window keeps the keyboard. Native Wayland
+/// (`MDM_WAYLAND=1`) ignores both, and draws its menus in the window (chrome::wayland_menus):
+/// winit 0.30 has no popup windows (xdg_popup) there, so a window of its own would come up
+/// wherever the compositor put it.
 #[cfg(target_os = "linux")]
 pub fn menu_window(
     builder: egui::ViewportBuilder,
@@ -3185,6 +3350,47 @@ fn ns_image_rgba(image: &objc2_app_kit::NSImage, side: usize) -> Option<Vec<u8>>
         }
         Some(rgba)
     }
+}
+
+/// Cra's Finder icon at `px` pixels, when it is installed in either Applications folder.
+#[cfg(target_os = "macos")]
+pub fn cra_icon(px: u32) -> Option<Vec<u8>> {
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::NSString;
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    let app = [
+        PathBuf::from("/Applications/Cra.app"),
+        home.join("Applications/Cra.app"),
+    ]
+    .into_iter()
+    .find(|path| path.exists())?;
+    let side = px.clamp(1, 512) as usize;
+    objc2::rc::autoreleasepool(|_| {
+        let icon = NSWorkspace::sharedWorkspace().iconForFile(&NSString::from_str(app.to_str()?));
+        let mut rgba = ns_image_rgba(&icon, side)?;
+        if rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|pixel| pixel[3] > 128)
+            .count()
+            < 2 * side
+        {
+            return None;
+        }
+        for pixel in rgba.as_chunks_mut::<4>().0 {
+            let alpha = u16::from(pixel[3]);
+            for channel in &mut pixel[..3] {
+                if let Some(value) = (u16::from(*channel) * 255 + alpha / 2).checked_div(alpha) {
+                    *channel = value.min(255) as u8;
+                }
+            }
+        }
+        let image = image::RgbaImage::from_raw(side as u32, side as u32, rgba)?;
+        let mut png = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut png, image::ImageFormat::Png).ok()?;
+        Some(png.into_inner())
+    })
 }
 
 // ---- Thumbnails (preview.rs, #1368) -------------------------------------------------------------
@@ -3982,6 +4188,94 @@ pub fn thread_usage(_tid: u32) -> Option<crate::crash::Usage> {
     None
 }
 
+/// macOS: tells the freeze watchdog when the window thread (the main thread, whose run loop
+/// AppKit runs) is in the system's event loop rather than in MDM's code (crash.rs `loop_seen`,
+/// `loop_waits`; #1314, #1349, #1369). Two observers of the main run loop in its common modes,
+/// which in an AppKit app hold the default, the modal panel and the event tracking modes ("Run
+/// Loop Modes", Apple's Threading Programming Guide), so AppKit's own loops (menus, window drags,
+/// live resizes, modal panels) are seen too. Observers of one stage run "in increasing order" of
+/// their `order` (CFRunLoopObserverCreate): every stage but the wait is told first of its
+/// observers, and the wait's start last of the `kCFRunLoopBeforeWaiting` ones (after winit's,
+/// which runs eframe's frames there: crash.rs adds these after it). False when they couldn't be
+/// made.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+pub fn watch_run_loop() -> bool {
+    use objc2_core_foundation::{
+        CFIndex, CFRunLoop, CFRunLoopActivity, CFRunLoopObserver, kCFRunLoopCommonModes,
+    };
+    use std::ffi::c_void;
+
+    unsafe extern "C-unwind" fn waits(
+        _: *mut CFRunLoopObserver,
+        _: CFRunLoopActivity,
+        _: *mut c_void,
+    ) {
+        crate::crash::loop_waits();
+    }
+    unsafe extern "C-unwind" fn seen(
+        _: *mut CFRunLoopObserver,
+        activity: CFRunLoopActivity,
+        _: *mut c_void,
+    ) {
+        if activity.contains(CFRunLoopActivity::AfterWaiting) {
+            crate::crash::loop_woke();
+        }
+        crate::crash::loop_seen();
+    }
+
+    let Some(main) = CFRunLoop::main() else {
+        return false;
+    };
+    // SAFETY: the default allocator (None), repeating observers whose callouts only store
+    // atomics and take no context (CF reads none from a null context pointer).
+    let (before, after) = unsafe {
+        (
+            CFRunLoopObserver::new(
+                None,
+                CFRunLoopActivity::BeforeWaiting.0,
+                true,
+                CFIndex::MAX,
+                Some(waits),
+                std::ptr::null_mut(),
+            ),
+            CFRunLoopObserver::new(
+                None,
+                (CFRunLoopActivity::Entry
+                    | CFRunLoopActivity::BeforeTimers
+                    | CFRunLoopActivity::BeforeSources
+                    | CFRunLoopActivity::AfterWaiting
+                    | CFRunLoopActivity::Exit)
+                    .0,
+                true,
+                CFIndex::MIN,
+                Some(seen),
+                std::ptr::null_mut(),
+            ),
+        )
+    };
+    let (Some(before), Some(after)) = (before, after) else {
+        return false;
+    };
+    // SAFETY: a constant Core Foundation exports, read once.
+    let common = unsafe { kCFRunLoopCommonModes };
+    // The run loop keeps the observers (it retains them) for the rest of MDM's run.
+    main.add_observer(Some(&before), common);
+    main.add_observer(Some(&after), common);
+    true
+}
+
+/// macOS: the mode the window thread's run loop runs in now, for the freeze watchdog's log
+/// (crash.rs `loop_mode`); None when it runs none. Asked from the watchdog's thread: Core
+/// Foundation's run loop functions may be called from any thread (Apple's Threading Programming
+/// Guide, "Thread Safety and Run Loop Objects").
+#[cfg(target_os = "macos")]
+pub fn main_loop_mode() -> Option<String> {
+    objc2_core_foundation::CFRunLoop::main()?
+        .current_mode()
+        .map(|mode| mode.to_string())
+}
+
 #[cfg(all(test, target_os = "macos"))]
 mod mach_usage_tests {
     use super::*;
@@ -4415,6 +4709,38 @@ pub fn macos_is_active_and_visible() -> bool {
     }
 }
 
+/// A login item starts directly in the menu bar, without a Dock tile or a foreground launch.
+#[cfg(target_os = "macos")]
+pub fn login_event_loop_hook() -> eframe::EventLoopBuilderHook {
+    use egui_winit::winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
+
+    Box::new(|builder| {
+        builder
+            .with_activation_policy(ActivationPolicy::Accessory)
+            .with_activate_ignoring_other_apps(false);
+    })
+}
+
+/// An accessory app can present windows and keep its status item while absent from the Dock.
+#[cfg(target_os = "macos")]
+pub fn macos_show_in_dock(show: bool) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy as Policy};
+
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    let policy = if show {
+        Policy::Regular
+    } else {
+        Policy::Accessory
+    };
+    if app.activationPolicy() != policy && !app.setActivationPolicy(policy) {
+        tracing::warn!("macOS declined the Dock visibility change (show: {show})");
+    }
+}
+
 /// macOS: unhides the application if [`macos_hide_window`] hid it, without activating it or
 /// ordering any window back to the front. While `NSApp` is hidden, macOS lets none of its windows
 /// draw, so eframe runs only the app's logic: a window a command opens (the browser's Download
@@ -4507,6 +4833,125 @@ unsafe fn activate_nsapp(app: *mut objc2::runtime::AnyObject, all_windows: bool)
     }
 }
 
+/// SAFETY: called on the main UI thread with valid `NSApplication` and `NSWindow` pointers.
+///
+/// macOS: MDM activated for `window` alone. Activating an app brings its other windows forward
+/// with it, so the main window came up in front of the browser too, behind the Download File Info
+/// the browser asked for. MDM's other windows that were behind another program's window before
+/// are put back behind it once MDM is active; `window` stays in front and takes the keyboard.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+unsafe fn activate_for_window(
+    app: *mut objc2::runtime::AnyObject,
+    window: *mut objc2::runtime::AnyObject,
+) {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject};
+    // SAFETY: main UI thread; `window` is one of `[NSApp windows]`; the window numbers are
+    // AppKit's own, read and passed back to it.
+    unsafe {
+        let mine = |n: isize| -> *mut AnyObject { msg_send![app, windowWithWindowNumber: n] };
+        // Every application's windows on screen, front to back (NSWindowNumberListAllApplications).
+        let numbers = |cls: &AnyClass| -> Vec<isize> {
+            let list: *mut AnyObject = msg_send![cls, windowNumbersWithOptions: 1usize];
+            if list.is_null() {
+                return Vec::new();
+            }
+            let count: usize = msg_send![list, count];
+            (0..count)
+                .map(|i| {
+                    let n: *mut AnyObject = msg_send![list, objectAtIndex: i];
+                    if n.is_null() {
+                        0
+                    } else {
+                        msg_send![n, integerValue]
+                    }
+                })
+                .collect()
+        };
+        // Only normal windows (level 0) take part: the list holds every level, menu bar items
+        // (another program's, and MDM's own) among them.
+        let levels = window_levels();
+        let normal = |n: isize| levels.get(&n).copied() == Some(0);
+        let behind = AnyClass::get(c"NSWindow").map(|cls| {
+            let order = numbers(cls);
+            // The other program's frontmost normal window (the browser's).
+            let front = order.iter().position(|&n| mine(n).is_null() && normal(n));
+            let keep: Vec<isize> = match front {
+                Some(f) => order[f + 1..]
+                    .iter()
+                    .copied()
+                    .filter(|&n| {
+                        let w = mine(n);
+                        if w.is_null() || w == window {
+                            return false;
+                        }
+                        let level: isize = msg_send![w, level];
+                        level == 0
+                    })
+                    .collect(),
+                None => Vec::new(),
+            };
+            (front.map(|f| order[f]), keep)
+        });
+        activate_nsapp(app, false);
+        let null_obj: *mut AnyObject = std::ptr::null_mut();
+        let _: () = msg_send![window, makeKeyAndOrderFront: null_obj];
+        let _: () = msg_send![window, orderFrontRegardless];
+        if let Some((Some(other), keep)) = behind {
+            // NSWindowBelow (-1), front to back: each one under the other program's window.
+            for n in keep.into_iter().rev() {
+                let w = mine(n);
+                if !w.is_null() {
+                    let _: () = msg_send![w, orderWindow: -1isize, relativeTo: other];
+                }
+            }
+        }
+    }
+}
+
+/// macOS: every window on screen and its level (`kCGWindowLayer`: 0 for normal windows), by
+/// window number, from the window server (AppKit tells the level of MDM's own windows only).
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn window_levels() -> std::collections::HashMap<isize, isize> {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGWindowListCopyWindowInfo(option: u32, relative_to: u32) -> *mut AnyObject;
+    }
+    let mut out = std::collections::HashMap::new();
+    let number = objc2_foundation::NSString::from_str("kCGWindowNumber");
+    let layer = objc2_foundation::NSString::from_str("kCGWindowLayer");
+    // SAFETY: kCGWindowListOptionOnScreenOnly (1) with no relative window; the CFArray of
+    // CFDictionary it returns is toll-free bridged to NSArray / NSDictionary, read here and then
+    // released (the caller owns a Copy function's result).
+    unsafe {
+        let list = CGWindowListCopyWindowInfo(1, 0);
+        if list.is_null() {
+            return out;
+        }
+        let count: usize = msg_send![list, count];
+        for i in 0..count {
+            let info: *mut AnyObject = msg_send![list, objectAtIndex: i];
+            if info.is_null() {
+                continue;
+            }
+            let n: *mut AnyObject = msg_send![info, objectForKey: &*number];
+            let l: *mut AnyObject = msg_send![info, objectForKey: &*layer];
+            if n.is_null() || l.is_null() {
+                continue;
+            }
+            let n: isize = msg_send![n, integerValue];
+            let l: isize = msg_send![l, integerValue];
+            out.insert(n, l);
+        }
+        let _: () = msg_send![list, release];
+    }
+    out
+}
+
 /// macOS: activates MDM without pulling up minimized or tray-hidden windows (for `dialogs::raise`).
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
@@ -4572,13 +5017,120 @@ pub fn macos_bring_window_forward(title: &str) -> Option<bool> {
         let hidden: Bool = msg_send![app, isHidden];
         let key: Bool = msg_send![target, isKeyWindow];
         let lift = macos_window_needs_lift(active.as_bool(), hidden.as_bool(), key.as_bool());
+        // Another app was in front (or MDM hidden): the window is lifted over it, and
+        // remembered, so that when it closes while still in front that app gets the keyboard
+        // back instead of MDM's main window coming up. A window MDM lifts while it is already
+        // the active app (opened from its own main window, not yet key) is not: closing it
+        // stays in MDM.
+        let over_other_app = !active.as_bool() || hidden.as_bool();
         if lift {
-            let null_obj: *mut AnyObject = std::ptr::null_mut();
-            activate_nsapp(app, false);
-            let _: () = msg_send![target, makeKeyAndOrderFront: null_obj];
-            let _: () = msg_send![target, orderFrontRegardless];
+            activate_for_window(app, target);
+            if over_other_app {
+                // MDM's other windows open now: one opened after this (the progress window
+                // Start opens) taking the keyboard as this one closes means the user went on
+                // in MDM.
+                let windows: *mut AnyObject = msg_send![app, windows];
+                let mut before = Vec::new();
+                if !windows.is_null() {
+                    let count: usize = msg_send![windows, count];
+                    for i in 0..count {
+                        let w: *mut AnyObject = msg_send![windows, objectAtIndex: i];
+                        if !w.is_null() && w != target {
+                            before.push(w as usize);
+                        }
+                    }
+                }
+                *LIFTED_BEFORE.lock().unwrap_or_else(|e| e.into_inner()) = before;
+                LIFTED.store(target as usize, std::sync::atomic::Ordering::Relaxed);
+            }
         }
         Some(lift)
+    }
+}
+
+/// The window [`macos_bring_window_forward`] last lifted over another app's (its address, only
+/// compared, never used); 0 when there is none to watch.
+#[cfg(target_os = "macos")]
+static LIFTED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// MDM's other windows (their addresses, only compared) open when [`LIFTED`] was lifted.
+#[cfg(target_os = "macos")]
+static LIFTED_BEFORE: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
+
+/// What [`macos_step_back_if_lifted`] does with a window MDM lifted over another app.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, PartialEq, Eq)]
+enum LiftedWatch {
+    /// Still open and in front: watched on.
+    Keep,
+    /// The user went to another app or to another of MDM's windows: nothing to hand back.
+    Forget,
+    /// Closed while MDM was still active: MDM steps back, and the other app gets the keyboard.
+    StepBack,
+}
+
+/// `app_active`: MDM is the active app; `open`: the lifted window is still one of MDM's;
+/// `other_key`: another of MDM's windows is the key window; `new_key`: that window was opened
+/// after the lift (the progress window Start Download opens).
+#[cfg(any(target_os = "macos", test))]
+fn lifted_watch(app_active: bool, open: bool, other_key: bool, new_key: bool) -> LiftedWatch {
+    if !app_active || (open && other_key) {
+        LiftedWatch::Forget
+    } else if open {
+        LiftedWatch::Keep
+    } else if other_key && new_key {
+        // The window closed into one it opened: the user goes on in MDM.
+        LiftedWatch::Forget
+    } else {
+        LiftedWatch::StepBack
+    }
+}
+
+/// macOS, each frame: a window MDM lifted over another app (Download File Info, the video
+/// button's window, a progress window) that closes while MDM is still active, without the user
+/// having turned to another of MDM's windows meanwhile: MDM steps back (`deactivate`), so the app
+/// the user was in gets the keyboard again. Before, AppKit made the active app's next window key
+/// and brought MDM's main window up over that app.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+pub fn macos_step_back_if_lifted() {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyObject, Bool};
+    use std::sync::atomic::Ordering;
+    let lifted = LIFTED.load(Ordering::Relaxed);
+    if lifted == 0 {
+        return;
+    }
+    // SAFETY: on the main thread (`ns_app`); reads NSApp's windows, key window and state.
+    unsafe {
+        let Some(app) = ns_app() else {
+            return;
+        };
+        let active: Bool = msg_send![app, isActive];
+        let windows: *mut AnyObject = msg_send![app, windows];
+        let open = !windows.is_null() && {
+            let count: usize = msg_send![windows, count];
+            (0..count).any(|i| {
+                let w: *mut AnyObject = msg_send![windows, objectAtIndex: i];
+                w as usize == lifted
+            })
+        };
+        let key: *mut AnyObject = msg_send![app, keyWindow];
+        let other_key = !key.is_null() && key as usize != lifted;
+        let new_key = other_key
+            && !LIFTED_BEFORE
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .contains(&(key as usize));
+        match lifted_watch(active.as_bool(), open, other_key, new_key) {
+            LiftedWatch::Keep => {}
+            LiftedWatch::Forget => LIFTED.store(0, Ordering::Relaxed),
+            LiftedWatch::StepBack => {
+                LIFTED.store(0, Ordering::Relaxed);
+                let _: () = msg_send![app, deactivate];
+                tracing::info!("a window lifted over another app closed: MDM steps back");
+            }
+        }
     }
 }
 
@@ -4932,6 +5484,37 @@ mod macos_focus_tests {
         assert!(super::macos_window_needs_lift(true, true, true));
         assert!(super::macos_window_needs_lift(true, false, false));
         assert!(super::macos_window_needs_lift(false, true, false));
+    }
+
+    /// A dialog lifted over the browser that closes while MDM is still active hands the
+    /// keyboard back; the user going to another app or another of MDM's windows ends the watch.
+    #[test]
+    fn a_lifted_window_closing_in_front_steps_back() {
+        use super::{LiftedWatch, lifted_watch};
+        // Open and in front (key, or no key window at all): watched on.
+        assert_eq!(lifted_watch(true, true, false, false), LiftedWatch::Keep);
+        // Closed while MDM is active, into no key window or one open before it was lifted
+        // (the main window AppKit makes key in its place).
+        assert_eq!(
+            lifted_watch(true, false, false, false),
+            LiftedWatch::StepBack
+        );
+        assert_eq!(
+            lifted_watch(true, false, true, false),
+            LiftedWatch::StepBack
+        );
+        // Closed into a window it opened (Start Download's progress window): stays in MDM.
+        assert_eq!(lifted_watch(true, false, true, true), LiftedWatch::Forget);
+        // The user picked another of MDM's windows while it was open.
+        assert_eq!(lifted_watch(true, true, true, false), LiftedWatch::Forget);
+        assert_eq!(lifted_watch(true, true, true, true), LiftedWatch::Forget);
+        // The user went to another app: nothing to hand back, open or closed.
+        assert_eq!(lifted_watch(false, true, false, false), LiftedWatch::Forget);
+        assert_eq!(
+            lifted_watch(false, false, false, false),
+            LiftedWatch::Forget
+        );
+        assert_eq!(lifted_watch(false, true, true, false), LiftedWatch::Forget);
     }
 
     /// AppKit off the main thread does nothing (`ns_app`): Download File Info's same address
@@ -5807,6 +6390,94 @@ fn watch_session_lock() {
     });
 }
 
+/// Whether the X server's active window (EWMH `_NET_ACTIVE_WINDOW`) belongs to another program:
+/// the window in front, as the window manager says, whoever it gave the keyboard to. An open menu
+/// asks while it is open (chrome.rs): XWayland can leave the X input focus with MDM's window
+/// while the user is in another program, so the focus alone can't tell (#859's counterpart for
+/// X11). Every window of MDM's counts as ours by its `_NET_WM_PID`: the main window, a dialog, a
+/// progress window. A window of no known program (a Wayland window has no X window: GNOME's
+/// Mutter leaves a bare placeholder there) is another program's. Unknown, and so left to the
+/// focus and FOCUS_GRACE (#250): no window at all (the desktop, and what Mutter reports in
+/// between), a window manager that says nothing (no EWMH), and no X server.
+#[cfg(target_os = "linux")]
+pub fn active_window_is_another_program() -> bool {
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
+    /// The X server's connection for this question, and the atoms it asks with.
+    struct ActiveLook {
+        conn: x11rb::rust_connection::RustConnection,
+        root: u32,
+        active: u32,
+        pid: u32,
+    }
+    // Not tried yet: None; no X server: Some(None).
+    static X11: std::sync::Mutex<Option<Option<ActiveLook>>> = std::sync::Mutex::new(None);
+    if std::env::var_os("DISPLAY").is_none_or(|d| d.is_empty()) {
+        return false;
+    }
+    let Ok(mut x11) = X11.lock() else {
+        return false;
+    };
+    let connect = || -> Result<ActiveLook, Box<dyn std::error::Error>> {
+        let (conn, screen) = x11rb::rust_connection::RustConnection::connect(None)?;
+        let atom = |name: &[u8]| -> Result<u32, Box<dyn std::error::Error>> {
+            Ok(conn.intern_atom(false, name)?.reply()?.atom)
+        };
+        let (active, pid) = (atom(b"_NET_ACTIVE_WINDOW")?, atom(b"_NET_WM_PID")?);
+        Ok(ActiveLook {
+            root: conn.setup().roots[screen].root,
+            conn,
+            active,
+            pid,
+        })
+    };
+    let look = x11.get_or_insert_with(|| connect().ok());
+    let Some(x) = look.as_ref() else {
+        return false;
+    };
+    let ask = || -> Result<bool, Box<dyn std::error::Error>> {
+        let front = x
+            .conn
+            .get_property(false, x.root, x.active, AtomEnum::WINDOW, 0, 1)?
+            .reply()?;
+        // No value: the window manager doesn't say (_NET_ACTIVE_WINDOW is missing, an X11 window
+        // manager without EWMH). Unknown, as before.
+        let Some(window) = front.value32().and_then(|mut v| v.next()) else {
+            return Ok(false);
+        };
+        // No window at all: the desktop, and what Mutter reports between two of MDM's own windows
+        // (0x0). Unknown, as #250 asks: the focus and FOCUS_GRACE decide, so a menu moving between
+        // our windows isn't shut by a gap.
+        if window == x11rb::NONE {
+            return Ok(false);
+        }
+        // A window the window manager names but that is gone before it answers: not MDM's.
+        let pid = match x
+            .conn
+            .get_property(false, window, x.pid, AtomEnum::CARDINAL, 0, 1)
+        {
+            Ok(cookie) => match cookie.reply() {
+                Ok(reply) => reply.value32().and_then(|mut v| v.next()),
+                Err(_) => return Ok(true),
+            },
+            Err(_) => return Ok(true),
+        };
+        // A window with no process id is no window of MDM's (the windows of its own are made by
+        // the window library, which sets one): Mutter's bare placeholder for a Wayland window, or
+        // another program that sets none. Ours, and only then, false.
+        Ok(pid.is_none_or(|pid| pid != std::process::id()))
+    };
+    match ask() {
+        Ok(elsewhere) => elsewhere,
+        Err(_) => {
+            // The window gone between the two questions, or the connection lost: asked again
+            // next time, over a new connection.
+            *x11 = None;
+            false
+        }
+    }
+}
+
 /// The X server's connection for [`active_window_full_screen`], and the atoms it asks with.
 #[cfg(target_os = "linux")]
 struct FullScreenLook {
@@ -5926,6 +6597,20 @@ mod startup_tests {
         assert!(plist.contains(
             "<array><string>/opt/mdm/misterdownloadmanager</string><string>/startup</string></array>"
         ));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn switching_login_on_and_off_installs_and_removes_the_agent() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("LaunchAgents/mdm.plist");
+        let exe = "/Applications/Mister Download Manager.app/Contents/MacOS/misterdownloadmanager";
+        super::write_startup_entry(&file, Path::new(exe), true);
+        let plist = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(state(&plist, exe, true), StartupState::Ours);
+        assert!(plist.contains("<key>RunAtLoad</key><true/>"));
+        super::write_startup_entry(&file, Path::new(exe), false);
+        assert!(!file.exists());
     }
 
     /// An entry of a version before 0.5.0 for this program is written again; another copy's is not.
@@ -6823,4 +7508,131 @@ mod fileclip_tests {
         assert_eq!(text, "/home/user/Downloads/a report.pdf\n/tmp/b.zip");
         assert!(super::copied_files(&[std::path::Path::new("relative.zip")]).is_none());
     }
+}
+
+/// Why MDM can't connect (#2545, netcheck.rs): the outgoing firewalls this computer runs, each
+/// one's name and whether it is known to stop programs' outgoing connections here, read without
+/// root and without changing anything. Linux: OpenSnitch (asks about every program's outgoing
+/// connections), ufw (on, and its default for outgoing connections in /etc/default/ufw),
+/// firewalld (its zones filter incoming connections; outgoing only with rules of its own, which
+/// need root to read) and nftables (its configuration, when readable, with an output chain that
+/// drops). The ruleset in force (`nft list ruleset`, `iptables -S`) needs root: not read.
+#[cfg(target_os = "linux")]
+pub(crate) fn security_products() -> Vec<(String, bool)> {
+    let read = |p: &str| std::fs::read_to_string(p).ok();
+    let mut out = Vec::new();
+    if process_running("opensnitchd") {
+        out.push(("OpenSnitch".to_owned(), true));
+    }
+    if let (Some(conf), Some(defaults)) = (read("/etc/ufw/ufw.conf"), read("/etc/default/ufw"))
+        && let Some(blocks) = crate::netcheck::ufw_blocks_out(&conf, &defaults)
+    {
+        out.push(("ufw".to_owned(), blocks));
+    }
+    if process_running("firewalld") {
+        out.push(("firewalld".to_owned(), false));
+    }
+    if read("/etc/nftables.conf").is_some_and(|c| crate::netcheck::nft_drops_output(&c)) {
+        out.push(("nftables".to_owned(), true));
+    }
+    out
+}
+
+/// Whether a process named `name` runs (its /proc/<pid>/comm, readable by every user).
+#[cfg(target_os = "linux")]
+fn process_running(name: &str) -> bool {
+    let Ok(dir) = std::fs::read_dir("/proc") else {
+        return false;
+    };
+    dir.flatten()
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .bytes()
+                .all(|b| b.is_ascii_digit())
+        })
+        .any(|e| std::fs::read_to_string(e.path().join("comm")).is_ok_and(|c| c.trim_end() == name))
+}
+
+/// macOS: the outgoing firewalls installed (Little Snitch, LuLu), from their apps in
+/// /Applications. macOS's own firewall (System Settings → Network → Firewall) filters incoming
+/// connections only: it never stops MDM's own.
+#[cfg(target_os = "macos")]
+pub(crate) fn security_products() -> Vec<(String, bool)> {
+    [
+        ("/Applications/Little Snitch.app", "Little Snitch"),
+        ("/Applications/LuLu.app", "LuLu"),
+    ]
+    .into_iter()
+    .filter(|(app, _)| Path::new(app).exists())
+    .map(|(_, name)| (name.to_owned(), true))
+    .collect()
+}
+
+/// The connection as NetworkManager describes it (#2577, `crate::metered`): metered when its
+/// `Metered` says yes or guesses yes (a phone's hotspot, a mobile modem, a connection marked so),
+/// and the primary connection's name. None without NetworkManager (on the system bus within 5 s):
+/// nothing counts as metered then.
+#[cfg(target_os = "linux")]
+pub fn network_state() -> Option<crate::metered::NetState> {
+    use std::sync::Mutex;
+    use zbus::blocking::{Connection, Proxy};
+    use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+    const NM: &str = "org.freedesktop.NetworkManager";
+    // One connection to the system bus, made again only after it failed.
+    static CONN: Mutex<Option<Connection>> = Mutex::new(None);
+    let mut held = CONN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let conn = match held.as_ref() {
+        Some(c) => c.clone(),
+        None => {
+            let c = zbus::blocking::connection::Builder::system()
+                .and_then(|b| b.method_timeout(std::time::Duration::from_secs(5)).build())
+                .ok()?;
+            *held = Some(c.clone());
+            c
+        }
+    };
+    drop(held);
+    let get = |path: &str, iface: &str, name: &str| -> zbus::Result<OwnedValue> {
+        let props: Proxy<'_> = zbus::blocking::proxy::Builder::new(&conn)
+            .destination(NM)?
+            .path(path)?
+            .interface("org.freedesktop.DBus.Properties")?
+            .cache_properties(zbus::proxy::CacheProperties::No)
+            .build()?;
+        props.call("Get", &(iface, name))
+    };
+    let metered = match get("/org/freedesktop/NetworkManager", NM, "Metered") {
+        Ok(v) => u32::try_from(v).unwrap_or(0),
+        Err(e) => {
+            tracing::debug!("metered: no answer from NetworkManager ({e})");
+            if !matches!(e, zbus::Error::MethodError(..)) {
+                *CONN
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+            }
+            return None;
+        }
+    };
+    let network = get("/org/freedesktop/NetworkManager", NM, "PrimaryConnection")
+        .ok()
+        .and_then(|v| OwnedObjectPath::try_from(v).ok())
+        .filter(|p| p.as_str() != "/")
+        .and_then(|p| {
+            get(
+                p.as_str(),
+                "org.freedesktop.NetworkManager.Connection.Active",
+                "Id",
+            )
+            .ok()
+        })
+        .and_then(|v| String::try_from(v).ok())
+        .unwrap_or_default();
+    // NMMetered: 1 yes, 3 guessed yes (0 unknown, 2 no, 4 guessed no).
+    Some(crate::metered::NetState {
+        metered: matches!(metered, 1 | 3),
+        network,
+    })
 }

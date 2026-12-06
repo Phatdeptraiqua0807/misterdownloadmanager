@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MDM's icon on Android 12's launch screen: the system shows the middle two thirds of this
+     drawable in a circle, so the icon is inset to sit whole inside that circle. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@mipmap/ic_launcher"
+    android:inset="25%" />

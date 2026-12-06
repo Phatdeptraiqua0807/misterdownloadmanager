@@ -113,6 +113,11 @@ enum Mark {
     Icon(&'static str),
 }
 
+/// The place's words alone (a phone's Properties row), or None while the table loads.
+pub fn words(seen: &Seen) -> Option<String> {
+    place(seen).map(|(words, _)| words)
+}
+
 /// The place's words and its mark (a flag or an icon), or None while the table loads.
 fn place(seen: &Seen) -> Option<(String, Option<Mark>)> {
     let Some(ip) = seen.ip else {
@@ -130,6 +135,13 @@ fn place(seen: &Seen) -> Option<(String, Option<Mark>)> {
                 .unwrap_or(c.code())
                 .to_owned(),
             None,
+        ),
+        // Android: the address is this phone's own (a server on it, or one reached through
+        // `adb reverse`): said so; the desktop's words are about a computer.
+        None if cfg!(target_os = "android") && is_this_computer(ip) => (
+            // i18n: where a download's server is, on a phone: on this very phone (no country)
+            crate::i18n::t("on this phone (local)").to_owned(),
+            Some("computer"),
         ),
         // i18n: where a download's server is: on this very computer (no country)
         None if is_this_computer(ip) => {

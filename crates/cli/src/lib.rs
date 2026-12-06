@@ -44,6 +44,11 @@ enum Cmd {
         /// Folder to save into (name from the server), or a file path ending in a name.
         #[arg(short, long, default_value = ".")]
         output: PathBuf,
+        /// Another address of the same file (repeatable): parts come from it too, once it is
+        /// shown to be the same file (its size and its bytes at a few places). It gets none of
+        /// the download's cookies, Referer or headers.
+        #[arg(long = "mirror")]
+        mirrors: Vec<url::Url>,
         /// Maximum connections (1 to 128). Default: the app's exception for the address's site
         /// (Options → Connection, #1778), else 8.
         #[arg(short, long,
@@ -436,6 +441,33 @@ enum Cmd {
     /// Show a new code that pairs a phone or a browser with the running app's remote control
     /// (#141, #157): its address, the code and a QR code to scan.
     Pair,
+    /// Send to device (#2141, automation API): the MDMs the running app sends to, and those
+    /// found on the local network.
+    Devices,
+    /// Pair the running app with the MDM at ADDRESS (`192.168.1.20`, `https://host:8463/`) with
+    /// the code it shows (its Pair a device...), to send it downloads (#2141).
+    PairWith {
+        /// The other MDM's remote control address.
+        address: String,
+        /// The 8-digit code it shows.
+        code: String,
+    },
+    /// Send downloads (by id) or an address to a paired MDM (#2141): a finished download as its
+    /// file, another as its address.
+    Send {
+        /// The paired MDM, by its id or name (`devices` lists them).
+        device: String,
+        /// The downloads to send, by id (`status` lists them).
+        ids: Vec<u64>,
+        /// An address to send instead of (or with) downloads of the list.
+        #[arg(long)]
+        url: Option<String>,
+    },
+    /// Unpair the running app from a paired MDM, on both sides (#2141).
+    Unpair {
+        /// The paired MDM, by its id or name.
+        device: String,
+    },
     /// Turn the running app's automation API on or off (off by default).
     Api {
         /// on or off.
@@ -821,6 +853,42 @@ fn pair(json: bool) -> anyhow::Result<()> {
     }
 }
 
+fn send_to(ask: mdm_ipc::SendTo) -> mdm_ipc::Command {
+    mdm_ipc::Command {
+        send_to: Some(ask),
+        ..Default::default()
+    }
+}
+
+/// `pair-with`: the running app pairs in the background; its devices are asked until the
+/// pairing is done (20 s at most), then printed.
+fn pair_with(address: String, code: String) -> anyhow::Result<()> {
+    let request = |cmd: &mdm_ipc::Command| {
+        mdm_ipc::request(cmd)
+            .map_err(|e| anyhow::anyhow!("Mister Download Manager isn't running ({e})"))
+    };
+    let first = request(&send_to(mdm_ipc::SendTo::Pair { address, code }))?;
+    if serde_json::from_str::<mdm_ipc::api::ErrorAnswer>(&first).is_ok() {
+        println!("{first}");
+        return Err(Reported.into());
+    }
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        let answer = request(&send_to(mdm_ipc::SendTo::Devices))?;
+        let state: Option<mdm_ipc::api::DevicesAnswer> = serde_json::from_str(&answer).ok();
+        let pairing = state.and_then(|s| s.pairing);
+        if pairing.as_deref() != Some("pairing") || std::time::Instant::now() > until {
+            println!("{answer}");
+            return if pairing.as_deref() == Some("paired") {
+                Ok(())
+            } else {
+                Err(Reported.into())
+            };
+        }
+    }
+}
+
 /// An automation API action on the running app's downloads; prints its answer.
 fn act(action: &str, ids: Vec<u64>) -> anyhow::Result<()> {
     ask(mdm_ipc::Command {
@@ -912,6 +980,8 @@ pub struct Net {
     /// Torrent settings' public tracker list (#1776), when it is on: `torrent-get` adds it to a
     /// public torrent as the app does.
     pub public_trackers: Option<PublicTrackers>,
+    /// User's own trackers from Torrent settings (#1959), added to new public torrents.
+    pub extra_trackers: Vec<String>,
     /// Options → Connection's site rules and exceptions (#1778): `get` and `resume` ask a site
     /// as the app does, where the command line doesn't say otherwise; a rule's proxy (#1960)
     /// for downloads and the helpers' runs, unless the command gives its own `--proxy`.
@@ -979,6 +1049,7 @@ struct Conn {
     torrent_proxy: TorrentProxy,
     torrent_net: TorrentNet,
     public_trackers: Option<PublicTrackers>,
+    extra_trackers: Vec<String>,
     sites: SiteRules,
 }
 
@@ -1042,6 +1113,7 @@ impl Conn {
             torrent_proxy: net.torrent_proxy.clone(),
             torrent_net: net.torrent_net.clone(),
             public_trackers: net.public_trackers.clone(),
+            extra_trackers: net.extra_trackers.clone(),
             sites,
         }
     }
@@ -1053,6 +1125,8 @@ impl Conn {
         mdm_tools::proc::set_site_rules(&self.sites.rules);
         mdm_tools::proc::set_dns(self.dns.clone());
         mdm_tools::proc::set_route(self.route.clone());
+        // A video look-up's User-Agents, as the app keeps them (#2559).
+        mdm_tools::agents::use_tools_folder();
         *CONN.write().unwrap() = Some(self);
     }
 }
@@ -1252,6 +1326,7 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
             cookie,
             checksum,
             direct,
+            mirrors,
             ..
         } => {
             let dest = if output.is_dir() {
@@ -1262,6 +1337,7 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
             let mut headers = build_headers(&headers, referer, user_agent, cookie)?;
             let opts = Options {
                 checksum,
+                mirrors,
                 ..opts(Options::default().max_connections)
             };
             let opts = with_site_rules(&conn().sites, &url, connections, &mut headers, opts);
@@ -1688,7 +1764,8 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
                 );
             }
             let folder = m.folder_in(&output);
-            let torrent = with_public_list(&m.torrent).await;
+            let torrent = with_extra_trackers(&m.torrent);
+            let torrent = with_public_list(&torrent).await;
             let hash = t
                 .add(&torrent, &folder, files, m.peers.clone(), false)
                 .await?;
@@ -1960,6 +2037,10 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
             ..Default::default()
         }),
         Cmd::Pair => pair(json),
+        Cmd::Devices => ask(send_to(mdm_ipc::SendTo::Devices)),
+        Cmd::PairWith { address, code } => pair_with(address, code),
+        Cmd::Send { device, ids, url } => ask(send_to(mdm_ipc::SendTo::Send { device, ids, url })),
+        Cmd::Unpair { device } => ask(send_to(mdm_ipc::SendTo::Forget { device })),
         Cmd::Api { state } => ask(mdm_ipc::Command {
             api: Some(state == "on"),
             ..Default::default()
@@ -2454,6 +2535,8 @@ async fn watch(dl: Download, json: bool) -> anyhow::Result<()> {
     let mut last = (Instant::now(), dl.snapshot().downloaded);
     let mut speed = 0.0;
     let mut tick = tokio::time::interval(Duration::from_millis(500));
+    // The mirrors' events said so far (#1693).
+    let mut said = 0u64;
     loop {
         tokio::select! {
             _ = tick.tick() => {}
@@ -2473,6 +2556,22 @@ async fn watch(dl: Download, json: bool) -> anyhow::Result<()> {
             0.7 * speed + 0.3 * inst
         };
         last = (Instant::now(), s.downloaded);
+        // What its mirrors do (#1693), each on a line of its own as it happens.
+        if !s.mirrors.is_empty() {
+            let from = said;
+            for e in s.events.iter().filter(|e| e.seq > from) {
+                said = e.seq;
+                let t = &e.text;
+                if t.starts_with("Mirror ") || t.starts_with("Comparing ") || t.contains("mirrors")
+                {
+                    if json {
+                        emit(json!({ "event": "mirror", "text": t }));
+                    } else {
+                        println!("\r{t}");
+                    }
+                }
+            }
+        }
         let active = s
             .connections
             .iter()
@@ -2510,7 +2609,40 @@ async fn watch(dl: Download, json: bool) -> anyhow::Result<()> {
     if !json {
         println!();
     }
-    let file = dl.snapshot().file;
+    let end = dl.snapshot();
+    let file = end.file.clone();
+    // Where the bytes came from (#1693).
+    if !end.mirrors.is_empty() {
+        let from_mirrors: u64 = end.mirrors.iter().map(|m| m.bytes).sum();
+        let own = end.downloaded.saturating_sub(from_mirrors);
+        if json {
+            emit(json!({
+                "event": "sources",
+                "own": own,
+                "mirrors": end.mirrors.iter().map(|m| {
+                    // Never a password the address carries.
+                    let mut url = m.url.clone();
+                    let _ = url.set_password(None);
+                    json!({
+                        "url": url.as_str(),
+                        "bytes": m.bytes,
+                        "state": m.state.to_string(),
+                    })
+                }).collect::<Vec<_>>(),
+            }));
+        } else {
+            println!("from its own address: {} ({own} bytes)", mb(own));
+            for m in &end.mirrors {
+                println!(
+                    "from mirror {}: {} ({} bytes), {}",
+                    m.place(),
+                    mb(m.bytes),
+                    m.bytes,
+                    m.state
+                );
+            }
+        }
+    }
     match dl.wait().await {
         Ok(out) => {
             let secs = started.elapsed().as_secs_f64();
@@ -2620,23 +2752,60 @@ async fn with_public_list(torrent: &[u8]) -> Vec<u8> {
     out
 }
 
+/// `torrent` with user's own trackers from Torrent settings (#1959), never to a private torrent.
+/// Said on stderr.
+fn with_extra_trackers(torrent: &[u8]) -> Vec<u8> {
+    let extra = conn().extra_trackers;
+    let (out, said) = extra_trackers_added(torrent, &extra);
+    if let Some(said) = said {
+        eprintln!("{said}");
+    }
+    out
+}
+
+/// [`with_extra_trackers`] once the list is in hand: the bytes, and what to say (nothing when
+/// nothing is added).
+fn extra_trackers_added(torrent: &[u8], list: &[String]) -> (Vec<u8>, Option<String>) {
+    trackers_added(
+        torrent,
+        list,
+        "a private torrent: your own trackers aren't added",
+        "from Torrent settings",
+        mdm_torrent::trackers::add_if_public,
+    )
+}
+
 /// [`with_public_list`] once the list is in hand: the bytes, and what to say (nothing when the
 /// list added nothing).
 fn public_list_added(torrent: &[u8], list: &[String]) -> (Vec<u8>, Option<String>) {
-    if mdm_torrent::trackers::private(torrent) {
-        let said = "a private torrent: the public tracker list isn't added";
-        return (
-            torrent.to_vec(),
-            (!list.is_empty()).then(|| said.to_owned()),
-        );
+    trackers_added(
+        torrent,
+        list,
+        "a private torrent: the public tracker list isn't added",
+        "from the public list",
+        mdm_torrent::public_trackers::add_to,
+    )
+}
+
+fn trackers_added(
+    torrent: &[u8],
+    list: &[String],
+    private_msg: &str,
+    from_label: &str,
+    add: impl FnOnce(&[u8], &[String]) -> Option<Vec<u8>>,
+) -> (Vec<u8>, Option<String>) {
+    if list.is_empty() {
+        return (torrent.to_vec(), None);
     }
-    match mdm_torrent::public_trackers::add_to(torrent, list) {
+    if mdm_torrent::trackers::private(torrent) {
+        return (torrent.to_vec(), Some(private_msg.to_owned()));
+    }
+    match add(torrent, list) {
         Some(with) => {
             let n = mdm_torrent::trackers::listed(&with)
                 .len()
                 .saturating_sub(mdm_torrent::trackers::listed(torrent).len());
-            let said = format!("{n} tracker(s) added from the public list");
-            (with, Some(said))
+            (with, Some(format!("{n} tracker(s) added {from_label}")))
         }
         None => (torrent.to_vec(), None),
     }
@@ -2899,6 +3068,67 @@ mod tests {
         assert_eq!(public_list_added(&private, &[]), (private, None));
     }
 
+    /// #1959: `torrent-get` adds user's own trackers to public torrents only, before the public
+    /// list, deduplicated across both, preserving the info hash and filtering local trackers.
+    #[test]
+    fn torrent_get_adds_own_trackers_to_public_torrents_only() {
+        let info = |private: bool| {
+            format!(
+                "d6:lengthi5e4:name1:a12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaa{}e",
+                if private { "7:privatei1e" } else { "" }
+            )
+        };
+        let torrent = |private: bool| {
+            let own = "http://own.example/announce";
+            format!("d8:announce{}:{own}4:info{}e", own.len(), info(private)).into_bytes()
+        };
+        let hash = |t: &[u8]| {
+            mdm_torrent::librqbit::torrent_from_bytes(t)
+                .unwrap()
+                .info_hash
+        };
+        let extra = [
+            "https://extra.example/announce".to_owned(),
+            "udp://shared.example:1337/announce".to_owned(),
+            "http://192.168.1.1/announce".to_owned(),
+        ];
+        let public_list = [
+            "udp://shared.example:1337/announce".to_owned(),
+            "https://pub.example/announce".to_owned(),
+        ];
+        let public = torrent(false);
+        let (after_extra, said) = extra_trackers_added(&public, &extra);
+        assert_eq!(
+            said.as_deref(),
+            Some("2 tracker(s) added from Torrent settings")
+        );
+        let (after_both, said_pub) = public_list_added(&after_extra, &public_list);
+        assert_eq!(
+            said_pub.as_deref(),
+            Some("1 tracker(s) added from the public list")
+        );
+        assert_eq!(
+            mdm_torrent::trackers::listed(&after_both),
+            [
+                "http://own.example/announce",
+                "https://extra.example/announce",
+                "udp://shared.example:1337/announce",
+                "https://pub.example/announce",
+            ]
+        );
+        assert_eq!(hash(&after_both), hash(&public));
+
+        // Private: untouched, note emitted.
+        let private = torrent(true);
+        let (out, said) = extra_trackers_added(&private, &extra);
+        assert_eq!(out, private);
+        assert!(said.unwrap().contains("private"));
+
+        // Empty list: untouched, nothing said.
+        assert_eq!(extra_trackers_added(&public, &[]), (public.clone(), None));
+        assert_eq!(extra_trackers_added(&private, &[]), (private, None));
+    }
+
     /// `torrent-info` and `torrent-get` take Torrent settings' network switches: the DHT turned
     /// off there isn't started here, nor local discovery, UPnP, incoming connections or uTP.
     #[test]
@@ -3007,6 +3237,7 @@ mod tests {
             torrent_proxy: TorrentProxy::Through("socks5://127.0.0.1:1080".into()),
             torrent_net: TorrentNet::default(),
             public_trackers: None,
+            extra_trackers: vec!["https://extra.example/announce".into()],
             sites: SiteRules::default(),
         };
         let cmd = |args: &[&str]| {
@@ -3016,8 +3247,13 @@ mod tests {
         };
         let c = Conn::of(&cmd(&["get", "http://a.test/f"]), &net);
         assert_eq!(
-            (c.proxy, c.dns, c.route),
-            (net.proxy.clone(), net.dns.clone(), mdm_engine::Route::Any)
+            (c.proxy, c.dns, c.route, c.extra_trackers),
+            (
+                net.proxy.clone(),
+                net.dns.clone(),
+                mdm_engine::Route::Any,
+                net.extra_trackers.clone(),
+            )
         );
         let c = Conn::of(
             &cmd(&[
@@ -3832,6 +4068,36 @@ mod tests {
         assert_eq!(via(&host, false, None).await, None);
         let broken: &'static Fake = Box::leak(Box::new(Fake { broken: true }));
         assert_eq!(via(&host, false, Some(broken)).await, None);
+    }
+
+    #[test]
+    fn send_to_commands_parse() {
+        let cli = Cli::try_parse_from([
+            "misterdownloadmanager-cli",
+            "send",
+            "Phone",
+            "3",
+            "4",
+            "--url",
+            "https://example.com/a.zip",
+        ])
+        .unwrap();
+        let Cmd::Send { device, ids, url } = cli.cmd else {
+            panic!("not send")
+        };
+        assert_eq!(device, "Phone");
+        assert_eq!(ids, [3, 4]);
+        assert_eq!(url.as_deref(), Some("https://example.com/a.zip"));
+        let cli = Cli::try_parse_from([
+            "misterdownloadmanager-cli",
+            "pair-with",
+            "192.168.1.20",
+            "12345678",
+        ])
+        .unwrap();
+        assert!(matches!(cli.cmd, Cmd::PairWith { .. }));
+        let line = serde_json::to_string(&send_to(mdm_ipc::SendTo::Devices)).unwrap();
+        assert!(line.contains(r#""send_to":{"do":"devices"}"#), "{line}");
     }
 
     #[test]

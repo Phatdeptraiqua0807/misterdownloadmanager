@@ -61,6 +61,7 @@ pub fn apply_own(
     if let Some(n) = own.connections {
         opts.max_connections = n.clamp(1, limit);
     }
+    opts.mirrors = own.mirrors.clone();
     match own.proxy.as_deref() {
         None => {}
         Some("") => opts.proxy = mdm_engine::Proxy::None,
@@ -111,6 +112,8 @@ pub struct RequestEdit {
     /// A site rule's proxy login (#1960).
     pub proxy_user: String,
     pub proxy_pass: String,
+    /// A download's mirrors (#1693), one address a line.
+    pub mirrors: String,
     /// Why OK can't take them, shown under the fields.
     pub error: Option<String>,
 }
@@ -126,6 +129,8 @@ pub struct Edited {
     pub proxy: Option<String>,
     /// A site rule's proxy login: user ("" none), password; empty without a proxy of its own.
     pub proxy_login: (String, String),
+    /// A download's mirrors (#1693); a site rule has none.
+    pub mirrors: Vec<url::Url>,
 }
 
 /// `proxy` as the choice and the address box show it: None "As in Options", "" "No proxy",
@@ -153,6 +158,7 @@ impl RequestEdit {
             proxy_addr,
             proxy_user: rule.proxy_user.clone(),
             proxy_pass: rule.proxy_pass.clone(),
+            mirrors: String::new(),
             error: None,
         }
     }
@@ -172,6 +178,7 @@ impl RequestEdit {
             proxy_addr,
             proxy_user: String::new(),
             proxy_pass: String::new(),
+            mirrors: mirrors_text(&own.mirrors),
             error: None,
         }
     }
@@ -237,6 +244,11 @@ impl RequestEdit {
         if agent.chars().any(char::is_control) {
             return Err(header_error(&HeaderError::BadValue(0)));
         }
+        let mirrors = if self.what == For::Download {
+            parse_mirrors(&self.mirrors)?
+        } else {
+            Vec::new()
+        };
         Ok(Edited {
             user_agent: (!agent.is_empty()).then(|| agent.to_owned()),
             headers,
@@ -244,6 +256,7 @@ impl RequestEdit {
             browser_like: self.what == For::Rule && self.browser_like,
             proxy,
             proxy_login,
+            mirrors,
         })
     }
 
@@ -461,6 +474,33 @@ impl RequestEdit {
             }
             y += 31.0;
         }
+        if self.what == For::Download {
+            // i18n: a download's Connection settings: label above the box of its mirrors, other addresses of the same file that parts of it may come from, one a line
+            let label = crate::i18n::t("Mirrors, other addresses of the same file, one a line:");
+            winui::fit(
+                ui,
+                &p,
+                o.x + 14.0,
+                o.y + y + 10.0,
+                label,
+                ink,
+                o.x + right,
+                ("request-mirrors-label", y0 as i32),
+            );
+            y += 16.0;
+            let mirrors = winui::multiline_light(
+                ui,
+                r(o, 14.0, y, right - 14.0, MIRRORS_H),
+                &mut self.mirrors,
+                &format!("request-mirrors-{}", y0 as i32),
+                enabled,
+            );
+            winui::name(&mirrors, label);
+            if mirrors.changed() {
+                self.error = None;
+            }
+            y += MIRRORS_H + 10.0;
+        }
         if let Some(e) = &self.error {
             winui::fit(
                 ui,
@@ -475,6 +515,45 @@ impl RequestEdit {
         }
         y + 18.0
     }
+}
+
+/// How tall a download's Mirrors box is (#1693): three lines.
+pub const MIRRORS_H: f32 = 54.0;
+
+/// A download's mirrors as its box shows them: one address a line.
+pub fn mirrors_text(mirrors: &[url::Url]) -> String {
+    mirrors
+        .iter()
+        .map(url::Url::as_str)
+        .collect::<Vec<_>>()
+        .join(
+            "
+",
+        )
+}
+
+/// The Mirrors box read (#1693): one whole http or https address a line (spaces part them too),
+/// each once; or why not (translated).
+pub fn parse_mirrors(typed: &str) -> Result<Vec<url::Url>, String> {
+    let mut out: Vec<url::Url> = Vec::new();
+    for word in typed.split_whitespace() {
+        let Some(url) = url::Url::parse(word)
+            .ok()
+            .filter(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some())
+        else {
+            return Err(crate::i18n::fmt(
+                crate::i18n::t(
+                    // i18n: a download's Connection settings: a line of the Mirrors box isn't a web address; {address} is what was typed; keep https:// as it is
+                    "Not a web address: {address} (type each mirror whole, from https://)",
+                ),
+                &[("address", &crate::i18n::ltr(word))],
+            ));
+        };
+        if !out.contains(&url) {
+            out.push(url);
+        }
+    }
+    Ok(out)
 }
 
 /// A header line's problem, for the user.
@@ -529,6 +608,7 @@ mod tests {
             ],
             proxy: Some("127.0.0.1:3128".into()),
             connections: Some(500),
+            mirrors: vec!["https://mirror.example.test/f.bin".parse().unwrap()],
         };
         let mut headers = HeaderMap::new();
         headers.insert("x-own", "rule".parse().unwrap());
@@ -556,6 +636,10 @@ mod tests {
         assert_eq!(opts.own_agent, None);
         assert_eq!(opts.max_connections, 32, "never beyond the limit");
         assert_eq!(
+            opts.mirrors, own.mirrors,
+            "its mirrors go to the engine (#1693)"
+        );
+        assert_eq!(
             opts.proxy,
             mdm_engine::Proxy::Manual {
                 url: "http://127.0.0.1:3128".into(),
@@ -579,9 +663,25 @@ mod tests {
             headers: vec![("X-A".into(), "1".into())],
             proxy: Some("socks5://127.0.0.1:1080".into()),
             connections: Some(4),
+            mirrors: vec![
+                "https://a.example.test/f.bin".parse().unwrap(),
+                "http://b.example.test:8080/f.bin".parse().unwrap(),
+            ],
         };
         let edit = RequestEdit::download(&own, 8);
         let read = edit.read(32).unwrap();
+        assert_eq!(read.mirrors, own.mirrors);
+        let mut typed = edit.clone();
+        typed.mirrors = "  https://a.example.test/f.bin https://a.example.test/f.bin\n\n".into();
+        assert_eq!(typed.read(32).unwrap().mirrors.len(), 1, "each once");
+        for bad in [
+            "a.example.test/f.bin",
+            "ftp://a.example.test/f.bin",
+            "magnet:?xt=1",
+        ] {
+            typed.mirrors = bad.into();
+            assert!(typed.read(32).is_err(), "{bad}");
+        }
         assert_eq!(read.user_agent, own.user_agent);
         assert_eq!(read.headers, own.headers);
         assert_eq!(read.proxy, own.proxy);

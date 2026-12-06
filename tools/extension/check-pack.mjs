@@ -1,17 +1,28 @@
 // Checks what tools/extension/pack.ps1 built (target/extension) before it is uploaded:
 //   node tools/extension/check-pack.mjs
-// Each package carries the app's version and every file its manifest names; the unpacked copy's
+// Each package carries the app's version (tools/release/version.py: `addon`, and `version_name` on
+// Chromium's and Safari's for a pre-release, never on Firefox's) and every file its manifest names; the unpacked copy's
 // key gives the ID the native host serves (crates/ipc/src/extension.rs); the Chrome Web Store's
 // copy has no key; Firefox's has its add-on ID; Safari's (a folder, tools/safari builds it into the
 // app) asks for nothing Safari lacks.
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 
 const root = new URL("../../", import.meta.url);
 const out = new URL("target/extension/", root);
-const cargo = readFileSync(new URL("Cargo.toml", root), "utf8");
-const version = cargo.match(/^version\s*=\s*"([^"]+)"/m)[1];
+// The version's forms, from its one source (python3 on Linux and macOS, python on Windows).
+const forms = (() => {
+  const script = fileURLToPath(new URL("tools/release/version.py", root));
+  for (const py of ["python3", "python"]) {
+    const r = spawnSync(py, [script, "json"], { encoding: "utf8" });
+    if (r.status === 0) return JSON.parse(r.stdout);
+  }
+  throw new Error("tools/release/version.py didn't run (Python 3.10 or later is needed)");
+})();
+const version = forms.display;
 const ipc = readFileSync(new URL("crates/ipc/src/extension.rs", root), "utf8");
 const unpackedId = ipc.match(/UNPACKED_ID: &str = "([a-p]{32})"/)[1];
 const firefoxId = ipc.match(/FIREFOX_ID: &str = "([^"]+)"/)[1];
@@ -25,7 +36,8 @@ const idOf = (key) =>
 for (const kind of ["chromium", "chrome-store", "firefox", "safari"]) {
   const dir = new URL(`${kind}/`, out);
   const m = JSON.parse(readFileSync(new URL("manifest.json", dir), "utf8"));
-  assert.equal(m.version, version, `${kind}: the app's version`);
+  assert.equal(m.version, forms.addon, `${kind}: the app's version, as browsers take it`);
+  assert.equal(m.version_name, kind === "firefox" ? undefined : forms.addon_name ?? undefined, `${kind}: version_name`);
   const files = [
     m.background.service_worker,
     ...(m.background.scripts || []),
@@ -56,4 +68,4 @@ for (const kind of ["chromium", "chrome-store", "firefox", "safari"]) {
 for (const zip of ["mdm-chromium.zip", "mdm-firefox.xpi", "mdm-chrome-store.zip"]) {
   assert.ok(existsSync(new URL(zip, out)), zip);
 }
-console.log(`packages ok (version ${version}, unpacked ID ${unpackedId})`);
+console.log(`packages ok (version ${version}, add-on ${forms.addon}, unpacked ID ${unpackedId})`);

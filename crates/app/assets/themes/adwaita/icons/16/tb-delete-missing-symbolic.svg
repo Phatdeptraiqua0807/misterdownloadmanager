@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 16 16">
+<!-- MDM's own, in Adwaita's symbolic style: a page in dashes (its file is gone), a remove badge. -->
+<g fill="#2e3436"><path d="M3 1h2v2H3zm0 3h2v2H3zm0 3h2v2H3zm0 3h2v2H3zm0 3h2v2H3zm3 0h1v2H6zM6 1h2v2H6zm3 0h1.5L12 2.5V4h-2V3H9zm1 5h2v1h-2z" fill-opacity=".55"/><path fill-rule="evenodd" d="M7 11.5a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0ZM12.455 9.485L13.515 10.545L12.561 11.5L13.515 12.455L12.455 13.515L11.5 12.561L10.545 13.515L9.485 12.455L10.439 11.5L9.485 10.545L10.545 9.485L11.5 10.439Z"/></g></svg>

@@ -189,6 +189,181 @@ impl OnDisk {
     }
 }
 
+/// The answer of [`MissingFiles::scan_all`]: each download's id, its file, and whether it is gone.
+pub type MissingScan = std::sync::mpsc::Receiver<Vec<(u64, PathBuf, bool)>>;
+
+/// Paths kept at most in [`MissingFiles`] before unseen/old entries are trimmed.
+const MISSING_KEPT: usize = 4096;
+
+/// Lazy, non-blocking cache of whether finished downloads' files are missing on disk
+/// (`model::finished_file_gone(Status::Complete, &path)`). No fixed-interval polling: checks run
+/// off the window's thread only when requested for unseen visible rows, after window focus
+/// returns, on download completion/move/rename/remove/redownload, or on an explicit full scan
+/// (#2574).
+#[derive(Clone, Default)]
+pub struct MissingFiles {
+    entries: Arc<Mutex<HashMap<PathBuf, MissingEntry>>>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct MissingEntry {
+    gone: Option<bool>,
+    in_flight: Option<u64>,
+    generation: u64,
+}
+
+impl MissingFiles {
+    /// Cached missing state for `path` (`false` while unseen or if its parent folder is missing).
+    pub fn is_missing(&self, path: &Path) -> bool {
+        let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        entries.get(path).and_then(|e| e.gone).unwrap_or(false)
+    }
+
+    /// Cached check result (`None` when never checked or invalidated).
+    #[cfg(test)]
+    pub fn cached(&self, path: &Path) -> Option<bool> {
+        let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        entries.get(path).and_then(|e| e.gone)
+    }
+
+    /// Queue background checks for any `paths` not yet cached or already in flight.
+    pub fn request_unseen(
+        &self,
+        paths: &[&Path],
+        rt: &tokio::runtime::Handle,
+        ctx: &egui::Context,
+    ) {
+        let batch = self.collect_batch(paths, false);
+        self.spawn_check(batch, rt, ctx);
+    }
+
+    /// Invalidate `paths` and immediately re-check them off the UI thread (used when window focus
+    /// returns for visible completed rows).
+    pub fn invalidate_and_request(
+        &self,
+        paths: &[&Path],
+        rt: &tokio::runtime::Handle,
+        ctx: &egui::Context,
+    ) {
+        let batch = self.collect_batch(paths, true);
+        self.spawn_check(batch, rt, ctx);
+    }
+
+    fn collect_batch(&self, paths: &[&Path], force: bool) -> Vec<(PathBuf, u64)> {
+        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        if entries.len() > MISSING_KEPT {
+            let keep: std::collections::HashSet<&Path> = paths.iter().copied().collect();
+            entries.retain(|p, e| e.in_flight.is_some() || keep.contains(p.as_path()));
+        }
+        let mut batch = Vec::new();
+        let mut queued = std::collections::HashSet::new();
+        for &p in paths {
+            if !queued.insert(p) {
+                continue;
+            }
+            let entry = entries.entry(p.to_path_buf()).or_default();
+            // A look still under way answers soon enough: a second one would only wait beside
+            // it (an offline share can take long to answer, and focus can come and go meanwhile).
+            if force && entry.in_flight.is_none() {
+                entry.generation = entry.generation.wrapping_add(1);
+                entry.gone = None;
+                entry.in_flight = Some(entry.generation);
+                batch.push((p.to_path_buf(), entry.generation));
+            } else if entry.gone.is_none() && entry.in_flight.is_none() {
+                entry.in_flight = Some(entry.generation);
+                batch.push((p.to_path_buf(), entry.generation));
+            }
+        }
+        batch
+    }
+
+    fn spawn_check(
+        &self,
+        batch: Vec<(PathBuf, u64)>,
+        rt: &tokio::runtime::Handle,
+        ctx: &egui::Context,
+    ) {
+        if batch.is_empty() {
+            return;
+        }
+        let me = self.clone();
+        let ctx = ctx.clone();
+        rt.spawn_blocking(move || {
+            let results: Vec<(PathBuf, u64, bool)> = batch
+                .into_iter()
+                .map(|(p, generation)| {
+                    let gone = crate::model::finished_file_gone(Status::Complete, &p);
+                    (p, generation, gone)
+                })
+                .collect();
+            me.apply_results(results);
+            ctx.request_repaint();
+        });
+    }
+
+    fn apply_results(&self, results: Vec<(PathBuf, u64, bool)>) {
+        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        for (path, generation, gone) in results {
+            if let Some(entry) = entries.get_mut(&path)
+                && entry.generation == generation
+            {
+                entry.gone = Some(gone);
+                entry.in_flight = None;
+            }
+        }
+    }
+
+    /// Invalidate cached status for `path` (e.g., on completion, move, rename, or redownload).
+    pub fn invalidate(&self, path: &Path) {
+        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(entry) = entries.get_mut(path) {
+            entry.generation = entry.generation.wrapping_add(1);
+            entry.gone = None;
+            entry.in_flight = None;
+        }
+    }
+
+    /// Record fresh results from an on-demand scan.
+    pub fn set_known(&self, results: &[(PathBuf, bool)]) {
+        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        for (path, gone) in results {
+            let entry = entries.entry(path.clone()).or_default();
+            entry.generation = entry.generation.wrapping_add(1);
+            entry.gone = Some(*gone);
+            entry.in_flight = None;
+        }
+    }
+
+    /// Remove `path` from the cache when no download references it anymore.
+    pub fn forget(&self, path: &Path) {
+        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        entries.remove(path);
+    }
+
+    /// Run a fresh on-demand scan over `(id, path)` pairs on a blocking worker thread, waking the
+    /// UI when done.
+    pub fn scan_all(
+        items: Vec<(u64, PathBuf)>,
+        rt: &tokio::runtime::Handle,
+        ctx: &egui::Context,
+    ) -> MissingScan {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        rt.spawn_blocking(move || {
+            let results: Vec<(u64, PathBuf, bool)> = items
+                .into_iter()
+                .map(|(id, path)| {
+                    let gone = crate::model::finished_file_gone(Status::Complete, &path);
+                    (id, path, gone)
+                })
+                .collect();
+            let _ = tx.send(results);
+            ctx.request_repaint();
+        });
+        rx
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -261,5 +436,61 @@ mod tests {
         disk.known(&[&other], |_| looks += 1);
         disk.known(&[&other], |_| looks += 1);
         assert_eq!(looks, 1);
+    }
+
+    #[test]
+    fn missing_files_checks_lazily_and_skips_unplugged_parent() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let here = dir.path().join("here.bin");
+        std::fs::write(&here, b"ok").unwrap();
+        let gone = dir.path().join("gone.bin");
+        let unplugged = dir.path().join("unplugged-drive").join("video.mp4");
+
+        let cache = MissingFiles::default();
+        assert!(!cache.is_missing(&gone), "unseen defaults to not missing");
+        assert_eq!(cache.cached(&gone), None);
+
+        let ctx = egui::Context::default();
+        cache.request_unseen(&[&here, &gone, &unplugged], rt.handle(), &ctx);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while Instant::now() < deadline {
+            if cache.cached(&here).is_some()
+                && cache.cached(&gone).is_some()
+                && cache.cached(&unplugged).is_some()
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(cache.cached(&here), Some(false));
+        assert_eq!(cache.cached(&gone), Some(true));
+        assert_eq!(
+            cache.cached(&unplugged),
+            Some(false),
+            "unplugged drive / missing parent dir never counts as missing"
+        );
+        assert!(cache.is_missing(&gone));
+        assert!(!cache.is_missing(&unplugged));
+
+        // Recreate gone.bin; without invalidation, cached value remains until invalidated.
+        std::fs::write(&gone, b"restored").unwrap();
+        cache.request_unseen(&[&gone], rt.handle(), &ctx);
+        assert!(cache.is_missing(&gone), "request_unseen does not re-poll");
+
+        // Invalidate & recheck updates cached state.
+        cache.invalidate_and_request(&[&gone], rt.handle(), &ctx);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while Instant::now() < deadline && cache.cached(&gone).is_none() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(cache.cached(&gone), Some(false));
+        assert!(!cache.is_missing(&gone));
+
+        cache.forget(&gone);
+        assert_eq!(cache.cached(&gone), None);
     }
 }

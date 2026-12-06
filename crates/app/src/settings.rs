@@ -240,12 +240,13 @@ pub struct Settings {
     pub double_click_open: bool,
     /// Ask before deleting downloads ("Don't show this dialog again" clears it). Off, Delete only
     /// takes downloads off the list: deleting files from the disk always asks (#1563).
-    ///
-    /// Its "Also delete the files from disk" is never remembered: it starts unticked, or ticked
-    /// for one Shift+Delete. Lists before #1563 saved the last answer as `delete_files_too`,
-    /// which made every later delete (and, with this off, one never asked) take the finished
-    /// files too; that key is no longer read, and goes with the next save.
     pub confirm_delete: bool,
+    /// The last confirmed ordinary Delete of only unfinished desktop downloads (#2045).
+    /// The old `delete_files_too` key applied to finished files too and is never read (#1563).
+    pub delete_unfinished_files: bool,
+    /// The phone's delete sheet's last answer: the finished files go too (asked again each
+    /// time; it only picks the choice shown first).
+    pub phone_delete_files: bool,
     /// Categories pane frame width (IDM: 143, frame x 6..149); dragged with the splitter.
     pub categories_width: u32,
     /// The main window as last left: position and size (x, y, width, height, in points at 100 %
@@ -324,6 +325,18 @@ pub struct Settings {
     /// Mesa's software renderer was offered once, at a start drawn with Windows' WARP (#476,
     /// softgl.rs); View → Draw with offers it from then on.
     pub software_renderer_asked: bool,
+    /// Windows 7's copy on Windows 10 or later offered once to become the regular copy
+    /// (update.rs `offers_switch`, docs/windows-7.md); Help → Check for updates keeps updating it
+    /// to Windows 7's files after "Not now".
+    pub win7_switch_asked: bool,
+    /// The start's checks (#2544, startcheck.rs) whose window the user turned off with "Don't
+    /// show this again": their ids (selfcheck.rs `NEEDS`). Still checked and logged; not shown.
+    /// One found there again leaves the list: a new problem shows.
+    pub start_checks_off: Vec<String>,
+    /// What of MDM's is kept elsewhere because its own folder can't be written (#2544,
+    /// mdm_ipc::writable): the helpers' folder. Used again at the next start, forgotten once the
+    /// folder can be written again.
+    pub moved_places: Vec<mdm_ipc::writable::Moved>,
     /// General: offer to download (Download File Info) links of the listed file types copied
     /// to the clipboard. On by default: without the browser extension, copying a link is the
     /// quickest way in.
@@ -336,6 +349,10 @@ pub struct Settings {
     /// closing quits). On by default, for existing lists too, in every copy. Only where a tray
     /// shows MDM's icon.
     pub close_to_tray: bool,
+    /// General (macOS): "Hide the Dock icon when closing the main window": hidden to the menu
+    /// bar, MDM leaves the Dock too, while the menu bar shows its icon. Off by default (#1125:
+    /// the Dock icon is the way back when the menu bar's icon is hidden or off).
+    pub hide_dock_on_close: bool,
     /// General: "Show downloads when the notification area icon is clicked" (#1365): a click on
     /// the icon shows the downloads panel (traypanel.rs), a double click the window; unticked,
     /// the click shows the window again or hides it there, as before. Ticked for a new list; a
@@ -518,9 +535,38 @@ pub struct Settings {
     /// Where it listens: "" every local network address, `127.0.0.1` this computer only, or
     /// one address (`mdm_remote::addrs::chosen`).
     pub remote_listen: String,
-    /// Torrents keep sharing after they finish (D-018: off; a finished torrent stops, like any
-    /// download).
+    /// Options → Remote → aria2 RPC... (#2171, beyond IDM): programs that speak aria2's RPC
+    /// (AriaNg, browser add-ons that send to aria2, scripts) hand downloads to MDM
+    /// (crates/aria2). Off by default.
+    pub aria2_on: bool,
+    /// Its port (aria2's own, 6800, by default).
+    pub aria2_port: u16,
+    /// The secret every call carries (`token:<secret>`): made the first time it is turned on.
+    /// In the system's keychain on disk, as the other passwords (`for_disk`), else sealed.
+    #[serde(with = "sealed")]
+    pub aria2_token: String,
+    /// Calls from the local network too, on Remote's Listen on addresses (else 127.0.0.1 only).
+    pub aria2_network: bool,
+    /// Web pages of other sites may call it (AriaNg in a browser tab), with the secret.
+    pub aria2_pages: bool,
+    /// Torrents keep sharing after they finish (D-018, as changed in #2577: on, with guard
+    /// rails: a share ratio of 1.00, at most half the measured upload, never on a metered
+    /// connection). It applies once the person was asked ([`Self::shares_finished`]).
     pub torrent_keep_sharing: bool,
+    /// The question "Keep sharing?" was answered, or sharing was switched in Torrent settings
+    /// (#2577): until then a finished torrent waits, not shared, and the question comes up. False
+    /// in lists saved before it too, so everyone is asked once.
+    pub torrent_share_asked: bool,
+    /// Torrent settings → "Use at most half of my upload speed" (#2577): the upload of all
+    /// torrents together stays under half the connection's measured upload speed
+    /// (`crate::sharecap`). On by default; the person's own upload limit, when lower, wins.
+    pub torrent_upload_auto: bool,
+    /// The upload speeds measured, one per network (`crate::sharecap::Measured`), so a known
+    /// network isn't measured again for a day.
+    pub torrent_upload_measured: Vec<crate::sharecap::Measured>,
+    /// Torrent settings → "Pause sharing on metered connections" (#2577): mobile data, a phone's
+    /// hotspot, a Wi-Fi marked as metered (on a phone: anything but Wi-Fi). On by default.
+    pub torrent_metered_pause: bool,
     /// Torrent settings' "Open magnet links and .torrent files with Mister Download Manager":
     /// the system opens them with MDM (D-018: opt-in, current user), and the browser hands a
     /// .torrent download over (#1058: off, it stays with the browser for the user's own torrent
@@ -534,6 +580,11 @@ pub struct Settings {
     /// says nothing (`settle_torrent_handler`).
     #[serde(rename = "torrent_associations", skip_serializing)]
     pub torrent_associations_before: bool,
+    /// Torrent settings → "Save .torrent links as a normal download" (#1958): off by default.
+    /// On, `http` and `https` links to `.torrent` files from the browser or Add URL download as
+    /// normal files instead of opening Add torrent; magnet links and local `.torrent` files stay
+    /// in Add torrent.
+    pub torrent_save_file: bool,
     /// Torrent settings → Network (#40, `torrent_config`): accept incoming connections, map
     /// the port with the router's UPnP, a fixed port (0: any, picked at each start), the DHT,
     /// finding peers on the local network.
@@ -556,15 +607,18 @@ pub struct Settings {
     pub torrent_public_trackers: bool,
     /// That list's address (empty: `mdm_torrent::public_trackers::DEFAULT_LIST`).
     pub torrent_public_trackers_url: String,
+    /// Torrent settings → user's own trackers (#1959): empty by default, added to every new
+    /// public torrent (never to private torrents).
+    pub torrent_extra_trackers: Vec<String>,
     /// Stop the torrent engine when no torrent runs (it stops listening; new settings apply).
     pub torrent_stop_idle: bool,
     /// Torrent settings → "Limit uploading to [n] KBytes/sec" for all torrents together (#39;
     /// off by default: a torrent's own limit, in its progress window, still applies).
     pub torrent_upload_on: bool,
     pub torrent_upload_kb: u64,
-    /// Torrent settings → seeding limits (#39), both off by default (D-018: sharing is the
-    /// user's choice): stop sharing a finished torrent at a share ratio (in hundredths: 200 is
-    /// 2.00), or after so many minutes of sharing.
+    /// Torrent settings → seeding limits (#39): stop sharing a finished torrent at a share ratio
+    /// (in hundredths: 100 is 1.00; on at 1.00 by default since #2577), or after so many minutes
+    /// of sharing (off by default). Lists saved before keep their own.
     pub torrent_stop_ratio_on: bool,
     pub torrent_stop_ratio: u32,
     pub torrent_stop_minutes_on: bool,
@@ -611,6 +665,8 @@ pub struct Settings {
     /// Options → Archives (#37): extract an archive when its download completes (a Link grabber
     /// package says so itself). Off, as a browser leaves archives alone.
     pub extract_auto: bool,
+    /// Skip the missing 7-Zip reminder after automatic extraction. Manual Extract still explains the failure.
+    pub hide_auto_7zip_notice: bool,
     /// Then move the archive (every volume of it) to the Recycle Bin (the Trash). Off.
     pub extract_delete: bool,
     /// Extract in place with HatchZip when it is installed: the archive is removed while its
@@ -635,6 +691,9 @@ pub struct Settings {
     pub grabber_check: bool,
     /// Link grabber: web pages hidden (IDM's "Hide HTML files"). On.
     pub grabber_hide_pages: bool,
+    /// Link grabber's window as the user last sized it (#714): its client, width and height in
+    /// the layout's points (the same at any interface size). None: its least size.
+    pub grabber_size: Option<[u32; 2]>,
     /// Link grabber (#1774): how many levels of subfolders an FTP folder or a web server's
     /// listing ("Index of") given to it is read into, 0 for the folder's own files only (at most
     /// `mdm_engine::folder::MAX_DEPTH`). 3.
@@ -647,6 +706,25 @@ pub struct Settings {
     pub cnl_on: bool,
     /// Click'n'Load: the sites asked about, each allowed (true) or blocked, by host.
     pub cnl_sites: Vec<(String, bool)>,
+    /// Settings this version doesn't know, as they were read (#1891): a newer MDM's, from its
+    /// list or from imported settings (settingsio.rs). Written back as they came, so they are
+    /// there once MDM is updated, and an older copy opening a newer list doesn't drop them.
+    /// Names no MDM reads any more ([`RETIRED`]) are dropped as they're read.
+    #[serde(flatten, deserialize_with = "without_retired")]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// Setting names no MDM reads any more (each says so where it was replaced): read into nothing,
+/// so the next save drops them and an import never carries them.
+pub const RETIRED: &[&str] = &["delete_files_too", "keep_private_downloads", "ftp_pasv"];
+
+fn without_retired<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<serde_json::Map<String, serde_json::Value>, D::Error> {
+    let mut extra =
+        <serde_json::Map<String, serde_json::Value> as serde::Deserialize>::deserialize(d)?;
+    extra.retain(|k, _| !RETIRED.contains(&k.as_str()));
+    Ok(extra)
 }
 
 /// Options → File types defaults (IDM 6.42), shared with the browser host (mdm_ipc::capture).
@@ -696,6 +774,8 @@ impl Default for Settings {
             hold_popups: true,
             double_click_open: false,
             confirm_delete: true,
+            delete_unfinished_files: false,
+            phone_delete_files: false,
             categories_width: 143,
             window: None,
             window_maximized: false,
@@ -725,10 +805,14 @@ impl Default for Settings {
             helpers_asked: false,
             extension_never_ask: false,
             software_renderer_asked: false,
+            win7_switch_asked: false,
+            start_checks_off: Vec::new(),
+            moved_places: Vec::new(),
             clipboard_autostart: true,
             minimize_to_tray: true,
             tray_panel: true,
             close_to_tray: true,
+            hide_dock_on_close: false,
             keep_private_downloads: true,
             private_notice_shown: false,
             show_hide_hotkey: String::new(),
@@ -798,9 +882,19 @@ impl Default for Settings {
             remote_on: false,
             remote_port: mdm_remote::PORT,
             remote_listen: String::new(),
-            torrent_keep_sharing: false,
+            aria2_on: false,
+            aria2_port: mdm_aria2::PORT,
+            aria2_token: String::new(),
+            aria2_network: false,
+            aria2_pages: false,
+            torrent_keep_sharing: true,
+            torrent_share_asked: false,
+            torrent_upload_auto: true,
+            torrent_upload_measured: Vec::new(),
+            torrent_metered_pause: true,
             torrent_associations: None,
             torrent_associations_before: false,
+            torrent_save_file: false,
             torrent_incoming: true,
             torrent_upnp: true,
             torrent_port: 0,
@@ -811,11 +905,12 @@ impl Default for Settings {
             torrent_blocklist: String::new(),
             torrent_public_trackers: false,
             torrent_public_trackers_url: String::new(),
+            torrent_extra_trackers: Vec::new(),
             torrent_stop_idle: true,
             torrent_upload_on: false,
             torrent_upload_kb: 100,
-            torrent_stop_ratio_on: false,
-            torrent_stop_ratio: 200,
+            torrent_stop_ratio_on: true,
+            torrent_stop_ratio: 100,
             torrent_stop_minutes_on: false,
             torrent_stop_minutes: 1440,
             update_check: true,
@@ -833,6 +928,7 @@ impl Default for Settings {
             video_cookies_profile: String::new(),
             ytdlp_config: false,
             extract_auto: false,
+            hide_auto_7zip_notice: false,
             extract_delete: false,
             extract_in_place: false,
             seven_zip_path: String::new(),
@@ -841,10 +937,12 @@ impl Default for Settings {
             test_archives_gb: 4,
             grabber_check: true,
             grabber_hide_pages: true,
+            grabber_size: None,
             grabber_depth: 3,
             grabber_types: String::new(),
             cnl_on: false,
             cnl_sites: Vec::new(),
+            extra: serde_json::Map::new(),
         }
     }
 }
@@ -903,6 +1001,17 @@ impl Settings {
                 )
             },
             &self.proxy_pass,
+        );
+        disk.aria2_token = kept(
+            "aria2/token".into(),
+            &|| {
+                format!(
+                    "Mister Download Manager: {}",
+                    // i18n: the aria2 RPC's secret (Options → Remote → aria2 RPC) in the system's keychain (Credential Manager, the keyring): its name there
+                    crate::i18n::t("aria2 RPC secret")
+                )
+            },
+            &self.aria2_token,
         );
         disk.archive_passwords = kept(
             "archives/passwords".into(),
@@ -1174,6 +1283,10 @@ impl Settings {
             blocklist,
             // The chosen network adapter (#35, #143); the session takes it again when it starts.
             bind: crate::torrents::route_bind(&own_route()).ok().flatten(),
+            // An off-screen test copy listens on loopback only (its test peers are there): a
+            // listener on every address makes Windows Firewall ask about each test build.
+            listen_ip: crate::offscreen()
+                .then_some(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
             ..mdm_torrent::Config::new(state_dir)
         })
     }
@@ -1414,6 +1527,13 @@ impl Settings {
         }
     }
 
+    /// Finished torrents go on sharing by themselves: "Keep sharing" is on and the person was
+    /// asked (#2577), or chose it in Torrent settings. Until then a finished torrent waits for the
+    /// answer, not shared.
+    pub fn shares_finished(&self) -> bool {
+        self.torrent_keep_sharing && self.torrent_share_asked
+    }
+
     /// Torrent settings' upload limit for all torrents together, bytes/s (None: off).
     pub fn torrent_upload_limit(&self) -> Option<u64> {
         self.torrent_upload_on
@@ -1582,6 +1702,8 @@ impl Settings {
 pub fn share_video_settings(s: &Settings) {
     mdm_tools::proc::set_browser_cookies(s.video_cookies());
     mdm_tools::proc::set_user_config(s.ytdlp_config);
+    // The browsers' User-Agent list and the sites' own, kept in the tools folder (#2559).
+    mdm_tools::agents::use_tools_folder();
     mdm_tools::video::set_chapters(s.video_chapters);
     mdm_tools::video::set_split_chapters(s.video_split_chapters);
     mdm_tools::video::set_cover(s.video_cover);
@@ -1655,6 +1777,8 @@ impl Settings {
                     url: self.public_trackers_list().to_owned(),
                     dir,
                 }),
+            // User's own trackers for new public torrents (#1959).
+            extra_trackers: self.torrent_extra_trackers.clone(),
             // Site rules and exceptions (#1778): the command line asks a site as the app does.
             sites: mdm_cli::SiteRules {
                 rules: self.site_rules.clone(),
@@ -1710,6 +1834,20 @@ pub fn own_net() -> mdm_engine::Options {
 mod tests {
     use std::path::Path;
 
+    #[test]
+    fn older_preferences_keep_the_dock_visible() {
+        use super::Settings;
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!old.hide_dock_on_close);
+        let custom: Settings = serde_json::from_value(serde_json::json!({
+            "hide_dock_on_close": true
+        }))
+        .unwrap();
+        assert!(custom.hide_dock_on_close);
+        let saved = serde_json::to_value(&custom).unwrap();
+        assert_eq!(custom, serde_json::from_value(saved).unwrap());
+    }
+
     /// #1776: the public tracker list is off by default, its address the default list's; the
     /// default list is saved as none given, another address as typed (trimmed).
     #[test]
@@ -1748,6 +1886,29 @@ mod tests {
         net.public_list = "  ".into();
         net.apply(&mut s);
         assert_eq!(s.public_trackers_list(), DEFAULT_LIST);
+    }
+
+    /// #1959: user's own trackers are empty by default and round-trip through Net and JSON.
+    #[test]
+    fn own_trackers_are_empty_by_default_and_round_trip() {
+        use super::Settings;
+        use crate::torrentdlg::Net;
+        let old: Settings = serde_json::from_value(serde_json::json!({})).unwrap();
+        let mut s = Settings::default();
+        assert!(old.torrent_extra_trackers.is_empty());
+        assert!(s.torrent_extra_trackers.is_empty());
+        let mut net = Net::of(&s);
+        assert!(net.extra_trackers.is_empty());
+        let want = vec![
+            "http://t.example/announce".to_owned(),
+            "udp://t.example:1337/announce".to_owned(),
+        ];
+        net.extra_trackers = want.clone();
+        net.apply(&mut s);
+        assert_eq!(s.torrent_extra_trackers, want);
+        let again: Settings = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
+        assert_eq!(again.torrent_extra_trackers, want);
+        assert_eq!(again.cli_net().extra_trackers, want);
     }
 
     /// #1966: a settings file from before has only the bool (shown normally, never minimized);
@@ -2124,6 +2285,17 @@ mod tests {
             assert_eq!(r.takes_torrents(), on);
             assert_eq!(r.capture_min_kb, 7);
         }
+        let save_file = Settings {
+            torrent_associations: Some(false),
+            torrent_save_file: true,
+            ..Settings::default()
+        };
+        let r = read(&save_file);
+        assert_eq!(r.torrent_handler, Some(false));
+        assert!(r.torrent_save_file);
+        assert!(r.takes_torrents());
+        // Magnet links stay with the user's own torrent program (#1958).
+        assert!(!r.takes_magnets());
     }
 
     /// #1616: "No proxy/socks" chosen on purpose is told apart from the untouched default: only
@@ -2836,6 +3008,7 @@ pub(crate) mod sealed {
         fn the_proxy_password_and_debrid_secrets_are_sealed_on_disk() {
             let s = crate::settings::Settings {
                 proxy_pass: "proxy-s3cret".into(),
+                aria2_token: "aria2-token-s3cret-long".into(),
                 archive_passwords: "zip-s3cret\nother".into(),
                 debrid_accounts: vec![crate::settings::DebridAccount {
                     id: 1,
@@ -2851,10 +3024,12 @@ pub(crate) mod sealed {
                     !json.contains("proxy-s3cret")
                         && !json.contains("rd-s3cret")
                         && !json.contains("zip-s3cret")
+                        && !json.contains("aria2-token-s3cret")
                 );
             }
             let back: crate::settings::Settings = serde_json::from_str(&json).unwrap();
             assert_eq!(back.proxy_pass, "proxy-s3cret");
+            assert_eq!(back.aria2_token, "aria2-token-s3cret-long");
             assert_eq!(back.archive_password_list(), vec!["zip-s3cret", "other"]);
             assert!(back.debrid_accounts[0].account().is_some());
             // Never in a debug dump either.
@@ -3004,5 +3179,45 @@ pub(crate) mod sealed {
             let merged = Settings::merge_changes(&live, &from, &to);
             assert!(merged.allowed_certs.is_empty());
         }
+    }
+
+    /// #2577: sharing after a torrent finishes is on, with its guard rails, for a new list; a
+    /// list saved before keeps its own switches; and everyone is asked once, sharing nothing by
+    /// itself until then.
+    #[test]
+    fn sharing_defaults_and_everyone_asked_once() {
+        let new = crate::settings::Settings::default();
+        assert!(new.torrent_keep_sharing);
+        assert!(new.torrent_stop_ratio_on);
+        assert_eq!(new.torrent_stop_ratio, 100);
+        assert_eq!(new.sharing_limits().ratio, Some(1.0));
+        assert!(new.torrent_upload_auto && new.torrent_metered_pause);
+        assert!(!new.torrent_share_asked);
+        assert!(!new.shares_finished(), "not shared before the answer");
+
+        // A list from before #2577, sharing off (its default then): kept so, asked too.
+        let old: crate::settings::Settings = serde_json::from_str(
+            r#"{"torrent_keep_sharing": false, "torrent_stop_ratio_on": false, "torrent_stop_ratio": 200}"#,
+        )
+        .unwrap();
+        assert!(!old.torrent_keep_sharing && !old.torrent_stop_ratio_on);
+        assert_eq!(old.torrent_stop_ratio, 200);
+        assert!(!old.torrent_share_asked, "asked once too");
+        assert!(
+            old.torrent_upload_auto && old.torrent_metered_pause,
+            "the guard rails apply"
+        );
+        // One that had it on: kept on, but not shared until the answer.
+        let on: crate::settings::Settings =
+            serde_json::from_str(r#"{"torrent_keep_sharing": true}"#).unwrap();
+        assert!(on.torrent_keep_sharing && !on.shares_finished());
+
+        // Answered: saved and read back, never asked again.
+        let mut yes = old.clone();
+        yes.torrent_keep_sharing = true;
+        yes.torrent_share_asked = true;
+        let again: crate::settings::Settings =
+            serde_json::from_str(&serde_json::to_string(&yes).unwrap()).unwrap();
+        assert!(again.torrent_share_asked && again.shares_finished());
     }
 }

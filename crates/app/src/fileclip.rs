@@ -28,7 +28,11 @@ pub enum Refused {
 }
 
 /// MDM can open this system's share sheet ([`share`]).
-pub const CAN_SHARE: bool = cfg!(any(windows, target_os = "macos"));
+// Not Windows 7's build: Windows 7 has no share sheet (win32.rs `share_file`).
+pub const CAN_SHARE: bool = cfg!(all(
+    any(windows, target_os = "macos"),
+    not(target_vendor = "win7")
+));
 
 /// Put the file at `path` on the clipboard, as the file manager's Copy does.
 pub fn copy_file(path: &Path) -> Result<(), Refused> {

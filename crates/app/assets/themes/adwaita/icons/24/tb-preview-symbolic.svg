@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 16 16">
+<!-- MDM's own, in Adwaita's symbolic style: a window, its pane at the side filled. -->
+<g fill="#2e3436"><path fill-rule="evenodd" d="M3 2C1.894531 2 1 2.894531 1 4v8c0 1.105469.894531 2 2 2h10c1.105469 0 2-.894531 2-2V4c0-1.105469-.894531-2-2-2zm0 2h5v8H3zm7 0h3v8h-3z"/><path d="M10 4h3v8h-3z" fill-opacity=".35"/></g></svg>

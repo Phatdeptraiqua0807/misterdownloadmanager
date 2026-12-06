@@ -737,6 +737,12 @@ impl Debrid {
         *sessions = kept;
     }
 
+    /// No account any more: every session and host list let go (no client is needed for that).
+    pub fn clear(&self) {
+        self.sessions.write().unwrap().clear();
+        self.domains.write().unwrap().clear();
+    }
+
     /// Read each account's service's supported domains. A service that doesn't answer leaves
     /// the others' lists read: the first failure is returned, with its service, once every
     /// account was asked.

@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Pinaka-compatible"
   },
+  "video_choice_expired": {
+    "message": "Nag-expire ang pagpipiliang ito. Pumili muli ng kalidad."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Itago ang download button sa full screen"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "Hindi maabot ang server"
+  },
+  "video_subs": {
+    "message": "Mga subtitle"
+  },
+  "video_sub_none": {
+    "message": "Wala"
   }
 }

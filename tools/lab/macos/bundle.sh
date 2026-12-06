@@ -8,7 +8,12 @@
 set -euo pipefail
 bin=$1; app=$2
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
-version="$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' "$root/Cargo.toml" | head -1)"
+# The version's forms (tools/release/version.py, from Cargo.toml): $version_display names the
+# files; Apple takes numbers only, so the bundle says $version_base (0.6.0 for 0.6.0-pre.1 too)
+# and $version_apple.
+forms="$(python3 "$root/tools/release/version.py" shell)" || { echo "tools/release/version.py failed" >&2; exit 1; }
+eval "$forms"
+version="$version_display"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 for p in misterdownloadmanager misterdownloadmanager-cli misterdownloadmanager-nmhost; do
@@ -29,8 +34,8 @@ cat >"$app/Contents/Info.plist" <<EOF
   <key>CFBundleName</key><string>Mister Download Manager</string>
   <key>CFBundleDisplayName</key><string>Mister Download Manager</string>
   <key>CFBundleIdentifier</key><string>io.github.anefzaoui.misterdownloadmanager</string>
-  <key>CFBundleVersion</key><string>$version</string>
-  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>CFBundleVersion</key><string>$version_apple</string>
+  <key>CFBundleShortVersionString</key><string>$version_base</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleExecutable</key><string>misterdownloadmanager</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>

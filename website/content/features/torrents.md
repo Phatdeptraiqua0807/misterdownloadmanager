@@ -1,10 +1,10 @@
 ---
 name: Torrents
-title: Download torrents and magnet links
+title: Torrent downloader and magnet links: choose files, preview, no second program
 headline: Torrents and magnet links, in the list you already use.
 line: Magnet links and .torrent files beside your other downloads, queued and scheduled like any of them.
 lede: MDM downloads torrents itself, with no second program to install. Pick the files you want, watch the peers and the pieces come in, and keep sharing if you like.
-description: Mister Download Manager downloads torrents and magnet links: choose the files, see peers, trackers and pieces, and queue them with your other downloads.
+description: Mister Download Manager downloads torrents and magnet links: choose and rename the files, preview a film while it downloads, add trackers for old torrents, queue them with your other downloads.
 group: downloading
 order: 50
 since: 0.1.0
@@ -38,8 +38,12 @@ from, the trackers, a map of the pieces, and the share ratio.
 
 ## Sharing is your choice
 
-A finished torrent stops, like any download. Turn on **Keep sharing torrents after they finish**
-in **Tasks → Torrent settings...** to go on uploading to others.
+<!--@coming 0.6.0-->
+
+The first time a torrent finishes, MDM asks once, in plain words: keep sharing it with the people
+downloading it too, or not. Say yes and it shares within guard rails: it stops once it has sent as
+much as you downloaded (a share ratio of 1.00), uses at most half of your measured upload speed,
+and pauses on mobile data and hotspots. Change any of it in **Tasks → Torrent settings...**.
 
 Plainly: everyone sharing the same torrent sees your IP address. That is how BitTorrent works,
 and no setting changes it. To hide it, use a VPN for the whole computer.
@@ -58,6 +62,12 @@ and keeps the last good copy, so adding a torrent never waits for it. Private to
 them: they may only ask their own trackers. The command line's `torrent-get` follows the same
 switch.
 
+You can also list your own trackers under **Tasks → Torrent settings... → Own trackers...**, one address a line (`http`,
+`https`, or `udp`). Every new public torrent asks them after its own trackers, private torrents never
+get them, and `torrent-get` uses the same list.
+
+<!-- slot torrents/F12: shot torrent-settings.webp, light and dark (Tasks → Torrent settings). Alt: "Torrent settings: sharing, incoming connections, finding peers, an upload limit, and the public list of trackers" -->
+
 ## More control in version 0.5.0
 
 <!--@coming 0.5-->
@@ -74,3 +84,35 @@ switch.
   system can't write safely, and marks the files as downloaded from the internet.
 - [RSS feeds](/features/rss.html) that add new torrents by rule, and torrents sent to a
   [debrid account](/features/debrid.html) instead of to peers.
+
+<!--@coming 0.6.0-->
+
+## Your files stay yours
+
+Before a torrent starts, MDM makes its files itself. Deleting a torrent removes only what MDM
+made, never a file that was already in the folder. Torrents also resume fast after Wi-Fi drops or
+the computer sleeps, unlock their files when paused, skip files you didn't tick and read more
+kinds of magnet links.
+
+## Choose, rename, and save in place
+
+Before a torrent starts, you choose its files, rename it, and can save it straight into a folder
+without an extra folder around it. A magnet link you click in a web page reaches MDM and opens
+**Add torrent**.
+
+<!-- slot torrents/F11: shot add-torrent.webp, light and dark (Add torrent with its file tree). Alt: "Add torrent: the torrent's files in a tree, each with a tick and its size, the folder they go to, and Rename" -->
+
+## Watch it while it downloads
+
+**Preview** opens an unfinished torrent's largest video or sound file in your player while the
+download goes on. See [Preview while downloading](/features/preview-while-downloading.html).
+
+## Small things
+
+- A column shows how fast a torrent is sending to others.
+- You can keep a link to a `.torrent` file as an ordinary download instead of opening **Add
+  torrent**. It is off by default.
+- Trackers on your own network are refused, and both tracker options are off by default.
+
+Older versions of MDM mustn't move, rename or delete a torrent saved without its own folder: the
+help says why.

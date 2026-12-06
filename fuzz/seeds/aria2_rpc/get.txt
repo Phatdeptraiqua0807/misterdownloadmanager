@@ -1,0 +1,1 @@
+aria2.getVersion&foo&WyJ0b2tlbjpmdXp6LXNlY3JldCJd

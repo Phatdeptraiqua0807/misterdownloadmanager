@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Tương thích nhất"
   },
+  "video_choice_expired": {
+    "message": "Lựa chọn này đã hết hạn. Vui lòng chọn lại chất lượng."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Ẩn nút tải xuống ở chế độ toàn màn hình"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "Không thể kết nối với máy chủ"
+  },
+  "video_subs": {
+    "message": "Phụ đề"
+  },
+  "video_sub_none": {
+    "message": "Không có"
   }
 }

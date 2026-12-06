@@ -88,6 +88,11 @@ pub fn describe(e: &Error) -> String {
             t("the file's {algorithm} checksum doesn't match (the data is kept; redownload it)"),
             &[("algorithm", &ltr(algorithm))],
         ),
+        Error::Undecodable { coding, .. } => fmt(
+            // i18n: why a download failed (#2643): the server sent the file compressed for the way ({coding} is the compression's name, such as gzip, left as is) and what arrived doesn't uncompress: it was damaged or cut short on the way
+            t("the server sent the file compressed ({coding}) and it doesn't uncompress: it arrived damaged (download it again)"),
+            &[("coding", &ltr(coding))],
+        ),
         Error::FtpReply { code, text } => fmt(
             // i18n: {code} is the FTP server's reply number (such as 550), {reply} the words it sent with it (left as sent)
             t("the FTP server answered {code} {reply}"),
@@ -341,6 +346,11 @@ fn refusal(r: &Refusal) -> String {
             ),
             &[("site", &ltr(site))],
         ),
+        Refusal::Expired { site } => fmt(
+            // i18n: a download's error: a file-sending site's link leads to nothing any more (the transfer expired or its sender deleted it); {site} = the site's name (WeTransfer)
+            t("this {site} link has expired or was deleted: ask whoever sent it for a new one"),
+            &[("site", &ltr(site))],
+        ),
         Refusal::NotTaken { site } => fmt(
             // i18n: a download's error: a video site kept answering MDM's request for the file with its download page again; {site} = the site's name (LuluStream)
             t("{site} didn't give the file this time: try again in a moment"),
@@ -450,6 +460,10 @@ pub fn tools(e: &mdm_tools::Error) -> String {
         ),
         E::FfmpegList(why) => ffmpeg_list(why),
         E::MesaList(why) => mesa_list(why),
+        // i18n: error: the Google Play version of MDM downloads no helper program (yt-dlp, ffmpeg...); they come with the app and are updated with it
+        E::Frozen => {
+            t("this version's helpers come with the app and are updated with it").to_owned()
+        }
     }
 }
 
@@ -791,6 +805,11 @@ mod tests {
                 problem: P::Expired,
                 expired_since: Some("2021-05-25".into()),
                 self_signed: false,
+                issuer: None,
+                subject_cn: None,
+                san: Vec::new(),
+                not_before: None,
+                not_after: Some("2021-05-25".into()),
             })),
         }));
         assert!(expired.contains("2021-05-25"));
@@ -804,6 +823,11 @@ mod tests {
                 problem: P::Untrusted,
                 expired_since: None,
                 self_signed: true,
+                issuer: None,
+                subject_cn: None,
+                san: Vec::new(),
+                not_before: None,
+                not_after: None,
             })),
         }));
         assert!(self_signed.contains("self-signed"));

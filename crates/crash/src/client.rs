@@ -34,7 +34,7 @@ const SAME_REFUSALS: u32 = 20;
 pub struct Reporter {
     /// The connection, published once it is made. Read without a lock, so a crash handler can
     /// ask for its dump while any other thread holds any other lock.
-    client: OnceLock<minidumper::Client>,
+    client: OnceLock<Link>,
     monitor: Mutex<Option<Child>>,
     /// What was sent before the connection, and whether the app has quit normally. This lock
     /// keeps the order of what reaches the monitor: the connection's first sends go out under
@@ -152,7 +152,7 @@ impl Reporter {
             if self.off() || self.is_clean() {
                 return false;
             }
-            match minidumper::Client::with_name(minidumper::SocketName::Path(socket)) {
+            match Link::connect(socket) {
                 Ok(client) => {
                     // What was sent before the connection goes again, under the kept lock and
                     // before the client is published: a `session` or `state` arriving while this
@@ -286,7 +286,7 @@ impl Reporter {
 
     /// The last lines logged, from memory, for the report (the disk may still hold the file's,
     /// #1354): the newest that fit in [`LOG_BYTES`].
-    fn send_log(client: &minidumper::Client) {
+    fn send_log(client: &Link) {
         let mut lines = crate::logs::recent();
         let mut bytes = 0;
         let keep = lines
@@ -318,7 +318,7 @@ impl Reporter {
             .is_some_and(|client| client.request_dump(context).is_ok())
     }
 
-    fn send_json(client: &minidumper::Client, kind: u32, body: &impl serde::Serialize) {
+    fn send_json(client: &Link, kind: u32, body: &impl serde::Serialize) {
         if let Ok(b) = serde_json::to_vec(body) {
             let _ = client.send_message(kind, b);
         }
@@ -348,11 +348,60 @@ impl Reporter {
     }
 }
 
+/// The connection to the monitor: minidumper's Unix domain socket, or 127.0.0.1 where Windows has
+/// none (Windows 7 and 8.x, Windows 10 before 1803: `loopback`, #2649). The same calls either way.
+enum Link {
+    Socket(minidumper::Client),
+    #[cfg(windows)]
+    Loopback(crate::loopback::Client),
+}
+
+impl Link {
+    /// Connect to the monitor of `socket`: on 127.0.0.1 when this build always does (Windows 7's)
+    /// or the monitor said so (its port file is there: it found no Unix domain sockets), else on
+    /// the socket.
+    fn connect(socket: &Path) -> Result<Link, minidumper::Error> {
+        #[cfg(windows)]
+        if crate::loopback::forced() || crate::loopback::port_file(socket).is_file() {
+            return crate::loopback::Client::connect(socket).map(Link::Loopback);
+        }
+        minidumper::Client::with_name(minidumper::SocketName::Path(socket)).map(Link::Socket)
+    }
+
+    fn send_message(&self, kind: u32, buf: impl AsRef<[u8]>) -> Result<(), minidumper::Error> {
+        match self {
+            Link::Socket(c) => c.send_message(kind, buf),
+            #[cfg(windows)]
+            Link::Loopback(c) => c.send_message(kind, buf),
+        }
+    }
+
+    fn ping(&self) -> Result<(), minidumper::Error> {
+        match self {
+            Link::Socket(c) => c.ping(),
+            #[cfg(windows)]
+            Link::Loopback(c) => c.ping(),
+        }
+    }
+
+    fn request_dump(&self, context: &crash_handler::CrashContext) -> Result<(), minidumper::Error> {
+        match self {
+            Link::Socket(c) => c.request_dump(context),
+            #[cfg(windows)]
+            Link::Loopback(c) => c.request_dump(context),
+        }
+    }
+}
+
 /// What a failed try means for [`SAME_REFUSALS`]: `None` when the socket simply isn't there yet
 /// (the monitor is starting: nothing at its path, or a path nobody accepts — what the minute is
 /// for), or the system's refusal of the socket, by kind, to tell one kind from another.
 fn refusal_of(e: &minidumper::Error) -> Option<std::io::ErrorKind> {
     match e {
+        // A Windows without Unix domain sockets (os error 10047): its monitor listens on
+        // 127.0.0.1 instead, and says so in its port file, which the next try finds (#2649).
+        #[cfg(windows)]
+        e if crate::loopback::unsupported(e) => None,
         minidumper::Error::Io(io) => match io.kind() {
             std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused => None,
             kind => Some(kind),

@@ -7,7 +7,7 @@
   <key>CFBundleIdentifier</key><string>@BUNDLE_ID@</string>
   <key>CFBundleExecutable</key><string>MisterDownloadManagerExtension</string>
   <key>CFBundlePackageType</key><string>XPC!</string>
-  <key>CFBundleVersion</key><string>@VERSION@</string>
+  <key>CFBundleVersion</key><string>@BUILD@</string>
   <key>CFBundleShortVersionString</key><string>@VERSION@</string>
   <key>LSMinimumSystemVersion</key><string>@MIN_MACOS@</string>
   <key>NSExtension</key>

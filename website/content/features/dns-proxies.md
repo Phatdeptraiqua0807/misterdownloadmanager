@@ -1,10 +1,10 @@
 ---
 name: DNS and proxies
-title: Proxy, SOCKS, PAC and DNS settings
+title: Proxy, SOCKS5, SOCKS4, PAC and DNS settings, and per-site proxies
 headline: Your network's rules, followed to the letter.
 line: The system's proxy, your own, a SOCKS proxy or your network's auto-config script.
-lede: MDM goes through the proxy your network needs: the one set in Windows, one you type, a SOCKS proxy or the auto-config script your network gives. Choosing who looks up names comes with version 0.5.
-description: Proxy settings in Mister Download Manager: the system's proxy, a manual HTTP or SOCKS5 proxy, PAC scripts, and soon a DNS of your choice over HTTPS or TLS.
+lede: MDM goes through the proxy your network needs: the one set in Windows, one you type, a SOCKS proxy or the auto-config script your network gives. You can also choose who looks up names, and give one site a proxy of its own.
+description: Proxy settings in Mister Download Manager: the system proxy, HTTP, HTTPS, SOCKS5 and SOCKS4, PAC scripts, a different proxy for one site, and a DNS of your choice over HTTPS or TLS.
 group: network
 order: 220
 since: 0.1.0
@@ -65,3 +65,17 @@ and video pages and torrent trackers still use it. The command line's `get` take
 
 To hold every connection to your VPN, with a kill switch when it drops, see [Network
 adapter](/features/network-adapter.html).
+
+<!--@coming 0.6.0-->
+
+## SOCKS5 and SOCKS4
+
+Choose HTTP, HTTPS, SOCKS5 or SOCKS4 as your proxy. It is used for every kind of download,
+videos, galleries and torrents included. Torrents use SOCKS5 only.
+
+<!-- slot dns-proxies/F58: shot proxy-socks.webp, light and dark (Options → Proxy / Socks). Alt: "Options on its Proxy / Socks page: no proxy, the system's settings, a script, or a proxy of your own with its address, port, user name, password and type" -->
+
+## A proxy for one site
+
+Only some sites need a proxy? Give them one of their own, or none, in **Options → Connection →
+Site rules...**, and everything else goes the way it did. See [Site rules](/features/site-rules.html).

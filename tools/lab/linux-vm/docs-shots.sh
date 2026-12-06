@@ -157,7 +157,9 @@ PY
            podcast-episode-42.mp3:38M rust-1.99.1-x86_64-unknown-linux-gnu.tar.xz:92M \
            open-data-2026.csv:12M "ubuntu-26.04-desktop-amd64.iso:6G:?rate=256K"; do
     IFS=: read -r name size q <<< "$f"
-    "$app" /d "$base/gen/$size/$name${q:-}" /p "$work/Downloads" /n >/dev/null 2>&1
+    # A demo .zip comes from /zipgen (a valid stored ZIP of that size), not /gen (random bytes): MDM tests every finished archive and would show the random one Damaged.
+    route=gen; case $name in *.zip) route=zipgen ;; esac
+    "$app" /d "$base/$route/$size/$name${q:-}" /p "$work/Downloads" /n >/dev/null 2>&1
     sleep 0.5
   done
   # The small ones finish; their windows (Download complete, progress) close, never the main one.

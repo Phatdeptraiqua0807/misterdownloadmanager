@@ -34,9 +34,27 @@ pub fn key(size: &str, ttl_ms: u64) -> String {
     key
 }
 
+/// A key whose API answer is huge (`lab<SIZE>t<TTL>h`, padded): a valid answer over 1 MB, which
+/// a look-up mustn't read whole (#2029). Its page and file are as any key's.
+pub fn huge_key(size: &str, ttl_ms: u64) -> String {
+    let mut key = format!("lab{size}t{ttl_ms}h");
+    while key.len() < 15 {
+        key.push('z');
+    }
+    key
+}
+
+/// Whether `key`'s API answer is huge ([`huge_key`]).
+fn huge(key: &str) -> bool {
+    key.trim_end_matches('z').ends_with('h')
+}
+
 /// The size and ticket lifetime a key says.
 fn parse(key: &str) -> Option<(String, u64)> {
-    let rest = key.strip_prefix("lab")?.trim_end_matches('z');
+    let rest = key
+        .strip_prefix("lab")?
+        .trim_end_matches('z')
+        .trim_end_matches('h');
     let (size, ttl) = rest.split_once('t')?;
     crate::content::parse_size(size)?;
     Some((size.to_owned(), ttl.parse().ok()?))
@@ -80,6 +98,50 @@ pub(crate) async fn handle(
             }
             None => page(StatusCode::NOT_FOUND, NOT_FOUND, shared, entry),
         },
+        // The public API's look-up (`api/1.5/file/get_info.php?quick_key=K[,K…]`), as MediaFire
+        // answers it: each known key's name and size (`file_info`, or `file_infos` for several);
+        // 404 with its error 110 when it knows none of them.
+        (WWW, ["api", "1.5", "file", "get_info.php"]) => {
+            let keys: Vec<String> = uri
+                .query()
+                .and_then(|q| serde_urlencoded::from_str::<Vec<(String, String)>>(q).ok())
+                .and_then(|q| q.into_iter().find(|(k, _)| k == "quick_key"))
+                .map(|(_, v)| v.split(',').map(str::to_owned).collect())
+                .unwrap_or_default();
+            let infos: Vec<String> = keys
+                .iter()
+                .filter_map(|k| parse(k).map(|(size, _)| (k, size)))
+                .map(|(k, size)| {
+                    let bytes = crate::content::parse_size(&size).unwrap_or(0);
+                    // A huge answer: the same fields, with a description past 1 MB.
+                    let description = if huge(k) { "x".repeat(1 << 20) } else { String::new() };
+                    format!(
+                        r#"{{"quickkey":"{k}","filename":"{FILE_NAME}","ready":"yes","size":"{bytes}","privacy":"public","description":"{description}"}}"#
+                    )
+                })
+                .collect();
+            let (status, body) = match infos.len() {
+                0 => (
+                    StatusCode::NOT_FOUND,
+                    r#"{"response":{"action":"file\/get_info","message":"Unknown or Invalid QuickKey","error":110,"result":"Error","current_api_version":"1.5"}}"#.to_owned(),
+                ),
+                1 => (
+                    StatusCode::OK,
+                    format!(
+                        r#"{{"response":{{"action":"file\/get_info","file_info":{},"result":"Success","current_api_version":"1.5"}}}}"#,
+                        infos[0]
+                    ),
+                ),
+                _ => (
+                    StatusCode::OK,
+                    format!(
+                        r#"{{"response":{{"action":"file\/get_info","file_infos":[{}],"result":"Success","current_api_version":"1.5"}}}}"#,
+                        infos.join(",")
+                    ),
+                ),
+            };
+            json(status, &body, shared, entry)
+        }
         // An expired ticket's page: back to the file's page.
         (WWW, ["download_repair.php"]) => {
             let key = uri
@@ -149,6 +211,19 @@ fn page(status: StatusCode, html: &str, shared: Arc<Shared>, mut entry: LogEntry
     resp
 }
 
+fn json(status: StatusCode, body: &str, shared: Arc<Shared>, mut entry: LogEntry) -> Response {
+    let len = body.len() as u64;
+    entry.body_len = len;
+    entry.bytes_sent = len;
+    shared.record(entry, status.as_u16(), "api");
+    (
+        status,
+        [(header::CONTENT_TYPE, "application/json")],
+        body.to_owned(),
+    )
+        .into_response()
+}
+
 fn redirect(to: &str, shared: Arc<Shared>, entry: LogEntry) -> Response {
     shared.record(entry, 302, "redirect");
     (StatusCode::FOUND, [(header::LOCATION, to.to_owned())]).into_response()
@@ -168,6 +243,10 @@ mod tests {
             parse(&key("64K", 600_000)),
             Some(("64K".to_owned(), 600_000))
         );
+        let h = huge_key("1M", 600_000);
+        assert!(h.len() >= 15 && h.bytes().all(|b| b.is_ascii_alphanumeric()));
+        assert!(huge(&h) && !huge(&k));
+        assert_eq!(parse(&h), Some(("1M".to_owned(), 600_000)));
         assert_eq!(parse("k4makp2pk726bmb"), None);
         assert_eq!(parse("labXXt1zzzzzzzz"), None);
     }

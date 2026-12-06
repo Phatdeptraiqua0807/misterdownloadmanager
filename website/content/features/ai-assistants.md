@@ -52,3 +52,9 @@ a token-protected local channel. But what the assistant reads, it passes on to i
 service. When it lists your downloads, their file names, addresses and folders go to that
 service, under that service's privacy terms. Turn the API off with `misterdownloadmanager-cli
 api off`, or remove the server from the assistant, when you don't want that.
+
+<!--@coming 0.6.0-->
+
+## Queues and categories
+
+The assistant can pick a queue and a category when it adds a download.

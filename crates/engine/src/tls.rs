@@ -29,18 +29,143 @@ pub(crate) fn provider() -> Arc<CryptoProvider> {
 
 /// Whether the system has certificates to check servers with. Windows and macOS always do
 /// (their verifiers ask the system at each connection); Linux reads its CA bundle, which can be
-/// missing. Asked again until it's found, so installing the certificates while MDM runs is seen
-/// by the next download.
+/// missing: kept once read ([`system_roots`]), and looked for again a few seconds later while
+/// it isn't there, so installing the certificates while MDM runs is seen by a later download.
 pub fn system_has_roots() -> bool {
-    static FOUND: AtomicBool = AtomicBool::new(false);
-    if FOUND.load(Ordering::Relaxed) {
-        return true;
+    #[cfg(all(unix, not(target_os = "android"), not(target_vendor = "apple")))]
+    {
+        !system_roots().is_empty()
     }
-    let found = rustls_platform_verifier::Verifier::new(provider()).is_ok();
-    if found {
-        FOUND.store(true, Ordering::Relaxed);
+    #[cfg(not(all(unix, not(target_os = "android"), not(target_vendor = "apple"))))]
+    {
+        static FOUND: AtomicBool = AtomicBool::new(false);
+        if FOUND.load(Ordering::Relaxed) {
+            return true;
+        }
+        let found = rustls_platform_verifier::Verifier::new(provider()).is_ok();
+        if found {
+            FOUND.store(true, Ordering::Relaxed);
+        }
+        found
     }
-    found
+}
+
+/// How long the system's CA bundle, once read, is used before it is read again, on a thread of
+/// its own while the copy kept goes on being used (a certificate a company or an antivirus adds
+/// is seen within this long).
+#[cfg(all(unix, not(target_os = "android"), not(target_vendor = "apple")))]
+const ROOTS_FRESH: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// How long a system found without a CA bundle is taken at its word before it is looked at
+/// again (a missing bundle is quick to find missing).
+#[cfg(all(unix, not(target_os = "android"), not(target_vendor = "apple")))]
+const NO_ROOTS_RECHECK: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The root certificates of the system's CA bundle (Linux and the BSDs, where
+/// rustls-native-certs finds it: `/etc/ssl/certs`, `SSL_CERT_FILE`...), read once and kept
+/// (#2640). rustls-platform-verifier reads the whole bundle again for every verifier it makes,
+/// so every client MDM built read it from the disk, and a slow disk held whatever thread built
+/// one (the window's, for 8 s). Read again every [`ROOTS_FRESH`] in the background; while there
+/// is none, looked for again after [`NO_ROOTS_RECHECK`]. The first read waits for the disk, once
+/// for every thread that asks meanwhile. Empty: the system has none.
+#[cfg(all(unix, not(target_os = "android"), not(target_vendor = "apple")))]
+pub(crate) fn system_roots() -> Arc<Vec<CertificateDer<'static>>> {
+    use std::time::Instant;
+    struct Kept {
+        roots: Arc<Vec<CertificateDer<'static>>>,
+        at: Instant,
+    }
+    static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
+    static READING: Mutex<()> = Mutex::new(());
+    static REFRESHING: AtomicBool = AtomicBool::new(false);
+    // A file of the bundle that can't be read is left out, as rustls-platform-verifier does.
+    fn read() -> Arc<Vec<CertificateDer<'static>>> {
+        Arc::new(rustls_native_certs::load_native_certs().certs)
+    }
+    let kept = |k: &Option<Kept>| k.as_ref().map(|k| (k.roots.clone(), k.at.elapsed()));
+    if let Some((roots, age)) = kept(&KEPT.lock().unwrap()) {
+        if !roots.is_empty() {
+            if age >= ROOTS_FRESH && !REFRESHING.swap(true, Ordering::AcqRel) {
+                std::thread::spawn(|| {
+                    let roots = read();
+                    // A bundle that can't be read now (being replaced) leaves the one kept.
+                    let mut kept = KEPT.lock().unwrap();
+                    match kept.as_mut() {
+                        Some(k) if roots.is_empty() => k.at = Instant::now(),
+                        _ => {
+                            *kept = Some(Kept {
+                                roots,
+                                at: Instant::now(),
+                            })
+                        }
+                    }
+                    REFRESHING.store(false, Ordering::Release);
+                });
+            }
+            return roots;
+        }
+        if age < NO_ROOTS_RECHECK {
+            return roots;
+        }
+    }
+    // One read for every thread that asks while it reads.
+    let _reading = READING.lock().unwrap();
+    if let Some((roots, age)) = kept(&KEPT.lock().unwrap())
+        && (!roots.is_empty() || age < NO_ROOTS_RECHECK)
+    {
+        return roots;
+    }
+    let roots = read();
+    *KEPT.lock().unwrap() = Some(Kept {
+        roots: roots.clone(),
+        at: Instant::now(),
+    });
+    roots
+}
+
+/// The system's verifier, with Mozilla's roots and `extra` also trusted (not on Android:
+/// `ftp::verifier`): Windows' and macOS' own (rustls-platform-verifier), which ask the system at
+/// each connection; in Windows 7's build, after Mozilla's roots ([`MozillaFirst`]).
+#[cfg(not(any(
+    all(unix, not(target_os = "android"), not(target_vendor = "apple")),
+    target_os = "android"
+)))]
+pub(crate) fn system_verifier(
+    extra: &[Vec<u8>],
+    provider: Arc<CryptoProvider>,
+) -> Result<Arc<dyn ServerCertVerifier>, rustls::Error> {
+    let more = extra.iter().map(|c| CertificateDer::from(c.clone()));
+    let system: Arc<dyn ServerCertVerifier> =
+        Arc::new(rustls_platform_verifier::Verifier::new_with_extra_roots(
+            mozilla_roots().chain(more),
+            provider.clone(),
+        )?);
+    // Windows 7's build: Mozilla's roots first, Windows second (#2659).
+    if cfg!(target_vendor = "win7") {
+        return Ok(Arc::new(MozillaFirst::new(extra, system, provider)?));
+    }
+    Ok(system)
+}
+
+/// The system's verifier, with Mozilla's roots and `extra` also trusted: on Linux and the BSDs
+/// the one rustls-platform-verifier makes there (webpki, with the CA bundle's roots, Mozilla's and
+/// `extra` in one store), its CA bundle the one [`system_roots`] keeps rather than read again
+/// for every client (#2640). Like it, a certificate of the bundle that can't be read is left
+/// out, and one of `extra` that can't fails.
+#[cfg(all(unix, not(target_os = "android"), not(target_vendor = "apple")))]
+pub(crate) fn system_verifier(
+    extra: &[Vec<u8>],
+    provider: Arc<CryptoProvider>,
+) -> Result<Arc<dyn ServerCertVerifier>, rustls::Error> {
+    let mut store = rustls::RootCertStore::empty();
+    for c in mozilla_roots().chain(extra.iter().map(|c| CertificateDer::from(c.clone()))) {
+        store.add(c)?;
+    }
+    store.add_parsable_certificates(system_roots().iter().cloned());
+    rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(store), provider)
+        .build()
+        .map(|v| v as Arc<dyn ServerCertVerifier>)
+        .map_err(|e| rustls::Error::General(e.to_string()))
 }
 
 /// Mozilla's trusted root certificates (CCADB's list for websites, as Firefox carries it:
@@ -78,39 +203,165 @@ fn name_constrained(cert: &[u8]) -> bool {
     })
 }
 
-/// [`mozilla_roots`] as reqwest takes them, made once.
-fn mozilla_certificates() -> Vec<reqwest::Certificate> {
-    static CERTS: std::sync::OnceLock<Vec<reqwest::Certificate>> = std::sync::OnceLock::new();
-    CERTS
-        .get_or_init(|| {
-            mozilla_roots()
-                .filter_map(|c| reqwest::Certificate::from_der(&c).ok())
-                .collect()
-        })
-        .clone()
-}
-
-/// `builder` with the TLS it can have here: reqwest's own (the system's verifier, with
-/// [`mozilla_roots`] besides) when the system has certificates, else one whose every secure
-/// connection fails with [`NO_ROOTS`] (reqwest's would refuse to build the client at all, plain
-/// HTTP included). MDM's own clients get it through `net::bind_client`; the torrent session's
-/// (trackers, UPnP) through librqbit's `SessionOptions::configure_http_client` (mdm-torrent).
+/// `builder` with the TLS it can have here: MDM's own configuration (the system's verifier, with
+/// [`mozilla_roots`] besides: `ftp::client_config`, as downloads, FTPS and DNS over TLS have it)
+/// when the system has certificates, else one whose every secure connection fails with
+/// [`NO_ROOTS`] (reqwest's would refuse to build the client at all, plain HTTP included). Not
+/// reqwest's own: it made the system's verifier again for every client, which on Linux reads
+/// the whole CA bundle from the disk (#2640). MDM's own clients get it through
+/// `net::bind_client`; the torrent session's (trackers, UPnP) through librqbit's
+/// `SessionOptions::configure_http_client` (mdm-torrent).
 pub fn configure(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
-    configure_with(builder, system_has_roots(), mozilla_certificates())
+    configure_with(builder, &[])
 }
 
-/// `fallback`: the roots trusted besides the system's (Mozilla's; the tests give a test CA in
-/// their place, a root the system doesn't have).
-fn configure_with(
-    builder: reqwest::ClientBuilder,
-    has_roots: bool,
-    fallback: Vec<reqwest::Certificate>,
-) -> reqwest::ClientBuilder {
-    if has_roots {
-        builder.tls_certs_merge(fallback)
-    } else {
-        builder.tls_backend_preconfigured(no_roots_config())
+/// `extra`: roots trusted besides the system's and Mozilla's (the tests' own CA, a root no
+/// system has).
+fn configure_with(builder: reqwest::ClientBuilder, extra: &[Vec<u8>]) -> reqwest::ClientBuilder {
+    match crate::ftp::client_config(extra) {
+        Ok(config) => builder.tls_backend_preconfigured(config),
+        // Only a certificate of `extra` can be refused (the system's unreadable ones are left
+        // out): reqwest's own, as before.
+        Err(_) => builder,
     }
+}
+
+/// Windows 7's build (#2659): a server is checked with Mozilla's roots first, by rustls' own
+/// verifier (Mozilla's name constraints kept), and only one they can't vouch for goes to Windows
+/// (`system`: the system's verifier, with Mozilla's roots besides, as everywhere else): a root of
+/// the person's own (a company's, an antivirus's HTTPS inspection) or a chain whose intermediate
+/// the server didn't send, which Windows fetches.
+///
+/// Windows 7 checks each chain against the root list Windows Update publishes, downloaded again
+/// for every chain (`authrootstl.cab`, ten seconds at most), with the root of the list's signer
+/// (Microsoft Root Certificate Authority 2010, fifteen at most). A Windows 7 without that root
+/// (one that never had its root updates; the VM's: no update at all) never accepts the list, so
+/// nothing is kept and the downloads start again at the next chain, the next connection and the
+/// next start: 54 s before the first byte of GitHub's API on such a VM, 75 s for a second
+/// process, so Check for updates failed. Firefox checks with its own roots on Windows 7 for the
+/// same reason; Linux's verifier does as this does (rustls' own, with the system's roots).
+/// What Windows adds and this path doesn't: asking the certificate authority whether the
+/// server's certificate was revoked, and Windows' list of distrusted certificates, which on
+/// such a Windows 7 is as old as its root list; Mozilla removes the roots it distrusts.
+#[cfg_attr(not(any(target_vendor = "win7", test)), allow(dead_code))]
+#[derive(Debug)]
+pub(crate) struct MozillaFirst {
+    mozilla: Arc<rustls::client::WebPkiServerVerifier>,
+    system: Arc<dyn ServerCertVerifier>,
+}
+
+#[cfg_attr(not(any(target_vendor = "win7", test)), allow(dead_code))]
+impl MozillaFirst {
+    /// Mozilla's roots and `extra` (the tests' own CA) first, then `system`.
+    pub(crate) fn new(
+        extra: &[Vec<u8>],
+        system: Arc<dyn ServerCertVerifier>,
+        provider: Arc<CryptoProvider>,
+    ) -> Result<Self, rustls::Error> {
+        let mut roots = rustls::RootCertStore::empty();
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        for c in extra {
+            roots.add(CertificateDer::from(c.clone()))?;
+        }
+        let mozilla =
+            rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider)
+                .build()
+                .map_err(|e| rustls::Error::General(e.to_string()))?;
+        Ok(Self { mozilla, system })
+    }
+}
+
+impl ServerCertVerifier for MozillaFirst {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        ocsp_response: &[u8],
+        now: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        match self.mozilla.verify_server_cert(
+            end_entity,
+            intermediates,
+            server_name,
+            ocsp_response,
+            now,
+        ) {
+            Ok(verified) => Ok(verified),
+            // What Windows would say too, without asking it (which takes as long as an accepted
+            // chain did before).
+            Err(e) if own_fault(&e, end_entity, now) => Err(e),
+            // A chain Mozilla's roots can't vouch for: Windows' answer, and its reason, as before.
+            Err(_) => self.system.verify_server_cert(
+                end_entity,
+                intermediates,
+                server_name,
+                ocsp_response,
+                now,
+            ),
+        }
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        self.system.verify_tls12_signature(message, cert, dss)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        self.system.verify_tls13_signature(message, cert, dss)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.system.supported_verify_schemes()
+    }
+}
+
+/// Whether `e`, rustls' own verifier's refusal ([`MozillaFirst`]), is about the server's own
+/// certificate, which Windows would refuse for the same reason: for another name (checked only
+/// once a chain to a trusted root was built), or expired or not valid yet by its own dates (an
+/// expired intermediate the server sent is another matter: Windows may find a newer one).
+#[cfg_attr(not(any(target_vendor = "win7", test)), allow(dead_code))]
+fn own_fault(e: &rustls::Error, end_entity: &CertificateDer<'_>, now: UnixTime) -> bool {
+    use rustls::CertificateError as C;
+    let rustls::Error::InvalidCertificate(c) = e else {
+        return false;
+    };
+    let dates = || inspect_cert(end_entity.as_ref());
+    let today = date_of(now);
+    match c {
+        C::NotValidForName | C::NotValidForNameContext { .. } => true,
+        // The dates are days: a certificate that ends or starts today goes to Windows.
+        C::Expired | C::ExpiredContext { .. } => dates().not_after.is_some_and(|end| end < today),
+        C::NotValidYet | C::NotValidYetContext { .. } => {
+            dates().not_before.is_some_and(|start| start > today)
+        }
+        _ => false,
+    }
+}
+
+/// `now`'s date (UTC), as [`inspect_cert`] writes a certificate's: `YYYY-MM-DD`.
+#[cfg_attr(not(any(target_vendor = "win7", test)), allow(dead_code))]
+fn date_of(now: UnixTime) -> String {
+    // Days since 1970-01-01 to the civil date (Howard Hinnant's `civil_from_days`).
+    let z = (now.as_secs() / 86_400) as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
 }
 
 /// A client configuration for a system without certificates: every server is refused.
@@ -230,6 +481,16 @@ pub struct CertInfo {
     pub expired_since: Option<String>,
     /// Whether the certificate's issuer equals its subject.
     pub self_signed: bool,
+    /// The certificate's issuer (CN, or O/OU if CN is absent).
+    pub issuer: Option<String>,
+    /// The certificate's subject Common Name (CN).
+    pub subject_cn: Option<String>,
+    /// Subject Alternative Names (DNS names and IP addresses).
+    pub san: Vec<String>,
+    /// The certificate's `notBefore` date (`YYYY-MM-DD`).
+    pub not_before: Option<String>,
+    /// The certificate's `notAfter` date (`YYYY-MM-DD`).
+    pub not_after: Option<String>,
 }
 
 /// A refused server certificate (`Error::Certificate`): why it was refused and, when a TLS
@@ -279,9 +540,20 @@ pub fn sha256_hex(der: &[u8]) -> String {
     out
 }
 
-/// Inspect a DER-encoded X.509 certificate for `(self_signed, not_after_ymd)`.
-/// Pure-Rust minimal ASN.1 DER walk over `Certificate.tbsCertificate`.
-pub fn inspect_cert(der: &[u8]) -> (bool, Option<String>) {
+/// Parsed X.509 leaf certificate fields from [`inspect_cert`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CertDetails {
+    pub self_signed: bool,
+    pub issuer: Option<String>,
+    pub subject_cn: Option<String>,
+    pub san: Vec<String>,
+    pub not_before: Option<String>,
+    pub not_after: Option<String>,
+}
+
+/// Inspect a DER-encoded X.509 certificate for its issuer, subject CN, SANs, validity dates,
+/// and whether it is self-signed. Pure-Rust minimal ASN.1 DER walk over `Certificate.tbsCertificate`.
+pub fn inspect_cert(der: &[u8]) -> CertDetails {
     fn read_tlv(data: &[u8]) -> Option<(u8, &[u8], &[u8])> {
         let (&tag, rest) = data.split_first()?;
         let (&len_byte, rest) = rest.split_first()?;
@@ -322,42 +594,192 @@ pub fn inspect_cert(der: &[u8]) -> (bool, Option<String>) {
         }
     }
 
+    fn decode_dir_string(tag: u8, val: &[u8]) -> Option<String> {
+        match tag {
+            // BMPString (UTF-16BE)
+            0x1e if val.len().is_multiple_of(2) => {
+                let (chunks, _) = val.as_chunks::<2>();
+                let units: Vec<u16> = chunks.iter().map(|c| u16::from_be_bytes(*c)).collect();
+                String::from_utf16(&units).ok()
+            }
+            // UniversalString (UTF-32BE)
+            0x1c if val.len().is_multiple_of(4) => {
+                let (chunks, _) = val.as_chunks::<4>();
+                chunks
+                    .iter()
+                    .map(|c| char::from_u32(u32::from_be_bytes(*c)))
+                    .collect()
+            }
+            // UTF8String, TeletexString, PrintableString, IA5String, VisibleString
+            0x0c | 0x13 | 0x14 | 0x16 | 0x1a => std::str::from_utf8(val).ok().map(str::to_owned),
+            _ => std::str::from_utf8(val).ok().map(str::to_owned),
+        }
+    }
+
+    fn parse_name_attr(name_val: &[u8], target_oid: &[u8]) -> Option<String> {
+        let mut rdn_seq = name_val;
+        while let Some((tag, set_val, rest)) = read_tlv(rdn_seq) {
+            rdn_seq = rest;
+            if tag != 0x31 {
+                continue;
+            }
+            let mut set = set_val;
+            while let Some((seq_tag, atv_val, set_rest)) = read_tlv(set) {
+                set = set_rest;
+                if seq_tag != 0x30 {
+                    continue;
+                }
+                let Some((0x06, oid, after_oid)) = read_tlv(atv_val) else {
+                    continue;
+                };
+                if oid == target_oid
+                    && let Some((vtag, vbytes, _)) = read_tlv(after_oid)
+                    && let Some(s) = decode_dir_string(vtag, vbytes)
+                    && !s.is_empty()
+                {
+                    return Some(s);
+                }
+            }
+        }
+        None
+    }
+
+    fn parse_san(ext_val: &[u8]) -> Vec<String> {
+        let mut out = Vec::new();
+        let Some((0x30, mut names, _)) = read_tlv(ext_val) else {
+            return out;
+        };
+        while let Some((tag, val, rest)) = read_tlv(names) {
+            names = rest;
+            match tag {
+                // [2] dNSName (IA5String)
+                0x82 => {
+                    if let Ok(s) = std::str::from_utf8(val)
+                        && !s.is_empty()
+                    {
+                        out.push(s.to_owned());
+                    }
+                }
+                // [7] iPAddress (4 bytes IPv4 or 16 bytes IPv6)
+                0x87 => {
+                    if let Ok(octets) = <[u8; 4]>::try_from(val) {
+                        out.push(std::net::Ipv4Addr::from(octets).to_string());
+                    } else if let Ok(octets) = <[u8; 16]>::try_from(val) {
+                        out.push(std::net::Ipv6Addr::from(octets).to_string());
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    // OID 2.5.4.3 (CN), 2.5.4.10 (O), 2.5.4.11 (OU), 2.5.29.17 (subjectAltName)
+    const OID_CN: &[u8] = &[0x55, 0x04, 0x03];
+    const OID_O: &[u8] = &[0x55, 0x04, 0x0a];
+    const OID_OU: &[u8] = &[0x55, 0x04, 0x0b];
+    const OID_SAN: &[u8] = &[0x55, 0x1d, 0x11];
+
     let Some((0x30, cert_val, _)) = read_tlv(der) else {
-        return (false, None);
+        return CertDetails::default();
     };
     let Some((0x30, mut tbs, _)) = read_tlv(cert_val) else {
-        return (false, None);
+        return CertDetails::default();
     };
     // Optional explicit [0] version.
     if tbs.first() == Some(&0xa0) {
         let Some((_, _, rest)) = read_tlv(tbs) else {
-            return (false, None);
+            return CertDetails::default();
         };
         tbs = rest;
     }
     // serialNumber, signature
     let Some((_, _, tbs)) = read_tlv(tbs) else {
-        return (false, None);
+        return CertDetails::default();
     };
     let Some((_, _, tbs)) = read_tlv(tbs) else {
-        return (false, None);
+        return CertDetails::default();
     };
     // issuer (raw TLV slice)
     let Some((_, issuer_val, tbs_after_issuer)) = read_tlv(tbs) else {
-        return (false, None);
+        return CertDetails::default();
     };
+    let issuer = parse_name_attr(issuer_val, OID_CN)
+        .or_else(|| parse_name_attr(issuer_val, OID_O))
+        .or_else(|| parse_name_attr(issuer_val, OID_OU));
+
     // validity SEQUENCE { notBefore, notAfter }
     let Some((0x30, validity_val, tbs_after_validity)) = read_tlv(tbs_after_issuer) else {
-        return (false, None);
+        return CertDetails {
+            issuer,
+            ..Default::default()
+        };
     };
-    let not_after = read_tlv(validity_val)
-        .and_then(|(_, _, rest)| read_tlv(rest))
-        .and_then(|(tag, val, _)| parse_time(tag, val));
+    let (not_before, not_after) = match read_tlv(validity_val) {
+        Some((tag1, val1, rest)) => {
+            let nb = parse_time(tag1, val1);
+            let na = read_tlv(rest).and_then(|(tag2, val2, _)| parse_time(tag2, val2));
+            (nb, na)
+        }
+        None => (None, None),
+    };
+
     // subject (raw TLV slice)
-    let self_signed = read_tlv(tbs_after_validity)
-        .map(|(_, subject_val, _)| !issuer_val.is_empty() && issuer_val == subject_val)
-        .unwrap_or(false);
-    (self_signed, not_after)
+    let Some((_, subject_val, mut tbs_after_subject)) = read_tlv(tbs_after_validity) else {
+        return CertDetails {
+            issuer,
+            not_before,
+            not_after,
+            ..Default::default()
+        };
+    };
+    let self_signed = !issuer_val.is_empty() && issuer_val == subject_val;
+    let subject_cn = parse_name_attr(subject_val, OID_CN);
+
+    // subjectPublicKeyInfo, optional issuerUniqueID [1], subjectUniqueID [2], extensions [3]
+    let mut san = Vec::new();
+    if let Some((_, _, rest)) = read_tlv(tbs_after_subject) {
+        tbs_after_subject = rest;
+        while let Some((tag, val, rest)) = read_tlv(tbs_after_subject) {
+            tbs_after_subject = rest;
+            if tag == 0xa3
+                && let Some((0x30, mut exts, _)) = read_tlv(val)
+            {
+                while let Some((ext_tag, ext_seq, ext_rest)) = read_tlv(exts) {
+                    exts = ext_rest;
+                    if ext_tag != 0x30 {
+                        continue;
+                    }
+                    let Some((0x06, oid, mut after_oid)) = read_tlv(ext_seq) else {
+                        continue;
+                    };
+                    if oid != OID_SAN {
+                        continue;
+                    }
+                    // Optional critical BOOLEAN (0x01)
+                    if after_oid.first() == Some(&0x01)
+                        && let Some((_, _, next)) = read_tlv(after_oid)
+                    {
+                        after_oid = next;
+                    }
+                    if let Some((0x04, octets, _)) = read_tlv(after_oid) {
+                        san = parse_san(octets);
+                    }
+                    break;
+                }
+                break;
+            }
+        }
+    }
+
+    CertDetails {
+        self_signed,
+        issuer,
+        subject_cn,
+        san,
+        not_before,
+        not_after,
+    }
 }
 
 /// Configure `builder` for a download or probe, using the system verifier + Mozilla roots +
@@ -483,9 +905,9 @@ impl ServerCertVerifier for SiteVerifier {
                 {
                     return Ok(ServerCertVerified::assertion());
                 }
-                let (self_signed, not_after) = inspect_cert(end_entity.as_ref());
+                let details = inspect_cert(end_entity.as_ref());
                 let expired_since = (problem == CertProblem::Expired)
-                    .then_some(not_after)
+                    .then_some(details.not_after.clone())
                     .flatten();
                 (self.on_refusal)(CertInfo {
                     host,
@@ -493,7 +915,12 @@ impl ServerCertVerifier for SiteVerifier {
                     sha256,
                     problem,
                     expired_since,
-                    self_signed,
+                    self_signed: details.self_signed,
+                    issuer: details.issuer,
+                    subject_cn: details.subject_cn,
+                    san: details.san,
+                    not_before: details.not_before,
+                    not_after: details.not_after,
                 });
                 Err(err)
             }
@@ -626,7 +1053,8 @@ mod tests {
 
     /// A client of a system without certificates.
     fn without_roots() -> reqwest::Client {
-        configure_with(reqwest::Client::builder(), false, Vec::new())
+        reqwest::Client::builder()
+            .tls_backend_preconfigured(no_roots_config())
             .build()
             .expect("a client builds without certificates")
     }
@@ -728,13 +1156,10 @@ mod tests {
         assert_eq!(body.len(), 16 * 1024);
     }
 
-    /// A client as `configure` makes it, with `fallback` in Mozilla's roots' place.
-    fn configured_with(fallback: Vec<Vec<u8>>) -> reqwest::Client {
-        let fallback = fallback
-            .iter()
-            .map(|der| reqwest::Certificate::from_der(der).unwrap())
-            .collect();
-        configure_with(reqwest::Client::builder(), true, fallback)
+    /// A client as `configure` makes it, trusting `extra` besides (a root no system has, as
+    /// one only Mozilla has would be).
+    fn configured_with(extra: Vec<Vec<u8>>) -> reqwest::Client {
+        configure_with(reqwest::Client::builder(), &extra)
             .build()
             .unwrap()
     }
@@ -803,6 +1228,190 @@ mod tests {
         }
     }
 
+    /// A verifier that counts the certificates it is asked about, then asks `inner`.
+    #[derive(Debug)]
+    struct Counted {
+        inner: Arc<dyn ServerCertVerifier>,
+        asked: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl ServerCertVerifier for Counted {
+        fn verify_server_cert(
+            &self,
+            end_entity: &CertificateDer<'_>,
+            intermediates: &[CertificateDer<'_>],
+            server_name: &ServerName<'_>,
+            ocsp_response: &[u8],
+            now: UnixTime,
+        ) -> Result<ServerCertVerified, rustls::Error> {
+            self.asked.fetch_add(1, Ordering::SeqCst);
+            self.inner.verify_server_cert(
+                end_entity,
+                intermediates,
+                server_name,
+                ocsp_response,
+                now,
+            )
+        }
+
+        fn verify_tls12_signature(
+            &self,
+            message: &[u8],
+            cert: &CertificateDer<'_>,
+            dss: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            self.inner.verify_tls12_signature(message, cert, dss)
+        }
+
+        fn verify_tls13_signature(
+            &self,
+            message: &[u8],
+            cert: &CertificateDer<'_>,
+            dss: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            self.inner.verify_tls13_signature(message, cert, dss)
+        }
+
+        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+            self.inner.supported_verify_schemes()
+        }
+    }
+
+    /// A client whose servers [`MozillaFirst`] checks: `mozilla` added to Mozilla's roots, then
+    /// the system's verifier trusting `system` besides, counted in `asked`.
+    fn mozilla_first(
+        mozilla: &[Vec<u8>],
+        system: &[Vec<u8>],
+        asked: &Arc<std::sync::atomic::AtomicUsize>,
+    ) -> reqwest::Client {
+        let system = Arc::new(Counted {
+            // The system's verifier as everywhere but in Windows 7's build (where it is this
+            // test's subject): rustls-platform-verifier with Mozilla's roots and `system` besides.
+            inner: Arc::new(
+                rustls_platform_verifier::Verifier::new_with_extra_roots(
+                    mozilla_roots().chain(system.iter().map(|c| CertificateDer::from(c.clone()))),
+                    provider(),
+                )
+                .unwrap(),
+            ),
+            asked: asked.clone(),
+        });
+        let verifier = Arc::new(MozillaFirst::new(mozilla, system, provider()).unwrap());
+        let config = rustls::ClientConfig::builder_with_provider(provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .dangerous()
+            .with_custom_certificate_verifier(verifier)
+            .with_no_client_auth();
+        reqwest::Client::builder()
+            .tls_backend_preconfigured(config)
+            .build()
+            .unwrap()
+    }
+
+    /// #2659: Windows 7's build checks with Mozilla's roots first (the lab's test CA stands for
+    /// one of them) and doesn't ask Windows about a chain they vouch for, which on a Windows 7
+    /// without its root updates cost 20-75 s a connection. A chain only the system trusts (a
+    /// company's root) still goes through, from the system. A bad certificate is still refused
+    /// for its own reason: expired or for another name without asking Windows, which would say
+    /// the same; self-signed (a root nobody here has) by Windows.
+    #[tokio::test]
+    async fn mozilla_first_asks_the_system_only_what_mozilla_cant_vouch_for() {
+        use mdm_labserver::Cert;
+        use std::sync::atomic::AtomicUsize;
+        let good = LabServer::start(Config {
+            tls: true,
+            ..Config::default()
+        })
+        .await
+        .unwrap();
+        let url = format!("https://localhost:{}/gen/16K", good.addr().port());
+        let ca = good.ca_der().unwrap();
+        let get = |client: reqwest::Client, url: String| async move {
+            client.get(&url).send().await?.bytes().await
+        };
+
+        // A root Mozilla's list has: the system is never asked.
+        let asked = Arc::new(AtomicUsize::new(0));
+        let body = get(
+            mozilla_first(std::slice::from_ref(&ca), &[], &asked),
+            url.clone(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(body.len(), 16 * 1024);
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+
+        // A root only the system has: asked, and it trusts it.
+        let asked = Arc::new(AtomicUsize::new(0));
+        let body = get(
+            mozilla_first(&[], std::slice::from_ref(&ca), &asked),
+            url.clone(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(body.len(), 16 * 1024);
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+
+        // Neither has it: the system's refusal.
+        let asked = Arc::new(AtomicUsize::new(0));
+        let e = get(mozilla_first(&[], &[], &asked), url.clone())
+            .await
+            .unwrap_err();
+        assert_eq!(
+            certificate_problem(&e),
+            Some(CertProblem::Untrusted),
+            "{e:?}"
+        );
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+
+        // Bad certificates under a root both trust: refused, each for its own reason, the
+        // system asked only about the one Mozilla's roots can't vouch for.
+        for (cert, want, system_asked) in [
+            (Cert::Expired, CertProblem::Expired, 0),
+            (Cert::SelfSigned, CertProblem::Untrusted, 1),
+            (Cert::WrongName, CertProblem::WrongName, 0),
+        ] {
+            let lab = LabServer::start(Config {
+                tls: true,
+                cert,
+                ..Config::default()
+            })
+            .await
+            .unwrap();
+            let url = format!("https://localhost:{}/gen/16K", lab.addr().port());
+            let ca = lab.ca_der().unwrap();
+            let asked = Arc::new(AtomicUsize::new(0));
+            let e = get(
+                mozilla_first(std::slice::from_ref(&ca), std::slice::from_ref(&ca), &asked),
+                url,
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(certificate_problem(&e), Some(want), "{cert:?}: {e:?}");
+            assert_eq!(asked.load(Ordering::SeqCst), system_asked, "{cert:?}");
+        }
+    }
+
+    /// A certificate's dates are compared with today's as [`inspect_cert`] writes them.
+    #[test]
+    fn dates_are_written_as_certificates_dates() {
+        assert_eq!(
+            date_of(UnixTime::since_unix_epoch(std::time::Duration::ZERO)),
+            "1970-01-01"
+        );
+        let at = |secs: u64| {
+            date_of(UnixTime::since_unix_epoch(std::time::Duration::from_secs(
+                secs,
+            )))
+        };
+        assert_eq!(at(951_782_400), "2000-02-29");
+        assert_eq!(at(1_609_459_199), "2020-12-31");
+        assert_eq!(at(1_609_459_200), "2021-01-01");
+        assert_eq!(at(1_796_515_200), "2026-12-06");
+        assert_eq!(at(4_107_542_400), "2100-03-01");
+    }
+
     /// The fallback is Mozilla's whole list, every certificate of which this system's verifier
     /// takes: one it refused would leave every client unbuilt. It holds the roots of the chain
     /// #1546's server sends (Let's Encrypt's YE1, Root YE, cross-signed by ISRG Root X2, itself
@@ -818,7 +1427,6 @@ mod tests {
             .filter(|a| a.name_constraints.is_some())
             .count();
         assert_eq!(mozilla_roots().count(), all - constrained);
-        assert_eq!(mozilla_certificates().len(), all - constrained);
         for name in [&b"ISRG Root X1"[..], b"ISRG Root X2"] {
             assert!(
                 mozilla_roots().any(|c| c.windows(name.len()).any(|w| w == name)),
@@ -830,6 +1438,21 @@ mod tests {
             .build()
             .expect("the system's verifier takes Mozilla's roots");
         crate::ftp::client_config(&[]).expect("so does MDM's own TLS configuration");
+    }
+
+    /// #2640: the system's CA bundle is read once, not for every client: clients made one
+    /// after another (the window's, the downloads') share what was read, and still check servers
+    /// with it.
+    #[cfg(all(unix, not(target_os = "android"), not(target_vendor = "apple")))]
+    #[test]
+    fn the_system_bundle_is_read_once_for_every_client() {
+        let first = system_roots();
+        for _ in 0..3 {
+            configure(reqwest::Client::builder()).build().unwrap();
+            crate::ftp::client_config(&[]).unwrap();
+        }
+        assert!(system_has_roots() == !first.is_empty());
+        assert!(Arc::ptr_eq(&first, &system_roots()), "read again");
     }
 
     /// A root Mozilla trusts only for some names is left out of the fallback: its plain
@@ -1216,5 +1839,69 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(ok.size, Some(16 * 1024));
+    }
+
+    /// #1964: `inspect_cert` extracts issuer, subject CN, SANs (DNS and IP), validity dates,
+    /// and self-signed status from a DER-encoded X.509 certificate.
+    #[test]
+    fn inspect_cert_extracts_issuer_cn_san_and_validity() {
+        let mut params = rcgen::CertificateParams::new(vec![
+            "app.internal.corp".to_owned(),
+            "10.0.0.5".to_owned(),
+        ])
+        .unwrap();
+        params
+            .distinguished_name
+            .push(rcgen::DnType::CommonName, "app.internal.corp");
+        params
+            .distinguished_name
+            .push(rcgen::DnType::OrganizationName, "Internal Corp");
+        params.not_before = rcgen::date_time_ymd(2025, 1, 15);
+        params.not_after = rcgen::date_time_ymd(2026, 6, 30);
+
+        let key = rcgen::KeyPair::generate().unwrap();
+        let cert = params.self_signed(&key).unwrap();
+        let details = inspect_cert(cert.der().as_ref());
+
+        assert!(details.self_signed);
+        assert_eq!(details.issuer.as_deref(), Some("app.internal.corp"));
+        assert_eq!(details.subject_cn.as_deref(), Some("app.internal.corp"));
+        assert_eq!(
+            details.san,
+            vec!["app.internal.corp".to_owned(), "10.0.0.5".to_owned()]
+        );
+        assert_eq!(details.not_before.as_deref(), Some("2025-01-15"));
+        assert_eq!(details.not_after.as_deref(), Some("2026-06-30"));
+    }
+
+    /// #1964: `inspect_cert` distinguishes CA-signed certificates (issuer != subject) and
+    /// extracts the CA's CN as issuer.
+    #[test]
+    fn inspect_cert_ca_signed_extracts_ca_issuer() {
+        let mut ca_params = rcgen::CertificateParams::new(Vec::new()).unwrap();
+        ca_params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+        ca_params
+            .distinguished_name
+            .push(rcgen::DnType::CommonName, "Corp AD CS Root");
+        let ca_key = rcgen::KeyPair::generate().unwrap();
+        let issuer = rcgen::Issuer::new(ca_params, &ca_key);
+
+        let mut leaf_params =
+            rcgen::CertificateParams::new(vec!["files.corp.local".to_owned()]).unwrap();
+        leaf_params
+            .distinguished_name
+            .push(rcgen::DnType::CommonName, "files.corp.local");
+        leaf_params.not_before = rcgen::date_time_ymd(2026, 1, 1);
+        leaf_params.not_after = rcgen::date_time_ymd(2027, 1, 1);
+        let leaf_key = rcgen::KeyPair::generate().unwrap();
+        let leaf = leaf_params.signed_by(&leaf_key, &issuer).unwrap();
+
+        let details = inspect_cert(leaf.der().as_ref());
+        assert!(!details.self_signed);
+        assert_eq!(details.issuer.as_deref(), Some("Corp AD CS Root"));
+        assert_eq!(details.subject_cn.as_deref(), Some("files.corp.local"));
+        assert_eq!(details.san, vec!["files.corp.local".to_owned()]);
+        assert_eq!(details.not_before.as_deref(), Some("2026-01-01"));
+        assert_eq!(details.not_after.as_deref(), Some("2027-01-01"));
     }
 }

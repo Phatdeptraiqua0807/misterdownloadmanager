@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":"m","method":"system.multicall","params":[[{"methodName":"aria2.getGlobalStat","params":["token:fuzz-secret"]},{"methodName":"aria2.changeGlobalOption","params":["token:fuzz-secret",{"max-overall-download-limit":"1M","log":"x"}]},{"methodName":"aria2.addTorrent","params":["token:fuzz-secret","ZDQ6aW5mb2Rl"]}]]}

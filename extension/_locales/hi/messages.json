@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "सबसे संगत"
   },
+  "video_choice_expired": {
+    "message": "यह विकल्प समाप्त हो गया है। कृपया फिर से गुणवत्ता चुनें।"
+  },
   "popup_video_hide_fullscreen": {
     "message": "पूर्ण स्क्रीन में डाउनलोड बटन छिपाएँ"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "सर्वर तक नहीं पहुँचा जा सका"
+  },
+  "video_subs": {
+    "message": "उपशीर्षक"
+  },
+  "video_sub_none": {
+    "message": "कोई नहीं"
   }
 }

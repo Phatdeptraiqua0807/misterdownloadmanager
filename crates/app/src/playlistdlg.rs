@@ -149,6 +149,10 @@ pub struct PlaylistView {
     confirm: Option<(Confirm, bool)>,
 }
 
+// The phone's rows for a playlist (Download video's page, videophone.rs).
+#[path = "playlistphone.rs"]
+mod phone;
+
 impl PlaylistView {
     pub fn start(
         exe: &Path,
@@ -351,9 +355,29 @@ impl PlaylistView {
     fn status_line(&self, ui: &mut Ui, o: Pos2, right: f32) {
         let p = ui.painter().clone();
         let line_y = o.y + 70.0;
-        let n = self.entries.len();
-        let status = if self.listing.is_some() {
+        if self.listing.is_some() {
             crate::torrentdlg::spinner(ui, pos2(o.x + 18.0, line_y - 4.0), 6.0);
+        }
+        let status = self.status_text();
+        let x = if self.listing.is_some() { 31.0 } else { 11.0 };
+        let rc = winui::fit(
+            ui,
+            &p,
+            o.x + x,
+            line_y,
+            &status,
+            winui::TEXT(),
+            o.x + right,
+            "playlist-status",
+        );
+        // How far the listing is, or where it stopped, is read out too.
+        winui::readable(ui, rc, "playlist-status", &status);
+    }
+
+    /// The status line's words: listing (how far) or listed (the title, how many).
+    fn status_text(&self) -> String {
+        let n = self.entries.len();
+        if self.listing.is_some() {
             match self.total {
                 Some(t) => crate::i18n::fmt(
                     // i18n: in Download video, while a playlist is listed: {n} videos listed so far, {total} in all
@@ -400,20 +424,7 @@ impl PlaylistView {
                     ("count", &crate::i18n::integer(n as u64)),
                 ],
             )
-        };
-        let x = if self.listing.is_some() { 31.0 } else { 11.0 };
-        let rc = winui::fit(
-            ui,
-            &p,
-            o.x + x,
-            line_y,
-            &status,
-            winui::TEXT(),
-            o.x + right,
-            "playlist-status",
-        );
-        // How far the listing is, or where it stopped, is read out too.
-        winui::readable(ui, rc, "playlist-status", &status);
+        }
     }
 
     /// Why nothing is listed, or that the list was cut at the most MDM lists.
@@ -611,7 +622,7 @@ impl PlaylistView {
                 ("total", &crate::i18n::integer(n as u64)),
             ],
         );
-        winui::text_right(&p, o.x + 489.0, o.y + 236.0, &chosen, winui::MUTED());
+        winui::text_right(&p, o.x + 489.0, o.y + 235.0, &chosen, winui::MUTED());
     }
 
     /// The Quality drop-down (where a single video has its File name).

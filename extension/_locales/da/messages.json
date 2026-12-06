@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Mest kompatibel"
   },
+  "video_choice_expired": {
+    "message": "Dette valg er udløbet. Vælg en kvalitet igen."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Skjul downloadknappen i fuldskærm"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "Serveren blev ikke nået"
+  },
+  "video_subs": {
+    "message": "Undertekster"
+  },
+  "video_sub_none": {
+    "message": "Ingen"
   }
 }

@@ -1,6 +1,6 @@
 //! What a download keeps in memory while the disk holds its writes is bounded by what is
-//! allocated, not only by what the engine counts (`HOLD_MAX`, 256 MiB): every allocation of this
-//! test's process is counted (its own binary, so no other test allocates meanwhile).
+//! allocated, not only by what the engine counts: every allocation of this test's process is
+//! counted (its own binary, so no other test allocates meanwhile).
 
 use mdm_engine::{Destination, Download, Options, Request};
 use mdm_labserver::{Config, Faults, LabServer, content};
@@ -8,17 +8,24 @@ use mdm_labserver::{Config, Faults, LabServer, content};
 #[global_allocator]
 static ALLOC: cap::Cap<std::alloc::System> = cap::Cap::new(std::alloc::System, usize::MAX);
 
-/// The engine's `HOLD_MAX`.
-const HOLD_MAX: usize = 256 << 20;
+/// The engine's `HOLD_STEADY`: what a download holds for the disk while no flush of its own runs.
+const HOLD_STEADY: usize = 32 << 20;
 
-/// The disk holds every write (this test takes the slow disk's gate, as a flush on NTFS does)
-/// while 8 connections receive as fast as the lab server sends (no rate: its chunks come in all
-/// sizes, as from a fast real server), until their memory stops growing: full, they wait for
-/// the disk. Before, the engine counted 256 MiB there and allocated more: a batch grew past its
-/// 256 KiB when a chunk overran it (Vec doubling), and a write joined its batches into one
-/// buffer, grown in steps up to 4 MiB. Measured here: 309 MiB allocated before on Windows (279
-/// and 281 MiB on Linux), 266 to 269 MiB after (0.5.2, one buffer per connection grown by
-/// doubling to its share of the cap, did worse).
+/// The disk holds every write (this test takes the slow disk's gate, as a busy disk or another
+/// program's flush does; no flush of the download's own runs) while 8 connections receive as
+/// fast as the lab server sends (no rate: its chunks come in all sizes, as from a fast real
+/// server), until their memory stops growing: full, they wait for the disk.
+///
+/// #1046: the engine counted its cap there and allocated more: a batch grew past its 256 KiB
+/// when a chunk overran it (Vec doubling), and a write joined its batches into one buffer,
+/// grown in steps up to 4 MiB. Measured here: 309 MiB allocated for a 256 MiB cap before on
+/// Windows (279 and 281 MiB on Linux), 266 to 269 MiB after.
+///
+/// #2449: that cap (`HOLD_MAX`) held whenever the disk was behind, for nothing: the disk sets
+/// the pace then whatever waits in memory. Now only a flush of the download's own gets it, and
+/// otherwise the connections hold `HOLD_STEADY` (a fast 1 GiB download peaked at 391 MB in all,
+/// 0.5.2's at 100 MB). Measured here on Windows: 43 and 44 MiB allocated at most (266 to 269 MiB
+/// before).
 #[tokio::test]
 async fn memory_held_for_the_disk_stays_within_its_cap() {
     const SIZE: u64 = 512 << 20;
@@ -56,7 +63,7 @@ async fn memory_held_for_the_disk_stays_within_its_cap() {
         let began = std::time::Instant::now();
         let (mut most, mut grew_at) = (0, std::time::Instant::now());
         let full = |most: usize, grew_at: std::time::Instant| {
-            most >= HOLD_MAX * 7 / 8 && grew_at.elapsed() >= std::time::Duration::from_secs(1)
+            most >= HOLD_STEADY * 7 / 8 && grew_at.elapsed() >= std::time::Duration::from_secs(1)
         };
         while !full(most, grew_at) && began.elapsed() < std::time::Duration::from_secs(60) {
             let now = ALLOC.allocated().saturating_sub(before);
@@ -77,14 +84,14 @@ async fn memory_held_for_the_disk_stays_within_its_cap() {
         held >> 20
     );
     // The memory did fill up (else this proves nothing)...
-    assert!(held >= HOLD_MAX * 3 / 4, "{} MiB held", held >> 20);
+    assert!(held >= HOLD_STEADY * 3 / 4, "{} MiB held", held >> 20);
     // ...and no further than the cap, with room for the connections' own receive buffers, the
     // lab server's, and a chunk past the cap per connection.
     assert!(
-        peak <= HOLD_MAX + (20 << 20),
+        peak <= HOLD_STEADY + (20 << 20),
         "{} MiB allocated at most, for {} MiB held",
         peak >> 20,
-        HOLD_MAX >> 20
+        HOLD_STEADY >> 20
     );
     // The file is whole (read in pieces: this test counts memory).
     assert_eq!(out.size, SIZE);

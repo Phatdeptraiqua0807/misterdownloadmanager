@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "سازگارترین"
   },
+  "video_choice_expired": {
+    "message": "این انتخاب منقضی شد. دوباره کیفیتی را انتخاب کنید."
+  },
   "popup_video_hide_fullscreen": {
     "message": "پنهان کردن دکمه بارگیری در حالت تمام‌صفحه"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "سرور در دسترس نیست"
+  },
+  "video_subs": {
+    "message": "زیرنویس‌ها"
+  },
+  "video_sub_none": {
+    "message": "هیچ‌کدام"
   }
 }

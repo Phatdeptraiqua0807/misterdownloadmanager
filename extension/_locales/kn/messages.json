@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "ಹೆಚ್ಚು ಹೊಂದಾಣಿಕೆಯಾಗುವ"
   },
+  "video_choice_expired": {
+    "message": "ಈ ಆಯ್ಕೆಯು ಅವಧಿ ಮೀರಿದೆ. ಗುಣಮಟ್ಟವನ್ನು ಮತ್ತೆ ಆಯ್ಕೆಮಾಡಿ."
+  },
   "popup_video_hide_fullscreen": {
     "message": "ಪೂರ್ಣ ಪರದೆಯಲ್ಲಿರುವಾಗ ಡೌನ್‌ಲೋಡ್ ಬಟನ್ ಮರೆಮಾಡಿ"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "ಸರ್ವರ್ ತಲುಪಿಲ್ಲ"
+  },
+  "video_subs": {
+    "message": "ಉಪಶೀರ್ಷಿಕೆಗಳು"
+  },
+  "video_sub_none": {
+    "message": "ಯಾವುದೂ ಇಲ್ಲ"
   }
 }

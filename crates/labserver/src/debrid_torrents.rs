@@ -11,6 +11,9 @@
 //! - Real-Debrid's and AllDebrid's file links are the fake host's (`http://hoster.test/file/…`),
 //!   unrestricted as any link; Premiumize's are the lab's own direct links (`/gen/…`).
 //! - `GET /_debrid/torrents` lists what the accounts still hold (a test checks the cleanup).
+//! - The store is the process's, but each lab is a service of its own: Premiumize's
+//!   `transfer/list` (every transfer, each one polled) lists only those sent to the lab asked,
+//!   so tests running side by side never move each other's torrents on.
 //! - Real-Debrid's `selectFiles` takes `all` or the files' ids (comma-separated): only those are
 //!   fetched and linked; `GET /_debrid/rd-selected/{id}` shows what a torrent was sent.
 
@@ -27,6 +30,8 @@ use crate::debrid::{HOSTER, seed};
 
 struct Torrent {
     service: &'static str,
+    /// The lab it was sent to (its `Host`): each lab answers for its own.
+    lab: String,
     name: String,
     hash: String,
     polls: u32,
@@ -93,7 +98,16 @@ fn magnet(text: &str) -> Option<(String, String)> {
     ))
 }
 
-fn add(service: &'static str, text: &str) -> Option<(String, String, String)> {
+/// The lab a request was sent to: its `Host` (`127.0.0.1:<port>`).
+fn lab_of(headers: &HeaderMap) -> String {
+    headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn add(service: &'static str, headers: &HeaderMap, text: &str) -> Option<(String, String, String)> {
     let (name, hash) = magnet(text)?;
     let id = {
         let mut n = NEXT.lock().unwrap();
@@ -109,6 +123,7 @@ fn add(service: &'static str, text: &str) -> Option<(String, String, String)> {
             id.clone(),
             Torrent {
                 service,
+                lab: lab_of(headers),
                 name: name.clone(),
                 hash: hash.clone(),
                 polls: 0,
@@ -187,7 +202,7 @@ pub async fn rd_add(headers: HeaderMap, body: Bytes) -> Response {
     if !token_ok(&headers) {
         return rd_error(StatusCode::UNAUTHORIZED, "bad_token", 8);
     }
-    match field(&form(&body), "magnet").and_then(|m| add("rd", &m)) {
+    match field(&form(&body), "magnet").and_then(|m| add("rd", &headers, &m)) {
         Some((id, ..)) => (
             StatusCode::CREATED,
             axum::Json(json!({"id": id, "uri": format!("https://api.real-debrid.com/rest/1.0/torrents/info/{id}")})),
@@ -323,7 +338,7 @@ pub async fn ad_upload(headers: HeaderMap, body: Bytes) -> Response {
     let Some(m) = field(&f, "magnets[]") else {
         return ad_error("MAGNET_NO_URI");
     };
-    match add("ad", &m) {
+    match add("ad", &headers, &m) {
         Some((id, name, hash)) => ad_ok(json!({"magnets": [{
             "magnet": m, "hash": hash, "name": name, "size": (2 << 20) + (64 << 10),
             "ready": false, "id": id.parse::<i64>().unwrap_or(0)}]})),
@@ -415,7 +430,7 @@ pub async fn pm_create(headers: HeaderMap, body: Bytes) -> Response {
     if !token_ok(&headers) {
         return pm_error("authentication_failed");
     }
-    match field(&form(&body), "src").and_then(|m| add("pm", &m)) {
+    match field(&form(&body), "src").and_then(|m| add("pm", &headers, &m)) {
         Some((id, name, _)) => {
             axum::Json(json!({"status": "success", "id": id, "name": name, "type": "torrent"}))
                 .into_response()
@@ -424,14 +439,17 @@ pub async fn pm_create(headers: HeaderMap, body: Bytes) -> Response {
     }
 }
 
-/// `GET /pm/api/transfer/list`: every transfer, each asked once more.
+/// `GET /pm/api/transfer/list`: every transfer sent to this lab, each asked once more. Never
+/// another lab's: its test's polls would move this one's torrents on, and one could be finished
+/// at its first poll.
 pub async fn pm_list(headers: HeaderMap) -> Response {
     if !token_ok(&headers) {
         return pm_error("authentication_failed");
     }
+    let lab = lab_of(&headers);
     let ids: Vec<String> = with(|m| {
         m.iter()
-            .filter(|(_, t)| t.service == "pm")
+            .filter(|(_, t)| t.service == "pm" && t.lab == lab)
             .map(|(id, _)| id.clone())
             .collect()
     });
@@ -759,7 +777,7 @@ pub async fn tb_torrent_create(headers: HeaderMap, body: Bytes) -> Response {
     if tb_premium(&headers).is_none() {
         return tb_bad_token();
     }
-    match field(&form(&body), "magnet").and_then(|m| add("tb", &m)) {
+    match field(&form(&body), "magnet").and_then(|m| add("tb", &headers, &m)) {
         Some((id, _, hash)) => tb_ok(
             json!({"hash": hash, "torrent_id": id.parse::<u64>().unwrap_or(0), "auth_id": "a"}),
         ),

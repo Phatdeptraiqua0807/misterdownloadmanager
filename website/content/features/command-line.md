@@ -65,3 +65,10 @@ MDM's [MCP server](/features/ai-assistants.html).
 and `--adapter` to send a download through one network adapter or not at all. The app's
 `/startup` starts it hidden in the notification area. The API's list also gives the queues, the
 categories and the free space, and it starts and stops a queue by name.
+
+<!--@coming 0.6.0-->
+
+## Commands for scripts
+
+`add` puts a download in the list, `start-queue` and `stop-queue` run a queue, and `resume` takes
+more options. `get` takes `--mirror` for other addresses of the same file.

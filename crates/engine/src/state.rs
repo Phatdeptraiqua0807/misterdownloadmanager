@@ -36,6 +36,10 @@ pub struct ResumeState {
     /// HTML is a sign-in wall, not data).
     #[serde(default)]
     pub content_type: Option<String>,
+    /// The `Content-Encoding` it was first served with (#2643): its coded bytes are fetched, and
+    /// the coding undone once every byte is in (`coding::plan`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_encoding: Option<String>,
     /// The hash the finished file is checked against (the user's, a published one, or the
     /// server's, which only warns: `Hash::origin`), if known. One saved without its origin is
     /// the server's (`verify::state_hash`).
@@ -76,6 +80,7 @@ impl ResumeState {
             legacy_validator: None,
             segments: Vec::new(),
             content_type: None,
+            content_encoding: None,
             checksum: None,
             asked_as_mdm: false,
             asked_as_own: false,
@@ -120,6 +125,13 @@ impl ResumeState {
     /// Write as is (its segments must already be on disk).
     pub fn write(&self, path: &Path) -> io::Result<()> {
         let json = serde_json::to_vec_pretty(self).map_err(io::Error::other)?;
+        // The states' own folder (Android's), made again if something removed it since.
+        if let Some(dir) = states_dir()
+            && path.parent() == Some(dir)
+            && !dir.is_dir()
+        {
+            std::fs::create_dir_all(dir)?;
+        }
         craft_atomic::atomic_write(path, &json)
     }
 
@@ -241,11 +253,124 @@ fn is_strong_date(last_modified: &str, date: Option<&str>) -> bool {
     date >= lm + std::time::Duration::from_secs(1)
 }
 
-/// `<dest>.mdm.json`.
+/// Where a download's resume state is: `<dest>.mdm.json` beside it, or in the folder
+/// [`keep_states_in`] named (Android's), as [`state_path_in`] says.
 pub fn state_path(dest: &Path) -> PathBuf {
-    let mut s = dest.as_os_str().to_owned();
-    s.push(".mdm.json");
-    PathBuf::from(s)
+    state_path_in(states_dir(), dest)
+}
+
+/// The folder resume states are kept in instead of beside their downloads, once set.
+static STATES: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Keep every resume state in `dir` (the app's own storage) instead of beside its download,
+/// from now on in this process: set once, at the start, before any download. Android's (the
+/// app's `android.rs`): its downloads are in the phone's shared storage (`Download/`), where
+/// MediaProvider's file system (FUSE, Android 11 and later) keeps a database row for every file
+/// and can fail a rename over a file that is there (`UNIQUE constraint failed: files._data`),
+/// which is how [`ResumeState::write`] replaces a state, crash-safe; the app's own storage is a
+/// plain file system, where that rename is atomic, and no other app sees the states there. The
+/// folder is made here; an error if it can't be, or another folder was set already.
+pub fn keep_states_in(dir: PathBuf) -> io::Result<()> {
+    std::fs::create_dir_all(&dir)?;
+    if STATES.get_or_init(|| dir.clone()) != &dir {
+        return Err(io::Error::other("another folder holds the resume states"));
+    }
+    Ok(())
+}
+
+/// The folder [`keep_states_in`] set, if any.
+pub fn states_dir() -> Option<&'static Path> {
+    STATES.get().map(PathBuf::as_path)
+}
+
+/// How much of the download's name a state's own name keeps ([`state_path_in`]), in bytes: with
+/// the hash and `.mdm.json` (26 bytes) it stays under file systems' 255 bytes for a name, whatever
+/// its script (a Chinese or Japanese character takes 3 bytes in UTF-8, an emoji 4).
+const NAME_BYTES: usize = 200;
+
+/// `dest`'s resume state: `<dest>.mdm.json` beside it, or with `dir`, in that folder as
+/// `<name>.<hash>.mdm.json`: the name (its first [`NAME_BYTES`] bytes, cut between two
+/// characters) for a person looking, and 16 hex digits of the SHA-256 of `dest`'s whole path
+/// ([`path_key`]), so two downloads of one name in two folders never share a state.
+pub fn state_path_in(dir: Option<&Path>, dest: &Path) -> PathBuf {
+    let Some(dir) = dir else {
+        let mut s = dest.as_os_str().to_owned();
+        s.push(".mdm.json");
+        return PathBuf::from(s);
+    };
+    use sha2::Digest;
+    let name = dest
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut cut = 0;
+    for (i, c) in name.char_indices() {
+        if i + c.len_utf8() > NAME_BYTES {
+            break;
+        }
+        cut = i + c.len_utf8();
+    }
+    let digest = sha2::Sha256::digest(path_key(dest).as_bytes());
+    dir.join(format!(
+        "{}.{}.mdm.json",
+        &name[..cut],
+        hex::encode(&digest[..8])
+    ))
+}
+
+/// `dest` as one text for every way Android names the same place: the shared storage's other
+/// names (`/sdcard`, `/storage/self/primary`) as `/storage/emulated/0`, and `.` and repeated `/`
+/// left out. Text only: [`state_path`] is asked by the window's thread too, which makes no file
+/// calls (#1292), so links aren't followed.
+fn path_key(dest: &Path) -> String {
+    let whole = dest.to_string_lossy();
+    let parts: Vec<&str> = whole
+        .split('/')
+        .filter(|p| !p.is_empty() && *p != ".")
+        .collect();
+    let text = format!(
+        "{}{}",
+        if whole.starts_with('/') { "/" } else { "" },
+        parts.join("/")
+    );
+    for other in ["/sdcard", "/storage/self/primary", "/mnt/sdcard"] {
+        if let Some(rest) = text.strip_prefix(other)
+            && (rest.is_empty() || rest.starts_with('/'))
+        {
+            return format!("/storage/emulated/0{rest}");
+        }
+    }
+    text
+}
+
+/// A state an earlier build kept beside the download (`<dest>.mdm.json`, in the phone's shared
+/// storage) moved into the states' folder ([`keep_states_in`]), so the download goes on from
+/// where it was: only a state that reads as one, of this download, and only when the folder
+/// has none for it yet. True when one was moved.
+pub fn adopt_beside(dest: &Path) -> bool {
+    states_dir().is_some_and(|dir| adopt_beside_in(dir, dest))
+}
+
+/// [`adopt_beside`] into `dir`.
+fn adopt_beside_in(dir: &Path, dest: &Path) -> bool {
+    let (beside, kept) = (state_path_in(None, dest), state_path_in(Some(dir), dest));
+    if kept.exists() || !beside.is_file() {
+        return false;
+    }
+    let Ok(state) = ResumeState::load(&beside) else {
+        return false;
+    };
+    if path_key(&state.dest) != path_key(dest) {
+        return false;
+    }
+    let Ok(bytes) = std::fs::read(&beside) else {
+        return false;
+    };
+    if craft_atomic::atomic_write(&kept, &bytes).is_err() {
+        return false;
+    }
+    let _ = std::fs::remove_file(&beside);
+    true
 }
 
 /// Downloads started under the app's former codename keep `<dest>.idmnext.json` and
@@ -267,6 +392,142 @@ pub fn migrate_legacy(dest: &Path) -> bool {
         return false;
     }
     std::fs::rename(&old_state, &new_state).is_ok()
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::*;
+
+    /// Beside the download by default; in the states' folder (Android's) by name and path, two
+    /// downloads of one name in two folders apart, and a long name kept under 255 bytes.
+    #[test]
+    fn a_state_is_beside_its_download_or_in_the_states_folder() {
+        let dest = Path::new("dl").join("Compressed").join("a.zip");
+        assert_eq!(
+            state_path_in(None, &dest),
+            Path::new("dl").join("Compressed").join("a.zip.mdm.json")
+        );
+        let dir = Path::new("data").join("states");
+        let kept = state_path_in(Some(&dir), &dest);
+        assert_eq!(kept.parent(), Some(dir.as_path()));
+        let name = kept.file_name().unwrap().to_str().unwrap();
+        assert!(
+            name.starts_with("a.zip.") && name.ends_with(".mdm.json"),
+            "{name}"
+        );
+        assert_eq!(name.len(), "a.zip.".len() + 16 + ".mdm.json".len());
+        assert_eq!(
+            kept,
+            state_path_in(Some(&dir), &dest),
+            "the same every time"
+        );
+        let other = Path::new("dl").join("Other").join("a.zip");
+        assert_ne!(kept, state_path_in(Some(&dir), &other));
+        let long = Path::new("dl").join(format!("{}.bin", "\u{e9}".repeat(200)));
+        let long = state_path_in(Some(&dir), &long);
+        assert!(long.file_name().unwrap().len() <= 255);
+    }
+
+    /// A long name in any script keeps the state's name under 255 bytes, cut between two
+    /// characters: Chinese (3 bytes each), emoji (4), a mix, at the limit and over it.
+    #[test]
+    fn a_long_name_in_any_script_fits() {
+        let dir = Path::new("data").join("states");
+        let bytes = |n: &str| {
+            let p = state_path_in(Some(&dir), &Path::new("dl").join(n));
+            let name = p.file_name().unwrap().to_str().unwrap().to_owned();
+            assert!(name.len() <= 255, "{} bytes: {name}", name.len());
+            assert!(name.ends_with(".mdm.json"));
+            name
+        };
+        for name in [
+            "\u{4e2d}".repeat(66) + ".zip",        // 202 bytes: just over
+            "\u{4e2d}".repeat(84) + ".mp4",        // 256 bytes: the most a file name has
+            "\u{1f600}".repeat(63) + ".bin",       // 256 bytes
+            "\u{1f600}".repeat(50),                // 200 bytes: at the limit
+            "a\u{4e2d}\u{1f600}\u{e9}".repeat(25), // 250 bytes, every width
+        ] {
+            let kept = bytes(&name);
+            let prefix = kept.rsplitn(4, '.').last().unwrap().to_owned();
+            assert!(prefix.len() <= NAME_BYTES);
+            assert!(
+                name.starts_with(&prefix),
+                "cut between characters: {prefix}"
+            );
+        }
+        // 200 bytes fit whole.
+        let at = "\u{1f600}".repeat(50);
+        assert!(bytes(&at).starts_with(&at));
+    }
+
+    /// A state an earlier build left beside its download moves into the states' folder once,
+    /// whole; not one of another download, not over one already there, nor a file that isn't a
+    /// state.
+    #[test]
+    fn a_state_beside_its_download_moves_in_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let states = dir.path().join("states");
+        std::fs::create_dir_all(&states).unwrap();
+        let dest = dir.path().join("a.bin");
+        let url = Url::parse("http://x/a.bin").unwrap();
+        let mut s = ResumeState::new(url.clone(), url, dest.clone(), 10, Validators::default());
+        s.write(&state_path_in(None, &dest)).unwrap();
+        assert!(adopt_beside_in(&states, &dest));
+        let kept = state_path_in(Some(&states), &dest);
+        assert_eq!(ResumeState::load(&kept).unwrap(), s);
+        assert!(!state_path_in(None, &dest).exists(), "moved, not copied");
+        assert!(!adopt_beside_in(&states, &dest), "once");
+        // One already in the folder stays as it is.
+        s.size = 99;
+        s.write(&state_path_in(None, &dest)).unwrap();
+        assert!(!adopt_beside_in(&states, &dest));
+        assert_eq!(ResumeState::load(&kept).unwrap().size, 10);
+        // Another download's state, or a file that isn't one, stays where it is.
+        let other = dir.path().join("b.bin");
+        s.dest = dir.path().join("c.bin");
+        s.write(&state_path_in(None, &other)).unwrap();
+        assert!(!adopt_beside_in(&states, &other));
+        let junk = dir.path().join("d.bin");
+        std::fs::write(state_path_in(None, &junk), b"not a state").unwrap();
+        assert!(!adopt_beside_in(&states, &junk));
+        assert!(state_path_in(None, &junk).exists());
+    }
+
+    /// The shared storage's other names are the same place: the same state.
+    #[test]
+    fn the_shared_storage_by_any_name_is_one_place() {
+        let dir = Path::new("data").join("states");
+        let at = |p: &str| state_path_in(Some(&dir), Path::new(p));
+        let real = at("/storage/emulated/0/Download/MisterDownloadManager/a.zip");
+        assert_eq!(at("/sdcard/Download/MisterDownloadManager/a.zip"), real);
+        assert_eq!(
+            at("/storage/self/primary/Download/MisterDownloadManager/a.zip"),
+            real
+        );
+        assert_eq!(
+            at("/storage/emulated/0/Download/./MisterDownloadManager//a.zip"),
+            real
+        );
+        assert_ne!(at("/sdcardx/Download/MisterDownloadManager/a.zip"), real);
+    }
+
+    /// A state written in the states' folder is read back from there, and replaced in place
+    /// by the next save (the atomic rename over it), no staging file left.
+    #[test]
+    fn a_state_in_the_states_folder_is_saved_and_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let states = dir.path().join("states");
+        std::fs::create_dir_all(&states).unwrap();
+        let dest = dir.path().join("a.bin");
+        let at = state_path_in(Some(&states), &dest);
+        let url = Url::parse("http://x/a.bin").unwrap();
+        let mut s = ResumeState::new(url.clone(), url, dest, 10, Validators::default());
+        s.write(&at).unwrap();
+        s.size = 20;
+        s.write(&at).unwrap();
+        assert_eq!(ResumeState::load(&at).unwrap().size, 20);
+        assert_eq!(std::fs::read_dir(&states).unwrap().count(), 1);
+    }
 }
 
 #[cfg(test)]

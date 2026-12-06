@@ -99,12 +99,14 @@ def main():
             sys.exit(f"{p}: built for machine {got[1]:#x}, not {arch} ({want[1]:#x})")
         print(f"{p}{exe}: {arch}")
 
-    version = re.search(r'(?m)^version\s*=\s*"([^"]+)"',
-                        open(os.path.join(os.path.dirname(__file__), "..", "..", "Cargo.toml"),
-                             encoding="utf-8").read()).group(1)
+    # The version as the programs say it (tools/release/version.py, from Cargo.toml).
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "release"))
+    import version as mdm_version  # noqa: E402
+    version = mdm_version.current().display
     out = subprocess.run([os.path.join(folder, "misterdownloadmanager-mcp" + exe), "--version"],
                          capture_output=True, text=True, timeout=60)
-    if out.returncode or version not in out.stdout:
+    # The whole version, not a part of it ("0.6.0" is in "0.6.0-pre.1").
+    if out.returncode or out.stdout.split()[-1:] != [version]:
         sys.exit(f"misterdownloadmanager-mcp --version: {out.returncode} {out.stdout!r} {out.stderr!r}")
     print(out.stdout.strip())
 

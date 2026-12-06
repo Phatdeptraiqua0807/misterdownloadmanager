@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by tools/android/phone-tokens.py from phonekit.rs (its LIGHT and DARK
+     palettes, its sizes): the phone's design tokens for Android's own views. Don't edit
+     by hand. -->
+<resources>
+    <color name="mdm_surface">#FBFCFE</color>
+    <color name="mdm_container_low">#F4F6FA</color>
+    <color name="mdm_container">#EEF1F6</color>
+    <color name="mdm_container_high">#E6EAF1</color>
+    <color name="mdm_container_highest">#DEE3EB</color>
+    <color name="mdm_on_surface">#111318</color>
+    <color name="mdm_on_surface_variant">#434956</color>
+    <color name="mdm_text_tertiary">#5F6676</color>
+    <color name="mdm_outline">#737A89</color>
+    <color name="mdm_outline_variant">#D5DAE3</color>
+    <color name="mdm_primary">#1F63D6</color>
+    <color name="mdm_on_primary">#FFFFFF</color>
+    <color name="mdm_primary_container">#DAE5FB</color>
+    <color name="mdm_on_primary_container">#0B2C69</color>
+    <color name="mdm_secondary_container">#DDE5F3</color>
+    <color name="mdm_on_secondary_container">#14294D</color>
+    <color name="mdm_go">#57CC5A</color>
+    <color name="mdm_on_go">#08200B</color>
+    <color name="mdm_success">#1B7A26</color>
+    <color name="mdm_warning">#8A5300</color>
+    <color name="mdm_error">#B3261E</color>
+    <color name="mdm_on_error">#FFFFFF</color>
+    <color name="mdm_error_container">#FCDAD6</color>
+    <color name="mdm_on_error_container">#5C0A05</color>
+    <color name="mdm_progress_track">#D3DDF0</color>
+    <color name="mdm_inverse">#2B303B</color>
+    <color name="mdm_on_inverse">#EEF1F6</color>
+    <color name="mdm_inverse_primary">#A9C6FF</color>
+    <color name="mdm_primary_text">#1F63D6</color>
+    <dimen name="mdm_touch">48dp</dimen>
+    <dimen name="mdm_margin">16dp</dimen>
+    <dimen name="mdm_row_one">56dp</dimen>
+    <dimen name="mdm_row_two">72dp</dimen>
+    <dimen name="mdm_app_bar">64dp</dimen>
+    <dimen name="mdm_nav">80dp</dimen>
+    <dimen name="mdm_icon">24dp</dimen>
+    <dimen name="mdm_switch_w">52dp</dimen>
+    <dimen name="mdm_switch_h">32dp</dimen>
+    <dimen name="mdm_corner_sheet">28dp</dimen>
+    <dimen name="mdm_corner_card">16dp</dimen>
+    <dimen name="mdm_corner_chip">8dp</dimen>
+    <dimen name="mdm_button_h">40dp</dimen>
+    <dimen name="mdm_snackbar">48dp</dimen>
+    <dimen name="mdm_type_headline_small">24sp</dimen>
+    <dimen name="mdm_type_title_large">22sp</dimen>
+    <dimen name="mdm_type_title_medium">16sp</dimen>
+    <dimen name="mdm_type_title_small">14sp</dimen>
+    <dimen name="mdm_type_body_large">16sp</dimen>
+    <dimen name="mdm_type_body_medium">14sp</dimen>
+    <dimen name="mdm_type_body_small">12sp</dimen>
+    <dimen name="mdm_type_label_large">14sp</dimen>
+    <dimen name="mdm_type_label_medium">12sp</dimen>
+    <dimen name="mdm_type_label_small">11sp</dimen>
+</resources>

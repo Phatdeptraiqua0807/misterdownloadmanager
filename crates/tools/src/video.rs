@@ -65,6 +65,42 @@ pub struct Progress {
     pub recording: bool,
 }
 
+/// What a video download does now ([`Progress::stage`], #2201): what a status line names while
+/// the bytes alone say nothing (none yet, or all of them in).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    /// yt-dlp reads the page (or the look-up it was chosen from is waited for) and starts: no
+    /// byte can come yet.
+    GettingVideo,
+    /// The streams come down.
+    Downloading,
+    /// Every stream is in: their file being joined into one (`Progress::merging`).
+    Merging,
+    /// Every byte is in, nothing to join: yt-dlp's last steps (the file remade or moved into
+    /// place, its metadata, cover and subtitles).
+    Finishing,
+}
+
+impl Progress {
+    /// What the run does now, from what it has said so far (meaningful while it runs).
+    pub fn stage(&self) -> Stage {
+        if self.merging.is_some() {
+            return Stage::Merging;
+        }
+        let begun = self.downloaded > 0 || self.recorded > 0 || self.recording;
+        if !begun && self.engine.is_none() {
+            return Stage::GettingVideo;
+        }
+        match self.total {
+            // A live recording has no end to reach.
+            Some(t) if t > 0 && self.downloaded >= t && self.recorded == 0 && !self.recording => {
+                Stage::Finishing
+            }
+            _ => Stage::Downloading,
+        }
+    }
+}
+
 /// What a live stream's download does now ([`VideoJob::live_state`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LiveState {
@@ -199,14 +235,20 @@ const SUB_EXTS: [&str; 4] = ["srt", "vtt", "ass", "ttml"];
 /// own format, usually WebVTT), or embedded into the video with ffmpeg (yt-dlp removes the
 /// separate files then).
 fn subtitle_args(subs: &Subs, ffmpeg: bool) -> Vec<String> {
-    if subs.langs.is_empty() {
+    let native: Vec<&str> = subs
+        .langs
+        .iter()
+        .map(String::as_str)
+        .filter(|l| !l.starts_with("ext:"))
+        .collect();
+    if native.is_empty() {
         return Vec::new();
     }
-    let langs = if subs.langs.len() == 1 && subs.langs[0] == ALL_UPLOADERS {
+    let langs = if native.len() == 1 && native[0] == ALL_UPLOADERS {
         // Not the chat replay of a live stream, which yt-dlp lists with them.
         "all,-live_chat".to_owned()
     } else {
-        subs.langs.join(",")
+        native.join(",")
     };
     let embed = subs.embed && ffmpeg;
     let mut out: Vec<String> = Vec::new();
@@ -236,6 +278,444 @@ fn subtitle_args(subs: &Subs, ffmpeg: bool) -> Vec<String> {
     // on its own (`attempt`).
     out.push("--ignore-errors".into());
     out
+}
+
+#[derive(Clone)]
+struct ExternalSubsRun {
+    page: String,
+    browser: proc::FromBrowser,
+    subs: Subs,
+    external: Vec<mdm_ipc::ExternalSub>,
+    enabled: bool,
+}
+
+fn wanted_external_subs<'a>(
+    subs: &Subs,
+    external: &'a [mdm_ipc::ExternalSub],
+) -> Vec<(usize, &'a mdm_ipc::ExternalSub)> {
+    if subs.langs.iter().any(|l| l == ALL_UPLOADERS) {
+        return external.iter().enumerate().collect();
+    }
+    let mut picked = Vec::new();
+    for lang in &subs.langs {
+        let Some(idx) = lang
+            .strip_prefix("ext:")
+            .and_then(|s| s.parse::<usize>().ok())
+        else {
+            continue;
+        };
+        if let Some(sub) = external.get(idx)
+            && !picked.iter().any(|(i, _)| *i == idx)
+        {
+            picked.push((idx, sub));
+        }
+    }
+    picked
+}
+
+fn normalized_sub_ext(raw: &str) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "srt" => "srt",
+        "ass" | "ssa" => "ass",
+        "ttml" | "dfxp" => "ttml",
+        _ => "vtt",
+    }
+}
+
+fn sanitize_sub_tag(sub: &mdm_ipc::ExternalSub, idx: usize) -> String {
+    let raw = sub
+        .lang
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| sub.name.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+        .unwrap_or("");
+    let clean: String = raw
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let trimmed = clean.trim_matches('_');
+    if trimmed.is_empty() {
+        format!("sub{}", idx + 1)
+    } else {
+        trimmed.chars().take(24).collect()
+    }
+}
+
+fn is_sprite_or_html(body: &[u8]) -> bool {
+    let s = String::from_utf8_lossy(&body[..body.len().min(65536)]);
+    let lower = s.to_ascii_lowercase();
+    lower.contains("<html")
+        || lower.contains("<!doctype html")
+        || (s.contains("WEBVTT") && s.contains("#xywh="))
+}
+
+fn sub_cookie_header(url: &reqwest::Url, browser: &proc::FromBrowser) -> Option<String> {
+    let host = url.host_str()?.to_ascii_lowercase();
+    let https = url.scheme() == "https";
+    let req_path = url.path();
+    let mut pairs = Vec::new();
+    for c in &browser.jar {
+        if c.secure && !https {
+            continue;
+        }
+        let dom = c.domain.trim_start_matches('.').to_ascii_lowercase();
+        if dom.is_empty() {
+            continue;
+        }
+        let host_ok = if c.host_only {
+            host == dom
+        } else {
+            host == dom || host.ends_with(&format!(".{dom}"))
+        };
+        if !host_ok {
+            continue;
+        }
+        let cpath = if c.path.is_empty() {
+            "/"
+        } else {
+            c.path.as_str()
+        };
+        if !req_path.starts_with(cpath) {
+            continue;
+        }
+        pairs.push(format!("{}={}", c.name, c.value));
+    }
+    (!pairs.is_empty()).then(|| pairs.join("; "))
+}
+
+/// Scratch subtitle file in MDM's temporary folder, removed on drop if not moved out.
+struct SubScratch(PathBuf);
+
+impl SubScratch {
+    fn new(ext: &str) -> Self {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static N: AtomicU64 = AtomicU64::new(0);
+        Self(crate::workdir::temp_dir().join(format!(
+            "mdm-sub-{}-{}.{ext}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        )))
+    }
+}
+
+impl Drop for SubScratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn free_sub_path(dir: &Path, stem: &str, tag: &str, ext: &str, idx: usize) -> PathBuf {
+    (0..100u32)
+        .map(|n| {
+            if n == 0 {
+                dir.join(format!("{stem}.{tag}.{ext}"))
+            } else {
+                dir.join(format!("{stem}.{tag}-{n}.{ext}"))
+            }
+        })
+        .find(|p| !p.exists())
+        .unwrap_or_else(|| dir.join(format!("{stem}.{tag}-{idx}-{}.{ext}", std::process::id())))
+}
+
+fn move_scratch_to_free(src: &Path, dest: &Path) -> std::io::Result<()> {
+    if std::fs::rename(src, dest).is_ok() {
+        return Ok(());
+    }
+    let mut from = std::fs::File::open(src)?;
+    let mut to = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dest)?;
+    if let Err(e) = std::io::copy(&mut from, &mut to) {
+        drop(to);
+        let _ = std::fs::remove_file(dest);
+        return Err(e);
+    }
+    drop(from);
+    let _ = std::fs::remove_file(src);
+    Ok(())
+}
+
+fn sub_url_allowed(sub_url: &str, page: &str) -> Option<reqwest::Url> {
+    let url = reqwest::Url::parse(sub_url).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    let page_url = reqwest::Url::parse(page).ok();
+    mdm_ipc::capture::local_allowed(&url, page_url.as_ref()).then_some(url)
+}
+
+async fn fetch_external_sub_bytes(
+    sub: &mdm_ipc::ExternalSub,
+    page: &str,
+    browser: &proc::FromBrowser,
+    opts: &mdm_engine::Options,
+) -> Option<Vec<u8>> {
+    use reqwest::header::{COOKIE, ORIGIN, REFERER};
+    let url = sub_url_allowed(&sub.url, page)?;
+    let mut o = opts.clone();
+    if let Some(ua) = browser
+        .user_agent
+        .as_deref()
+        .filter(|u| !u.trim().is_empty())
+    {
+        o.user_agent = ua.to_owned();
+    }
+    let client = mdm_engine::hop_client(&o, &url).ok()?;
+    let mut req = client.get(url.clone());
+    if let Some(r) = sub
+        .referer
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            browser
+                .referer
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
+    {
+        req = req.header(REFERER, r);
+    }
+    if let Some(or) = sub
+        .origin
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            browser
+                .origin
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
+    {
+        req = req.header(ORIGIN, or);
+    }
+    if let Some(c) = sub_cookie_header(&url, browser) {
+        req = req.header(COOKIE, c);
+    }
+    let mut resp = tokio::time::timeout(Duration::from_secs(15), req.send())
+        .await
+        .ok()?
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let mut out = Vec::new();
+    const MAX_SUB_BYTES: usize = 10 * 1024 * 1024;
+    while let Some(chunk) = tokio::time::timeout(Duration::from_secs(15), resp.chunk())
+        .await
+        .ok()?
+        .ok()?
+    {
+        if out.len() + chunk.len() > MAX_SUB_BYTES {
+            return None;
+        }
+        out.extend_from_slice(&chunk);
+    }
+    (!out.is_empty() && !is_sprite_or_html(&out)).then_some(out)
+}
+
+fn convert_sub_to_srt(
+    raw_path: &Path,
+    dir: &Path,
+    stem: &str,
+    tag: &str,
+    idx: usize,
+    ffmpeg: Option<&Path>,
+) -> PathBuf {
+    let ext = raw_path
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    if ext == "srt" {
+        return raw_path.to_path_buf();
+    }
+    let Some(ff) = ffmpeg else {
+        return raw_path.to_path_buf();
+    };
+    let scratch = SubScratch::new("srt");
+    let mut cmd = crate::proc::program(ff);
+    cmd.args(["-nostdin", "-y", "-v", "error", "-i"])
+        .arg(ff_file(raw_path))
+        .arg(ff_file(&scratch.0));
+    if crate::proc::output(cmd, "ffmpeg", Duration::from_secs(60)).is_ok()
+        && std::fs::metadata(&scratch.0).is_ok_and(|m| m.len() > 0)
+    {
+        let srt_path = free_sub_path(dir, stem, tag, "srt", idx);
+        if move_scratch_to_free(&scratch.0, &srt_path).is_ok() {
+            let _ = std::fs::remove_file(raw_path);
+            return srt_path;
+        }
+    }
+    raw_path.to_path_buf()
+}
+
+/// Number of subtitle streams already present in `file`, as ffprobe reports them.
+fn subtitle_streams(ffprobe: &Path, file: &Path) -> usize {
+    let mut cmd = crate::proc::program(ffprobe);
+    cmd.args([
+        "-v",
+        "error",
+        "-select_streams",
+        "s",
+        "-show_entries",
+        "stream=index",
+        "-of",
+        "json",
+    ])
+    .arg(ff_file(file));
+    let Ok(out) = proc::output(cmd, "ffprobe", Duration::from_secs(60)) else {
+        return 0;
+    };
+    serde_json::from_slice::<serde_json::Value>(&out)
+        .ok()
+        .and_then(|v| v["streams"].as_array().map(Vec::len))
+        .unwrap_or(0)
+}
+
+fn mux_sidecars(
+    f: &Path,
+    sidecars: &[(PathBuf, String)],
+    ffmpeg: Option<&Path>,
+    progress: &Mutex<Progress>,
+) -> bool {
+    let vext = f
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    let sub_codec = match vext.as_str() {
+        "mp4" | "m4v" | "mov" => Some("mov_text"),
+        "mkv" => Some("srt"),
+        "webm" => Some("webvtt"),
+        _ => None,
+    };
+    let (Some(ff), Some(codec)) = (ffmpeg, sub_codec) else {
+        return false;
+    };
+    let Ok(in_len) = std::fs::metadata(f).map(|m| m.len()) else {
+        return false;
+    };
+    let existing_subs = ffprobe_of(ff).map_or(0, |probe| subtitle_streams(&probe, f));
+    let dir = f.parent().unwrap_or_else(|| Path::new("."));
+    let stem = f
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "video".into());
+    // A name nothing in the folder has: ffmpeg's `-y` and the clean-up below only ever touch a
+    // file this run made, never one of the person's own (a `Talk.temp.mp4` of theirs).
+    let Some(temp) = (0..100u32)
+        .map(|n| {
+            dir.join(if n == 0 {
+                format!("{stem}.subs-temp.{vext}")
+            } else {
+                format!("{stem}.subs-temp-{n}.{vext}")
+            })
+        })
+        .find(|p| !p.exists())
+    else {
+        return false;
+    };
+    let mut cmd = crate::proc::program(ff);
+    cmd.args(["-nostdin", "-y", "-v", "error", "-i"])
+        .arg(ff_file(f));
+    for (p, _) in sidecars {
+        cmd.arg("-i").arg(ff_file(p));
+    }
+    cmd.args(["-map", "0"]);
+    for i in 0..sidecars.len() {
+        cmd.args(["-map", &format!("{}", i + 1)]);
+    }
+    cmd.args(["-c", "copy", "-c:s", codec]);
+    for (i, (_, lang)) in sidecars.iter().enumerate() {
+        if !lang.is_empty() {
+            let l: String = lang.chars().take(16).collect();
+            let stream_idx = existing_subs + i;
+            cmd.args([
+                &format!("-metadata:s:s:{stream_idx}"),
+                &format!("language={l}"),
+            ]);
+        }
+    }
+    cmd.arg(ff_file(&temp));
+    // A copy runs at the disk's speed: a minute, and a second for every 2 MB (as cover::embed).
+    let timeout = Duration::from_secs(60 + in_len / (2 << 20));
+    let ok = crate::proc::output(cmd, "ffmpeg", timeout).is_ok()
+        && std::fs::metadata(&temp).is_ok_and(|m| m.len() > 0 && m.len() >= in_len);
+    if ok && crate::cover::replace(&temp, f).is_ok() {
+        for (p, _) in sidecars {
+            let _ = std::fs::remove_file(p);
+        }
+        note(progress, "Embedded subtitles into the video".into());
+        return true;
+    }
+    let _ = std::fs::remove_file(&temp);
+    false
+}
+
+fn finish_external_subs(
+    f: PathBuf,
+    ext_subs: &ExternalSubsRun,
+    ffmpeg: Option<&Path>,
+    engine: Option<&ByEngine>,
+    progress: &Mutex<Progress>,
+) -> PathBuf {
+    let selected = wanted_external_subs(&ext_subs.subs, &ext_subs.external);
+    if selected.is_empty() {
+        return f;
+    }
+    let Some(by) = engine else {
+        return f;
+    };
+    let dir = f.parent().unwrap_or_else(|| Path::new("."));
+    let stem = f
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "video".into());
+
+    let mut sidecars: Vec<(PathBuf, String)> = Vec::new();
+    for (idx, sub) in selected {
+        let Some(bytes) = by.engine.handle.block_on(fetch_external_sub_bytes(
+            sub,
+            &ext_subs.page,
+            &ext_subs.browser,
+            &by.engine.opts,
+        )) else {
+            continue;
+        };
+        let tag = sanitize_sub_tag(sub, idx);
+        let ext = normalized_sub_ext(sub.ext.as_deref().unwrap_or(""));
+        let raw_path = free_sub_path(dir, &stem, &tag, ext, idx);
+        if std::fs::write(&raw_path, &bytes).is_err() {
+            continue;
+        }
+        let final_path = convert_sub_to_srt(&raw_path, dir, &stem, &tag, idx, ffmpeg);
+        sidecars.push((
+            final_path,
+            sub.lang.as_deref().map(str::trim).unwrap_or("").to_owned(),
+        ));
+    }
+
+    if sidecars.is_empty() {
+        return f;
+    }
+    note(
+        progress,
+        format!("Saved {} subtitle file(s)", sidecars.len()),
+    );
+    if ext_subs.subs.embed {
+        mux_sidecars(&f, &sidecars, ffmpeg, progress);
+    }
+    f
 }
 
 /// Download video's Embed chapters (#827): on unless the app says otherwise ([`set_chapters`]).
@@ -321,6 +801,33 @@ fn chapter_args(chapters: bool, ffmpeg: bool, converted: bool) -> Vec<String> {
     } else {
         Vec::new()
     }
+}
+
+/// yt-dlp's post-processors that rewrite the whole video before its `Metadata` one puts the
+/// chapters in: the merge of the streams, the subtitles put into it, and the fix-ups the engine's
+/// streams get (`--fixup force`: HLS pieces' MPEG-TS in an MP4, a DASH M4A sound).
+const BEFORE_CHAPTERS: [&str; 4] = ["Merger", "EmbedSubtitle", "FixupM3u8", "FixupM4a"];
+
+/// Each of yt-dlp's ffmpeg passes over a video writes it whole, then moves its index to the
+/// front (`-movflags +faststart`, so a player can start before the end), which ffmpeg does by
+/// writing the whole file once more. When the chapters go in (`--embed-chapters` on a page that
+/// lists `chapters`: yt-dlp's `Metadata` pass then always runs, after the others), only that
+/// last pass needs to: the passes before it ([`BEFORE_CHAPTERS`]) skip the move (the last
+/// `-movflags` given counts), and the finished file comes out as before, its index in front.
+/// A large video with chapters is written a quarter less after its streams are in (#2098).
+fn faststart_once_args(ours: &[String], chapters: usize) -> Vec<String> {
+    if chapters == 0 || !ours.iter().any(|a| a == "--embed-chapters") {
+        return Vec::new();
+    }
+    BEFORE_CHAPTERS
+        .iter()
+        .flat_map(|pp| {
+            [
+                "--ppa".into(),
+                format!("{pp}+ffmpeg_o:-movflags -faststart"),
+            ]
+        })
+        .collect()
 }
 
 /// The bytes a chapter's title may take in its file's name (`.{room}B` in the template): what
@@ -567,6 +1074,15 @@ impl InfoSlot {
 
     pub fn pending(&self) -> bool {
         matches!(*self.info(), Info::Pending)
+    }
+
+    /// yt-dlp's answer, when it is there (none while pending, failed or let go): what else the
+    /// window shows of the video (its thumbnail) is read from it, without waiting.
+    pub fn json(&self) -> Option<Arc<Vec<u8>>> {
+        match &*self.info() {
+            Info::Ready(json, _) => Some(json.clone()),
+            _ => None,
+        }
     }
 
     /// How many hold this look-up (the menu's, the download chosen from it): a check that a
@@ -1934,6 +2450,7 @@ fn supervise(
     recorder: &Recorder,
     part: Option<&PartRun>,
     cover: bool,
+    ext_subs: &ExternalSubsRun,
 ) {
     // The first run only: a run after it looks the page up afresh (links expire).
     let mut preloaded = preloaded;
@@ -2024,6 +2541,11 @@ fn supervise(
                 if cover && live.is_none() {
                     add_cover(&f, &thumbs, recorder.ffmpeg.as_deref(), engine, progress);
                 }
+                let f = if live.is_none() && ext_subs.enabled && !ext_subs.external.is_empty() {
+                    finish_external_subs(f, ext_subs, recorder.ffmpeg.as_deref(), engine, progress)
+                } else {
+                    f
+                };
                 done(progress, saved, f, problems, chapter_files);
                 return;
             }
@@ -2856,7 +3378,15 @@ fn attempt(
     let failed = |error: String, rerouted: bool| Attempt::Failed { error, rerouted };
     cookies.droppable.set(false);
     let page = match preloaded.and_then(|p| preloaded_page(p, progress)) {
-        Some(page) => Ok(page),
+        Some(page) => {
+            tracing::info!("a video download starts from the look-up it was chosen from");
+            note(
+                progress,
+                "Started from the look-up it was chosen from, without reading the page again"
+                    .into(),
+            );
+            Ok(page)
+        }
         // Stopped while waiting for it: nothing more to do.
         None if progress.lock().unwrap().state == State::Stopped => return Attempt::Stopped,
         None => look_up(exe, url, &cookies.args(browser)),
@@ -2978,6 +3508,15 @@ fn attempt(
         LiveRun { args }
     });
     let ours: &[String] = live.as_ref().map_or(ours, |r| &r.args);
+    // The index moved to the front once, by the last pass (a live run puts no chapters in).
+    let once = faststart_once_args(ours, chapters_count);
+    let with_once: Vec<String>;
+    let ours: &[String] = if once.is_empty() {
+        ours
+    } else {
+        with_once = [ours, &once[..]].concat();
+        &with_once
+    };
     let mut meter = Meter::new(expected);
     // The streams are in place: what yt-dlp says of them isn't the download's progress. Nor is
     // it a part's: its ffmpeg says nothing until the end, what it reads is the progress.
@@ -3762,8 +4301,21 @@ impl VideoJob {
         engine: Option<crate::streams::Engine>,
     ) -> Result<VideoJob, ProcError> {
         Self::start_with(
-            exe, url, selector, dir, stem, rate, ffmpeg, expected, browser, subs, None, engine,
-            None, None,
+            exe,
+            url,
+            selector,
+            dir,
+            stem,
+            rate,
+            ffmpeg,
+            expected,
+            browser,
+            subs,
+            Vec::new(),
+            None,
+            engine,
+            None,
+            None,
         )
     }
 
@@ -3786,6 +4338,7 @@ impl VideoJob {
         expected: Option<u64>,
         browser: &proc::FromBrowser,
         subs: &Subs,
+        external_subs: Vec<mdm_ipc::ExternalSub>,
         preloaded: Option<Preloaded>,
         engine: Option<crate::streams::Engine>,
         saved: Option<mdm_engine::FileHook>,
@@ -3818,7 +4371,9 @@ impl VideoJob {
         let expected = if convert.is_some() { None } else { expected };
         // Subtitles go with a picture only (none for a sound), and with the whole video only: a
         // part's would be the whole's, their times out of step with it (#1662).
-        let with_subs = convert.is_none() && !subs.langs.is_empty() && part.is_none();
+        let with_subs = convert.is_none()
+            && part.is_none()
+            && subs.langs.iter().any(|l| !l.starts_with("ext:"));
         // How yt-dlp chooses the formats for the engine (#769): the same choice, merge and
         // conversion as the download's run, without downloading.
         let mut choose: Vec<String> = vec![
@@ -4000,6 +4555,13 @@ impl VideoJob {
                 .into_iter()
                 .flatten(),
         );
+        let ext_subs = ExternalSubsRun {
+            page: browser.referer.clone().unwrap_or_else(|| url.to_owned()),
+            browser: browser.clone(),
+            subs: subs.clone(),
+            external: external_subs,
+            enabled: !converted && part.is_none(),
+        };
         {
             let (progress, child, recorder) = (progress.clone(), child.clone(), recorder.clone());
             let (exe, url) = (exe.to_owned(), url.to_owned());
@@ -4024,6 +4586,7 @@ impl VideoJob {
                         &recorder,
                         part.as_ref(),
                         cover,
+                        &ext_subs,
                     )
                 });
                 if std::panic::catch_unwind(run).is_err() {
@@ -4150,6 +4713,40 @@ impl VideoJob {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #2201: the stages a status line names, from what a run said.
+    #[test]
+    fn stages_follow_what_the_run_said() {
+        let mut p = Progress {
+            state: State::Running,
+            downloaded: 0,
+            total: Some(1000),
+            speed: 0.0,
+            events: Vec::new(),
+            side_files: Vec::new(),
+            sub_problems: Vec::new(),
+            engine: None,
+            helper: None,
+            merging: None,
+            merge_failed: None,
+            chapter_files: Vec::new(),
+            recorded: 0,
+            recording: false,
+        };
+        // Its size known from the look-up, not a byte yet: the page is still being read.
+        assert_eq!(p.stage(), Stage::GettingVideo);
+        p.downloaded = 10;
+        assert_eq!(p.stage(), Stage::Downloading);
+        p.downloaded = 1000;
+        assert_eq!(p.stage(), Stage::Finishing);
+        p.merging = Some(Some(0.5));
+        assert_eq!(p.stage(), Stage::Merging);
+        // A live recording that has opened its file records, whatever it has written.
+        p.merging = None;
+        p.downloaded = 0;
+        p.recording = true;
+        assert_eq!(p.stage(), Stage::Downloading);
+    }
 
     /// A video download's files that "overwrite" (a duplicate added again) removes: exactly what
     /// yt-dlp leaves for its stem, the finished file and subtitles only with `outputs`; never a
@@ -4848,6 +5445,200 @@ mod tests {
             s(subtitle_args(&subs(&["de", "fr"], false, true), false)),
             "--write-subs --sub-langs de,fr --sub-format srt/vtt/best --ignore-errors"
         );
+        // External ext:* codes stay out of yt-dlp --sub-langs.
+        assert!(subtitle_args(&subs(&["ext:0"], false, false), true).is_empty());
+        assert_eq!(
+            s(subtitle_args(&subs(&["ext:0", "fr"], false, false), true)),
+            "--write-subs --sub-langs fr --sub-format srt/best --convert-subs srt --ignore-errors"
+        );
+        assert!(is_sprite_or_html(
+            b"WEBVTT\n\n00:00:01.000 --> 00:00:05.000\nsprite.jpg#xywh=0,0,160,90"
+        ));
+        assert!(!is_sprite_or_html(
+            b"WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello!"
+        ));
+    }
+
+    /// Fake `ffmpeg` script writing argv to a log file and materializing the final `file:<out>`
+    /// target so both conversion to `.srt` and muxing can be verified deterministically without a
+    /// system `ffmpeg`.
+    fn write_stub_ffmpeg(dir: &Path, log: &Path) -> PathBuf {
+        #[cfg(windows)]
+        {
+            let p = dir.join("fake-ffmpeg.cmd");
+            let body = format!(
+                "@echo off\r\n\
+                set \"LAST=\"\r\n\
+                :loop\r\n\
+                if \"%~1\"==\"\" goto done\r\n\
+                >>\"{}\" echo %~1\r\n\
+                set \"LAST=%~1\"\r\n\
+                shift\r\n\
+                goto loop\r\n\
+                :done\r\n\
+                set \"OUT=%LAST:file:=%\"\r\n\
+                >\"%OUT%\" echo STUB_MUXED_OUTPUT\r\n",
+                log.display()
+            );
+            std::fs::write(&p, body).unwrap();
+            p
+        }
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let p = dir.join("fake-ffmpeg");
+            let body = format!(
+                "#!/bin/sh\n\
+                last=\"\"\n\
+                for a in \"$@\"; do\n\
+                  printf '%s\\n' \"$a\" >> \"{}\"\n\
+                  last=\"$a\"\n\
+                done\n\
+                out=\"${{last#file:}}\"\n\
+                printf 'STUB_MUXED_OUTPUT\\n' > \"$out\"\n",
+                log.display()
+            );
+            std::fs::write(&p, body).unwrap();
+            let mut perms = std::fs::metadata(&p).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&p, perms).unwrap();
+            p
+        }
+    }
+
+    #[test]
+    fn external_subtitle_ffmpeg_conversion_and_mux() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let log = d.join("ffmpeg.log");
+        let ffmpeg = write_stub_ffmpeg(d, &log);
+
+        // 1. Convert .vtt -> scratch .srt and preserve any pre-existing Talk.tr.srt.
+        let existing_srt = d.join("Talk.tr.srt");
+        std::fs::write(&existing_srt, b"KEEP_ME").unwrap();
+        let raw_vtt = d.join("Talk.tr.vtt");
+        std::fs::write(&raw_vtt, b"WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi\n").unwrap();
+        let converted = convert_sub_to_srt(&raw_vtt, d, "Talk", "tr", 0, Some(&ffmpeg));
+        assert_eq!(converted, d.join("Talk.tr-1.srt"));
+        assert_eq!(std::fs::read(&existing_srt).unwrap(), b"KEEP_ME");
+        assert!(!raw_vtt.exists(), "raw .vtt replaced by converted .srt");
+        assert!(converted.is_file());
+        let logged = std::fs::read_to_string(&log).unwrap();
+        assert!(logged.contains("Talk.tr.vtt") && logged.contains("mdm-sub-"));
+
+        // Failing ffmpeg leaves raw .vtt and existing .srt untouched.
+        let missing_ff = d.join("missing-ffmpeg");
+        let raw_keep = d.join("Talk.tr-2.vtt");
+        std::fs::write(
+            &raw_keep,
+            b"WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nKeep\n",
+        )
+        .unwrap();
+        assert_eq!(
+            convert_sub_to_srt(&raw_keep, d, "Talk", "tr", 0, Some(&missing_ff)),
+            raw_keep
+        );
+        assert!(raw_keep.is_file());
+        assert_eq!(std::fs::read(&existing_srt).unwrap(), b"KEEP_ME");
+
+        // 2. Stub ffprobe with 2 pre-existing subtitle streams offsets -metadata:s:s:N to :2.
+        #[cfg(windows)]
+        let ffprobe = {
+            let p = d.join("fake-ffprobe.cmd");
+            std::fs::write(
+                &p,
+                "@echo off\r\necho {\"streams\":[{\"index\":2},{\"index\":3}]}\r\n",
+            )
+            .unwrap();
+            p
+        };
+        #[cfg(not(windows))]
+        let ffprobe = {
+            use std::os::unix::fs::PermissionsExt;
+            let p = d.join("fake-ffprobe");
+            std::fs::write(
+                &p,
+                "#!/bin/sh\nprintf '{\"streams\":[{\"index\":2},{\"index\":3}]}\\n'\n",
+            )
+            .unwrap();
+            let mut perms = std::fs::metadata(&p).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&p, perms).unwrap();
+            p
+        };
+        let _ = ffprobe;
+
+        // 3. Mux video + sidecar .srt into .mp4 with mov_text, offset metadata, and cleanup.
+        let _ = std::fs::remove_file(&log);
+        let video = d.join("Talk.mp4");
+        std::fs::write(&video, b"ORIGINAL_MP4").unwrap();
+        // A file of the person's own under the name ffmpeg's output would first take: kept.
+        let theirs = d.join("Talk.subs-temp.mp4");
+        std::fs::write(&theirs, b"THEIRS").unwrap();
+        let progress = Mutex::new(Progress::default());
+        assert!(mux_sidecars(
+            &video,
+            &[(converted.clone(), "tr".into())],
+            Some(&ffmpeg),
+            &progress
+        ));
+        assert!(
+            std::fs::read_to_string(&video)
+                .unwrap()
+                .contains("STUB_MUXED_OUTPUT"),
+            "muxed temp file atomically replaced original video"
+        );
+        assert!(
+            !converted.exists(),
+            "sidecar cleaned up after successful mux"
+        );
+        assert_eq!(std::fs::read(&theirs).unwrap(), b"THEIRS");
+        let mux_log = std::fs::read_to_string(&log).unwrap();
+        for flag in ["-map", "mov_text", "-metadata:s:s:2", "language=tr"] {
+            assert!(mux_log.contains(flag), "missing {flag} in:\n{mux_log}");
+        }
+        assert!(
+            progress
+                .lock()
+                .unwrap()
+                .events
+                .iter()
+                .any(|(_, n)| n.contains("Embedded subtitles")),
+            "muxing note recorded"
+        );
+
+        // 4. Reject output smaller than input and keep original video intact.
+        let big_video = d.join("Big.mp4");
+        let original = b"ORIGINAL_MP4_PAYLOAD_LARGER_THAN_THE_STUB_OUTPUT_FILE";
+        std::fs::write(&big_video, original).unwrap();
+        let extra_sub = d.join("Big.en.srt");
+        std::fs::write(&extra_sub, b"1\n00:00:01,000 --> 00:00:02,000\nHi\n").unwrap();
+        assert!(!mux_sidecars(
+            &big_video,
+            &[(extra_sub.clone(), "en".into())],
+            Some(&ffmpeg),
+            &progress
+        ));
+        assert_eq!(std::fs::read(&big_video).unwrap(), original);
+        assert!(extra_sub.is_file());
+
+        // 5. Local/LAN subtitle URLs are blocked for public pages, allowed for local pages.
+        assert!(sub_url_allowed("https://cdn.example/tr.vtt", "https://videos.test/w").is_some());
+        for local in [
+            "http://127.0.0.1:8080/tr.vtt",
+            "http://localhost/tr.vtt",
+            "http://192.168.1.2/tr.vtt",
+            "http://[::1]/tr.vtt",
+        ] {
+            assert!(
+                sub_url_allowed(local, "https://videos.test/w").is_none(),
+                "{local}"
+            );
+            assert!(
+                sub_url_allowed(local, "http://127.0.0.1:8765/w").is_some(),
+                "{local}"
+            );
+        }
     }
 
     /// Embed chapters (#827): `--embed-chapters` for a video or the sound as the site has it,
@@ -4859,6 +5650,33 @@ mod tests {
         assert!(chapter_args(false, true, false).is_empty());
         assert!(chapter_args(true, false, false).is_empty());
         assert!(chapter_args(true, true, true).is_empty());
+    }
+
+    /// The index moved to the front once (faststart, #2098): with chapters to put in, the passes
+    /// before yt-dlp's `Metadata` one skip it, each its own `--ppa`, the last one (`Metadata`)
+    /// keeps it. Without chapters, or without `--embed-chapters` (a live run, a conversion, the
+    /// option off), every pass stays as yt-dlp runs it.
+    #[test]
+    fn the_index_moves_once_when_chapters_go_in() {
+        let ours: Vec<String> = ["-f", "137+140", "--embed-chapters", "--embed-subs"]
+            .map(String::from)
+            .to_vec();
+        let args = faststart_once_args(&ours, 6);
+        assert_eq!(args.len(), 2 * BEFORE_CHAPTERS.len());
+        for pair in args.chunks(2) {
+            assert_eq!(pair[0], "--ppa");
+            assert!(
+                pair[1].ends_with("+ffmpeg_o:-movflags -faststart"),
+                "{pair:?}"
+            );
+        }
+        assert!(args.contains(&"Merger+ffmpeg_o:-movflags -faststart".to_owned()));
+        assert!(args.contains(&"EmbedSubtitle+ffmpeg_o:-movflags -faststart".to_owned()));
+        assert!(!args.iter().any(|a| a.starts_with("Metadata")));
+        assert!(faststart_once_args(&ours, 0).is_empty());
+        let (live, _) = live_args(&ours);
+        assert!(faststart_once_args(&live, 6).is_empty());
+        assert!(faststart_once_args(&ours[..2], 6).is_empty());
     }
 
     /// Split into chapters: `--split-chapters` and `-o chapter:...` with ffmpeg;

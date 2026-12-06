@@ -2,7 +2,7 @@
     "manifest_version": 3,
     "default_locale": "en",
     "name": "__MSG_name__",
-    "version": "0.1.0",
+    "version": "0.0.0",
     "description": "__MSG_description__",
     "permissions": [
         "contextMenus",
@@ -38,7 +38,8 @@
                 "video.js"
             ],
             "all_frames": true,
-            "run_at": "document_idle"
+            "match_about_blank": true,
+            "run_at": "document_start"
         },
         {
             "matches": [

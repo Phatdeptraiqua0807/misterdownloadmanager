@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "সর্বাধিক সামঞ্জস্যপূর্ণ"
   },
+  "video_choice_expired": {
+    "message": "এই পছন্দটির মেয়াদ শেষ হয়েছে। আবার একটি মান বেছে নিন।"
+  },
   "popup_video_hide_fullscreen": {
     "message": "পূর্ণ স্ক্রিনে ডাউনলোড বাটন লুকান"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "সার্ভারে পৌঁছানো যায়নি"
+  },
+  "video_subs": {
+    "message": "সাবটাইটেল"
+  },
+  "video_sub_none": {
+    "message": "কিছুই না"
   }
 }

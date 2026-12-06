@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Mais compatível"
   },
+  "video_choice_expired": {
+    "message": "Esta escolha expirou. Escolha novamente uma qualidade."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Ocultar o botão de transferência em ecrã inteiro"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "Servidor não alcançado"
+  },
+  "video_subs": {
+    "message": "Legendas"
+  },
+  "video_sub_none": {
+    "message": "Nenhum"
   }
 }

@@ -18,6 +18,8 @@ services:
       MDM_REMOTE_URL: "https://192.168.1.10:8463/"
       # Names besides the server's address you open the page with (comma-separated).
       MDM_REMOTE_HOSTS: "nas.local"
+      # Custom categories (comma-separated: "Movies, TV Shows" or "Movies:MKV MP4, Books:PDF EPUB").
+      # MDM_CATEGORIES: "Movies, TV Shows, Software"
     volumes:
       - ./config:/config
       # Where downloads land: a folder of the server, or a network share mounted on it.

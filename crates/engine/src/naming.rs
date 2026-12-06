@@ -36,7 +36,9 @@ pub struct Answer<'a> {
 /// The file's name from all that is known of it (#695, #800), safe as one path component:
 ///
 /// 1. the server's `Content-Disposition` name, as it gives it: it wins over everything;
-/// 2. else the address's name ([`address_name`]: a script's `file=` value, else its last part);
+/// 2. else the address's name ([`address_name`]: the name a site's link carries elsewhere in
+///    its path, MediaFire's `/file/<key>/<name>/file`, made a plain file name (#2029); else a
+///    script's `file=` value, else its last part);
 /// 3. a name whose extension doesn't say its type (a script's, `stream.php`; a page's; none, a
 ///    bare id) takes the type's: the server's `Content-Type`, else its bytes' (`sniffed`). Only
 ///    the media, picture, document and archive types of [`TYPES`], never one that runs;
@@ -49,6 +51,12 @@ pub fn answer_name(url: &Url, a: &Answer) -> String {
     if let Some(name) = a.disposition.and_then(disposition_name) {
         // A header may carry a path; keep only its last component.
         return sanitize(last_component(&name));
+    }
+    // A site's link whose last part isn't the file's name (MediaFire's `/file/<key>/<name>/file`,
+    // #2029): the name its address carries, made a plain file name as a server's is. Rows are
+    // named here (Link grabber, Download File Info), before any look-up and when one fails.
+    if let Some(name) = crate::sites::name_in_address(url).and_then(|n| single_file_name(&n)) {
+        return name;
     }
     let last = last_segment(url);
     let given = query_file_name(url).filter(|_| names_nothing(&last));
@@ -117,6 +125,10 @@ pub fn single_file_name(raw: &str) -> Option<String> {
 /// when it names a file of a known type (`stream.php?file=FL262-1E01-4.mp4` →
 /// `FL262-1E01-4.mp4`, #695), else its last path part.
 pub fn address_name(url: &Url) -> String {
+    // A site's link whose last part isn't the file's name (MediaFire's `/file/<key>/<name>/file`).
+    if let Some(name) = crate::sites::name_in_address(url) {
+        return name;
+    }
     let last = last_segment(url);
     query_file_name(url)
         .filter(|_| names_nothing(&last))
@@ -635,6 +647,30 @@ pub fn is_format_char(c: char) -> bool {
     )
 }
 
+/// Strip C0/C1 control characters and Unicode format/bidi characters, and cap the
+/// length at `max_chars`, appending an ellipsis (`…`) if shortened.
+pub fn clean_display_text(text: &str, max_chars: usize) -> String {
+    let mut out = String::new();
+    let mut count = 0;
+    let mut truncated = false;
+    for c in text.chars() {
+        if c.is_control() || is_format_char(c) {
+            continue;
+        }
+        if count < max_chars {
+            out.push(c);
+            count += 1;
+        } else {
+            truncated = true;
+            break;
+        }
+    }
+    if truncated {
+        out.push('…');
+    }
+    out
+}
+
 /// Longest file name [`sanitize`] makes, in the system's units ([`Limits`]): a name may have
 /// 255, the part file adds ".mdm.part" (9) and a duplicate may add " (NNN)" (6). The extension
 /// is kept.
@@ -760,6 +796,12 @@ pub fn path_fits(dest: &Path) -> bool {
 /// within the path limits.
 pub fn stem_fits(dir: &Path, stem: &str) -> bool {
     Limits::here().fit(&dir.join(stem), HELPER_FILES)
+}
+
+/// The longest stem [`stem_fits`] lets a video have in `dir` ([`Limits`]' units). None when
+/// `dir` alone leaves no room.
+pub fn stem_room(dir: &Path) -> Option<usize> {
+    Limits::here().room(dir, HELPER_FILES)
 }
 
 /// `name`, shortened (keeping the extension) so that `dir/name`, its part and state files and a
@@ -2270,5 +2312,63 @@ mod tests {
         assert_eq!(single_file_name(r"..\..\"), None);
         assert_eq!(single_file_name(r"C:\folder\"), None);
         assert_eq!(single_file_name(".."), None);
+    }
+
+    #[test]
+    fn clean_display_text_strips_controls_and_bidi_and_caps() {
+        assert_eq!(
+            clean_display_text("evil\u{202E}domain\u{202A}.com\0", 100),
+            "evildomain.com"
+        );
+        assert_eq!(
+            clean_display_text("line\r\nbreak\t\u{001B}[31m", 100),
+            "linebreak[31m"
+        );
+        let long = "a".repeat(150);
+        let cleaned = clean_display_text(&long, 100);
+        assert_eq!(cleaned.chars().count(), 101);
+        assert!(cleaned.ends_with('…'));
+        assert_eq!(clean_display_text("short.com", 100), "short.com");
+    }
+
+    /// #2029: a MediaFire link's row is named after the file its address names
+    /// (`/file/<key>/<name>/file`), not `file`, as Link grabber and Download File Info name it
+    /// (`file_name`), made a plain file name; a server's own name still wins.
+    #[test]
+    fn a_mediafire_page_names_its_file() {
+        let url = |s: &str| Url::parse(s).unwrap();
+        let page =
+            url("https://www.mediafire.com/file/k4makp2pk726bmb/Fonts%20and%20more.zip/file");
+        assert_eq!(file_name(None, &page), "Fonts and more.zip");
+        assert_eq!(
+            file_name(Some("attachment; filename=\"other.zip\""), &page),
+            "other.zip"
+        );
+        // Not a file's name as it is: made one, never a device name or a character a folder
+        // can't hold.
+        for (address, not) in [
+            (
+                "https://www.mediafire.com/file/k4makp2pk726bmb/a%3Ab.zip/file",
+                "a:b.zip",
+            ),
+            (
+                "https://www.mediafire.com/file/k4makp2pk726bmb/CON/file",
+                "CON",
+            ),
+            (
+                "https://www.mediafire.com/file/k4makp2pk726bmb/x%E2%80%AEpiz.exe/file",
+                "x\u{202e}piz.exe",
+            ),
+        ] {
+            let got = file_name(None, &url(address));
+            assert_ne!(got, not, "{address}");
+            assert!(!got.is_empty() && got != "file", "{address}: {got}");
+            assert!(!got.contains([':', '\u{202e}']), "{address}: {got}");
+        }
+        // Another site's `/file/…/file` address keeps its own last part.
+        assert_eq!(
+            file_name(None, &url("https://example.com/file/k/a.zip/file")),
+            "file"
+        );
     }
 }

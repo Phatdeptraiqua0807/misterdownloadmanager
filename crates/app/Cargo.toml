@@ -26,6 +26,9 @@ test-update = ["mdm-tools/test-update"]
 # The Android platform calls (src/android.rs) on this system too, for their tests:
 # `cargo test -p mdm-app --features android-core --lib android`.
 android-core = []
+# The Android app's Google Play edition (edition.rs): no YouTube, no yt-dlp, no self-updating.
+# Its Gradle build turns it on for the `play` flavor; every other build is the full edition.
+play = []
 
 [dependencies]
 base64.workspace = true
@@ -47,8 +50,12 @@ mdm-geo.workspace = true
 mdm-ipc.workspace = true
 # The remote control (#141): a paired phone adds and controls downloads over the local network.
 mdm-remote.workspace = true
+# The aria2-compatible RPC server (#2171): aria2's programs hand downloads to MDM.
+mdm-aria2.workspace = true
 mdm-tools.workspace = true
 mdm-torrent.workspace = true
+# The version and the update check's order (help.rs).
+mdm-version.workspace = true
 open.workspace = true
 reqwest.workspace = true
 serde.workspace = true
@@ -58,7 +65,7 @@ tokio.workspace = true
 url.workspace = true
 zip = { version = "9.1.3", default-features = false, features = ["deflate"] }
 percent-encoding.workspace = true
-# rfd on desktops; on Android a stand-in whose dialogs answer "cancelled" (crates/filedialog).
+# rfd on desktops; on Android the Android app's pickers (crates/filedialog).
 rfd = { package = "mdm-filedialog", path = "../filedialog" }
 # Options → Remote → Pair a device's QR code of the address (#141; Nayuki's, no dependencies).
 qrcodegen = "1.8.0"
@@ -88,12 +95,6 @@ arboard.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
-# Windows can draw with Direct3D 12 instead of OpenGL (#89, renderer.rs): eframe's wgpu renderer
-# with wgpu's Direct3D 12 backend only (no Vulkan, no GL: OpenGL stays eframe's glow).
-eframe = { workspace = true, features = ["wgpu_no_default_features"] }
-# Cargo.lock keeps gpu-allocator (wgpu-hal's) on wgpu-hal's windows 0.62: its range allows 0.61 too,
-# which win32job uses, and wgpu-hal doesn't build with that one.
-wgpu = { version = "30.0", default-features = false, features = ["dx12", "wgsl"] }
 raw-window-handle = "0.6"
 # Latin, Greek and Cyrillic text drawn by DirectWrite as Windows' classic controls draw it
 # (win32.rs `text_rasterizer`): its COM interfaces, which windows-sys doesn't have. The windows
@@ -102,9 +103,23 @@ raw-window-handle = "0.6"
 # The share sheet for a downloaded file from the browser popup's list (win32.rs `share_file`,
 # #1496): DataTransferManager through its desktop interop, a StorageFile for the path; with its
 # companions for WinRT's collections and asynchronous calls (already in the tree through it).
-windows = { version = "0.62", default-features = false, features = ["std", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi", "Win32_Foundation", "Win32_UI_Shell", "Foundation", "Foundation_Collections", "ApplicationModel_DataTransfer", "Storage", "Storage_Streams"] }
+# Why MDM can't connect (#2545, win32.rs `netcheck`): Security Center's products through WMI and
+# Windows Firewall's rules (INetFwPolicy2), COM interfaces windows-sys doesn't have.
+# Networking.Connectivity: whether the internet connection is metered (win32.rs `network_state`,
+# #2577: no sharing on a metered one).
+windows = { version = "0.62", default-features = false, features = ["std", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi", "Win32_Foundation", "Win32_UI_Shell", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_Wmi", "Win32_NetworkManagement_WindowsFirewall", "Foundation", "Foundation_Collections", "ApplicationModel_DataTransfer", "Storage", "Storage_Streams", "Networking", "Networking_Connectivity"] }
 windows-collections = { version = "0.3.2", default-features = false, features = ["std"] }
 windows-future = { version = "0.3.2", default-features = false, features = ["std"] }
+
+# Windows 10 and 11 can draw with Direct3D 12 instead of OpenGL (#89, renderer.rs): eframe's wgpu
+# renderer with wgpu's Direct3D 12 backend only (no Vulkan, no GL: OpenGL stays eframe's glow).
+# Not in Windows 7's builds (docs/windows-7.md): Windows 7 has no Direct3D 12 (nor its software
+# renderer, WARP 12), so they draw with OpenGL only, as the BSDs do (build.rs leaves `gpu` unset).
+[target.'cfg(all(windows, not(target_vendor = "win7")))'.dependencies]
+eframe = { workspace = true, features = ["wgpu_no_default_features"] }
+# Cargo.lock keeps gpu-allocator (wgpu-hal's) on wgpu-hal's windows 0.62: its range allows 0.61 too,
+# which win32job uses, and wgpu-hal doesn't build with that one.
+wgpu = { version = "30.0", default-features = false, features = ["dx12", "wgsl"] }
 
 # The notification-area icon and its menu (tray.rs); Android has none (tray/none.rs).
 [target.'cfg(not(any(target_os = "linux", target_os = "android")))'.dependencies]
@@ -143,6 +158,9 @@ image = { workspace = true, features = ["jpeg", "gif", "webp", "bmp"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 # Finder's file icons (unix.rs file_icon); already in the tree through winit and rfd.
 objc2 = "0.6.5"
+# CFRunLoop: the window thread's waits in its run loop, told to the freeze watchdog (unix.rs
+# watch_run_loop, #1314).
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCalendar", "CFDateFormatter", "CFLocale", "CFRunLoop", "CFString"] }
 # .torrent files and magnet links Finder hands over as Apple events (unix.rs open_events, #698).
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSGeometry", "objc2-core-foundation", "NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSURL", "NSArray"] }
 # The share sheet for a downloaded file from the browser popup's list (unix.rs share_file, #1496):
@@ -159,6 +177,11 @@ egui-wgpu = { version = "0.37.0", default-features = false, features = ["macos-w
 # platform verifier.
 security-framework = "3.7.0"
 
+# The phone's Download video sheet shows the video's thumbnail (videodlg.rs): the sites' JPEG
+# and WebP pictures decoded; both decoders already in the tree for Linux's preview pane.
+[target.'cfg(target_os = "android")'.dependencies]
+image = { workspace = true, features = ["jpeg", "webp"] }
+
 # Crash reports on Linux and macOS: thread and process ids, signals (unix.rs).
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"
@@ -168,15 +191,21 @@ libc = "0.2.191"
 brotli = "9.1.1"
 
 [target.'cfg(windows)'.build-dependencies]
-# Embeds the exe icon and version info (build.rs).
+# Embeds the exe icon and version info (build.rs): Windows' four numbers from mdm-version.
 winresource = "0.1"
+mdm-version.workspace = true
 
 [dev-dependencies]
+rcgen.workspace = true
 tempfile.workspace = true
 # secrets.rs's test that no secret reaches the log.
 tracing-subscriber.workspace = true
 # The command line's tests (tests/cli_*.rs) download from it.
 mdm-labserver.workspace = true
+# The aria2 RPC's test (tests/aria2_rpc.rs): JSON over HTTP, and a WebSocket client.
+futures.workspace = true
+reqwest = { workspace = true, features = ["json"] }
+tokio-tungstenite = "0.29"
 
 [lints]
 workspace = true

@@ -15,3 +15,6 @@ long-line  website/vendor/echarts.min.js  *  Apache ECharts' release build (webs
 long-line  extension/background.js  d97792caa5abcc4d  the add-on's default list of file types to catch, one string
 long-line  extension/video.js  1d743e5db4fad274  MDM's logo as a PNG data address for the video button
 long-line  funding.json  c10de5656197cabc  the project description in the FLOSS/fund manifest
+package-scripts services/crash-relay/package.json 6ad72e480a318b7f the crash relay's deploy: `wrangler deploy`, run by hand by the maintainer, never at install (reviewed in #2708)
+package-scripts services/crash-relay/package.json 72524232ee86231c the crash relay's local dev server, bound to 127.0.0.1 only, run by hand (reviewed in #2708)
+package-scripts services/crash-relay/package.json c89864538862eec5 the crash relay's tests, `node --test`, run by crash-relay.yml (reviewed in #2708)

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The phone's page colour in dark (phonekit.rs DARK.surface: MDM's navy). -->
+    <color name="mdm_page">#0C1A33</color>
+</resources>

@@ -34,6 +34,7 @@ pub enum Browser {
     Floorp,
     Waterfox,
     Safari,
+    Cra,
     /// Unknown, or no artwork to show (Arc): the neutral globe.
     Other,
 }
@@ -65,6 +66,7 @@ const NAMES: &[(&str, Browser)] = &[
     ("waterfox", Browser::Waterfox),
     ("apple safari", Browser::Safari),
     ("safari", Browser::Safari),
+    ("cra", Browser::Cra),
 ];
 
 impl Browser {
@@ -143,7 +145,7 @@ impl Browser {
             Browser::Floorp => svg!("floorp"),
             Browser::Waterfox => svg!("waterfox"),
             Browser::Safari => svg!("safari"),
-            Browser::Yandex | Browser::Other => None,
+            Browser::Cra | Browser::Yandex | Browser::Other => None,
         }
     }
 }
@@ -199,8 +201,35 @@ fn source(browser: Browser, px: u32, ink: Color32) -> ImageSource<'static> {
     }
     match browser {
         Browser::Yandex => yandex(px),
+        Browser::Cra => cra(px).unwrap_or_else(|| globe(ink)),
         _ => globe(ink),
     }
+}
+
+/// Cra has no published logo asset here: use the icon macOS associates with Cra.app.
+#[cfg(target_os = "macos")]
+fn cra(px: u32) -> Option<ImageSource<'static>> {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    thread_local! {
+        static MADE: RefCell<HashMap<u32, Option<ImageSource<'static>>>> = RefCell::default();
+    }
+    MADE.with(|made| {
+        made.borrow_mut()
+            .entry(px)
+            .or_insert_with(|| {
+                crate::unix::cra_icon(px).map(|png| ImageSource::Bytes {
+                    uri: format!("bytes://mdm/browser/cra-{px}.png").into(),
+                    bytes: egui::load::Bytes::Shared(png.into()),
+                })
+            })
+            .clone()
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn cra(_px: u32) -> Option<ImageSource<'static>> {
+    None
 }
 
 /// Yandex's PNG at `px`: its own when it has that size, else the next larger one resampled
@@ -300,15 +329,17 @@ mod tests {
         Browser::Floorp,
         Browser::Waterfox,
         Browser::Safari,
+        Browser::Cra,
         Browser::Other,
     ];
 
     #[test]
     fn every_browser_mdm_names_has_its_logo() {
-        // The extension window's rows (Arc excepted: no artwork to show, the globe).
+        // The extension window's rows (Arc and Dia have no artwork, the globe; Cra uses its macOS app
+        // icon).
         for b in mdm_ipc::browsers::BROWSERS {
             let got = Browser::named(b.name);
-            if b.name == "Arc" {
+            if b.name == "Arc" || b.name == "Dia" {
                 assert_eq!(got, Browser::Other);
             } else {
                 assert_ne!(got, Browser::Other, "{}", b.name);
@@ -341,6 +372,7 @@ mod tests {
             "",
             "Your browser",
             "Arc",
+            "Dia",
             "Google Chrome Beta",
             "Google Chrome Canary",
             "Microsoft Edge Dev",

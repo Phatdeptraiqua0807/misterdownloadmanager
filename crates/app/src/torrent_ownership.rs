@@ -1015,10 +1015,23 @@ impl Ownership {
             }
             match identity_at(&path) {
                 Ok(id) if id == receipt.identity => {
-                    if let Err(e) = remove_owned_torrent_file(&path, receipt.identity) {
-                        failure.get_or_insert(e);
+                    match remove_owned_torrent_file(&path, receipt.identity) {
+                        // Android refuses an app the files another app made (its inode was
+                        // given to that file since, #2475): not MDM's, so it stays and is said
+                        // to stay, as any file MDM didn't make.
+                        Err(e)
+                            if cfg!(target_os = "android")
+                                && e.kind() == io::ErrorKind::PermissionDenied => {}
+                        Err(e) => {
+                            failure.get_or_insert(e);
+                        }
+                        Ok(_) => {}
                     }
                 }
+                // The same on opening it to read what it is (Android doesn't let MDM open it).
+                Err(e)
+                    if cfg!(target_os = "android")
+                        && e.kind() == io::ErrorKind::PermissionDenied => {}
                 Err(e) if e.kind() != io::ErrorKind::NotFound => {
                     failure.get_or_insert(e);
                 }

@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Labiausiai suderinamas"
   },
+  "video_choice_expired": {
+    "message": "Šis pasirinkimas baigėsi. Pasirinkite kokybę dar kartą."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Slėpti atsisiuntimo mygtuką viso ekrano režimu"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "Serveris nepasiektas"
+  },
+  "video_subs": {
+    "message": "Subtitrai"
+  },
+  "video_sub_none": {
+    "message": "Nėra"
   }
 }

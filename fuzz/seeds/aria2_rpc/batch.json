@@ -1,0 +1,1 @@
+[{"jsonrpc":"2.0","id":1,"method":"aria2.addUri","params":["token:fuzz-secret",["https://a.example/f.bin"],{"dir":"/tmp","out":"x","header":["Cookie: a=1"],"split":"4","select-file":"1-3","checksum":"sha-256=00","pause":"true"}]},{"jsonrpc":"2.0","id":2,"method":"aria2.tellWaiting","params":["token:fuzz-secret",-1,10]}]

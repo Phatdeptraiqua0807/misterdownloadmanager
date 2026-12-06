@@ -382,6 +382,22 @@ impl Tests {
         }
     }
 
+    /// The downloads whose completion waits for their archive's test: looked at on the disk,
+    /// queued or tested now (a "when done" waits for them, #2535). Not a test by hand: its
+    /// download was done already.
+    pub fn holding(&self) -> impl Iterator<Item = u64> + '_ {
+        self.looks
+            .iter()
+            .filter(|l| matches!(l.why, Why::Hold))
+            .map(|l| l.id)
+            .chain(
+                self.queue
+                    .iter()
+                    .chain(self.running.as_ref().map(|r| &r.job))
+                    .filter_map(|j| j.held),
+            )
+    }
+
     /// Closing: the test running stops (its download is tested again at the next start).
     pub fn stop(&mut self) {
         if let Some(r) = &self.running {
@@ -860,6 +876,9 @@ pub struct DamagedDialog {
 impl DamagedDialog {
     /// `Done(true)`: download it again; `Done(false)` or Closed: leave it.
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<bool> {
+        if crate::app::phone::active(ctx) {
+            return self.phone(ctx);
+        }
         let split = self.ids.len() > 1;
         window(
             ctx,
@@ -926,6 +945,52 @@ impl DamagedDialog {
                 }
             },
         )
+    }
+}
+
+impl DamagedDialog {
+    /// The phone's "Damaged archive": a sheet (its row says Damaged too), Close and
+    /// Redownload; its "Download complete" notification says Damaged instead.
+    fn phone(&mut self, ctx: &egui::Context) -> Outcome<bool> {
+        use crate::phonekit::{self as kit, AskOut};
+        let told = egui::Id::unique(("damaged-told", self.ids.first().copied()));
+        if ctx.data(|d| d.get_temp::<bool>(told)).is_none() {
+            ctx.data_mut(|d| d.insert_temp(told, true));
+            #[cfg(target_os = "android")]
+            for id in &self.ids {
+                crate::android::notices::damaged(*id, &self.name);
+            }
+        }
+        let t = kit::tones();
+        let split = self.ids.len() > 1;
+        let line = crate::i18n::fmt(
+            if split {
+                crate::i18n::t("{name} is damaged: its test found errors in one of its volumes.")
+            } else {
+                crate::i18n::t("{name} is damaged: its test found errors in it.")
+            },
+            &[("name", &crate::i18n::isolate(&self.name))],
+        );
+        let how = if split {
+            crate::i18n::t("Redownload downloads every volume again from the start.")
+        } else {
+            crate::i18n::t("Redownload downloads it again from the start.")
+        };
+        match kit::ask_sheet(
+            ctx,
+            egui::Id::unique("damaged-archive-phone"),
+            crate::i18n::t("Damaged archive"),
+            &[(line.as_str(), t.on_surface), (how, t.on_surface_variant)],
+            &[],
+            &[
+                (crate::i18n::t("Close"), kit::Style::Outlined, true),
+                (crate::i18n::t("Redownload"), kit::Style::Go, true),
+            ],
+        ) {
+            AskOut::Button(1) => Outcome::Done(true),
+            AskOut::Button(_) | AskOut::Closed => Outcome::Done(false),
+            _ => Outcome::Open,
+        }
     }
 }
 
@@ -1260,6 +1325,7 @@ mod tests {
             finishing: None,
             kept: None,
             checksum_warning: None,
+            mirrors: Vec::new(),
         };
         snap.kept = Some(Arc::new(state));
         item.snap = Some(snap);

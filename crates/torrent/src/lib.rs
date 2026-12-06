@@ -754,6 +754,9 @@ pub struct Torrents {
     readding: Arc<Readding>,
     /// The open files of the torrents count in this ([`Config::open_files`]).
     budget: &'static OpenFiles,
+    /// Serializes lifecycle operations per info hash so background releases and user actions
+    /// cannot race on `<hash>.bitv`.
+    ops: std::sync::Mutex<std::collections::HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 pub(crate) type Handle = Arc<librqbit::ManagedTorrent>;
@@ -773,9 +776,6 @@ struct Before {
     /// stays; its state, files and piece map went with the delete.
     handle: Handle,
     swarm: Option<Swarm>,
-    /// Added again: once librqbit has checked it, its numbers are its own again. Not before:
-    /// it reads Paused before it leaves the session.
-    back: bool,
 }
 
 impl Before {
@@ -793,13 +793,15 @@ impl Before {
     }
 }
 
-/// What the window reads of `hash` when librqbit says `now`: as before while it is re-added
-/// ([`Readding`]); librqbit's own once it is back and checked, which ends the re-add.
-fn held(readding: &Readding, hash: &str, now: Stats) -> Stats {
+/// What the window reads of `hash` when a reading of `h` says `now`: as before while it is
+/// re-added ([`Readding`]); librqbit's own once it is back and checked, which ends the re-add.
+/// It is back when `h` isn't the handle taken out. That one, listed before the delete and read
+/// after, says Error: not Checking either, and it ends nothing.
+fn held(readding: &Readding, h: &Handle, hash: &str, now: Stats) -> Stats {
     let mut r = readding.lock().unwrap();
     let key = hash.to_ascii_lowercase();
     match r.get(&key) {
-        Some(b) if b.back && now.phase != Phase::Checking => {
+        Some(b) if !Arc::ptr_eq(h, &b.handle) && now.phase != Phase::Checking => {
             r.remove(&key);
             now
         }
@@ -966,27 +968,73 @@ const PORT_TRIES: usize = 20;
 /// for TCP and UDP: the session before it, stopped, may still be letting its uTP socket go.
 const PORT_WAIT: Duration = Duration::from_secs(2);
 
-/// `port` on the listener `l`'s address (0: one the system gives for UDP), when it is free for
-/// TCP and UDP alike, tried as librqbit binds them (`librqbit::listen`: the TCP listener, then
-/// librqbit-utp's socket on the same number) and let go of at once for it.
-fn free_for_both(l: &ListenerOptions, port: u16) -> Option<u16> {
-    use librqbit_dualstack_sockets::{BindOpts, TcpListener, UdpSocket};
-    // librqbit's own address: every IPv4 address for an IPv4-only session on every address.
-    let ip = match l.listen_addr.ip() {
+/// How many ports a session whose port MDM picked tries before it keeps TCP alone (#1589):
+/// between the pick and librqbit's own binds (its TCP listener, then uTP's socket on the same
+/// number) another program can take the port for UDP. Until the last try librqbit is told to
+/// fail then (`require_utp`, MDM's rqbit fork) instead of going on without uTP, silently for the
+/// session's whole run, and the session starts again on another port; the last try may keep
+/// TCP alone, as before.
+const UTP_TRIES: usize = 3;
+
+/// The address the session's listeners bind on: the listener's own, with every IPv4 address for
+/// an IPv4-only session on every one.
+fn listener_ip(l: &ListenerOptions) -> std::net::IpAddr {
+    match l.listen_addr.ip() {
         std::net::IpAddr::V6(v6) if l.ipv4_only && v6.is_unspecified() => {
             std::net::IpAddr::V4(Ipv4Addr::UNSPECIFIED)
         }
         ip => ip,
-    };
+    }
+}
+
+/// `port` on the listener `l`'s address (0: one the system gives, read back), when it is free
+/// for TCP and UDP alike, tried as librqbit binds them (`librqbit::listen`: the TCP listener,
+/// then librqbit-utp's socket on the same number) and let go of at once for it. A system-given
+/// port is asked of the TCP side, or of UDP's with `from_udp` ([`port_for_both`] takes turns,
+/// #1589): on Windows each allocator can hand out numbers in a range the system has taken from
+/// the other (Hyper-V's, WSL's — `netsh int ipv4 show excludedportrange`, and those move as
+/// they start and stop), and a whole run of [`PORT_TRIES`] picks from one side alone could find
+/// nothing.
+fn free_for_both(l: &ListenerOptions, port: u16, from_udp: bool) -> Option<u16> {
+    use librqbit_dualstack_sockets::{BindOpts, UdpSocket};
     // Without the adapter's device: a port free without it is free with it.
-    let udp = UdpSocket::bind_udp((ip, port).into(), BindOpts::default()).ok()?;
-    let port = udp.bind_addr().port();
-    let tcp = BindOpts {
-        request_dualstack: !l.ipv4_only,
-        ..BindOpts::default()
-    };
-    TcpListener::bind_tcp((ip, port).into(), tcp).ok()?;
+    let ip = listener_ip(l);
+    let dualstack = !l.ipv4_only;
+    if port != 0 || from_udp {
+        let udp = UdpSocket::bind_udp((ip, port).into(), BindOpts::default()).ok()?;
+        let port = udp.bind_addr().port();
+        tcp_free(ip, port, dualstack)?;
+        return Some(port);
+    }
+    let port = tcp_free(ip, 0, dualstack)?;
+    UdpSocket::bind_udp((ip, port).into(), BindOpts::default()).ok()?;
     Some(port)
+}
+
+/// The TCP port `port` (0: one the system gives) bound on `ip` as librqbit's listener binds it,
+/// dual-stack on IPv6's every address unless `dualstack` is false (a plain IPv6 bind is IPv6
+/// only on Windows, and a port another program has on IPv4 would probe free), and let go of at
+/// once: the port, when it was free. Without the address reuse `librqbit-dualstack-sockets` sets
+/// on every TCP socket, on Windows (#1589): there a bind with it takes a port another socket
+/// that set it too is listening on (another of MDM's sessions), so a probe with it saw such a
+/// port as free, and two sessions could pick the same one. Elsewhere the reuse only lets a bind
+/// take a port whose last connections are still closing (as librqbit's own bind and Rust's
+/// `TcpListener` do), never one something listens on: kept, or the port of the session just
+/// stopped would probe taken for a minute.
+fn tcp_free(ip: std::net::IpAddr, port: u16, dualstack: bool) -> Option<u16> {
+    use socket2::{Domain, Socket, Type};
+    let addr = SocketAddr::new(ip, port);
+    let socket = Socket::new(Domain::for_address(addr), Type::STREAM, None).ok()?;
+    #[cfg(not(windows))]
+    socket.set_reuse_address(true).ok()?;
+    if ip.is_ipv6() {
+        socket
+            .set_only_v6(!(dualstack && ip.is_unspecified()))
+            .ok()?;
+    }
+    socket.bind(&addr.into()).ok()?;
+    socket.listen(1).ok()?;
+    Some(socket.local_addr().ok()?.as_socket()?.port())
 }
 
 /// A port the listener `l` can have for TCP and uTP (UDP) alike (#1384). librqbit binds TCP
@@ -994,16 +1042,46 @@ fn free_for_both(l: &ListenerOptions, port: u16) -> Option<u16> {
 /// is taken for UDP (another program's socket: TCP and UDP ports are handed out apart; a range
 /// Windows keeps for UDP only), it goes on without uTP for the whole session, saying so in its
 /// log only, and the peers that take only uTP are never reached. `l`'s own port when that is free
-/// for both; else (or with port 0) one the system gives for UDP that TCP has free too. None when
-/// none was found.
+/// for both; else (or with port 0) one the system gives for TCP, read back, that UDP has free
+/// too (#1589). None when none was found.
 fn port_for_both(l: &ListenerOptions) -> Option<u16> {
     let asked = l.listen_addr.port();
     if asked != 0
-        && let Some(port) = free_for_both(l, asked)
+        && let Some(port) = free_for_both(l, asked, false)
     {
         return Some(port);
     }
-    (0..PORT_TRIES).find_map(|_| free_for_both(l, 0))
+    (0..PORT_TRIES).find_map(|i| free_for_both(l, 0, i % 2 == 1))
+}
+
+/// Tests only: what happens in the moment between the port's pick and librqbit's own binds
+/// ([`Torrents::start`]), for the session whose state folder it is: another program taking the
+/// port for UDP there, as in #1589.
+#[cfg(test)]
+mod gap {
+    use std::path::{Path, PathBuf};
+    use std::sync::{Arc, Mutex};
+
+    type Hook = Arc<dyn Fn(u16) + Send + Sync>;
+    static HOOKS: Mutex<Vec<(PathBuf, Hook)>> = Mutex::new(Vec::new());
+
+    /// Run `f` with the port each time the session of `state` is about to bind it.
+    pub(crate) fn on(state: &Path, f: impl Fn(u16) + Send + Sync + 'static) {
+        HOOKS.lock().unwrap().push((state.to_owned(), Arc::new(f)));
+    }
+
+    pub(crate) fn reached(state: &Path, port: u16) {
+        let hooks: Vec<Hook> = HOOKS
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(s, _)| s == state)
+            .map(|(_, f)| f.clone())
+            .collect();
+        for f in hooks {
+            f(port);
+        }
+    }
 }
 
 impl Torrents {
@@ -1051,9 +1129,10 @@ impl Torrents {
             .and_then(|p| url::Url::from_file_path(p).ok())
             .map(|u| u.to_string());
         let guard = tracker_http::Guard::new(cfg.proxy.as_deref());
-        let opts = |port: u16| SessionOptions {
+        // `require_utp`: uTP's bind failing fails the start, so another port is tried (#1589).
+        let opts = |port: u16, require_utp: bool| SessionOptions {
             dht: dht(),
-            listen: listener(&cfg, port),
+            listen: listener(&cfg, port).map(|l| ListenerOptions { require_utp, ..l }),
             connect: cfg.proxy.clone().map(|proxy| ConnectionOptions {
                 proxy_url: Some(proxy),
                 ..Default::default()
@@ -1137,7 +1216,7 @@ impl Torrents {
             Some((port, l)) => {
                 let deadline = std::time::Instant::now() + PORT_WAIT;
                 loop {
-                    let free = free_for_both(&l, port).is_some();
+                    let free = free_for_both(&l, port, false).is_some();
                     if free || std::time::Instant::now() >= deadline {
                         break free;
                     }
@@ -1169,18 +1248,41 @@ impl Torrents {
             },
             (None, None) => for_both(0).unwrap_or(0),
         };
-        let session = match Session::new_with_opts(output.clone(), opts(port)).await {
-            // The port picked taken since (another program has it now): any other one. A port
-            // set in Torrent settings is kept, and its error says why.
-            Err(e) if cfg.port.is_none() && port != 0 => {
-                tracing::warn!("torrents: can't listen on port {port} ({e:#}); taking another one");
-                Session::new_with_opts(output, opts(for_both(0).unwrap_or(0))).await
+        // The session, with its uTP made sure of (#1589): a port free for both when it was
+        // picked can be taken for UDP in the moment before librqbit binds it (another program,
+        // or a parallel session's own pick in a test run full of them), and librqbit would then
+        // keep TCP alone, without uTP, silently for the session's whole run. (It can't be held
+        // until then: librqbit binds its own UDP.) So a port MDM picked is asked with uTP
+        // required, and a start that fails on it (uTP's bind, or the port taken for TCP since)
+        // tries another, UTP_TRIES ports in all; the last keeps TCP alone if it must, as before.
+        // A port set in Torrent settings is kept as asked for (warned above): TCP alone while
+        // UDP can't have it, never moved away from.
+        let picked = cfg.port.is_none();
+        let mut port = port;
+        let mut try_ = 1;
+        let session = loop {
+            let last = !picked || try_ == UTP_TRIES;
+            #[cfg(test)]
+            gap::reached(&cfg.state_dir, port);
+            match Session::new_with_opts(output.clone(), opts(port, !last)).await {
+                Ok(started) => break started,
+                Err(e) if !last => {
+                    tracing::warn!(
+                        "torrents: can't listen on port {port} for TCP and uTP ({e:#}); taking another one"
+                    );
+                    port = for_both(0).unwrap_or(0);
+                    try_ += 1;
+                    if try_ == UTP_TRIES {
+                        tracing::warn!(
+                            "torrents: last port tried; the session keeps TCP alone if uTP can't have it"
+                        );
+                    }
+                }
+                // With its causes: "error starting listeners: error binding: …" says why (an
+                // adapter's address gone, #143).
+                Err(e) => return Err(engine(format!("{e:#}"))),
             }
-            started => started,
-        }
-        // With its causes: "error starting listeners: error binding: …" says why (an adapter's
-        // address gone, #143).
-        .map_err(|e| engine(format!("{e:#}")))?;
+        };
         log_network(&session, saved_nodes, listening && cfg.utp);
         if let (true, None, Some(addr)) = (listening, cfg.port, session.listen_addr())
             && saved != Some(addr.port())
@@ -1213,7 +1315,17 @@ impl Torrents {
             pause_after_check: Default::default(),
             readding,
             budget,
+            ops: Default::default(),
         })
+    }
+
+    fn op_lock(&self, hash: &str) -> Arc<tokio::sync::Mutex<()>> {
+        self.ops
+            .lock()
+            .unwrap()
+            .entry(hash.to_ascii_lowercase())
+            .or_default()
+            .clone()
     }
 
     /// How many of the torrents' files are open now (its budget's count).
@@ -1309,11 +1421,22 @@ impl Torrents {
         paused: bool,
     ) -> Result<String, TorrentError> {
         // Checked here too, whatever the caller (the app, the command line, a saved torrent).
-        check_bytes(torrent)?;
-        let wanted = librqbit::torrent_from_bytes(torrent)
-            .map_err(|_| TorrentError::NotATorrent)?
-            .info_hash
-            .as_string();
+        let wanted = torrent_hash(torrent)?;
+        let lock = self.op_lock(&wanted);
+        let _guard = lock.lock().await;
+        self.add_unlocked(torrent, folder, files, peers, paused)
+            .await
+    }
+
+    async fn add_unlocked(
+        &self,
+        torrent: &[u8],
+        folder: &Path,
+        files: Option<Vec<usize>>,
+        peers: Vec<SocketAddr>,
+        paused: bool,
+    ) -> Result<String, TorrentError> {
+        let wanted = torrent_hash(torrent)?;
         // One whose trackers can't be read to be checked isn't started.
         let torrent =
             trackers::filter_torrent(torrent, self.proxied).ok_or(TorrentError::NotATorrent)?;
@@ -1532,6 +1655,8 @@ impl Torrents {
         torrent: &[u8],
         recheck: bool,
     ) -> Result<(), TorrentError> {
+        let lock = self.op_lock(hash);
+        let _guard = lock.lock().await;
         let res = self.readd_now(hash, torrent, recheck).await;
         if res.is_err() {
             // Not back (or never out): it reads as librqbit says.
@@ -1581,7 +1706,6 @@ impl Torrents {
                 chosen: files.clone(),
                 handle: h.clone(),
                 swarm: self.watch.get(hash).and_then(|s| s.swarm.clone()),
-                back: false,
             };
             self.readding
                 .lock()
@@ -1597,24 +1721,13 @@ impl Torrents {
         // removed only once unmapped, so it is waited for: a recheck that found it would check
         // only a sample.
         if recheck {
-            for _ in 0..50 {
-                if std::fs::remove_file(&map).is_ok() || !map.exists() {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(100)).await;
-            }
+            remove_piece_map(&map).await;
         } else if let Some(bits) = kept {
             put_piece_map(&map, &bits).await;
         }
-        if let Some(b) = self
-            .readding
-            .lock()
-            .unwrap()
-            .get_mut(&hash.to_ascii_lowercase())
-        {
-            b.back = true;
-        }
-        self.add(torrent, &folder, files, peers, paused).await?;
+        // The op lock for this torrent is held (`readd`): added without taking it again.
+        self.add_unlocked(torrent, &folder, files, peers, paused)
+            .await?;
         if let Some((down, up)) = limits {
             let _ = self.set_torrent_limits(hash, down, up);
         }
@@ -1639,6 +1752,8 @@ impl Torrents {
 
     /// Take it out of the session; the files stay unless `delete_files`.
     pub async fn remove(&self, hash: &str, delete_files: bool) -> Result<(), TorrentError> {
+        let lock = self.op_lock(hash);
+        let _guard = lock.lock().await;
         self.readding
             .lock()
             .unwrap()
@@ -1652,10 +1767,40 @@ impl Torrents {
         res
     }
 
+    /// Take a finished torrent out of the session while keeping its piece map (`.bitv`), so
+    /// ticking another file later fastresumes verified pieces instead of hashing everything again.
+    pub async fn release(&self, hash: &str) -> Result<(), TorrentError> {
+        let lock = self.op_lock(hash);
+        let _guard = lock.lock().await;
+        let tid = id(hash)?;
+        let h = self.session.get(tid).ok_or(TorrentError::Unknown)?;
+        let kept = self.piece_map_now(hash, &h).await;
+        drop(h);
+        self.readding
+            .lock()
+            .unwrap()
+            .remove(&hash.to_ascii_lowercase());
+        self.session.delete(tid, false).await.map_err(engine)?;
+        if let Some(bits) = kept {
+            put_piece_map(&self.piece_map_path(hash), &bits).await;
+        }
+        self.refresh(hash);
+        Ok(())
+    }
+
+    /// Delete any saved piece map (`.bitv`) for `hash` so the next add runs a full piece check.
+    pub async fn clear_piece_map(&self, hash: &str) {
+        let lock = self.op_lock(hash);
+        let _guard = lock.lock().await;
+        remove_piece_map(&self.piece_map_path(hash)).await;
+    }
+
     /// Detach a torrent from the session before renaming its folder on disk, preserving its
     /// saved piece bitmap, chosen files, pause state, rate limits and piece order so [`Self::attach`]
     /// can restore sharing at the new folder (or back at the old folder if the rename fails).
     pub async fn detach(&self, hash: &str) -> Result<Option<DetachedTorrent>, TorrentError> {
+        let lock = self.op_lock(hash);
+        let _guard = lock.lock().await;
         let tid = id(hash)?;
         let Some(h) = self.session.get(tid) else {
             return Ok(None);
@@ -1685,6 +1830,8 @@ impl Torrents {
         fallback_files: Option<Vec<usize>>,
         detached: Option<DetachedTorrent>,
     ) -> Result<(), TorrentError> {
+        let lock = self.op_lock(hash);
+        let _guard = lock.lock().await;
         let (files, paused, limits, order, piece_map) = match detached {
             Some(d) => (d.files, d.paused, d.limits, Some(d.order), d.piece_map),
             None => (fallback_files, false, None, None, None),
@@ -1692,7 +1839,8 @@ impl Torrents {
         if let Some(bits) = piece_map {
             put_piece_map(&self.piece_map_path(hash), &bits).await;
         }
-        self.add(torrent, folder, files, Vec::new(), paused).await?;
+        self.add_unlocked(torrent, folder, files, Vec::new(), paused)
+            .await?;
         if let Some((down, up)) = limits {
             let _ = self.set_torrent_limits(hash, down, up);
         }
@@ -1798,6 +1946,18 @@ impl Torrents {
     }
 
     pub async fn stop(&self) {
+        let mut entries: Vec<_> = self
+            .ops
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(h, l)| (h.clone(), l.clone()))
+            .collect();
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut guards = Vec::with_capacity(entries.len());
+        for (_, lock) in entries {
+            guards.push(lock.lock_owned().await);
+        }
         self.watch.close();
         self.session.stop().await;
     }
@@ -1813,6 +1973,43 @@ fn check_halted(checks: &Checks, hash: &str, checked: u64) -> bool {
         *seen = (checked, now);
     }
     now.duration_since(seen.1) >= CHECK_HALTED_AFTER
+}
+
+/// The bytes there and the size of the files chosen (#2080), what the list and Properties count:
+/// librqbit counts whole pieces, so an unticked file inside a piece it shares with a ticked one
+/// counts as chosen, and a torrent whose unticked files are small reads as its whole size. None
+/// when every file is chosen. Padding files left out; one pass over the files, whatever their
+/// number. While it is checked there are no per-file numbers yet (`file_done` empty): the check's
+/// count (`checked` of `checking`, every piece of the torrent) is given in the same proportion of
+/// the chosen size, so its progress still shows and the size stays the chosen one.
+fn chosen_counts(
+    h: &librqbit::ManagedTorrent,
+    file_done: &[u64],
+    checked: u64,
+    checking: u64,
+) -> Option<(u64, u64)> {
+    let chosen = h.only_files()?;
+    h.with_metadata(|m| {
+        let mut ticked = vec![false; m.file_infos.len()];
+        for i in &chosen {
+            if let Some(t) = ticked.get_mut(*i) {
+                *t = true;
+            }
+        }
+        let (mut done, mut total) = (0u64, 0u64);
+        for (i, f) in m.file_infos.iter().enumerate() {
+            if ticked[i] && !f.attrs.padding {
+                total += f.len;
+                done += file_done.get(i).copied().unwrap_or(0).min(f.len);
+            }
+        }
+        if file_done.is_empty() && checking > 0 {
+            let part = u128::from(checked.min(checking)) * u128::from(total) / u128::from(checking);
+            done = u64::try_from(part).unwrap_or(total);
+        }
+        (done, total)
+    })
+    .ok()
 }
 
 /// A torrent's numbers now: waits while librqbit holds its state (#693).
@@ -1837,11 +2034,13 @@ fn stats_of(h: &librqbit::ManagedTorrent, hash: &str, checks: &Checks) -> Stats 
     if !matches!(s.state, TorrentStatsState::Initializing { .. }) {
         checks.lock().unwrap().remove(hash);
     }
+    let (done, total) = chosen_counts(h, &s.file_progress, s.progress_bytes, s.total_bytes)
+        .unwrap_or((s.progress_bytes, s.total_bytes));
     Stats {
         phase,
-        checked: (phase == Phase::Checking).then_some(s.progress_bytes),
-        done: s.progress_bytes,
-        total: s.total_bytes,
+        checked: (phase == Phase::Checking).then_some(done),
+        done,
+        total,
         uploaded: s.uploaded_bytes,
         fetched: live.map_or(0, |l| l.snapshot.fetched_bytes),
         down_speed: live.map_or(0.0, |l| mib(l.download_speed.mbps)),
@@ -1895,6 +2094,29 @@ fn peers_of(api: &Api, i: TorrentIdOrHash) -> Vec<Peer> {
     out
 }
 
+fn torrent_hash(torrent: &[u8]) -> Result<String, TorrentError> {
+    check_bytes(torrent)?;
+    Ok(librqbit::torrent_from_bytes(torrent)
+        .map_err(|_| TorrentError::NotATorrent)?
+        .info_hash
+        .as_string())
+}
+
+async fn remove_piece_map(map: &Path) {
+    for i in 0..50 {
+        if std::fs::remove_file(map).is_ok() || !map.exists() {
+            return;
+        }
+        if i + 1 < 50 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+    tracing::warn!(
+        "torrents: could not remove old piece map at {}",
+        map.display()
+    );
+}
+
 /// Write a piece map back where librqbit has just removed it, for the torrent added again to
 /// find. On Windows the old file can stay, delete-pending, until librqbit's writer lets go of
 /// it, and the name can't be made again until then: it is tried for up to five seconds. Given
@@ -1904,9 +2126,10 @@ async fn put_piece_map(map: &Path, bits: &[u8]) {
 }
 
 async fn put_piece_map_tries(map: &Path, bits: &[u8], tries: u32, apart: Duration) -> bool {
+    let tmp = map.with_extension("bitv.mdm-tmp");
     let mut last = None;
     for i in 0..tries {
-        match std::fs::write(map, bits) {
+        match replace_file(map, &tmp, bits) {
             Ok(()) => return true,
             Err(e) => last = Some(e),
         }
@@ -1914,6 +2137,7 @@ async fn put_piece_map_tries(map: &Path, bits: &[u8], tries: u32, apart: Duratio
             tokio::time::sleep(apart).await;
         }
     }
+    let _ = std::fs::remove_file(&tmp);
     tracing::warn!(
         "torrents: can't write the piece map back to {} ({}); its pieces will be fetched again",
         map.display(),
@@ -1933,7 +2157,7 @@ fn pieces_of(api: &Api, i: TorrentIdOrHash) -> Vec<bool> {
 /// [`read_all`]). Waits as [`stats_of`] does.
 fn read_one(h: &Handle, hash: &str, checks: &Checks, readding: &Readding) -> watch::Seen {
     watch::Seen {
-        stats: held(readding, hash, stats_of(h, hash, checks)),
+        stats: held(readding, h, hash, stats_of(h, hash, checks)),
         chosen: h.only_files(),
         handle: Some(h.clone()),
         swarm: None,
@@ -2860,47 +3084,177 @@ mod tests {
         t
     }
 
-    /// #40: a name the system can't write safely refuses the torrent, listed or added, and
-    /// nothing is written.
+    /// #2077 (and #40): a name a disk can't hold as it is no longer refuses the torrent: it is
+    /// listed, and added, under a plain name for this system. Two names that become one are
+    /// still refused, and nothing is written for them.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn unsafe_names_refuse_the_torrent() {
+    async fn names_a_disk_cant_hold_are_made_plain() {
         let tmp = tempfile::tempdir().unwrap();
         let t = Torrents::start(offline(&tmp.path().join("state")))
             .await
             .unwrap();
-        let out = tmp.path().join("out");
-        let bad = if cfg!(windows) {
-            ["Q:mdm-test.bin", "x.bin:hidden", "NUL.txt"].as_slice()
+        let mut cases = vec![
+            ("a\\b.bin", "a_b.bin"),
+            ("x/y.bin", "x_y.bin"),
+            ("tab\there.bin", "tab_here.bin"),
+        ];
+        if cfg!(windows) {
+            cases.extend([
+                ("Q:mdm-test.bin", "Q_mdm-test.bin"),
+                ("x.bin:hidden", "x.bin_hidden"),
+                ("NUL.txt", "_NUL.txt"),
+                ("trailing. ", "trailing"),
+            ]);
         } else {
-            ["tab\there.bin"].as_slice()
-        };
-        for name in bad {
-            let bytes = torrent_naming(name);
+            cases.extend([("Movie: Part 2?.mkv", "Movie: Part 2?.mkv")]);
+        }
+        for (raw, plain) in cases {
+            let bytes = torrent_naming(raw);
             let listed = t
                 .metadata(&Source::File(bytes.clone()), Duration::from_secs(5), None)
-                .await;
-            assert!(
-                matches!(listed, Err(TorrentError::UnsafeName(ref u)) if u.path == format!("folder/{name}")),
-                "{name}: {listed:?}"
+                .await
+                .unwrap_or_else(|e| panic!("{raw:?}: {e:?}"));
+            assert_eq!(
+                listed.files[0].path,
+                Path::new("folder").join(plain),
+                "{raw:?}"
             );
-            let added = t.add(&bytes, &out, None, Vec::new(), false).await;
-            assert!(
-                matches!(added, Err(TorrentError::UnsafeName(_))),
-                "{name}: {added:?}"
+            assert_eq!(
+                files_from_bytes(&bytes).unwrap()[0].path,
+                Path::new("folder").join(plain)
             );
         }
+        // `a/b.bin` and `a_b.bin` would be one file: refused, listed or added.
+        let mut twins = b"d4:infod5:filesl".to_vec();
+        for name in ["a/b.bin", "a_b.bin"] {
+            twins.extend(format!("d6:lengthi5e4:pathl{}:{name}ee", name.len()).bytes());
+        }
+        twins.extend(b"e4:name4:test12:piece lengthi16384e6:pieces20:");
+        twins.extend([0u8; 20]);
+        twins.extend(b"ee");
+        let out = tmp.path().join("out");
+        assert!(
+            t.metadata(&Source::File(twins.clone()), Duration::from_secs(5), None)
+                .await
+                .is_err()
+        );
+        assert!(t.add(&twins, &out, None, Vec::new(), false).await.is_err());
         assert!(!out.exists(), "nothing was written");
-        // A plain name still lists.
-        let fine = t
-            .metadata(
-                &Source::File(torrent_naming("fine.bin")),
+        // A `..` is still refused: never a path out of the folder.
+        assert!(
+            t.metadata(
+                &Source::File(torrent_naming("..")),
                 Duration::from_secs(5),
+                None
+            )
+            .await
+            .is_err()
+        );
+        t.stop().await;
+    }
+
+    /// #2077: a torrent whose names hold a separator inside one name (`a\b.mkv`, a folder `x/y`),
+    /// a control character and, on Windows, a reserved character is downloaded whole from a
+    /// seeder, under plain names, all inside its folder.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_torrent_with_separators_in_its_names_downloads_under_plain_names() {
+        let tmp = tempfile::tempdir().unwrap();
+        // The seeder's files are where it looks for them: at the plain names.
+        let src = tmp.path().join("seed").join("set");
+        let mut files: Vec<(PathBuf, Vec<u8>)> = vec![
+            (
+                PathBuf::from("a_b.mkv"),
+                (0..40_000u32).map(|i| (i % 251) as u8).collect(),
+            ),
+            (
+                ["dir", "x_y", "f.bin"].iter().collect(),
+                (0..30_001u32).map(|i| (i % 13) as u8).collect(),
+            ),
+            (PathBuf::from("tab_x.txt"), b"a tab in its name".to_vec()),
+        ];
+        if cfg!(windows) {
+            files.push((PathBuf::from("What_ Why_.txt"), b"two questions".to_vec()));
+        }
+        for (path, bytes) in &files {
+            let path = src.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, bytes).unwrap();
+        }
+        // The names as a tool may write them: the same lengths, so only the names change.
+        let mut torrent = make_torrent(&src).await;
+        let mut rename = |from: &[u8], to: &[u8]| {
+            assert_eq!(from.len(), to.len());
+            let at = torrent
+                .windows(from.len())
+                .position(|w| w == from)
+                .expect("name in the torrent");
+            torrent[at..at + from.len()].copy_from_slice(to);
+        };
+        rename(b"7:a_b.mkv", b"7:a\\b.mkv");
+        rename(b"3:x_y", b"3:x/y");
+        rename(b"9:tab_x.txt", b"9:tab\tx.txt");
+        if cfg!(windows) {
+            rename(b"14:What_ Why_.txt", b"14:What? Why:.txt");
+        }
+
+        let seeder = Torrents::start(offline(&tmp.path().join("s1")))
+            .await
+            .unwrap();
+        let hash = seeder
+            .add(&torrent, &src, None, Vec::new(), false)
+            .await
+            .unwrap();
+        wait_for(&seeder, &hash, "seeder checked", 20, |s| {
+            s.phase == Phase::Finished
+        })
+        .await;
+        let addr = seeder.listen_addr().expect("seeder listens");
+
+        let leecher = Torrents::start(offline(&tmp.path().join("s2")))
+            .await
+            .unwrap();
+        let meta = leecher
+            .metadata(
+                &Source::File(torrent.clone()),
+                Duration::from_secs(10),
                 None,
             )
             .await
             .unwrap();
-        assert_eq!(fine.files.len(), 1);
-        t.stop().await;
+        let got = tmp.path().join("got");
+        let out = meta.folder_in(&got);
+        let h2 = leecher
+            .add(&torrent, &out, None, vec![addr], false)
+            .await
+            .unwrap();
+        wait_for(&leecher, &h2, "downloaded", 30, |s| {
+            s.phase == Phase::Finished
+        })
+        .await;
+        for (path, bytes) in &files {
+            assert_eq!(&std::fs::read(out.join(path)).unwrap(), bytes, "{path:?}");
+        }
+        // Nothing beside the torrent's own folder, and in it only its files.
+        let beside: Vec<_> = std::fs::read_dir(&got).unwrap().collect();
+        assert_eq!(beside.len(), 1, "{beside:?}");
+        let mut written = Vec::new();
+        let mut dirs = vec![out.clone()];
+        while let Some(d) = dirs.pop() {
+            for e in std::fs::read_dir(&d).unwrap() {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    dirs.push(p);
+                } else {
+                    written.push(p.strip_prefix(&out).unwrap().to_owned());
+                }
+            }
+        }
+        written.sort();
+        let mut want: Vec<PathBuf> = files.iter().map(|(p, _)| p.clone()).collect();
+        want.sort();
+        assert_eq!(written, want);
+        leecher.stop().await;
+        seeder.stop().await;
     }
 
     /// A single-file .torrent of `length` bytes in pieces of `piece` bytes, with `hashes` bytes
@@ -3141,12 +3495,14 @@ mod tests {
         let saved = doc["torrents"].as_object_mut().unwrap();
         let entry = saved.values().next().unwrap().clone();
         assert_eq!(entry["info_hash"], good.as_str(), "librqbit's format");
-        // Names librqbit itself would write (inside `out`), so the check is what refuses them.
-        let bad = torrent_naming(if cfg!(windows) {
-            "x.bin:hidden"
-        } else {
-            "tab\there.bin"
-        });
+        // Names librqbit itself would write (inside `out`), so the check is what refuses them: a
+        // file `a` and a folder `a` (for `a/b`), which no disk holds. (A name a disk can't hold
+        // as it is is made plain by the engine since #2077, not refused.)
+        let mut bad = b"d4:infod5:filesl".to_vec();
+        bad.extend(b"d6:lengthi5e4:pathl1:aeed6:lengthi5e4:pathl1:a1:beee");
+        bad.extend(b"4:name4:test12:piece lengthi16384e6:pieces20:");
+        bad.extend([0u8; 20]);
+        bad.extend(b"ee");
         let bad_hash = librqbit::torrent_from_bytes(&bad)
             .unwrap()
             .info_hash
@@ -3389,6 +3745,13 @@ mod tests {
     /// only, uTP left off for the session: the saved one is left for one free for both, whose
     /// UDP the session then holds. Before, CI runners' sessions met a UDP port taken now and
     /// then and never reached a peer on uTP.
+    /// #1589: the port the session moves to was once picked by asking UDP for a number and
+    /// probing TCP on it, and on Windows the UDP allocator's numbers can run through a range
+    /// the system has taken from TCP (Hyper-V's, WSL's, which move as they start and stop) —
+    /// every probe failed, and the choice fell back to this test's saved port, taken for UDP:
+    /// "the port taken for UDP was kept", once in a full run. Picked from the TCP side now
+    /// (`free_for_both`), and a session that still loses uTP is started again on another port
+    /// (`UTP_TRIES`), so the port this test reads is one uTP really holds.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_port_taken_for_udp_is_left_for_one_free_for_both() {
         let tmp = tempfile::tempdir().unwrap();
@@ -3412,6 +3775,73 @@ mod tests {
         );
         t.stop().await;
         drop(taken);
+    }
+
+    /// #1589: the port picked was free for TCP and UDP, and another program took it for UDP in
+    /// the moment before librqbit bound it (here, held in that gap and kept, as the issue's
+    /// script did). librqbit then listened on TCP alone, without uTP, for the whole session, and
+    /// MDM's check after the start (a UDP bind there failing) took the other program's socket
+    /// for uTP's. With uTP required, that start fails, and the session listens on another port,
+    /// where uTP itself holds UDP.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_port_taken_for_udp_in_the_gap_is_left_for_another() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = tmp.path().join("s");
+        std::fs::create_dir_all(&state).unwrap();
+        let held: Arc<std::sync::Mutex<Option<std::net::UdpSocket>>> = Default::default();
+        let hold = held.clone();
+        super::gap::on(&state, move |port| {
+            let mut held = hold.lock().unwrap();
+            if held.is_none() && port != 0 {
+                *held = Some(std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).unwrap());
+            }
+        });
+        let t = Torrents::start(offline(&state)).await.unwrap();
+        let taken = held
+            .lock()
+            .unwrap()
+            .as_ref()
+            .expect("a port was picked and held in the gap")
+            .local_addr()
+            .unwrap()
+            .port();
+        let got = t.listen_addr().expect("listens").port();
+        assert_ne!(got, taken, "the port taken for UDP in the gap was kept");
+        assert!(
+            std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, got)).is_err(),
+            "uTP listens on {got}"
+        );
+        t.stop().await;
+    }
+
+    /// #1589: the TCP probe once bound with the address reuse the socket library sets, as
+    /// librqbit's own listeners do, and on Windows reuse, where both sockets set it, lets a bind
+    /// take a port another of MDM's sessions is listening on. A port a parallel session held
+    /// probed as free, and two sessions could take the same number, the second's uTP left off
+    /// for its whole run. The probe binds without the reuse now, and refuses it. (Linux refused
+    /// it either way: there the test holds as well.)
+    #[tokio::test]
+    async fn a_port_another_program_listens_on_is_not_free() {
+        use librqbit_dualstack_sockets::{BindOpts, TcpListener};
+        let l = ListenerOptions {
+            mode: ListenerMode::TcpAndUtp,
+            listen_addr: (std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 0).into(),
+            ipv4_only: true,
+            ..Default::default()
+        };
+        // Held as a parallel session holds it: through the socket library, with the options
+        // librqbit's listener gives it (the library adds the reuse to every TCP socket).
+        let held = TcpListener::bind_tcp(
+            (std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 0).into(),
+            BindOpts {
+                request_dualstack: !l.ipv4_only,
+                reuseport: false,
+                ..BindOpts::default()
+            },
+        )
+        .unwrap();
+        let port = held.bind_addr().port();
+        assert_eq!(free_for_both(&l, port, false), None);
     }
 
     /// #650: the DHT starts from several public routers, not librqbit's two alone; a test's
@@ -3839,9 +4269,14 @@ mod tests {
         let (out2, meta2) = (out.clone(), meta.clone());
         let given = Arc::new(AtomicUsize::new(0));
         let given2 = given.clone();
+        // Linux: the descriptors into the folder each time the app is asked for a file, before
+        // it opens it. Room is made in the budget first, so there is always one free for it.
+        let before_open = Arc::new(AtomicUsize::new(0));
+        let before_open2 = before_open.clone();
         let open_one: authorized_storage::OpenOne = Arc::new(move |index| {
             // Opened again where it is, never made.
             given2.fetch_add(1, Ordering::Relaxed);
+            before_open2.fetch_max(fds_under(&out2).unwrap_or(0), Ordering::Relaxed);
             let path = out2.join(&meta2.files[index].path);
             let file = std::fs::OpenOptions::new()
                 .read(true)
@@ -3899,6 +4334,11 @@ mod tests {
         }
         assert!(most > 0 && most <= MAX, "at most {MAX} open, saw {most}");
         assert!(most_fds <= MAX, "descriptors into the folder: {most_fds}");
+        let before_open = before_open.load(Ordering::Relaxed);
+        assert!(
+            before_open < MAX,
+            "a file was opened with no room made for it: {before_open} open before"
+        );
         assert!(
             given.load(Ordering::Relaxed) >= files.len() - 8,
             "every file handed over closed was given again"
@@ -4083,6 +4523,144 @@ mod tests {
 
         leecher.remove(&h2, false).await.unwrap();
         authorized_storage::remove_parts(&session, &h2).unwrap();
+        authorized_storage::forget(&session, &h2);
+        seeder.stop().await;
+        leecher.stop().await;
+    }
+
+    /// #2247: a file unticked while it downloads gets nothing more written to it but the parts
+    /// of the pieces it shares with a ticked neighbour (its first and its last): the pieces in
+    /// flight for it at the untick are dropped, their chunks let go. Before, the piece being
+    /// fetched for it (here a whole one in its middle, slowed to 64 KiB/s) still went in.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_file_unticked_while_it_downloads_gets_no_more_of_its_own_pieces() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("seed").join("set");
+        std::fs::create_dir_all(&src).unwrap();
+        let a: Vec<u8> = (0..300_001u32).map(|i| (i % 251) as u8 | 1).collect();
+        let b: Vec<u8> = (0..400_003u32).map(|i| (i % 13) as u8 + 1).collect();
+        let c: Vec<u8> = (0..300_007u32).map(|i| (i % 7) as u8 + 1).collect();
+        for (name, bytes) in [("a.bin", &a), ("b.bin", &b), ("c.bin", &c)] {
+            std::fs::write(src.join(name), bytes).unwrap();
+        }
+        let torrent = make_torrent(&src).await;
+        let seeder = Torrents::start(offline(&tmp.path().join("s1")))
+            .await
+            .unwrap();
+        let meta = seeder
+            .metadata(
+                &Source::File(torrent.clone()),
+                Duration::from_secs(10),
+                None,
+            )
+            .await
+            .unwrap();
+        let hash = seeder
+            .add(&torrent, &src, None, Vec::new(), false)
+            .await
+            .unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        while seeder.stats(&hash).unwrap().phase != Phase::Finished {
+            assert!(std::time::Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let addr = seeder.listen_addr().unwrap();
+        let index = |name: &str| {
+            meta.files
+                .iter()
+                .position(|f| f.path.ends_with(name))
+                .unwrap()
+        };
+        let (ia, ib, ic) = (index("a.bin"), index("b.bin"), index("c.bin"));
+        let mut offsets = Vec::new();
+        let mut at = 0u64;
+        for f in &meta.files {
+            offsets.push(at);
+            at += f.size;
+        }
+        let mut config = offline(&tmp.path().join("s2"));
+        config.require_authorization = true;
+        let session = config.state_dir.join("session");
+        let leecher = Torrents::start(config).await.unwrap();
+        let out = meta.folder_in(&tmp.path().join("got"));
+        std::fs::create_dir_all(&out).unwrap();
+        let make = |i: usize| {
+            let path = out.join(&meta.files[i].path);
+            authorized_storage::PreparedFile {
+                index: i,
+                file: std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .create(true)
+                    .truncate(false)
+                    .open(&path)
+                    .unwrap(),
+                path,
+            }
+        };
+        authorized_storage::authorize_parted(
+            &session,
+            &meta.info_hash,
+            &out,
+            authorized_storage::Prepared {
+                files: vec![make(ia), make(ib), make(ic)],
+                ..Default::default()
+            },
+            Arc::new(|| Err(std::io::ErrorKind::PermissionDenied.into())),
+        );
+        // Slow enough that a piece of b.bin is in flight when it is unticked.
+        leecher.set_download_limit(Some(64 * 1024));
+        let h2 = leecher
+            .add(&torrent, &out, Some(vec![ia, ib, ic]), vec![addr], false)
+            .await
+            .unwrap();
+        let bpath = out.join(&meta.files[ib].path);
+        // Unticked a little into b.bin (a.bin has 300 001 bytes).
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            let s = leecher.stats(&h2).unwrap();
+            // Downloading: while it checks the files it was given, `done` counts that check.
+            if s.phase == Phase::Downloading && s.done >= 400_000 {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "{s:?}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        leecher
+            .choose(&h2, &[ia, ic].into_iter().collect())
+            .await
+            .unwrap();
+        let before = std::fs::read(&bpath).unwrap();
+        leecher.set_download_limit(None);
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        while leecher.stats(&h2).unwrap().phase != Phase::Finished {
+            assert!(std::time::Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        // c.bin is whole: the ticked files lost nothing.
+        assert_eq!(std::fs::read(out.join(&meta.files[ic].path)).unwrap(), c);
+        let after = std::fs::read(&bpath).unwrap();
+        let piece = 16 * 1024u64;
+        let base = offsets[ib];
+        let mut changed = std::collections::BTreeSet::new();
+        for (i, (x, y)) in before
+            .iter()
+            .chain(std::iter::repeat(&0u8))
+            .zip(after.iter())
+            .enumerate()
+        {
+            if x != y {
+                changed.insert((base + i as u64) / piece);
+            }
+        }
+        // Only b.bin's first and last pieces are shared (with a.bin and c.bin).
+        let (first, last) = (base / piece, (base + b.len() as u64 - 1) / piece);
+        assert!(!base.is_multiple_of(piece) && !(base + b.len() as u64).is_multiple_of(piece));
+        assert!(
+            changed.iter().all(|p| *p == first || *p == last),
+            "pieces of b.bin written after its untick: {changed:?} (shared: {first}, {last})"
+        );
+        leecher.remove(&h2, false).await.unwrap();
         authorized_storage::forget(&session, &h2);
         seeder.stop().await;
         leecher.stop().await;
@@ -4334,6 +4912,62 @@ mod tests {
         leecher.stop().await;
     }
 
+    /// #1648: only a reading of the handle that came back ends a re-add. The handle taken out of
+    /// the session says Error and 0 bytes once it is deleted, and the watch's thread reads it
+    /// when it listed the session's torrents before the delete: that read as back and checked,
+    /// so the row went, then came back at 0 %.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn only_a_reading_of_its_new_handle_ends_a_readd() {
+        async fn finished(t: &Torrents, hash: &str) -> Stats {
+            let deadline = std::time::Instant::now() + Duration::from_secs(20);
+            loop {
+                let s = t.stats(hash).unwrap();
+                if s.phase == Phase::Finished {
+                    return s;
+                }
+                assert!(std::time::Instant::now() < deadline, "never checked: {s:?}");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("seed");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("a.bin"), vec![7u8; 96 * 1024]).unwrap();
+        let torrent = make_torrent(&src).await;
+        let session = Torrents::start(offline(&tmp.path().join("session")))
+            .await
+            .unwrap();
+        let hash = session
+            .add(&torrent, &src, None, Vec::new(), false)
+            .await
+            .unwrap();
+        let had = finished(&session, &hash).await;
+        let old = session.session.get(id(&hash).unwrap()).unwrap();
+        session.readd(&hash, &torrent, false).await.unwrap();
+        finished(&session, &hash).await;
+        let new = session.session.get(id(&hash).unwrap()).unwrap();
+
+        // A re-add of it, as `readd_now` remembers one.
+        let r = Readding::new(std::collections::HashMap::from([(
+            hash.clone(),
+            Before {
+                stats: had.clone(),
+                chosen: None,
+                handle: old.clone(),
+                swarm: None,
+            },
+        )]));
+        // The handle taken out: as before, and the re-add goes on.
+        let read = read_one(&old, &hash, &session.checks, &r).stats;
+        assert_eq!((read.phase, read.done), (Phase::Checking, had.done));
+        assert!(r.lock().unwrap().contains_key(&hash));
+        // The handle that came back, checked: librqbit's numbers, and the re-add is over.
+        let read = read_one(&new, &hash, &session.checks, &r).stats;
+        assert_eq!((read.phase, read.done), (Phase::Finished, had.done));
+        assert!(r.lock().unwrap().is_empty());
+        session.stop().await;
+    }
+
     /// #1648: a piece map that can't be written back is given up after its tries, and said
     /// (a warning); one that can is written.
     #[tokio::test]
@@ -4582,6 +5216,98 @@ mod tests {
             restored.stop().await;
         }
         seed.stop().await;
+    }
+
+    /// #2080: with some files unticked (`only_files`), `done` and `total` count only the chosen
+    /// files (so finishing a subset reports `chosen / chosen`, never the full torrent size).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn stats_exclude_unticked_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("seed");
+        std::fs::create_dir_all(&src).unwrap();
+        let a = vec![3u8; 100_000];
+        let b = vec![9u8; 50_000];
+        std::fs::write(src.join("a.bin"), &a).unwrap();
+        std::fs::write(src.join("b.bin"), &b).unwrap();
+        let torrent = make_torrent(&src).await;
+        let seed = Torrents::start(offline(&tmp.path().join("seed-state")))
+            .await
+            .unwrap();
+        let meta = seed
+            .metadata(
+                &Source::File(torrent.clone()),
+                Duration::from_secs(10),
+                None,
+            )
+            .await
+            .unwrap();
+        assert_eq!(meta.total(), (a.len() + b.len()) as u64);
+        seed.add(&torrent, &src, None, Vec::new(), false)
+            .await
+            .unwrap();
+        let ia = meta
+            .files
+            .iter()
+            .position(|f| f.path == Path::new("a.bin"))
+            .unwrap();
+        let ib = meta
+            .files
+            .iter()
+            .position(|f| f.path == Path::new("b.bin"))
+            .unwrap();
+
+        let out = meta.folder_in(&tmp.path().join("got"));
+        std::fs::create_dir_all(&out).unwrap();
+        let leecher = Torrents::start(offline(&tmp.path().join("dl-state")))
+            .await
+            .unwrap();
+        let hash = leecher
+            .add(
+                &torrent,
+                &out,
+                Some(vec![ib]),
+                vec![seed.listen_addr().unwrap()],
+                false,
+            )
+            .await
+            .unwrap();
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        let b_size = b.len() as u64;
+        loop {
+            let st = leecher.stats(&hash).unwrap();
+            assert_eq!(
+                st.total, b_size,
+                "only chosen file counts toward total: {st:?}"
+            );
+            assert!(
+                st.done <= b_size,
+                "unticked file bytes leaked into done: {st:?}"
+            );
+            if st.phase == Phase::Finished {
+                assert_eq!(st.done, b_size, "finished chosen file: {st:?}");
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "transfer timed out");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        leecher.refresh(&hash);
+        let seen = leecher.seen(&hash).unwrap();
+        assert_eq!((seen.done, seen.total), (b_size, b_size));
+
+        // Stop the seeder before ticking `a.bin` so it cannot download; `total` rises to full
+        // size while `done` matches the checked file bytes (only `b.bin` plus any boundary piece).
+        seed.stop().await;
+        leecher
+            .choose(&hash, &HashSet::from([ia, ib]))
+            .await
+            .unwrap();
+        let both = leecher.stats(&hash).unwrap();
+        assert_eq!(both.total, (a.len() + b.len()) as u64);
+        assert!(both.done >= b_size && both.done < both.total);
+        assert_eq!(both.done, both.file_done.iter().sum::<u64>());
+
+        leecher.stop().await;
     }
 
     /// The app's Recheck of a finished torrent that left the session: added again paused, it
@@ -6213,5 +6939,310 @@ mod tests {
         authorized_storage::forget(&swarm.state.join("session"), &hash);
         leecher.stop().await;
         swarm.seeder.stop().await;
+    }
+
+    /// #2079: releasing a finished torrent keeps its `.bitv` piece map so ticking another file
+    /// after the session stopped fastresumes instead of hashing or fetching the torrent again.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn ticking_a_file_after_release_fastresumes_without_refetching() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("seed").join("set");
+        std::fs::create_dir_all(&src).unwrap();
+        let a: Vec<u8> = (0..1_050_000u32).map(|i| (i % 251) as u8).collect();
+        let b: Vec<u8> = (0..40_000u32).map(|i| (i % 13) as u8).collect();
+        let c: Vec<u8> = (0..32_000u32).map(|i| (i % 7) as u8).collect();
+        std::fs::write(src.join("a.bin"), &a).unwrap();
+        std::fs::write(src.join("b.bin"), &b).unwrap();
+        std::fs::write(src.join("c.bin"), &c).unwrap();
+        let torrent = make_torrent(&src).await;
+
+        let seeder = Torrents::start(offline(&tmp.path().join("s1")))
+            .await
+            .unwrap();
+        let meta = seeder
+            .metadata(
+                &Source::File(torrent.clone()),
+                Duration::from_secs(10),
+                None,
+            )
+            .await
+            .unwrap();
+        let hash = seeder
+            .add(&torrent, &src, None, Vec::new(), false)
+            .await
+            .unwrap();
+        wait_for(&seeder, &hash, "seeder checked", 20, |s| {
+            s.phase == Phase::Finished
+        })
+        .await;
+        let addr = seeder.listen_addr().expect("seeder listens");
+        let index = |name: &str| {
+            meta.files
+                .iter()
+                .position(|f| f.path.ends_with(name))
+                .unwrap()
+        };
+        let (ia, ib, ic) = (index("a.bin"), index("b.bin"), index("c.bin"));
+        assert!(ia < ib && ib < ic, "b.bin separates a.bin and c.bin");
+
+        let state = tmp.path().join("s2");
+        let session = state.join("session");
+        let out = meta.folder_in(&tmp.path().join("got"));
+        std::fs::create_dir_all(&out).unwrap();
+        let make = |i: usize| {
+            let path = out.join(&meta.files[i].path);
+            authorized_storage::PreparedFile {
+                index: i,
+                file: std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .create(true)
+                    .truncate(false)
+                    .open(&path)
+                    .unwrap(),
+                path,
+            }
+        };
+        let guarded = || {
+            let mut config = offline(&state);
+            config.require_authorization = true;
+            config.open_files = Some(16);
+            config
+        };
+
+        // Download only a.bin, then release (as MDM does on finish) and stop the idle session.
+        let leecher = Torrents::start(guarded()).await.unwrap();
+        authorized_storage::authorize_parted(
+            &session,
+            &meta.info_hash,
+            &out,
+            authorized_storage::Prepared {
+                files: vec![make(ia)],
+                parted: vec![ib, ic],
+                ..Default::default()
+            },
+            Arc::new(|| Err(std::io::ErrorKind::PermissionDenied.into())),
+        );
+        let h2 = leecher
+            .add(&torrent, &out, Some(vec![ia]), vec![addr], false)
+            .await
+            .unwrap();
+        wait_for(&leecher, &h2, "a.bin finished", 30, |s| {
+            s.phase == Phase::Finished
+        })
+        .await;
+        leecher.release(&h2).await.unwrap();
+        assert!(!leecher.has(&h2));
+        assert_eq!(leecher.open_files(), 0);
+        leecher.stop().await;
+        authorized_storage::forget(&session, &h2);
+
+        let map_path = piece_map_file(&session, &h2);
+        let map = std::fs::read(&map_path).expect(".bitv preserved after release");
+        let done = file_done_from_map(&torrent, &map).unwrap();
+        assert_eq!(done[ia], a.len() as u64);
+        assert!(done[ib] > 0 && done[ib] < b.len() as u64);
+        assert_eq!(done[ic], 0);
+        assert!(!out.join(&meta.files[ib].path).exists());
+        assert!(!out.join(&meta.files[ic].path).exists());
+
+        // The piece map is what the next start goes by, not a check of every piece: with one
+        // piece in the middle of a.bin left out of it (one a sample check never reads, as the
+        // map doesn't claim it), that piece reads as missing though it is on the disk. A full
+        // check would find it there.
+        let hole = 10;
+        let mut holed = map.clone();
+        holed[hole / 8] &= !(0x80 >> (hole % 8));
+        std::fs::write(&map_path, &holed).unwrap();
+        let peek = Torrents::start(guarded()).await.unwrap();
+        authorized_storage::authorize_parted(
+            &session,
+            &meta.info_hash,
+            &out,
+            authorized_storage::Prepared {
+                files: vec![make(ia), make(ic)],
+                parted: vec![ib],
+                ..Default::default()
+            },
+            Arc::new(|| Err(std::io::ErrorKind::PermissionDenied.into())),
+        );
+        let hp = peek
+            .add(&torrent, &out, Some(vec![ia, ic]), Vec::new(), true)
+            .await
+            .unwrap();
+        let s = wait_for(&peek, &hp, "checked from the map", 30, |s| {
+            s.phase == Phase::Paused
+        })
+        .await;
+        assert_eq!(
+            s.file_done[ia],
+            a.len() as u64 - 16 * 1024,
+            "the start went by the piece map, not a check of every piece: {s:?}"
+        );
+        peek.release(&hp).await.unwrap();
+        peek.stop().await;
+        authorized_storage::forget(&session, &hp);
+        std::fs::write(&map_path, &map).unwrap();
+
+        // Start a new session and tick c.bin: fastresumes a.bin and fetches only c.bin.
+        let again = Torrents::start(guarded()).await.unwrap();
+        authorized_storage::authorize_parted(
+            &session,
+            &meta.info_hash,
+            &out,
+            authorized_storage::Prepared {
+                files: vec![make(ia), make(ic)],
+                parted: vec![ib],
+                ..Default::default()
+            },
+            Arc::new(|| Err(std::io::ErrorKind::PermissionDenied.into())),
+        );
+        let h3 = again
+            .add(&torrent, &out, Some(vec![ia, ic]), vec![addr], false)
+            .await
+            .unwrap();
+        let s = wait_for(&again, &h3, "c.bin finished", 30, |s| {
+            s.phase == Phase::Finished
+        })
+        .await;
+        assert!(
+            s.fetched <= (c.len() as u64) + 32 * 1024,
+            "fetched only the newly ticked file, not a.bin: {s:?}"
+        );
+        assert_eq!(std::fs::read(out.join(&meta.files[ia].path)).unwrap(), a);
+        assert_eq!(std::fs::read(out.join(&meta.files[ic].path)).unwrap(), c);
+        assert!(!out.join(&meta.files[ib].path).exists());
+        assert!(map_path.is_file());
+
+        // Release again, stop session, then tick b.bin (which has head + tail bytes in .parts).
+        again.release(&h3).await.unwrap();
+        again.stop().await;
+        authorized_storage::forget(&session, &h3);
+        assert!(authorized_storage::has_parts(&session, &h3, ib));
+
+        let third = Torrents::start(guarded()).await.unwrap();
+        authorized_storage::authorize_parted(
+            &session,
+            &meta.info_hash,
+            &out,
+            authorized_storage::Prepared {
+                files: vec![make(ia), make(ib), make(ic)],
+                parted: Vec::new(),
+                ..Default::default()
+            },
+            Arc::new(|| Err(std::io::ErrorKind::PermissionDenied.into())),
+        );
+        let h4 = third
+            .add(&torrent, &out, Some(vec![ia, ib, ic]), vec![addr], false)
+            .await
+            .unwrap();
+        let s = wait_for(&third, &h4, "b.bin finished", 30, |s| {
+            s.phase == Phase::Finished
+        })
+        .await;
+        assert!(
+            s.fetched <= (b.len() as u64) + 32 * 1024,
+            "fetched only b.bin's missing middle, not a.bin or c.bin: {s:?}"
+        );
+        assert_eq!(std::fs::read(out.join(&meta.files[ia].path)).unwrap(), a);
+        assert_eq!(std::fs::read(out.join(&meta.files[ib].path)).unwrap(), b);
+        assert_eq!(std::fs::read(out.join(&meta.files[ic].path)).unwrap(), c);
+        assert!(!authorized_storage::has_parts(&session, &h4, ib));
+
+        third.remove(&h4, false).await.unwrap();
+        assert!(!map_path.exists());
+        authorized_storage::remove_parts(&session, &h4).unwrap();
+        authorized_storage::forget(&session, &h4);
+        third.stop().await;
+        seeder.stop().await;
+    }
+
+    /// #2079: concurrency, invalidation, and missing-file fastresume safety around `release`
+    /// and `clear_piece_map`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn release_serializes_ops_and_rejects_corrupt_or_cleared_fastresume() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("seed").join("set");
+        std::fs::create_dir_all(&src).unwrap();
+        // 8 pieces of 16 KiB = 128 KiB so piece 2 is separate from piece 0 checked by take(1).
+        let a: Vec<u8> = (0..128 * 1024u32).map(|i| (i % 251) as u8).collect();
+        std::fs::write(src.join("a.bin"), &a).unwrap();
+        let torrent = make_torrent(&src).await;
+
+        let state = tmp.path().join("state");
+        let session = state.join("session");
+        let t = Torrents::start(offline(&state)).await.unwrap();
+        let hash = t
+            .add(&torrent, &src, None, Vec::new(), false)
+            .await
+            .unwrap();
+        wait_for(&t, &hash, "checked", 20, |s| s.phase == Phase::Finished).await;
+
+        // Concurrent release calls on the same hash serialize cleanly: one succeeds, one sees Unknown.
+        let (r1, r2) = tokio::join!(t.release(&hash), t.release(&hash));
+        assert!(
+            matches!(
+                (&r1, &r2),
+                (Ok(()), Err(TorrentError::Unknown)) | (Err(TorrentError::Unknown), Ok(()))
+            ),
+            "expected one Ok and one Unknown, got ({r1:?}, {r2:?})"
+        );
+        let map_path = piece_map_file(&session, &hash);
+        assert!(map_path.is_file());
+
+        // Concurrent release + add after re-adding: op_lock serializes both without losing .bitv.
+        t.add(&torrent, &src, None, Vec::new(), true).await.unwrap();
+        wait_for(&t, &hash, "paused", 20, |s| s.phase == Phase::Paused).await;
+        let (rel_res, add_res) = tokio::join!(
+            t.release(&hash),
+            t.add(&torrent, &src, None, Vec::new(), true)
+        );
+        assert!(rel_res.is_ok(), "release failed: {rel_res:?}");
+        // Depending on lock acquisition order, either add ran first (duplicate error) or after release (Ok).
+        if add_res.is_ok() {
+            wait_for(&t, &hash, "re-added paused", 20, |s| {
+                s.phase == Phase::Paused
+            })
+            .await;
+            t.release(&hash).await.unwrap();
+        }
+        assert!(map_path.is_file());
+
+        // Corrupt piece 2 on disk: clear_piece_map forces a full recheck that catches it.
+        let mut damaged = a.clone();
+        damaged[2 * 16 * 1024 + 10] ^= 0xff;
+        std::fs::write(src.join("a.bin"), &damaged).unwrap();
+        t.clear_piece_map(&hash).await;
+        assert!(!map_path.exists());
+        t.add(&torrent, &src, None, Vec::new(), true).await.unwrap();
+        let s = wait_for(&t, &hash, "rechecked damaged", 20, |s| {
+            s.phase == Phase::Paused
+        })
+        .await;
+        assert!(
+            s.done < a.len() as u64,
+            "damaged piece must be detected: {s:?}"
+        );
+
+        // Restore valid file, finish, release, then truncate on disk: validate_fastresume rejects
+        // stale .bitv instead of trusting missing data.
+        t.remove(&hash, false).await.unwrap();
+        std::fs::write(src.join("a.bin"), &a).unwrap();
+        t.add(&torrent, &src, None, Vec::new(), false)
+            .await
+            .unwrap();
+        wait_for(&t, &hash, "restored", 20, |s| s.phase == Phase::Finished).await;
+        t.release(&hash).await.unwrap();
+        assert!(map_path.is_file());
+        std::fs::write(src.join("a.bin"), b"").unwrap();
+        t.add(&torrent, &src, None, Vec::new(), true).await.unwrap();
+        let s = wait_for(&t, &hash, "truncated check", 20, |s| {
+            s.phase == Phase::Paused
+        })
+        .await;
+        assert_eq!(s.done, 0, "empty file must invalidate fastresume: {s:?}");
+
+        t.remove(&hash, false).await.unwrap();
+        t.stop().await;
     }
 }

@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "最も互換性あり"
   },
+  "video_choice_expired": {
+    "message": "この選択は期限切れです。もう一度品質を選択してください。"
+  },
   "popup_video_hide_fullscreen": {
     "message": "全画面表示時にダウンロード ボタンを非表示にする"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "サーバーに到達できません"
+  },
+  "video_subs": {
+    "message": "字幕"
+  },
+  "video_sub_none": {
+    "message": "なし"
   }
 }

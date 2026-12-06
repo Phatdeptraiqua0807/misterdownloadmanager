@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "በጣም ተኳሃኝ"
   },
+  "video_choice_expired": {
+    "message": "ይህ ምርጫ ጊዜው አልፎበታል። ጥራት እንደገና ይምረጡ።"
+  },
   "popup_video_hide_fullscreen": {
     "message": "የማውረጃ ቁልፉን በሙሉ ማያ ገጽ ላይ ደብቅ"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "አገልጋይ አልተደረሰበትም"
+  },
+  "video_subs": {
+    "message": "የግርጌ ጽሑፎች"
+  },
+  "video_sub_none": {
+    "message": "ምንም"
   }
 }

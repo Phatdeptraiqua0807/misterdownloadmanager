@@ -165,6 +165,8 @@ pub struct Scheduler {
     /// The files picked with Ctrl / Shift (their ids), and the row a Shift-click counts from.
     files_marked: std::collections::HashSet<u64>,
     files_anchor: Option<usize>,
+    /// The file where a drag started, so a row removed during a drag cannot move another file.
+    files_dragged: Option<u64>,
     /// Each queue's downloads as the app last had them ([`Scheduler::sync_items`]).
     base: std::collections::HashMap<String, Vec<u64>>,
     focus: Focus,
@@ -173,6 +175,10 @@ pub struct Scheduler {
     /// Delete's question, for this queue, while it is asked.
     deleting: Option<(usize, crate::dialogs::Confirm)>,
 }
+
+/// On a phone (phone.rs), how far the queue's page moves from its desktop place: left to the
+/// page's edge, and down under the queues' box.
+const PHONE_SHIFT: egui::Vec2 = egui::vec2(205.0, 140.0);
 
 /// How much lower everything under "Start download at" sits than in IDM's window: the room for
 /// "Wake the computer to run this queue" and its note (#142).
@@ -243,6 +249,7 @@ impl Scheduler {
             files_rows: Default::default(),
             files_marked: Default::default(),
             files_anchor: None,
+            files_dragged: None,
             focus: Focus::default(),
             naming: None,
             deleting: None,
@@ -330,12 +337,21 @@ impl Scheduler {
             .collect();
         let running = running.as_slice();
         let naming = self.naming.is_some() || self.deleting.is_some();
+        // A phone (phone.rs): the queues over the queue's page, not beside it.
+        let client = if crate::app::phone::active(ctx) {
+            [
+                651.0 - PHONE_SHIFT.x,
+                465.0 + DY + PHONE_SHIFT.y + crate::app::phone::phone_buttons_extra(ctx, 3),
+            ]
+        } else {
+            [651.0, 465.0 + DY]
+        };
         let outcome = window(
             ctx,
             "scheduler",
             // i18n: noun: the tool that starts and stops queues on time
             "Scheduler",
-            [651.0, 465.0 + DY],
+            client,
             false,
             LIGHT_BG(),
             |ui, o| self.body(ui, o, icons, items, running, wake_error, actions, naming),
@@ -385,6 +401,7 @@ impl Scheduler {
         modal: bool,
     ) -> Outcome<()> {
         let p = ui.painter().clone();
+        let phone = crate::app::phone::active(ui.ctx());
 
         // ---- left pane ----------------------------------------------------------------
         let clock = r(o, 11.0, 7.0, 32.0, 32.0);
@@ -397,7 +414,12 @@ impl Scheduler {
             crate::i18n::t("Queues"),
             LIGHT_TEXT(),
         );
-        let tree = r(o, 11.0, 44.0, 173.0, 379.0 + DY);
+        // On a phone, a short box across the top, its buttons beside it.
+        let tree = if phone {
+            r(o, 11.0, 44.0, 300.0, PHONE_SHIFT.y - 54.0)
+        } else {
+            r(o, 11.0, 44.0, 173.0, 379.0 + DY)
+        };
         let delete_key = self.tree(ui, icons, tree);
         // The bottom row (the queue's buttons under the tree, the window's beside it), each as
         // wide as its label in this language (#192): a longer one moves its neighbours along.
@@ -416,18 +438,23 @@ impl Scheduler {
             21.0,
             200.0,
         );
-        let new_queue = winui::button_light(
-            ui,
-            r(o, row[0].0, 432.0 + DY, row[0].1, 21.0),
-            "&New queue",
-            ButtonKind::Normal,
-            false,
-        )
-        .clicked();
+        let (new_at, delete_at) = if phone {
+            (
+                r(o, 320.0, 44.0, 110.0, 21.0),
+                r(o, 320.0, 72.0, 110.0, 21.0),
+            )
+        } else {
+            (
+                r(o, row[0].0, 432.0 + DY, row[0].1, 21.0),
+                r(o, row[1].0, 432.0 + DY, row[1].1, 21.0),
+            )
+        };
+        let new_queue =
+            winui::button_light(ui, new_at, "&New queue", ButtonKind::Normal, false).clicked();
         let deletable = self.selected >= 2 && self.selected < self.queues.len();
         let delete = winui::button_light(
             ui,
-            r(o, row[1].0, 432.0 + DY, row[1].1, 21.0),
+            delete_at,
             // i18n: verb: delete the queue
             "&Delete",
             if deletable {
@@ -446,9 +473,17 @@ impl Scheduler {
         } else {
             442.0 + DY
         };
-        winui::etched_v(&p, o.x + 197.0, o.y + 11.0, line_h);
+        if !phone {
+            winui::etched_v(&p, o.x + 197.0, o.y + 11.0, line_h);
+        }
 
         // ---- right pane ---------------------------------------------------------------
+        // On a phone, under the queues, from the page's leading edge.
+        let o = if phone {
+            o - vec2(PHONE_SHIFT.x, -PHONE_SHIFT.y)
+        } else {
+            o
+        };
         let on_queue = self.selected < self.queues.len();
         if on_queue {
             // A built-in queue's name is in the catalog; the user's own stay as typed.
@@ -502,20 +537,30 @@ impl Scheduler {
                 ButtonKind::Disabled
             }
         };
-        let btn = |ui: &mut Ui, (x, w): (f32, f32), label: &str, k: ButtonKind| {
-            winui::button_light(ui, r(o, x, 432.0 + DY, w, 21.0), label, k, false).clicked()
+        // A phone: the window's five buttons big across the page, two by two.
+        let big = phone.then(|| {
+            // From the page's edge: `o` here is the queue's page's, moved left by the shift.
+            let page = o + vec2(PHONE_SHIFT.x, 0.0);
+            crate::app::phone::button_rects(page, 432.0 + DY, 651.0 - PHONE_SHIFT.x, 5, false).0
+        });
+        let btn = |ui: &mut Ui, k: usize, label: &str, kind: ButtonKind| {
+            let at = match &big {
+                Some(b) => b[k - 2],
+                None => r(o, row[k].0, 432.0 + DY, row[k].1, 21.0),
+            };
+            winui::button_light(ui, at, label, kind, false).clicked()
         };
         // i18n: verb: start the queue now
         let start = btn(
             ui,
-            row[2],
+            2,
             crate::i18n::mark("&Start now"),
             kind(on_queue && !is_running),
         );
         // i18n: verb: stop the queue
-        let stop = btn(ui, row[3], crate::i18n::mark("S&top"), kind(is_running));
+        let stop = btn(ui, 3, crate::i18n::mark("S&top"), kind(is_running));
         // i18n: noun: button that opens the help
-        if btn(ui, row[4], crate::i18n::mark("&Help"), ButtonKind::Normal) {
+        if btn(ui, 4, crate::i18n::mark("&Help"), ButtonKind::Normal) {
             crate::help::open_page("queues-and-scheduler.md#the-scheduler-window");
         }
         let dirty = {
@@ -523,9 +568,9 @@ impl Scheduler {
             (&q, &l) != (&self.applied.0, &self.applied.1)
         };
         // i18n: verb: save the changes
-        let apply = btn(ui, row[5], crate::i18n::mark("&Apply"), kind(dirty));
+        let apply = btn(ui, 5, crate::i18n::mark("&Apply"), kind(dirty));
         // i18n: verb: close the window
-        let close = btn(ui, row[6], crate::i18n::mark("&Close"), ButtonKind::Normal);
+        let close = btn(ui, 6, crate::i18n::mark("&Close"), ButtonKind::Normal);
 
         if modal {
             return Outcome::Open;
@@ -1124,16 +1169,20 @@ impl Scheduler {
         if self.files_rows.selected.is_none() {
             self.files_marked.clear();
         }
-        self.files_marked
-            .retain(|id| rows.iter().any(|i| i.id == *id));
+        self.files_marked = rows
+            .iter()
+            .map(|item| item.id)
+            .filter(|id| self.files_marked.contains(id))
+            .collect();
         if self.files_marked.is_empty()
             && let Some(s) = self.files_rows.selected.filter(|s| *s < rows.len())
         {
             self.files_marked.insert(rows[s].id);
         }
-        let marked = self.files_marked.clone();
+        let marked = &self.files_marked;
         // Named for screen readers (#102), as its tab reads.
         self.files_rows.name = crate::i18n::t("Files in the queue");
+        self.files_rows.reorderable = true;
         let ev = winui::row_list(
             ui,
             "sched-files",
@@ -1221,6 +1270,15 @@ impl Scheduler {
         }
         // Ctrl-click adds or drops a file, Shift-click picks a run, Ctrl+A picks them all.
         let mods = crate::list::click_modifiers(ui);
+        if let Some(i) = ev.drag_started {
+            let id = rows[i].id;
+            self.files_dragged = Some(id);
+            if !self.files_marked.contains(&id) {
+                self.files_marked = [id].into();
+                self.files_anchor = Some(i);
+            }
+            self.files_rows.selected = Some(i);
+        }
         if let Some(i) = ev.clicked.or(ev.picked.filter(|_| ev.context.is_none())) {
             let id = rows[i].id;
             if mods.shift {
@@ -1252,6 +1310,12 @@ impl Scheduler {
             .map(|r| self.files_marked.contains(&r.id))
             .collect();
         let n = rows.len();
+        let mut reorder = ev.dropped_before.and_then(|slot| {
+            let id = self.files_dragged.take()?;
+            self.files_marked
+                .contains(&id)
+                .then(|| drop_marked(&marks, slot))
+        });
         // A marked file can move while the one next to it (that way) isn't marked.
         let can_up = (1..n).any(|j| marks[j] && !marks[j - 1]);
         let can_down = (0..n.saturating_sub(1)).any(|j| marks[j] && !marks[j + 1]);
@@ -1297,33 +1361,29 @@ impl Scheduler {
             if !(clicked && enabled) {
                 continue;
             }
-            let q = &mut self.queues[self.selected];
-            // Positions in `rows` map to the queue's ids in order (missing items are skipped).
-            let pos: Vec<usize> = rows
-                .iter()
-                .filter_map(|r| q.items.iter().position(|x| *x == r.id))
-                .collect();
-            if pos.len() != n {
-                continue;
+            if icon == "cross" {
+                self.queues[self.selected]
+                    .items
+                    .retain(|x| !self.files_marked.contains(x));
+                self.files_marked.clear();
+                self.files_rows.selected = None;
+                self.files_anchor = None;
+            } else {
+                reorder = Some(move_marked(&marks, icon == "arrow_up"));
             }
-            match icon {
-                "arrow_down" | "arrow_up" => {
-                    let moved = move_marked(&marks, icon == "arrow_up");
-                    for (p, j) in pos.iter().zip(&moved) {
-                        q.items[*p] = rows[*j].id;
-                    }
-                    // The focused row and the Shift anchor follow their files.
-                    let at = |r: Option<usize>| r.and_then(|r| moved.iter().position(|j| *j == r));
-                    self.files_rows.selected = at(self.files_rows.selected);
-                    self.files_anchor = at(self.files_anchor);
-                }
-                _ => {
-                    q.items.retain(|x| !self.files_marked.contains(x));
-                    self.files_marked.clear();
-                    self.files_rows.selected = None;
-                    self.files_anchor = None;
-                }
+        }
+        if let Some(order) = reorder {
+            // Rewrite only the visible files' places: a missing item keeps its queue position.
+            let places = self.queues[self.selected]
+                .items
+                .iter_mut()
+                .filter(|id| by_id.contains_key(*id));
+            for (place, &index) in places.zip(&order) {
+                *place = rows[index].id;
             }
+            let at = |r: Option<usize>| r.and_then(|r| order.iter().position(|j| *j == r));
+            self.files_rows.selected = at(self.files_rows.selected);
+            self.files_anchor = at(self.files_anchor);
         }
     }
 
@@ -1851,7 +1911,7 @@ const WEEKDAYS: [&str; 7] = [
     crate::i18n::mark("Friday"),
     crate::i18n::mark("Saturday"),
 ];
-const MONTHS: [&str; 12] = [
+pub(crate) const MONTHS: [&str; 12] = [
     crate::i18n::mark("January"),
     crate::i18n::mark("February"),
     crate::i18n::mark("March"),
@@ -1867,7 +1927,7 @@ const MONTHS: [&str; 12] = [
     crate::i18n::mark("December"),
 ];
 /// The calendar's column heads, Sunday first.
-const SHORT_DAYS: [&str; 7] = [
+pub(crate) const SHORT_DAYS: [&str; 7] = [
     // i18n: Sunday, as short as a calendar's column head (two letters in English)
     crate::i18n::mark("Su"),
     // i18n: Monday, as short as a calendar's column head (two letters in English)
@@ -2287,8 +2347,6 @@ fn calendar(ui: &mut Ui, key: egui::Id, under: Rect, date: NaiveDate) -> (Option
     (picked, over)
 }
 
-/// A queue's downloads after a three-way merge: the draft's order, less what left the list
-/// since `base`, plus what was added to the queue since (at the end).
 /// The rows' new order after the marked ones each move one place up (or down): a marked row
 /// steps past the unmarked one next to it, and a block of marked rows moves as one.
 fn move_marked(marks: &[bool], up: bool) -> Vec<usize> {
@@ -2311,6 +2369,18 @@ fn move_marked(marks: &[bool], up: bool) -> Vec<usize> {
     order
 }
 
+/// Drop the marked rows together before the original row at `slot`, in their original order.
+fn drop_marked(marks: &[bool], slot: usize) -> Vec<usize> {
+    let slot = slot.min(marks.len());
+    (0..slot)
+        .filter(|&i| !marks[i])
+        .chain((0..marks.len()).filter(|&i| marks[i]))
+        .chain((slot..marks.len()).filter(|&i| !marks[i]))
+        .collect()
+}
+
+/// A queue's downloads after a three-way merge: the draft's order, less what left the list
+/// since `base`, plus what was added to the queue since (at the end).
 fn merge_items(base: &[u64], draft: &[u64], live: &[u64]) -> Vec<u64> {
     let mut out: Vec<u64> = draft
         .iter()
@@ -2334,6 +2404,74 @@ mod tests {
         let m = [true, false, true, true, false];
         assert_eq!(move_marked(&m, true), vec![0, 2, 3, 1, 4]);
         assert_eq!(move_marked(&m, false), vec![1, 0, 4, 2, 3]);
+    }
+
+    #[test]
+    fn dragging_preserves_the_order_of_selected_files_and_the_rest_of_the_queue() {
+        let marks = [false, true, false, true, false];
+        assert_eq!(drop_marked(&marks, 0), [1, 3, 0, 2, 4]);
+        assert_eq!(drop_marked(&marks, 3), [0, 2, 1, 3, 4]);
+        assert_eq!(drop_marked(&marks, 5), [0, 2, 4, 1, 3]);
+        assert_eq!(drop_marked(&[false, true, true, false], 2), [0, 1, 2, 3]);
+        assert_eq!(drop_marked(&[false; 3], 1), [0, 1, 2]);
+    }
+
+    #[test]
+    fn dragging_a_selection_in_the_files_tab_applies_the_group_in_order() {
+        use egui::{Event, Modifiers, PointerButton, RawInput};
+        let ctx = egui::Context::default();
+        let mut queue = Queue::new("test", false);
+        queue.items = vec![1, 2, 3, 4];
+        let items: Vec<_> = queue
+            .items
+            .iter()
+            .map(|&id| {
+                let name = format!("{id}.zip");
+                Item::new(
+                    id,
+                    url::Url::parse(&format!("http://127.0.0.1:9/{name}")).unwrap(),
+                    name.into(),
+                    crate::model::Category::General,
+                )
+            })
+            .collect();
+        let mut s = Scheduler::new(&[queue], &Settings::default());
+        s.show_queue(0, true);
+        s.files_marked = [2, 4].into();
+        s.files_rows.selected = Some(1);
+        s.files_anchor = Some(3);
+        let mut icons = ShellIcons;
+        let mut frame = |events| {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(700.0, 550.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| s.files_page(ui, Pos2::ZERO, &mut icons, &items),
+            );
+            output.textures_delta.clear();
+        };
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        // Drag the second row, already selected together with the fourth, above the first.
+        let start = pos2(330.0, 134.0);
+        let end = pos2(330.0, 112.0);
+        frame(vec![]);
+        frame(vec![Event::PointerMoved(start), button(start, true)]);
+        frame(vec![Event::PointerMoved(end)]);
+        frame(vec![button(end, false)]);
+        assert_eq!(s.files_rows.selected, Some(0));
+        assert_eq!(s.files_anchor, Some(1));
+        let mut actions = Vec::new();
+        s.apply(&mut actions);
+        assert!(
+            matches!(actions.as_slice(), [Action::Apply { queues, .. }] if queues[0].items == [2, 4, 1, 3])
+        );
     }
 
     #[test]

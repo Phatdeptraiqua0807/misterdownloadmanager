@@ -21,6 +21,7 @@ mod server;
 pub mod socks;
 mod streams;
 pub mod tree;
+pub mod wetransfer;
 pub mod zip;
 
 pub use faults::Faults;

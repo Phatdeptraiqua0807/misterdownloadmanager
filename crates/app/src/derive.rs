@@ -8,7 +8,7 @@
 
 use egui::Color32;
 
-use crate::palette::{Palette, Segments};
+use crate::palette::{CLASSIC, Palette, Segments};
 
 /// The colours a derived palette starts from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -168,6 +168,25 @@ pub fn ink_on(bg: Color32) -> Color32 {
 
 // ---- the palette -----------------------------------------------------------------------------
 
+/// `bg` moved along OKLab toward `text` until `muted` reaches readable WCAG AA contrast
+/// (~4.65:1 against `bg`, and >= 4.5:1 against `surface` when `text` itself reaches it)
+/// without collapsing near `text` on high-contrast light/dark pairs (#2603).
+fn muted_color(text: Color32, bg: Color32, surface: Color32) -> Color32 {
+    let check_surface = contrast(text, surface) >= 4.5;
+    let ok =
+        |c: Color32| contrast(c, bg) >= 4.65 && (!check_surface || contrast(c, surface) >= 4.5);
+    let (mut lo, mut hi) = (0.0_f32, 1.0_f32);
+    for _ in 0..24 {
+        let mid = 0.5 * (lo + hi);
+        if ok(mix(bg, text, mid)) {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    readable(mix(bg, text, hi), bg, 4.5)
+}
+
 /// Every role from the seeds.
 pub fn derive(s: &Seeds) -> Palette {
     let dark = luminance(s.background) < 0.18;
@@ -183,7 +202,7 @@ pub fn derive(s: &Seeds) -> Palette {
     let accent_hot = shade(accent, -step * 0.6);
     let accent_pressed = shade(accent, -step * 1.2);
     let disabled = readable(mix(text, bg, 0.55), bg, 2.5);
-    let muted = readable(mix(text, bg, 0.3), bg, 4.5);
+    let muted = muted_color(text, bg, surface);
     let border = toward(surface, if dark { 0.16 } else { 0.14 });
     let edge = readable(toward(surface, 0.4), surface, 3.0);
     let button = if dark {
@@ -207,12 +226,16 @@ pub fn derive(s: &Seeds) -> Palette {
     }
     let scroll_track = mix(bg, surface, 0.5);
     let thumb = readable(toward(scroll_track, 0.45), scroll_track, 3.0);
+    // A file type's colour on the phone's tiles: the classic hue, readable on this surface.
+    let kind = |c: Color32| readable(c, mix(surface, bg, 0.5), 4.5);
     Palette {
         dark,
         focus_line_straight: false,
         access_keys_always: false,
         tree_chevrons: dark,
         segments,
+        // The phone's bar: the same rows (they were made from this surface already).
+        phone_segments: segments,
         window: bg,
         text,
         text_disabled: disabled,
@@ -371,6 +394,21 @@ pub fn derive(s: &Seeds) -> Palette {
         caption_close_inactive: Color32::TRANSPARENT,
         caption_glyph_inactive: Color32::TRANSPARENT,
         caption_edge_inactive: Color32::TRANSPARENT,
+        // MDM's green stays MDM's whatever the theme: its go actions read as the same button.
+        go: CLASSIC.light.go,
+        go_edge: CLASSIC.light.go_edge,
+        go_ink: CLASSIC.light.go_ink,
+        // The phone's older parts from the same seeds (its colours are phonekit.rs `Tones`, MDM's
+        // own whatever the theme).
+        phone_button: button,
+        phone_button_border: toward(button, 0.16),
+        phone_button_bottom: toward(button, 0.24),
+        phone_kind_video: kind(CLASSIC.light.phone_kind_video),
+        phone_kind_program: kind(CLASSIC.light.phone_kind_program),
+        phone_kind_torrent: kind(CLASSIC.light.phone_kind_torrent),
+        phone_kind_compressed: kind(CLASSIC.light.phone_kind_compressed),
+        phone_kind_music: kind(CLASSIC.light.phone_kind_music),
+        phone_kind_document: kind(CLASSIC.light.phone_kind_document),
         drop_edge: toward(bg, 0.4),
         egui_panel: bg,
         egui_window: surface,
@@ -410,6 +448,7 @@ pub fn strengthen(p: &mut Palette) {
         &mut p.toolbar_line,
         &mut p.menubar_line,
         &mut p.egui_window_border,
+        &mut p.phone_button_border,
     ] {
         *c = edge;
     }
@@ -428,6 +467,7 @@ pub fn strengthen(p: &mut Palette) {
     p.button_bottom = p.accent;
     p.button_default_border = p.accent;
     p.muted = readable(p.muted, p.window, 7.0);
+    p.phone_button_bottom = p.accent;
     p.chevron = p.text;
     p.combo_chevron = p.text;
     p.sort_arrow = p.text;
@@ -480,5 +520,45 @@ mod tests {
         let bg = Color32::from_gray(0x30);
         let c = readable(Color32::from_gray(0x50), bg, 4.5);
         assert!(contrast(c, bg) >= 4.5);
+    }
+
+    #[test]
+    fn derived_muted_stays_near_aa_contrast() {
+        let light = derive(&Seeds {
+            background: Color32::from_gray(0xf0),
+            surface: Color32::WHITE,
+            header: Color32::WHITE,
+            text: Color32::BLACK,
+            accent: Color32::from_rgb(0x26, 0x72, 0xec),
+            selection: None,
+            error: Color32::from_rgb(0xc4, 0x2b, 0x1c),
+            warning: Color32::from_rgb(0x9d, 0x5d, 0x00),
+            success: Color32::from_rgb(0x10, 0x7c, 0x10),
+        });
+        let r_bg = contrast(light.muted, light.window);
+        let r_list = contrast(light.muted, light.list);
+        assert!((4.5..=5.0).contains(&r_bg), "light window {r_bg:.2}");
+        assert!(r_list >= 4.5, "light list {r_list:.2}");
+        assert!(contrast(light.text, light.list) - r_list >= 10.0);
+
+        let dark = derive(&Seeds {
+            background: Color32::from_gray(0x1f),
+            surface: Color32::from_gray(0x2b),
+            header: Color32::from_gray(0x1f),
+            text: Color32::WHITE,
+            accent: Color32::from_rgb(0x1b, 0xa1, 0xe2),
+            selection: None,
+            error: Color32::from_rgb(0xff, 0x99, 0xa4),
+            warning: Color32::from_rgb(0xfc, 0xe1, 0x00),
+            success: Color32::from_rgb(0x6c, 0xcb, 0x5f),
+        });
+        let r_dark_bg = contrast(dark.muted, dark.window);
+        let r_dark_list = contrast(dark.muted, dark.list);
+        assert!(
+            (4.5..=5.5).contains(&r_dark_bg),
+            "dark window {r_dark_bg:.2}"
+        );
+        assert!(r_dark_list >= 4.5, "dark list {r_dark_list:.2}");
+        assert!(contrast(dark.text, dark.list) - r_dark_list >= 5.0);
     }
 }

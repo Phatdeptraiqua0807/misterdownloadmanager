@@ -19,11 +19,11 @@ const LIST: [f32; 4] = [12.0, 34.0, 356.0, 368.0];
 const LIST_TOP: f32 = 28.0;
 const ROW: f32 = 26.0;
 
-/// One row: `None` is "Windows' language" (follow Windows), else a language's code.
+/// One row: `None` is "System default" (follow the system's language), else a language's code.
 type Entry = Option<&'static str>;
 
 pub struct Picker {
-    /// The first start: no "Windows' language" row (Windows' own is preselected instead).
+    /// The first start: no "System default" row (the system's own is preselected instead).
     first: bool,
     filter: String,
     selected: Entry,
@@ -57,7 +57,7 @@ impl Picker {
         }
     }
 
-    /// The rows the filter lets through: Windows' language (not on the first start), then
+    /// The rows the filter lets through: the system's language (not on the first start), then
     /// every offered language by English name.
     fn rows(&self) -> Vec<Entry> {
         let needle = self.filter.trim().to_lowercase();
@@ -151,7 +151,7 @@ impl Picker {
         )
     }
 
-    /// The language selected now: `None` is "Windows' language".
+    /// The language selected now: `None` is "System default".
     pub fn selected(&self) -> Entry {
         self.selected
     }
@@ -177,8 +177,12 @@ impl Picker {
         if search.changed() {
             self.keys_moved = false;
         }
+        // The filter has the keys from the start; not on a phone, where its keyboard would
+        // cover half the list (a tap on the box brings it).
         if !self.focus_asked {
-            search.request_focus();
+            if !crate::app::phone::active(ui.ctx()) {
+                search.request_focus();
+            }
             self.focus_asked = true;
         }
 
@@ -514,13 +518,15 @@ fn row_names(entry: Entry) -> (String, String) {
     match (entry, info) {
         (None, Some(i)) => (
             crate::i18n::fmt(
-                crate::i18n::t("Windows' language ({language})"),
+                // i18n: the language list's first row: follow the system's language (Windows', macOS', Linux's or Android's), named after it
+                crate::i18n::t("System default ({language})"),
                 &[("language", i.native)],
             ),
             String::new(),
         ),
         (None, None) => (
-            crate::i18n::t("Windows' language").to_owned(),
+            // i18n: the language list's first row: follow the system's language, whichever system it is
+            crate::i18n::t("System default").to_owned(),
             String::new(),
         ),
         (Some(_), Some(i)) => (

@@ -2,11 +2,13 @@
 //! ratio) without the internet: it downloads a .torrent from peers on the local network only
 //! (Local Service Discovery; no DHT, no UPnP, no trackers), printing what arrived each second.
 //!
-//!   cargo run -p mdm-torrent --example leech -- <file.torrent> <out folder> [seconds] [peer]
+//!   cargo run -p mdm-torrent --example leech -- <file.torrent> <out folder> [seconds] [peer] [KB/s]
 //!
 //! Stops when done or after `seconds` (default 60); its own state stays in `<out>/.leech`.
-//! `peer` (e.g. 127.0.0.1:51413): dial that peer too. On loopback the firewall stays out of the
-//! way (LSD names the computer's network address, which a firewall may filter).
+//! `peer` (e.g. 127.0.0.1:51413): dial that peer, and only it: Local Service Discovery stays off,
+//! so nothing listens or sends beyond loopback (LSD names the computer's network address, which
+//! a firewall may filter or ask about). `KB/s`: download at most that fast, a slower line than
+//! loopback, to watch what the app's upload limits let through (#2577's automatic cap).
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -17,7 +19,7 @@ use mdm_torrent::{Config, Phase, Torrents};
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (Some(file), Some(out)) = (args.first(), args.get(1)) else {
-        eprintln!("usage: leech <file.torrent> <out folder> [seconds]");
+        eprintln!("usage: leech <file.torrent> <out folder> [seconds] [peer] [KB/s]");
         std::process::exit(2);
     };
     let secs: u64 = args.get(2).and_then(|a| a.parse().ok()).unwrap_or(60);
@@ -26,6 +28,10 @@ async fn main() {
         .and_then(|a| a.parse().ok())
         .into_iter()
         .collect();
+    let rate: Option<u64> = args
+        .get(4)
+        .and_then(|a| a.parse::<u64>().ok())
+        .map(|kb| kb << 10);
     let out = PathBuf::from(out);
     let torrent = std::fs::read(file).expect("the .torrent file");
     // It only dials out (to the peers LSD names), so it doesn't listen: no incoming
@@ -36,12 +42,13 @@ async fn main() {
         listen_ip: Some(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
         upnp: false,
         dht: false,
-        lsd: true,
+        lsd: peers.is_empty(),
         require_authorization: false,
         ..Config::new(out.join(".leech"))
     })
     .await
     .expect("session started");
+    t.set_download_limit(rate);
     let hash = t
         .add(&torrent, &out, None, peers, false)
         .await

@@ -133,7 +133,7 @@ impl RssWindow {
         text(
             &p,
             o.x + 22.0,
-            o.y + 57.0,
+            o.y + 56.0,
             // i18n: RSS feeds window: label before the box where a feed's web address is typed
             crate::i18n::t("Feed address:"),
             winui::TEXT(),
@@ -433,7 +433,7 @@ impl RssWindow {
         // How often feeds are fetched.
         // i18n: RSS feeds window, at the bottom: "Check feeds every [30] minutes"
         let every = crate::i18n::t("Check feeds every");
-        text(&p, o.x + 22.0, o.y + 482.0, every, winui::TEXT());
+        text(&p, o.x + 22.0, o.y + 481.0, every, winui::TEXT());
         let x = 22.0 + winui::text_width(&p, every).ceil() + 6.0;
         winui::edit_right(ui, r(o, x, 467.0, 44.0, 22.0), &mut self.minutes, true);
         self.minutes.retain(|c| c.is_ascii_digit());
@@ -684,7 +684,7 @@ impl RssWindow {
             winui::text(
                 &p,
                 o.x + 386.0,
-                o.y + 263.0,
+                o.y + 262.0,
                 // i18n: RSS feeds window, Download rules: shown in the empty Save to box
                 crate::i18n::t("(the Torrents category's folder)"),
                 winui::MUTED(),

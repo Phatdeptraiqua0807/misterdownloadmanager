@@ -1,13 +1,15 @@
 //! The helpers on Android. Android 10 and later run no program from a file the app wrote itself, only
 //! those its APK installs (`nativeLibraryDir`), so the programs ship in the APK as `lib*.so`
-//! files (the Android app's build takes them from youtubedl-android, GPL-3.0):
+//! files:
 //!
-//! - `libpython.so`, Python 3.12, with its standard library and libraries in `libpython.zip.so`;
-//! - `libffmpeg.so` and `libffprobe.so`, their libraries in `libffmpeg.zip.so`;
-//! - `libqjs.so`, QuickJS, the JavaScript runtime YouTube's pages need (#852).
+//! - `libpython.so`, Python 3.12, with its standard library and libraries in `libpython.zip.so`
+//!   (from youtubedl-android, GPL-3.0);
+//! - `libqjs.so`, QuickJS, the JavaScript runtime YouTube's pages need (#852; youtubedl-android's);
+//! - `libffmpeg.so` and `libffprobe.so`, MDM's own ffmpeg (tools/ffmpeg/build.sh, #2349), with
+//!   its libraries (`libavcodec.so`...) beside them, installed by the system as they are.
 //!
-//! The zips are unpacked once per APK into `<data>/helpers` (libraries are loaded from there; only
-//! running a program from there is refused). yt-dlp itself is a Python zipapp, data rather than a
+//! Python's zip is unpacked once per APK into `<data>/helpers` (libraries are loaded from there;
+//! only running a program from there is refused). yt-dlp itself is a Python zipapp, data rather than a
 //! program: MDM installs and updates it as on Linux, checked against yt-dlp's signature, and runs
 //! it with the bundled Python ([`command`]). `<data>/helpers/bin` holds `ffmpeg`, `ffprobe` and
 //! `qjs`: links to the APK's programs under the names yt-dlp looks for.
@@ -48,12 +50,13 @@ impl Helpers {
     pub fn qjs(&self) -> PathBuf {
         self.bin().join("qjs")
     }
+    /// 7-Zip (`7zz`) as the APK carries it, run from the native-library folder.
+    pub fn seven_zip(&self) -> PathBuf {
+        self.lib.join("lib7zz.so")
+    }
+    /// Python's libraries, then the APK's own (ffmpeg's among them).
     fn library_path(&self) -> String {
-        let mut dirs = vec![
-            self.python_home().join("lib"),
-            self.root.join("ffmpeg/usr/lib"),
-            self.lib.clone(),
-        ];
+        let mut dirs = vec![self.python_home().join("lib"), self.lib.clone()];
         if let Some(old) = std::env::var_os("LD_LIBRARY_PATH") {
             dirs.extend(std::env::split_paths(&old));
         }
@@ -64,7 +67,7 @@ impl Helpers {
 }
 
 /// Unpack the helpers (a thread of its own: tens of megabytes the first time after an install
-/// or an update). `lib` is `nativeLibraryDir`, `data` the app's data folder, `cache` its cache.
+/// or an update: Python's). `lib` is `nativeLibraryDir`, `data` the app's data folder, `cache` its cache.
 /// [`helpers`] waits for it.
 pub fn start(lib: &Path, data: &Path, cache: &Path) {
     let (lib, root, cache) = (lib.to_owned(), data.join("helpers"), cache.to_owned());
@@ -108,6 +111,45 @@ pub fn helpers() -> Option<&'static Helpers> {
     Some(HELPERS.wait())
 }
 
+/// The yt-dlp the APK carries (`libytdlp.zip.so`, the Google Play edition's: a Python zipapp
+/// fixed at build time, updated only with the app), when it carries one. Installed read-only by
+/// the system with the APK's libraries, and run with the bundled Python ([`command`]).
+pub fn bundled_ytdlp() -> Option<PathBuf> {
+    Some(helpers()?.lib.join("libytdlp.zip.so")).filter(|p| p.is_file())
+}
+
+/// The version of the yt-dlp the APK carries ([`bundled_ytdlp`]), read from the zipapp's own
+/// `yt_dlp/version.py` (`__version__ = '2026.11.23'`) without running it; read once.
+pub fn bundled_ytdlp_version() -> Option<String> {
+    static VERSION: OnceLock<Option<String>> = OnceLock::new();
+    VERSION
+        .get_or_init(|| {
+            let file = std::fs::File::open(bundled_ytdlp()?).ok()?;
+            let mut zip = zip::ZipArchive::new(file).ok()?;
+            let mut entry = zip.by_name("yt_dlp/version.py").ok()?;
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut entry, &mut text).ok()?;
+            version_of(&text)
+        })
+        .clone()
+}
+
+/// `__version__ = '...'` in yt-dlp's version.py.
+fn version_of(text: &str) -> Option<String> {
+    text.lines()
+        .find_map(|l| l.trim().strip_prefix("__version__"))
+        .and_then(|rest| rest.split(['\'', '"']).nth(1))
+        .map(str::to_owned)
+        .filter(|v| !v.is_empty())
+}
+
+/// The APK's 7-Zip, for 7z and RAR archives (crates/extract's search of the PATH can't find it:
+/// the PATH with the helpers' `bin` is only the helpers'). None before the helpers are started,
+/// or in an APK built without it.
+pub fn seven_zip() -> Option<PathBuf> {
+    Some(helpers()?.seven_zip()).filter(|p| p.is_file())
+}
+
 static STARTED: OnceLock<()> = OnceLock::new();
 
 /// [`start`], remembered so [`helpers`] knows to wait.
@@ -117,21 +159,20 @@ pub fn init(lib: &Path, data: &Path, cache: &Path) {
     }
 }
 
-/// The stamp of what is unpacked: the zips' sizes and dates, so an updated APK unpacks again.
+/// Python's zip in the APK.
+const PYTHON_ZIP: &str = "libpython.zip.so";
+
+/// The stamp of what is unpacked: the zip's size and date, so an updated APK unpacks again. (An
+/// APK from before MDM's own ffmpeg also unpacked `libffmpeg.zip.so`: its stamp named both, so
+/// such an install unpacks again, without that one, and its old folder goes.)
 fn stamp(lib: &Path) -> String {
-    ["libpython.zip.so", "libffmpeg.zip.so"]
-        .iter()
-        .map(|n| {
-            let m = std::fs::metadata(lib.join(n)).ok();
-            let len = m.as_ref().map_or(0, std::fs::Metadata::len);
-            let at = m
-                .and_then(|m| m.modified().ok())
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map_or(0, |d| d.as_secs());
-            format!("{n}:{len}:{at}")
-        })
-        .collect::<Vec<_>>()
-        .join(";")
+    let m = std::fs::metadata(lib.join(PYTHON_ZIP)).ok();
+    let len = m.as_ref().map_or(0, std::fs::Metadata::len);
+    let at = m
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs());
+    format!("{PYTHON_ZIP}:{len}:{at}")
 }
 
 fn unpack(lib: &Path, root: &Path) -> Result<(), String> {
@@ -142,19 +183,18 @@ fn unpack(lib: &Path, root: &Path) -> Result<(), String> {
     if !fresh {
         let _ = std::fs::remove_dir_all(root);
         std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
-        for (zip, into) in [
-            ("libpython.zip.so", "python"),
-            ("libffmpeg.zip.so", "ffmpeg"),
-        ] {
-            let path = lib.join(zip);
-            if !path.is_file() {
-                continue;
-            }
-            let file = std::fs::File::open(&path).map_err(|e| format!("{zip}: {e}"))?;
-            let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("{zip}: {e}"))?;
-            archive
-                .extract(root.join(into))
-                .map_err(|e| format!("{zip}: {e}"))?;
+        let path = lib.join(PYTHON_ZIP);
+        if path.is_file() {
+            let into = root.join("python");
+            let failed = |e: &dyn std::fmt::Display| format!("{PYTHON_ZIP}: {e}");
+            let file = std::fs::File::open(&path).map_err(|e| failed(&e))?;
+            let mut archive = zip::ZipArchive::new(file).map_err(|e| failed(&e))?;
+            archive.extract(&into).map_err(|e| failed(&e))?;
+            // Read-only once unpacked: Python loads its extension modules (.so) from here, and
+            // Android wants every native library an app loads from its own files read-only
+            // (its dynamic code loading rule). Nothing writes them again but a new unpack,
+            // which removes the folder first (a read-only file in a writable folder goes).
+            read_only(&into).map_err(|e| failed(&e))?;
         }
         std::fs::write(&stamp_file, &want).map_err(|e| e.to_string())?;
     }
@@ -167,7 +207,7 @@ fn unpack(lib: &Path, root: &Path) -> Result<(), String> {
         ("ffprobe", "libffprobe.so"),
         ("qjs", "libqjs.so"),
         ("python", "libpython.so"),
-        // 7-Zip for 7z and RAR (crates/extract finds `7zz` on the PATH, which android.rs sets).
+        // 7-Zip for 7z and RAR (the app finds it with `seven_zip`; here for the helpers).
         ("7zz", "lib7zz.so"),
     ] {
         let link = bin.join(name);
@@ -179,11 +219,27 @@ fn unpack(lib: &Path, root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Every file under `dir` made read-only (r--r--r--); the folders stay as they are.
+fn read_only(dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            read_only(&entry.path())?;
+        } else if kind.is_file() {
+            std::fs::set_permissions(entry.path(), std::fs::Permissions::from_mode(0o444))?;
+        }
+    }
+    Ok(())
+}
+
 /// Whether `exe` is a program the system runs itself (the APK's, or a link to one), rather than
 /// a Python program (a zipapp, a script) the bundled Python runs.
 fn native(h: &Helpers, exe: &Path) -> bool {
     let real = std::fs::canonicalize(exe).unwrap_or_else(|_| exe.to_owned());
-    real.starts_with(&h.lib)
+    // The APK's programs; not its yt-dlp, a Python zipapp the APK carries as a library's file.
+    (real.starts_with(&h.lib) && elf(&real))
         || real.starts_with("/system")
         || (!real.starts_with(&h.root) && elf(&real))
 }
@@ -227,6 +283,8 @@ pub fn command(exe: &Path) -> Command {
     dirs.extend(std::env::split_paths(&path));
     cmd.env("LD_LIBRARY_PATH", h.library_path())
         .env("PYTHONHOME", h.python_home())
+        // Python's certificates, which ffmpeg's OpenSSL trusts as well (a live stream's HLS
+        // over HTTPS: tools/ffmpeg/build.sh).
         .env("SSL_CERT_FILE", h.python_home().join("etc/tls/cert.pem"))
         .env("HOME", &h.root)
         .env("TMPDIR", &h.cache)
@@ -252,4 +310,14 @@ pub fn js_runtime_args() -> Option<Vec<String>> {
             format!("quickjs:{}", h.qjs().display()),
         ]
     })
+}
+
+#[cfg(test)]
+mod version_tests {
+    #[test]
+    fn the_bundled_yt_dlps_version_is_read_from_its_version_py() {
+        let py = "# Autogenerated\n\n__version__ = '2026.11.23'\n\nRELEASE_GIT_HEAD = 'abc'\n";
+        assert_eq!(super::version_of(py).as_deref(), Some("2026.11.23"));
+        assert_eq!(super::version_of("nothing here"), None);
+    }
 }

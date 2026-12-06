@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT120S">
+  <Period>
+    <AdaptationSet mimeType="video/mp4">
+      <Representation id="v1" bandwidth="2000000" width="1280" height="720" codecs="avc1.4d401f">
+        <SegmentTemplate media="v-$Number$.m4s" duration="4" timescale="1"/>
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet mimeType="audio/mp4" lang="en">
+      <Representation id="a_en" bandwidth="128000" codecs="mp4a.40.2">
+        <SegmentTemplate media="aen-$Number$.m4s" duration="4" timescale="1"/>
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet mimeType="audio/mp4" lang="de">
+      <Representation id="a_de" bandwidth="128000" codecs="mp4a.40.2">
+        <SegmentTemplate media="ade-$Number$.m4s" duration="4" timescale="1"/>
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet mimeType="text/vtt" lang="de">
+      <Representation id="sub_de" bandwidth="1000"><BaseURL>s/de.vtt</BaseURL></Representation>
+    </AdaptationSet>
+    <AdaptationSet mimeType="text/vtt" lang="fr">
+      <Representation id="sub_fr" bandwidth="1000"><BaseURL>s/fr.vtt</BaseURL></Representation>
+    </AdaptationSet>
+    <AdaptationSet mimeType="text/vtt">
+      <Representation id="sub_und" bandwidth="1000"><BaseURL>s/und.vtt</BaseURL></Representation>
+    </AdaptationSet>
+  </Period>
+</MPD>

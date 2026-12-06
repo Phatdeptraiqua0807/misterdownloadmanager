@@ -160,14 +160,35 @@ impl RuntimeProbe {
     }
 }
 
-/// Whether to offer the helpers at this start: never asked, and one of them is missing (ffmpeg
-/// counts only where MDM can install one, Windows; elsewhere the system's is used).
+/// Whether MDM downloads a copy of its own of `t` on this system and processor: yt-dlp almost
+/// everywhere (not in Windows 7's build: yt-dlp's Windows builds no longer start there, #2657),
+/// gallery-dl not on macOS nor Linux on ARM, ffmpeg on Windows only (MDM's own build, #2316, for
+/// x64, ARM64 and 32-bit), Node.js where nodejs.org has a build (not Windows 7). Where it doesn't,
+/// the person's own program (Helpers' "Use another program") or the system's is used
+/// (docs/windows-7.md).
+fn has_own(t: Tool) -> bool {
+    match t {
+        Tool::YtDlp => mdm_tools::ytdlp_asset().is_some(),
+        Tool::Ffmpeg => mdm_tools::ffmpeg::available(),
+        Tool::GalleryDl => mdm_tools::gallery::asset().is_some(),
+        Tool::Node => mdm_tools::jsruntime::available(),
+    }
+}
+
+/// Whether to offer the helpers at this start: never asked, and one of them is missing that MDM
+/// can install here ([`has_own`]: ffmpeg only on Windows, where the system has none; no yt-dlp
+/// in Windows 7's build, #2657).
 pub fn worth_asking() -> bool {
+    // Android: ffmpeg, Python and QuickJS come in the app (mdm-tools' android.rs), and yt-dlp is
+    // offered the first time a video is downloaded: nothing to ask at the first start.
+    if cfg!(target_os = "android") {
+        return false;
+    }
     let Some(dir) = mdm_tools::tools_dir() else {
         return false;
     };
-    mdm_tools::installed(&dir).is_none()
-        || (cfg!(windows) && mdm_tools::ffmpeg::installed(&dir).is_none())
+    (has_own(Tool::YtDlp) && mdm_tools::installed(&dir).is_none())
+        || (has_own(Tool::Ffmpeg) && mdm_tools::ffmpeg::installed(&dir).is_none())
 }
 
 /// The first row of the page's rows: where they start under the window's banner and steps.
@@ -265,13 +286,19 @@ impl Offer {
     }
 
     /// Whether `t` can be installed from here now: missing, not under way, and MDM has a copy of
-    /// it for this system (ffmpeg only on Windows: elsewhere the system's is used).
+    /// it for this system ([`has_own`]: ffmpeg only on Windows, no yt-dlp in Windows 7's build).
     fn installable(&self, t: Tool) -> bool {
         self.dir.is_some()
             && self.reading.is_none()
             && !self.have.of(t)
             && !self.installing(t)
-            && (t != Tool::Ffmpeg || cfg!(windows))
+            && has_own(t)
+    }
+
+    /// yt-dlp is missing and MDM has none for this system to offer (Windows 7's build, #2657):
+    /// the page says so and how to choose one instead of offering it.
+    fn ytdlp_to_choose(&self) -> bool {
+        !has_own(Tool::YtDlp) && !self.have.of(Tool::YtDlp)
     }
 
     /// Install MDM's own copy of `t` in the background (`mdm_tools::autoupdate::install_own`:
@@ -343,6 +370,12 @@ impl Offer {
 
     /// The page's subline, for the setup window's banner.
     pub fn subline(&self) -> &'static str {
+        if !has_own(Tool::YtDlp) {
+            // i18n: the first start's helpers window, where MDM has no yt-dlp of its own for the system (Windows 7): it downloads only ffmpeg, and the person chooses a yt-dlp that runs there
+            return crate::i18n::t(
+                "Two free helpers make it work. MDM gets ffmpeg for you; yt-dlp is one you choose yourself on this system.",
+            );
+        }
         if self.node {
             crate::i18n::t(
                 "Three free helpers make it work. Get them now, and saving a video is one click away when you find one.",
@@ -390,7 +423,14 @@ impl Offer {
         let mut pressed = None;
         let mut y = ROWS_TOP;
         for (k, t) in rows.iter().copied().enumerate() {
-            let (icon, name, what) = row_text(t, self.dir.as_deref());
+            let (icon, name, mut what) = row_text(t, self.dir.as_deref());
+            if t == Tool::YtDlp && self.ytdlp_to_choose() {
+                what = crate::i18n::t(
+                    // i18n: the first start's helpers window: yt-dlp's row where MDM has no copy of yt-dlp for this system (Windows 7, whose yt-dlp builds no longer start); the person can choose one that runs there
+                    "Reads a page and lists every quality the site offers. MDM has no copy of it for this system yet: choose one that runs here.",
+                )
+                .to_owned();
+            }
             icon.image(true)
                 .paint_at(ui, r(o, 22.0, y + 2.0, 32.0, 32.0));
             let name_rc = winui::text_font(
@@ -462,7 +502,7 @@ impl Offer {
             y += row_height(lines);
         }
         // The promise, across the whole width.
-        let (icon, name, what) = promise(self.node);
+        let (icon, name, what) = promise(self.node, has_own(Tool::YtDlp));
         icon.image(true)
             .paint_at(ui, r(o, 22.0, y + 2.0, 32.0, 32.0));
         let name_rc = winui::text_font(
@@ -525,13 +565,22 @@ impl Offer {
                 crate::i18n::t("They keep downloading if you close this window.").to_owned(),
                 muted,
             )
-        } else if self.installed_here && missing.is_empty() {
+        } else if self.installed_here && missing.is_empty() && !self.ytdlp_to_choose() {
             (
                 crate::i18n::t(
                     "All set: on a page with a video, use Tasks → Download video from a page.",
                 )
                 .to_owned(),
                 winui::SUCCESS(),
+            )
+        } else if self.ytdlp_to_choose() {
+            (
+                crate::i18n::fmt(
+                    // i18n: the first start's helpers window, where MDM has no yt-dlp for the system (Windows 7): how to choose one; {path} = the menu, the window's button and the Helpers button that choose it, as the app names them (Tasks → Download video from a page... → Helpers... → Use another program...)
+                    crate::i18n::t("To save videos, choose a yt-dlp that runs here: {path}"),
+                    &[("path", &choose_ytdlp_path())],
+                ),
+                muted,
             )
         } else {
             (
@@ -613,6 +662,25 @@ impl Offer {
     }
 }
 
+/// Where a yt-dlp of the person's own is chosen, named as the menu bar, the menu and the
+/// buttons name it in the interface language, so the steps always match what is on the screen:
+/// Tasks → Download video from a page... → Helpers... → Use another program... (the arrows
+/// pointing the way the language reads).
+fn choose_ytdlp_path() -> String {
+    let plain = |label: &str| crate::chrome::plain(label).0;
+    let steps = [
+        plain(crate::i18n::tc("menubar", "&Tasks")),
+        plain(crate::i18n::tc("menu", "Download &video from a page...")),
+        crate::i18n::t("Helpers...").to_owned(),
+        crate::i18n::t("Use another program...").to_owned(),
+    ];
+    steps.join(if crate::i18n::rtl() {
+        " \u{2190} "
+    } else {
+        " \u{2192} "
+    })
+}
+
 /// A row's height for `lines` lines of what its helper does: at least [`ROW`].
 fn row_height(lines: usize) -> f32 {
     (29.0 + 14.0 * lines.saturating_sub(1) as f32 + 22.0).max(ROW)
@@ -675,13 +743,19 @@ fn row_text(t: Tool, dir: Option<&std::path::Path>) -> (Icon, &'static str, Stri
     }
 }
 
-/// The promise under the helpers: free, official and checked; three of them with Node.js.
-fn promise(node: bool) -> (Icon, &'static str, &'static str) {
+/// The promise under the helpers: free, official and checked; three of them with Node.js; ffmpeg
+/// alone where MDM has no yt-dlp of its own (`own_ytdlp` false: Windows 7's build, #2657).
+fn promise(node: bool, own_ytdlp: bool) -> (Icon, &'static str, &'static str) {
     (
         Icon::HelperChecked,
         // i18n: a promise in the helpers window: the helpers are free, official and checked
         "Free, official and checked",
-        if node {
+        if !own_ytdlp {
+            crate::i18n::t(
+                // i18n: the first start's helpers window, where MDM downloads only ffmpeg (Windows 7)
+                "ffmpeg is open source. MDM gets its own build with its own downloader and checks it against MDM's signed list before it runs. About 7 MB, once.",
+            )
+        } else if node {
             crate::i18n::t(
                 "All three are open source. MDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 140 MB, once.",
             )
@@ -737,7 +811,13 @@ pub struct Programs {
     beside: bool,
     /// That read, on its way: the rows show what was read before until it is in.
     reading: Option<std::sync::mpsc::Receiver<ProgramsRead>>,
+    /// On a phone (helpersphone.rs): a row's dialog.
+    phone: phonepage::PhoneUi,
 }
+
+// The phone's Helpers page, built from phonekit's parts.
+#[path = "helpersphone.rs"]
+mod phonepage;
 
 /// What the Helpers window reads from the disk ([`Programs::look`]).
 struct ProgramsRead {
@@ -942,6 +1022,7 @@ impl Programs {
             probe: RuntimeProbe::default(),
             beside,
             reading: None,
+            phone: Default::default(),
         };
         p.look();
         p
@@ -1199,12 +1280,18 @@ impl Programs {
                 self.error = None;
             }
         }
+        if crate::app::phone::active(ctx) {
+            return self.phone_page(ctx, rt);
+        }
         window(
             ctx,
             "video-helpers",
             // i18n: window title: where MDM takes its helper programs (yt-dlp, ffmpeg, gallery-dl) from
             "Helpers",
-            [500.0, 402.0],
+            [
+                500.0,
+                402.0 + crate::app::phone::phone_buttons_extra(ctx, 1),
+            ],
             false,
             winui::BG(),
             |ui, o| self.body(ui, o, rt),
@@ -1296,14 +1383,9 @@ impl Programs {
                 .filter(|c| h == Helper::GalleryDl && mdm_tools::gallery::too_old(&c.version));
             let checking = self.checking.as_ref().is_some_and(|(c, _)| *c == h);
             let downloading = self.installing.as_ref().is_some_and(|(i, _)| *i == h);
-            // Whether MDM downloads a copy of its own on this system and processor: yt-dlp
-            // almost everywhere, gallery-dl not on macOS nor Linux on ARM, ffmpeg on 64-bit
-            // Windows only (BtbN builds none for 32-bit Windows).
-            let has_own = match h {
-                Helper::YtDlp => mdm_tools::ytdlp_asset().is_some(),
-                Helper::GalleryDl => mdm_tools::gallery::asset().is_some(),
-                Helper::Ffmpeg => mdm_tools::ffmpeg::available(),
-            };
+            // Whether MDM downloads a copy of its own on this system and processor: where it
+            // doesn't, the row says so and offers "Use another program" (docs/windows-7.md).
+            let has_own = has_own(tool_of(h));
             // MDM's own copy, where MDM has one for this system and processor: back from the
             // person's own program, in place of the system's (which may be the person's to keep
             // up to date, #452, #571), or installed where there is none yet (#1801).
@@ -1355,17 +1437,19 @@ impl Programs {
                 )
                 .to_owned(),
             };
-            let status_rc = winui::fit(
+            // Its version and where it is, selected and copied (D2527): to a screen reader a
+            // read-only text box named by its helper, which says the status.
+            winui::select_fit_named(
                 ui,
-                &p,
                 o.x + INSET,
                 y + 36.0,
                 &status,
                 winui::MUTED(),
                 o.x + 486.0,
+                false,
+                Some(h.name()),
                 ("helper", k),
             );
-            winui::readable(ui, status_rc, ("helper-status", k), &status);
             // Its updates: MDM's own copy's, or the person's to make (#1544).
             let name_end =
                 o.x + INSET + winui::text_width_font(&p, winui::tahoma_bold(), h.name()) + 10.0;
@@ -1393,30 +1477,41 @@ impl Programs {
             };
             // i18n: file picker title; {name} = yt-dlp or ffmpeg
             let choose = crate::i18n::fmt(crate::i18n::t("Choose {name}"), &[("name", h.name())]);
-            let other = winui::button(
-                ui,
-                r(o, other_at.0, y - o.y + 46.0, other_at.1, 21.0),
-                // i18n: Video helpers: button: pick a program (yt-dlp or ffmpeg) already on the computer
-                "Use another program...",
-                if busy {
-                    ButtonKind::Disabled
-                } else {
-                    ButtonKind::Normal
-                },
-                false,
-                None,
-            );
+            // Not on Android: it runs no program an app saved itself, only the APK's own and
+            // what MDM installs for its Python (MDM's own copy, beside it).
+            let (other_at, own_at) = if cfg!(target_os = "android") {
+                ((other_at.0, 0.0), (other_at.0, own_at.1))
+            } else {
+                (other_at, own_at)
+            };
+            let other = (!cfg!(target_os = "android")).then(|| {
+                winui::button(
+                    ui,
+                    r(o, other_at.0, y - o.y + 46.0, other_at.1, 21.0),
+                    // i18n: Video helpers: button: pick a program (yt-dlp or ffmpeg) already on the computer
+                    "Use another program...",
+                    if busy {
+                        ButtonKind::Disabled
+                    } else {
+                        ButtonKind::Normal
+                    },
+                    false,
+                    None,
+                )
+            });
             // The same label on every row: said with its helper's name (#1407), the visible
             // label first so voice control finds it by what it shows.
-            winui::name(
-                &other,
-                &crate::i18n::fmt(
-                    // i18n: Helpers: the "Use another program..." button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg, gallery-dl)
-                    crate::i18n::t("Use another program for {name}..."),
-                    &[("name", h.name())],
-                ),
-            );
-            if other.clicked() {
+            if let Some(other) = &other {
+                winui::name(
+                    other,
+                    &crate::i18n::fmt(
+                        // i18n: Helpers: the "Use another program..." button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg, gallery-dl)
+                        crate::i18n::t("Use another program for {name}..."),
+                        &[("name", h.name())],
+                    ),
+                );
+            }
+            if other.as_ref().is_some_and(|b| b.clicked()) {
                 winui::start_pick(ui.ctx(), &format!("helper-{}", h.name()), move || {
                     crate::winui::file_dialog(&choose).pick_file()
                 });
@@ -1507,6 +1602,15 @@ impl Programs {
             })
             .collect();
         let y = 370.0;
+        // A phone: the two big across the page.
+        let (check_r, close_r) = crate::app::phone::pair_or(
+            ui.ctx(),
+            o,
+            y,
+            500.0,
+            r(o, check_at.0, y, check_at.1, 21.0),
+            r(o, close_at.0, y, close_at.1, 21.0),
+        );
         // What failed, left of the buttons.
         if let Some(e) = &self.error {
             let x = winui::note_mark(
@@ -1516,21 +1620,22 @@ impl Programs {
                 o.y + y + 15.0,
                 Some(crate::icons::Mark::Fail),
             );
-            let rc = winui::fit(
+            // A read-only text box that says the error (no name: it says what it is).
+            winui::select_fit_named(
                 ui,
-                &p,
                 x,
                 o.y + y + 15.0,
                 e,
                 winui::ERROR(),
                 o.x + check_at.0 - 8.0,
+                false,
+                None,
                 "helper-error",
             );
-            winui::readable(ui, rc, ("helpers", "error"), e);
         }
         if winui::button(
             ui,
-            r(o, check_at.0, y, check_at.1, 21.0),
+            check_r,
             // i18n: Helpers: button: look for newer versions of MDM's own helpers now, and install them
             "Check for updates",
             if own.is_empty() || self.busy() || self.any_update_running() {
@@ -1546,14 +1651,7 @@ impl Programs {
         {
             self.update(own, dir, rt, ui.ctx());
         }
-        let close = winui::button(
-            ui,
-            r(o, close_at.0, y, close_at.1, 21.0),
-            "Close",
-            ButtonKind::Default,
-            false,
-            None,
-        );
+        let close = winui::button(ui, close_r, "Close", ButtonKind::Default, false, None);
         if close.clicked() || winui::escape_pressed(ui) || winui::enter_pressed(ui) {
             Outcome::Done(())
         } else {
@@ -1802,17 +1900,17 @@ impl Programs {
             )
             .to_owned()
         };
-        let status_rc = winui::fit(
+        winui::select_fit_named(
             ui,
-            p,
             o.x + INSET,
             y + 36.0,
             &status,
             winui::MUTED(),
             o.x + 486.0,
+            false,
+            Some(title),
             ("helper", k),
         );
-        winui::readable(ui, status_rc, ("helper-status", k), &status);
         let chosen = runtime.as_ref().is_some_and(|r| r.from == Origin::Chosen);
         // MDM's own copy, as the helpers' rows bring it: back from a chosen runtime, or
         // downloaded where the computer has none ("Install Node.js") or only MDM's earlier Deno
@@ -1844,26 +1942,36 @@ impl Programs {
         // i18n: file picker title: choose a JavaScript runtime's program (node.exe, deno.exe, qjs.exe, bun.exe)
         let choose = crate::i18n::t("Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)")
             .to_owned();
-        let other = winui::button(
-            ui,
-            r(o, other_at.0, y - o.y + 46.0, other_at.1, 21.0),
-            "Use another program...",
-            if busy {
-                ButtonKind::Disabled
-            } else {
-                ButtonKind::Normal
-            },
-            false,
-            None,
-        );
+        // Not on Android (as the helpers' rows): the APK's QuickJS is its runtime.
+        let (other_at, own_at) = if cfg!(target_os = "android") {
+            ((other_at.0, 0.0), (other_at.0, own_at.1))
+        } else {
+            (other_at, own_at)
+        };
+        let other = (!cfg!(target_os = "android")).then(|| {
+            winui::button(
+                ui,
+                r(o, other_at.0, y - o.y + 46.0, other_at.1, 21.0),
+                "Use another program...",
+                if busy {
+                    ButtonKind::Disabled
+                } else {
+                    ButtonKind::Normal
+                },
+                false,
+                None,
+            )
+        });
         // The same label on every row: said with what it chooses (#1407), the visible label
         // first so voice control finds it by what it shows.
-        winui::name(
-            &other,
-            // i18n: Helpers: the "Use another program..." button's name for a screen reader, on the JavaScript runtime's row (Node.js, Deno, QuickJS or Bun)
-            crate::i18n::t("Use another program as the JavaScript runtime..."),
-        );
-        if other.clicked() {
+        if let Some(other) = &other {
+            winui::name(
+                other,
+                // i18n: Helpers: the "Use another program..." button's name for a screen reader, on the JavaScript runtime's row (Node.js, Deno, QuickJS or Bun)
+                crate::i18n::t("Use another program as the JavaScript runtime..."),
+            );
+        }
+        if other.as_ref().is_some_and(|b| b.clicked()) {
             winui::start_pick(ui.ctx(), "helper-js-runtime", move || {
                 crate::winui::file_dialog(&choose).pick_file()
             });

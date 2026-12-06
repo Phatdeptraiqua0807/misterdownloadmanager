@@ -1,10 +1,10 @@
 ---
 name: Video downloads
-title: Download videos from YouTube and other sites
-headline: Paste a video's page. Pick the quality.
+title: Download videos in the quality you choose: YouTube, Vimeo and a thousand more sites
+headline: Paste a video's page. Pick the quality, the sound and the part.
 line: Videos from YouTube, Vimeo, TikTok and well over a thousand other sites, in the quality you choose.
-lede: MDM downloads videos from their web pages with yt-dlp, the open-source tool whose community keeps it working as sites change. You pick the quality; the video joins your other downloads.
-description: Download videos from YouTube, Vimeo, TikTok and over a thousand other sites with Mister Download Manager and yt-dlp, in the quality you choose.
+lede: MDM downloads videos from their web pages with yt-dlp, the open-source tool whose community keeps it working as sites change. You pick the quality, with its file type and codec, the sound language, and even just the part you want. The video joins your other downloads.
+description: Download videos in the quality you choose with Mister Download Manager: every quality with its codec and HDR, the sound language, only a part of a video, chapters, subtitles, live streams. YouTube, Vimeo, TikTok and over a thousand sites.
 group: downloading
 order: 30
 since: 0.1.0
@@ -41,8 +41,8 @@ Without ffmpeg you still get the qualities that come with their sound.
 Videos protected with DRM, as most paid streaming services use, can't be downloaded, and MDM
 doesn't try. Downloading may be against some sites' terms: checking that is up to you.
 
-Sites change often, and a newer yt-dlp usually fixes a video that stopped working. MDM doesn't
-update yt-dlp on its own yet; [the help](video.md#if-a-video-wont-download) shows how to get the
+Sites change often, and a newer yt-dlp usually fixes a video that stopped working. Until version 0.6, MDM doesn't
+update yt-dlp on its own; [the help](video.md#if-a-video-wont-download) shows how to get the
 newest one.
 
 ## Playlists, subtitles and MP3
@@ -67,3 +67,62 @@ newest one.
   lock theirs on Windows, and the window says so; Firefox works.
   [The help](video.md#sites-that-want-you-signed-in) says more.
 - **Your own yt-dlp and ffmpeg**: **Helpers...** takes a copy you already have.
+
+<!--@coming 0.6.0-->
+
+## Pick the quality, and see what you get
+
+Each quality in the list says its resolution, its file type, its picture code (AV1, VP9, H.264),
+its frame rate and whether it is HDR, with the size of exactly what will download. AV1 makes the
+smallest file. H.264 plays on the most devices.
+
+Not sure? Choose **Most compatible (H.264 + AAC)**. It makes an MP4 that video editors, older
+TVs and most phones open as it is. It says its resolution, and YouTube's usually goes up to
+1080p there.
+
+<!-- slot video/F16: shot video-qualities.webp, light and dark (Download video, the quality list). Alt: "Download video from a page: every quality with its file type, codec, frame rate, HDR and size" -->
+
+## The sound's language
+
+A video that comes with several sound languages lets you pick the one you want, and the
+qualities shown are the ones that go with it. On the desktop, this is mostly a YouTube feature.
+
+<!-- slot video/F18: shot sound-language.webp, light and dark (Download video, Sound set to German). Alt: "Download video from a page with Sound set to Deutsch · German, and the qualities that go with it" -->
+
+## Only a part, chapters, and live streams
+
+Type where a part starts and ends to download just that stretch, quick or exact. A video's
+chapters go into the file so players list them, or you also get one file per chapter. A live
+stream is recorded as it plays and kept when you stop. See [Live streams and parts of
+videos](/features/live-and-parts.html).
+
+## Subtitles from the page's player
+
+Subtitles that a web player loads are offered as choices, and can be put inside the file or
+saved beside it. Converting to `.srt` and embedding need ffmpeg.
+
+## A cover for your music
+
+When you save a video's sound alone, the video's picture becomes the cover that music players
+show. It is on by default.
+
+## Downloaded the fast way
+
+A video's picture and sound come down through MDM's own downloader: many connections at once,
+under your speed limit, and sites that send a video in small pieces too.
+
+## Tools that keep themselves current
+
+yt-dlp, gallery-dl and ffmpeg update themselves in the background, each new version checked
+before use. A page that stopped working is often fixed without you doing anything. If yt-dlp,
+ffmpeg or gallery-dl are already installed on your computer, MDM uses them, and **Helpers...**
+can switch to MDM's own copies. One box makes yt-dlp's own config file apply to MDM's video
+downloads too. Where a video can't be read, MDM says why in plain words.
+
+## The limits, plainly
+
+Sites change, so no site is a promise. Copy-protected videos (DRM) can't be saved. The sound
+languages and some qualities depend on what the site offers. Speed depends on the site and your
+line.
+
+From the browser, [the video button](/features/video-button.html) does the same in one click.

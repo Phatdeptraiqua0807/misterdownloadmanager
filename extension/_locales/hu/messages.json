@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Leginkább kompatibilis"
   },
+  "video_choice_expired": {
+    "message": "Ez a választás lejárt. Válasszon újra minőséget."
+  },
   "popup_video_hide_fullscreen": {
     "message": "A letöltés gomb elrejtése teljes képernyős módban"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "A kiszolgáló nem érhető el"
+  },
+  "video_subs": {
+    "message": "Feliratok"
+  },
+  "video_sub_none": {
+    "message": "Nincs"
   }
 }

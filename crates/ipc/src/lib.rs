@@ -5,10 +5,12 @@
 //! Only connections from 127.0.0.1 with the right token are accepted.
 
 pub mod api;
+pub mod aria2;
 pub mod browsers;
 pub mod capture;
 pub mod extension;
 pub mod siterules;
+pub mod writable;
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -51,12 +53,21 @@ pub struct Command {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
     pub cookies: Option<String>,
-    /// From the browser: the same cookies, each with the domain, path and flags the browser
-    /// keeps for it, for yt-dlp's cookie file. yt-dlp may ask another host than the page's (a
+    /// From the browser: its cookies, each with the domain, path and flags the browser keeps
+    /// for it. For a video, yt-dlp's cookie file: yt-dlp may ask another host than the page's (a
     /// YouTube Music page is looked up on www.youtube.com), and a cookie of `.youtube.com` goes
-    /// there too. An older extension sends `cookies` only.
+    /// there too. For a file (#1540), those of every host its download went through in the
+    /// browser (its address, its redirects, `final_url`), partitioned (CHIPS) ones of its page
+    /// included: the download's cookie jar sends each to the hosts it belongs to, never to
+    /// another. An older extension sends `cookies` only.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cookie_jar: Vec<BrowserCookie>,
+    /// From the browser (a YouTube page): which of the browser's signed-in Google accounts the
+    /// page used. The cookie jar signs every account in at once; YouTube picks one by its index
+    /// (`X-Goog-AuthUser`) and a brand channel by its page id (`X-Goog-PageId`). None for the
+    /// first account, which yt-dlp picks anyway, and from an older extension.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub google_account: Option<GoogleAccount>,
     pub user_agent: Option<String>,
     /// From the browser: where its redirects from `url` ended (`url` stays the address asked
     /// for, so an expired signed link can be renewed from it).
@@ -107,6 +118,21 @@ pub struct Command {
     /// The remote control: an uploaded .torrent file's bytes (never read from a request line).
     #[serde(skip)]
     pub torrent_file: Option<Vec<u8>>,
+    /// The remote control (#2141): a file a paired MDM hands over (never read from a request
+    /// line): where it goes, then the file placed there, for the list.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub received: Option<Received>,
+    /// The aria2-compatible RPC server (#2171, crates/aria2): a program speaking aria2's RPC asks
+    /// (never read from a request line); answered with an [`aria2::Answer`].
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub aria2: Option<aria2::Ask>,
+    /// Send to device (#2141, `misterdownloadmanager-cli devices`, `pair-with`, `send`,
+    /// `unpair`; automation API): the MDMs this one sends to, pairing with one, sending
+    /// downloads to one, unpairing ([`api::DevicesAnswer`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send_to: Option<SendTo>,
     /// The remote control (#157, `misterdownloadmanager-cli pair`): show a new pairing code;
     /// answered with it, the page's addresses and a QR code to scan ([`api::PairAnswer`]).
     pub pair: bool,
@@ -150,6 +176,11 @@ pub struct Command {
     /// context (`private` must be the look-up's); answered `started` or `queued`, or
     /// `use-window` when it can't be (the Download video window then does it).
     pub video_pick: Option<VideoPick>,
+    /// External subtitle tracks captured by the browser extension (`<track>` elements or
+    /// subtitle network responses) for `video_page` or `video_lookup`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(skip)]
+    pub external_subs: Vec<ExternalSub>,
     /// From that button's menu: never show it on this site (a host name) again.
     pub panel_hide_site: Option<String>,
     /// From that button's "Turn on" (after "Never on <site>"): show it on this site again.
@@ -296,6 +327,29 @@ pub struct BrowserCookie {
     pub expires: Option<f64>,
 }
 
+/// The Google account a YouTube page was signed in as ([`Command::google_account`]): the
+/// account's place among the browser's signed-in ones (`authuser`, 0 for the first) and, for a
+/// brand channel, its page id (the extension's `authUser` and `pageId`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct GoogleAccount {
+    #[serde(alias = "authUser")]
+    pub auth_user: u32,
+    #[serde(alias = "pageId", skip_serializing_if = "Option::is_none")]
+    pub page_id: Option<String>,
+}
+
+impl GoogleAccount {
+    /// Not the first account's own channel: one yt-dlp wouldn't pick by itself.
+    pub fn chosen(&self) -> bool {
+        self.auth_user > 0
+            || self
+                .page_id
+                .as_deref()
+                .is_some_and(|p| !p.trim().is_empty())
+    }
+}
+
 /// The video the browser's quality menu asks about ([`Command::video_lookup`]).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
@@ -311,6 +365,24 @@ pub struct VideoLookup {
     pub store_id: Option<String>,
 }
 
+/// An external subtitle track captured from the browser (network request or DOM `<track>`),
+/// carried with a video page lookup or download.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct ExternalSub {
+    pub url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ext: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub referer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+}
+
 /// A choice made in the browser's quality menu ([`Command::video_pick`]).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
@@ -321,6 +393,12 @@ pub struct VideoPick {
     pub choice: usize,
     /// The cookie store the choice was made in: the look-up's, or it isn't taken.
     pub store_id: Option<String>,
+    /// Selected subtitle code from [`api::VideoLookupAnswer::subtitles`] (`""` or None for default/none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sub_lang: Option<String>,
+    /// Whether the selected subtitle is an automatic caption track.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sub_auto: Option<bool>,
 }
 
 impl Command {
@@ -330,6 +408,7 @@ impl Command {
             || self.api.is_some()
             || self.action.is_some()
             || self.pair
+            || self.send_to.is_some()
             || self.video_lookup.is_some()
             || self.video_poll.is_some()
             || self.video_pick.is_some()
@@ -339,6 +418,42 @@ impl Command {
             // not dropped while the add goes on.
             || (self.url.is_some() && self.checksum.is_some())
     }
+}
+
+/// Send to device's commands (#2141), each answered with [`api::DevicesAnswer`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum SendTo {
+    /// The paired MDMs, those found on the network, and the last pairing's outcome.
+    Devices,
+    /// Pair with the MDM at `address` (`192.168.1.20`, `https://…:8463/`) with the code it
+    /// shows; done in the background: `Devices` says how it went.
+    Pair { address: String, code: String },
+    /// Send the downloads `ids`, or the address `url`, to the paired MDM `device` (its id or
+    /// name): in the background, as the list's Send to does.
+    Send {
+        device: String,
+        #[serde(default)]
+        ids: Vec<u64>,
+        #[serde(default)]
+        url: Option<String>,
+    },
+    /// Unpair from `device`, on both sides.
+    Forget { device: String },
+}
+
+/// A file a paired MDM hands over (#2141, crates/remote's files.rs), as the app is asked about it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Received {
+    /// Which folder a file of this name goes in (its category's): answered `{"dir": …}`.
+    Where { name: String },
+    /// The file was checked and placed at `path`: a finished download of the list, from
+    /// `from` (the device's name). Answered as an add ([`api::AddAnswer`]).
+    Placed {
+        path: PathBuf,
+        size: u64,
+        from: String,
+    },
 }
 
 /// A command as the app receives it: requests that want an answer carry where to send it.
@@ -534,14 +649,30 @@ pub fn portable_dir() -> Option<PathBuf> {
 }
 
 fn portable_dir_now() -> Option<PathBuf> {
+    let dir = portable_folder()?;
+    match writable::probe(&dir) {
+        Ok(()) => Some(dir),
+        Err(why) => {
+            tracing::warn!("portable copy: {why}: its data goes to the profile's folder");
+            None
+        }
+    }
+}
+
+/// The `data` folder next to the program, when it is there (written or not).
+fn portable_folder() -> Option<PathBuf> {
     let dir = std::env::current_exe().ok()?.parent()?.join("data");
-    if !dir.is_dir() {
+    dir.is_dir().then_some(dir)
+}
+
+/// A portable copy whose `data` folder can't be written (a write-protected USB stick, a folder
+/// such as Program Files): that folder, while the profile's is used instead ([`data_dir`]), so the
+/// app can say so. `None` for an installed copy, a working portable one, or `MDM_DATA_DIR`.
+pub fn portable_read_only() -> Option<PathBuf> {
+    if std::env::var_os("MDM_DATA_DIR").is_some() || portable_dir().is_some() {
         return None;
     }
-    let probe = dir.join(".write-test");
-    let writable = std::fs::write(&probe, b"").is_ok();
-    let _ = std::fs::remove_file(&probe);
-    writable.then_some(dir)
+    portable_folder()
 }
 
 /// Become the one running instance: an OS lock on `instance.lock` in the data folder, held for
@@ -978,6 +1109,20 @@ pub const STARTUP: &str = "/startup";
 /// in the notification area with its main window hidden, without marking an OS session login.
 pub const FROM_HOST: &str = "/fromhost";
 
+/// `/show`'s window name, lowercased (names are case-insensitive), except a file's path after
+/// `import:` or `export:` (Export / Import settings, #1891), kept as typed: a Linux or macOS
+/// file system tells `Settings.json` from `settings.json`.
+fn show_name(w: &str) -> String {
+    let lower = w.to_ascii_lowercase();
+    for mark in [":import:", ":export:"] {
+        if let Some(at) = lower.find(mark).map(|i| i + mark.len()) {
+            // ASCII lowercasing keeps every byte where it was: `at` is in both.
+            return format!("{}{}", &lower[..at], &w[at..]);
+        }
+    }
+    lower
+}
+
 /// Parse IDM's command line: `/d URL [/p dir] [/f name] [/a] [/n] [/q] [/s]` (case-insensitive;
 /// `-d` also accepted). Returns None when there is nothing to do.
 pub fn parse_args(args: &[String]) -> Option<Command> {
@@ -997,7 +1142,7 @@ pub fn parse_args(args: &[String]) -> Option<Command> {
             "exit" => cmd.exit = true,
             "startup" => cmd.startup = true,
             "fromhost" => cmd.hidden = true,
-            "show" => cmd.show = it.next().map(|w| w.to_ascii_lowercase()),
+            "show" => cmd.show = it.next().map(|w| show_name(w)),
             // A bare magnet link or .torrent file (what Windows passes for an association).
             _ if a
                 .get(..7)
@@ -1043,6 +1188,25 @@ mod tests {
         assert!(parse_args(&["stray".into()]).is_none());
         let c = parse_args(&["/show".into(), "Options:Connection".into()]).unwrap();
         assert_eq!(c.show.as_deref(), Some("options:connection"));
+        // #1891: a settings file's path keeps its case; the window's name doesn't.
+        let c = parse_args(&[
+            "/show".into(),
+            "Options:Import:/home/Ann/MDM Settings.json".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            c.show.as_deref(),
+            Some("options:import:/home/Ann/MDM Settings.json")
+        );
+        let c = parse_args(&[
+            "/show".into(),
+            r"phone-settings:Transfer:IMPORT:C:\A\B.json".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            c.show.as_deref(),
+            Some(r"phone-settings:transfer:import:C:\A\B.json")
+        );
     }
 
     #[test]
@@ -1201,6 +1365,7 @@ mod tests {
                 token: "abc".into(),
                 choice: 2,
                 store_id: None,
+                ..Default::default()
             }),
             startup: true,
             ..Default::default()
@@ -1244,6 +1409,7 @@ mod tests {
                 token: "abc".into(),
                 choice: 3,
                 store_id: Some("firefox-private".into()),
+                ..Default::default()
             })
         );
         let raw: Command =

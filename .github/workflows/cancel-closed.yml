@@ -1,0 +1,47 @@
+# A merged or closed pull request's runs that are still queued or running only hold the runners
+# that main and the open pull requests need: a public repository gets 20 jobs at a time, and
+# runs of pull requests already merged kept main's own CI waiting for hours. When a pull request
+# closes, its runs are cancelled.
+#
+# Pull requests from this repository only: a fork's run gets a read-only token, and a fork's
+# runs wait for a maintainer's approval anyway. The workflow reads no code and runs nothing from
+# the pull request; it only lists the runs of the pull request's branch and cancels them.
+name: Cancel closed pull request runs
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  cancel:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # cancel the runs
+    steps:
+      - name: Cancel the pull request's runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          branch=$(printf '%s' "$BRANCH" | jq -sRr @uri)
+          # Only pull-request runs of this repository's branch: never main's pushes, the nightly
+          # or another pull request's runs.
+          for status in queued in_progress waiting pending requested; do
+            gh api --paginate \
+              "repos/$REPO/actions/runs?event=pull_request&branch=$branch&status=$status&per_page=100" \
+              | jq -r --arg repo "$REPO" \
+                '.workflow_runs[] | select(.head_repository.full_name == $repo) | .id'
+          done | sort -u | while read -r id; do
+            [ "$id" = "$GITHUB_RUN_ID" ] && continue
+            if gh api -X POST "repos/$REPO/actions/runs/$id/cancel" >/dev/null 2>&1; then
+              echo "cancelled run $id"
+            else
+              echo "run $id: already finished"
+            fi
+          done

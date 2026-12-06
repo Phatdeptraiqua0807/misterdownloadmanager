@@ -205,7 +205,11 @@ pub fn stream_path(output: &Path, merged: &str, id: &str, ext: &str) -> PathBuf 
 }
 
 /// The `Cookie` header of yt-dlp's `cookies` for a format (`a=1; Domain=.x.com; Path=/; b=2;
-/// Secure`): the pairs, without their attributes.
+/// Secure`): the pairs, without their attributes, each value as the site set it. yt-dlp writes
+/// that string with Python's `http.cookies`, which puts a value with characters such as `/`,
+/// `+` or `=` in double quotes (and escapes some inside them); its own requests send the value
+/// itself, and so must MDM's: TikTok's video servers refuse `tt_chain_token="…"` with 403
+/// (#2204).
 pub fn cookie_header(cookies: &str) -> Option<String> {
     const ATTRIBUTES: [&str; 9] = [
         "domain", "path", "expires", "max-age", "secure", "httponly", "version", "samesite",
@@ -220,7 +224,48 @@ pub fn cookie_header(cookies: &str) -> Option<String> {
             p.contains('=') && !ATTRIBUTES.contains(&name.to_ascii_lowercase().as_str())
         })
         .collect();
+    let pairs: Vec<String> = pairs
+        .into_iter()
+        .map(|p| match p.split_once('=') {
+            Some((name, value)) => format!("{}={}", name.trim(), python_unquoted(value.trim())),
+            None => p.to_owned(),
+        })
+        .collect();
     (!pairs.is_empty()).then(|| pairs.join("; "))
+}
+
+/// A cookie value as Python's `http.cookies` quoted it (`"a/b\054c"`), back to the value itself
+/// (`a/b,c`), as its `_unquote` does: the quotes gone, `\` and three octal digits the byte they
+/// name, `\` and another character that character. A value not in quotes is left as it is.
+fn python_unquoted(value: &str) -> String {
+    let Some(inner) = value
+        .strip_prefix('"')
+        .and_then(|v| v.strip_suffix('"'))
+        .filter(|_| value.len() >= 2)
+    else {
+        return value.to_owned();
+    };
+    let bytes = inner.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 1 < bytes.len() {
+            let octal = bytes
+                .get(i + 1..i + 4)
+                .filter(|d| d.iter().all(|c| (b'0'..=b'7').contains(c)));
+            if let Some(d) = octal {
+                out.push((d[0] - b'0') * 64 + (d[1] - b'0') * 8 + (d[2] - b'0'));
+                i += 4;
+            } else {
+                out.push(bytes[i + 1]);
+                i += 2;
+            }
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// yt-dlp's headers for format `f` (`http_headers`), with its cookies as a `Cookie` header.
@@ -997,6 +1042,24 @@ mod tests {
         );
         assert_eq!(cookie_header("Domain=.x; Path=/"), None);
         assert_eq!(cookie_header(""), None);
+    }
+
+    /// #2204: the values Python's `http.cookies` quoted (TikTok's `tt_chain_token`) go as the
+    /// site set them; its server answered the quoted one 403.
+    #[test]
+    fn cookies_quoted_by_python_go_as_they_were_set() {
+        assert_eq!(
+            cookie_header(
+                r#"ttwid=1%7Cabc; Domain=.tiktok.com; Path=/; Secure; tt_chain_token="tUg/x+y=="; Domain=.tiktok.com; Path=/"#
+            )
+            .as_deref(),
+            Some("ttwid=1%7Cabc; tt_chain_token=tUg/x+y==")
+        );
+        // Python's escapes inside the quotes: `\054` a comma, `\"` a quote.
+        assert_eq!(python_unquoted(r#""a\054b\"c""#), r#"a,b"c"#);
+        assert_eq!(python_unquoted(r#""""#), "");
+        assert_eq!(python_unquoted("plain"), "plain");
+        assert_eq!(python_unquoted("\""), "\"");
     }
 
     fn youtube() -> Value {

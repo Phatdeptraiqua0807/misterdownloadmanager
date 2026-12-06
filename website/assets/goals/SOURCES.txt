@@ -1,0 +1,20 @@
+Clips, posters and stills for the home page's goal blocks (website/index.html, <!--@goals-->).
+
+All of them are MDM's own screen captures: Mister Download Manager running on a test PC
+and on an Android test device, recorded for this site. What MDM downloads in them is open
+content or neutral test material: Blender Foundation open films (CC BY), Linux install
+images, and files served by MDM's own test server (tools/labserver). No other program's
+window, artwork or sound appears in them; the clips have no sound track.
+
+Each block folder holds:
+  clip-light.webm / .mp4, clip-dark.webm / .mp4   VP9 and H.264, as recorded
+  clip-*-720 (or -540 for the phone)              the smaller versions for phones
+  poster-light.webp, poster-dark.webp             the still frame, shown first and alone
+                                                  when the visitor asks for reduced motion
+b2-video has no clip: still-light/dark(@2x).webp is the Download video window's quality list.
+
+Each window in a desktop clip or still has its Windows 11 look (8 px rounded corners, the 1 px border,
+the soft shadow) on the site's mist or navy backdrop, drawn when the clip is made: the windows are
+recorded at their real size (no zoom), so the title bar and the text are in proportion, and the
+finished frame is scaled to the clip's width. The page's CSS (styles.css, .goal-frame) holds the
+result; the phone's clips keep the page's own frame.

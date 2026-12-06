@@ -8,6 +8,19 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use sha2::Digest;
 
+/// What a paired device is, and so what its token may do (#2141).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// A phone's or computer's browser (the page), or the browser add-on: lists, adds (an
+    /// address alone), acts on downloads and queues. Every device paired before #2141.
+    #[default]
+    Browser,
+    /// Another MDM that sends downloads here (Send to device): says what this MDM is, adds an
+    /// address with what its request needs, hands over files. Nothing else.
+    Peer,
+}
+
 /// One paired device.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Device {
@@ -20,6 +33,11 @@ pub struct Device {
     pub seen: i64,
     /// SHA-256 of its token, hex.
     hash: String,
+    #[serde(default)]
+    pub kind: Kind,
+    /// Another MDM's own certificate (its SHA-256, hex), as it said when it paired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
 }
 
 pub struct Devices {
@@ -99,6 +117,16 @@ impl Devices {
 
     /// Pair a new device called `name`: its record and its token (given once, to the device).
     pub fn add(&mut self, name: &str) -> (Device, String) {
+        self.add_kind(name, Kind::Browser, None)
+    }
+
+    /// Pair a new device of `kind` (another MDM: with its certificate's fingerprint).
+    pub fn add_kind(
+        &mut self,
+        name: &str,
+        kind: Kind,
+        fingerprint: Option<String>,
+    ) -> (Device, String) {
         let token = hex::encode(random(32));
         let mut id = hex::encode(random(4));
         while self.list.iter().any(|d| d.id == id) {
@@ -114,6 +142,8 @@ impl Devices {
             added: now(),
             seen: now(),
             hash: hash(&token),
+            kind,
+            fingerprint,
         };
         self.list.push(device.clone());
         self.save();

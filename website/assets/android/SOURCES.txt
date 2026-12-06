@@ -1,0 +1,24 @@
+Pictures of MDM's Android app shown on the website (the home page's Android section and
+/android.html). They are the project's own: the eight screenshots made for its Google Play listing
+(the app's real screens, framed, each with its headline) and their contact sheet, resized and
+compressed for the web. Nothing in them comes from another app or download manager.
+
+0N-540.webp, 0N-810.webp, 0N-1080.webp   Play screenshot N (1 to 8), 540, 810 and 1080 px wide (WebP)
+play-sheet-700.webp, -1000, -1380        The contact sheet of all eight with the feature graphic,
+                                         700, 1000 and 1380 px wide, its title strip cropped (WebP)
+social-android.jpg                       /android.html's picture for social cards (1200 x 586):
+                                         the feature graphic, resized (JPEG)
+
+android-head.svg                         The Android robot's head, Google's own flat artwork, unchanged:
+                                         https://developer.android.com/static/images/brand/android-head_flat.svg
+                                         (Android's brand guidelines,
+                                         https://developer.android.com/distribute/marketing-tools/brand-guidelines,
+                                         downloaded 2026-12-05). On the "Download the APK" button.
+                                         The Android robot is reproduced or modified from work created and
+                                         shared by Google and used according to terms described in the
+                                         Creative Commons 3.0 Attribution License
+                                         (https://creativecommons.org/licenses/by/3.0/). The pages that show it
+                                         carry the same line.
+
+Android is a trademark of Google LLC; Google Play and the Google Play logo are trademarks of Google
+LLC. Google's own "Get it on Google Play" badge is in website/assets/play/ (its SOURCES.txt).

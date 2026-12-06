@@ -44,7 +44,9 @@ try {
     @("ubuntu-26.04-desktop-amd64.iso", "6G", "?rate=2M")
   )
   foreach ($f in $files) {
-    & $exe /d "http://127.0.0.1:$Port/gen/$($f[1])/$($f[0])$($f[2])" /p "$work\dl" /n
+    # A demo .zip comes from /zipgen (a valid stored ZIP of that size), not /gen (random bytes): MDM tests every finished archive and would show the random one Damaged.
+    $route = if ($f[0] -like "*.zip") { "zipgen" } else { "gen" }
+    & $exe /d "http://127.0.0.1:$Port/$route/$($f[1])/$($f[0])$($f[2])" /p "$work\dl" /n
     Start-Sleep -Milliseconds 400
   }
   # Let the small ones finish; close their "Download complete" dialogs.

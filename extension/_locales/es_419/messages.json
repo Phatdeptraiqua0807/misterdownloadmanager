@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Más compatible"
   },
+  "video_choice_expired": {
+    "message": "Esta opción caducó. Elige una calidad de nuevo."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Ocultar el botón de descarga en pantalla completa"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "No se pudo conectar con el servidor"
+  },
+  "video_subs": {
+    "message": "Subtítulos"
+  },
+  "video_sub_none": {
+    "message": "Ninguno"
   }
 }

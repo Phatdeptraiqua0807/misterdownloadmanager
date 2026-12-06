@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Najbardziej zgodny"
   },
+  "video_choice_expired": {
+    "message": "Ten wybór wygasł. Wybierz ponownie jakość."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Ukryj przycisk pobierania w trybie pełnoekranowym"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "Serwer nieosiągalny"
+  },
+  "video_subs": {
+    "message": "Napisy"
+  },
+  "video_sub_none": {
+    "message": "Brak"
   }
 }

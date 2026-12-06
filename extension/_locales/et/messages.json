@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Kõige ühilduvam"
   },
+  "video_choice_expired": {
+    "message": "See valik aegus. Vali kvaliteet uuesti."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Peida allalaadimisnupp täisekraanil"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "Server pole kättesaadav"
+  },
+  "video_subs": {
+    "message": "Subtiitrid"
+  },
+  "video_sub_none": {
+    "message": "Puudub"
   }
 }

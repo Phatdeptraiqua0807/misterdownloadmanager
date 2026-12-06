@@ -96,9 +96,12 @@ struct Message {
     /// The web page the download was started from, whole (#607; `mdm_ipc::Command::page_url`).
     page_url: Option<String>,
     cookies: Option<String>,
-    /// The same cookies with their domains and flags (`mdm_ipc::Command::cookie_jar`); an older
+    /// The browser's cookies with their domains and flags (`mdm_ipc::Command::cookie_jar`): a
+    /// video's, or a file's for every host its download went through (#1540); an older
     /// extension sends none.
     cookie_jar: Vec<mdm_ipc::BrowserCookie>,
+    /// The Google account the tab's YouTube page used (`mdm_ipc::Command::google_account`).
+    google_account: Option<mdm_ipc::GoogleAccount>,
     user_agent: Option<String>,
     /// `navigator.userAgentData` brands: Brave and Opera name themselves there, not in the
     /// User-Agent; Firefox's forks add the name `runtime.getBrowserInfo` gives ("Zen").
@@ -184,6 +187,9 @@ struct Message {
     /// asked for it (#900), sent again with it and each of its pieces. An older extension sends
     /// none: the page is the stream's Referer then, as before.
     fetched_with: FetchedWith,
+    /// External subtitle tracks captured by the extension (network requests and `<track>` elements)
+    /// for `video` and `videoLookup`.
+    subs: Vec<SubIn>,
     /// The toolbar button's list of downloads (#1496): the newest the running app has. Under
     /// its own key, with no `url`: an older host refuses it without effect.
     recent: Option<mdm_ipc::RecentAsk>,
@@ -228,6 +234,46 @@ fn web_header(v: Option<&str>) -> Option<&str> {
     })
 }
 
+/// An external subtitle track sent by the extension (`Message::subs`).
+#[derive(Debug, Default, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+struct SubIn {
+    url: String,
+    lang: Option<String>,
+    name: Option<String>,
+    ext: Option<String>,
+    referer: Option<String>,
+    origin: Option<String>,
+}
+
+/// Validates and bounds browser-captured external subtitles (`http(s)` URLs only, keeping
+/// local/network addresses allowed only when the page itself is local, capped at 32 entries).
+fn clean_subs(subs: &[SubIn], page: &str) -> Vec<mdm_ipc::ExternalSub> {
+    let field = |s: &Option<String>, max: usize| {
+        s.as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(|v| clean(v, max))
+    };
+    subs.iter()
+        .filter_map(|s| {
+            let url = web_header(Some(&s.url))?;
+            if !mdm_ipc::capture::web_target_allowed(url, page) {
+                return None;
+            }
+            Some(mdm_ipc::ExternalSub {
+                url: url.to_owned(),
+                lang: field(&s.lang, 32),
+                name: field(&s.name, 120),
+                ext: field(&s.ext, 12).map(|e| e.to_ascii_lowercase()),
+                referer: web_header(s.referer.as_deref()).map(str::to_owned),
+                origin: web_header(s.origin.as_deref()).map(str::to_owned),
+            })
+        })
+        .take(32)
+        .collect()
+}
+
 /// The quality menu's look-up: the video's page (as the button's click sends it), the video's
 /// own file or its stream's manifest when the page plays one (`src`), the page's title, the
 /// page's referrer, and the cookie store the tab is in (Firefox's containers).
@@ -256,6 +302,8 @@ struct PickAsk {
     token: String,
     choice: usize,
     store_id: Option<String>,
+    sub_lang: Option<String>,
+    sub_auto: Option<bool>,
 }
 
 /// A download the extension left to the browser: why (a `Declined` code, or `site-access`:
@@ -303,10 +351,16 @@ struct Reply {
     #[serde(skip_serializing_if = "Option::is_none")]
     capture_off: Option<&'static str>,
     /// For `rules`: whether a .torrent is taken (Torrent settings → "Open magnet links and
-    /// .torrent files with Mister Download Manager", #1058); false, the extension leaves one to
-    /// the browser (`torrents`). A host before it doesn't say: the extension takes them as listed.
+    /// .torrent files with Mister Download Manager", #1058, or "Save .torrent links as a normal
+    /// download", #1958); false, the extension leaves one to the browser (`torrents`). A host
+    /// before it doesn't say: the extension takes them as listed.
     #[serde(skip_serializing_if = "Option::is_none")]
     torrents: Option<bool>,
+    /// For `rules`: whether a plain click on a `magnet:` link is held for MDM (#2025): the
+    /// first switch alone (`CaptureRules::takes_magnets`). A host before it doesn't say: the
+    /// extension follows `torrents`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    magnets: Option<bool>,
     /// A download left to the browser by Options: which rule (a `Declined` code), for the
     /// extension to say (its popup).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -448,6 +502,7 @@ fn answer(m: Message, rules: &mdm_ipc::capture::CaptureRules) -> Reply {
             min_kb: Some(rules.capture_min_kb),
             capture_off: rules.capture_off(browser).map(|d| d.code()),
             torrents: Some(rules.takes_torrents()),
+            magnets: Some(rules.takes_magnets()),
             video_lookup: Some(true),
             ..Default::default()
         };
@@ -559,7 +614,7 @@ fn answer(m: Message, rules: &mdm_ipc::capture::CaptureRules) -> Reply {
     if let Some(cmd) = panel_cmd {
         return delivered(&cmd);
     }
-    if !downloadable(&m.url) {
+    if !downloadable(&m.url) && !(m.explicit && is_magnet(&m.url)) {
         return Reply::failed("refused", "not an http(s) or ftp(s) URL");
     }
     if let Err(why) = verdict(&m, rules) {
@@ -692,8 +747,10 @@ fn video_command(
         origin,
         cookies: m.cookies.clone().filter(|c| !c.is_empty()),
         cookie_jar: m.cookie_jar.clone(),
+        google_account: google_account(&m.google_account),
         user_agent: m.user_agent.clone(),
         private: m.private,
+        external_subs: clean_subs(&m.subs, &m.url),
         ..Default::default()
     })
 }
@@ -778,8 +835,10 @@ fn menu_command(
                 origin,
                 cookies: m.cookies.clone().filter(|c| !c.is_empty()),
                 cookie_jar: m.cookie_jar.clone(),
+                google_account: google_account(&m.google_account),
                 user_agent: m.user_agent.clone(),
                 private: m.private,
+                external_subs: clean_subs(&m.subs, &l.page),
                 ..Default::default()
             }
         }
@@ -797,6 +856,13 @@ fn menu_command(
                     token: token(&p.token).ok_or(lookup::USE_WINDOW)?,
                     choice: p.choice,
                     store_id: store(&p.store_id),
+                    sub_lang: p
+                        .sub_lang
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty() && s.len() <= 64)
+                        .map(str::to_owned),
+                    sub_auto: p.sub_auto,
                 }),
                 private: m.private,
                 ..Default::default()
@@ -1128,6 +1194,29 @@ fn write_message(w: &mut impl Write, json: &[u8]) -> io::Result<()> {
     w.write_all(&(json.len() as u32).to_le_bytes())?;
     w.write_all(json)?;
     w.flush()
+}
+
+/// The Google account a YouTube tab used, kept only when yt-dlp wouldn't pick it by itself
+/// (not the first one's own channel) and its page id can't break the header it goes in.
+fn google_account(a: &Option<mdm_ipc::GoogleAccount>) -> Option<mdm_ipc::GoogleAccount> {
+    let a = a.as_ref()?;
+    let page_id = a
+        .page_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned);
+    if page_id
+        .as_deref()
+        .is_some_and(|p| p.len() > 64 || !p.bytes().all(|b| b.is_ascii_alphanumeric()))
+    {
+        return None;
+    }
+    let a = mdm_ipc::GoogleAccount {
+        auth_user: a.auth_user,
+        page_id,
+    };
+    (a.chosen() && a.auth_user < 100).then_some(a)
 }
 
 fn to_command(m: Message) -> mdm_ipc::Command {
@@ -1932,6 +2021,12 @@ fn downloadable(url: &str) -> bool {
         .any(|k| scheme.eq_ignore_ascii_case(k))
 }
 
+/// A magnet link (`magnet:?...`), accepted only on an explicit user request (#2025).
+fn is_magnet(url: &str) -> bool {
+    url.get(..8)
+        .is_some_and(|s| s.eq_ignore_ascii_case("magnet:?"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2074,6 +2169,23 @@ mod tests {
     }
 
     #[test]
+    fn magnet_links_require_explicit_request() {
+        let magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=x";
+        assert!(is_magnet(magnet));
+        assert!(is_magnet("MAGNET:?xt=urn:btih:abc"));
+        assert!(!is_magnet("magnet:") && !is_magnet("magnet:abc"));
+        assert!(!is_magnet("https://x.org/a.torrent") && !is_magnet(""));
+        assert!(!downloadable(magnet));
+        let rules = mdm_ipc::capture::CaptureRules::default();
+        let implicit = Message {
+            url: magnet.into(),
+            ..Default::default()
+        };
+        let r = answer(implicit, &rules);
+        assert!(!r.ok && r.why == Some("refused"));
+    }
+
+    #[test]
     fn only_our_extension_in_either_browser() {
         let s = |v: &[&str]| v.iter().map(|a| a.to_string()).collect::<Vec<_>>();
         for id in chromium_ids() {
@@ -2131,6 +2243,31 @@ mod tests {
         assert!(verdict(&page, &rules).is_ok());
         rules.advanced_integration = false;
         assert!(verdict(&page, &rules).is_ok());
+        // #1958: Save .torrent links as a normal download hands browser .torrent links to MDM
+        // even when Torrent settings' file/magnet handler switch is off.
+        let mut torrent_rules = mdm_ipc::capture::CaptureRules {
+            torrent_handler: Some(false),
+            ..Default::default()
+        };
+        let tmsg = msg("https://x.org/f/ubuntu.torrent", "ubuntu.torrent");
+        let hello = || Message {
+            hello: true,
+            user_agent: tmsg.user_agent.clone(),
+            ..Default::default()
+        };
+        assert_eq!(
+            verdict(&tmsg, &torrent_rules),
+            Err(mdm_ipc::capture::Declined::Torrents)
+        );
+        assert_eq!(answer(hello(), &torrent_rules).torrents, Some(false));
+        assert_eq!(answer(hello(), &torrent_rules).magnets, Some(false));
+        torrent_rules.torrent_save_file = true;
+        assert!(verdict(&tmsg, &torrent_rules).is_ok());
+        assert_eq!(answer(hello(), &torrent_rules).torrents, Some(true));
+        // Handler off, save on: a magnet link stays with the browser (the user's own program).
+        assert_eq!(answer(hello(), &torrent_rules).magnets, Some(false));
+        torrent_rules.torrent_handler = Some(true);
+        assert_eq!(answer(hello(), &torrent_rules).magnets, Some(true));
     }
 
     #[test]
@@ -2433,6 +2570,50 @@ mod tests {
         }
     }
 
+    /// The Google account a YouTube tab used (the extension's `googleAccount`) goes with the
+    /// menu's look-up and the window's click alike: another signed-in account than the first, or
+    /// a brand channel, which yt-dlp would never pick by itself. The first account's own channel
+    /// adds nothing; a page id that could break the header it goes in drops the whole account.
+    #[test]
+    fn a_youtube_tabs_google_account_goes_with_its_video() {
+        let rules = mdm_ipc::capture::CaptureRules::default();
+        let page = "https://www.youtube.com/watch?v=2s8ryZpSkwc";
+        let lookup = |extra: &str| -> mdm_ipc::Command {
+            let m: Message =
+                serde_json::from_str(&format!(r#"{{"videoLookup":{{"page":"{page}"}}{extra}}}"#))
+                    .unwrap();
+            menu_command(MenuAsk::Lookup, &m, &rules, "").unwrap()
+        };
+        let click = |extra: &str| -> mdm_ipc::Command {
+            let m: Message =
+                serde_json::from_str(&format!(r#"{{"video":true,"url":"{page}"{extra}}}"#))
+                    .unwrap();
+            video_command(&m, &rules, "").unwrap()
+        };
+        let account = |auth_user, page_id: Option<&str>| {
+            Some(mdm_ipc::GoogleAccount {
+                auth_user,
+                page_id: page_id.map(str::to_owned),
+            })
+        };
+        for (extra, want) in [
+            (r#","googleAccount":{"authUser":3}"#, account(3, None)),
+            (
+                r#","googleAccount":{"authUser":0,"pageId":"113456789012345678901"}"#,
+                account(0, Some("113456789012345678901")),
+            ),
+            (r#","googleAccount":{"authUser":0}"#, None),
+            (
+                r#","googleAccount":{"authUser":1,"pageId":"1\r\nX-Evil: 1"}"#,
+                None,
+            ),
+            ("", None),
+        ] {
+            assert_eq!(lookup(extra).google_account, want, "{extra}");
+            assert_eq!(click(extra).google_account, want, "{extra}");
+        }
+    }
+
     /// The quality menu's three messages, as the extension sends them (camelCase, no `url` of
     /// their own), become the app's questions, each with `startup` (an older app opens nothing).
     #[test]
@@ -2521,9 +2702,83 @@ mod tests {
                 token: "abc".into(),
                 choice: 2,
                 store_id: Some("firefox-private".into()),
+                sub_lang: None,
+                sub_auto: None,
             })
         );
         assert!(cmd.private && cmd.startup && cmd.wants_reply());
+        // Subtitles on video, videoLookup and subLang/subAuto on videoPick.
+        let with_subs: Message = serde_json::from_str(
+            r#"{
+                "video": true,
+                "url": "https://videos.test/watch",
+                "src": "https://cdn.test/master.m3u8",
+                "subs": [
+                    {"url": "https://cdn.test/tr.vtt", "lang": "tr", "name": "Türkçe", "ext": "VTT", "referer": "https://videos.test/"},
+                    {"url": "javascript:alert(1)", "lang": "en"},
+                    {"url": "https://cdn.test/bad url.srt", "lang": "de"},
+                    {"url": "http://127.0.0.1:8080/secret.vtt", "lang": "en"},
+                    {"url": "http://localhost/local.vtt", "lang": "en"},
+                    {"url": "http://192.168.1.2/lan.vtt", "lang": "en"},
+                    {"url": "http://[::1]/loop.vtt", "lang": "en"},
+                    {"url": "http://169.254.169.254/latest.vtt", "lang": "en"},
+                    {"url": "http://0.0.0.0/any.vtt", "lang": "en"}
+                ]
+            }"#,
+        )
+        .unwrap();
+        let sub_cmd = video_command(&with_subs, &rules, browser(&with_subs)).unwrap();
+        assert_eq!(sub_cmd.external_subs.len(), 1);
+        assert_eq!(sub_cmd.external_subs[0].url, "https://cdn.test/tr.vtt");
+        assert_eq!(sub_cmd.external_subs[0].lang.as_deref(), Some("tr"));
+        assert_eq!(sub_cmd.external_subs[0].ext.as_deref(), Some("vtt"));
+        // A local page may capture local subtitles (e.g. the lab server).
+        let local_subs: Message = serde_json::from_str(
+            r#"{
+                "video": true,
+                "url": "http://127.0.0.1:8765/watch",
+                "subs": [{"url": "http://127.0.0.1:8765/tr.vtt", "lang": "tr"}]
+            }"#,
+        )
+        .unwrap();
+        let local_cmd = video_command(&local_subs, &rules, browser(&local_subs)).unwrap();
+        assert_eq!(local_cmd.external_subs.len(), 1);
+        assert_eq!(
+            local_cmd.external_subs[0].url,
+            "http://127.0.0.1:8765/tr.vtt"
+        );
+        let mut many_subs = Vec::new();
+        for i in 0..40 {
+            many_subs.push(SubIn {
+                url: format!("https://cdn.test/{i}.vtt"),
+                ..Default::default()
+            });
+        }
+        let capped = Message {
+            video_lookup: Some(LookupAsk {
+                page: "https://videos.test/w".into(),
+                ..Default::default()
+            }),
+            subs: many_subs,
+            ..Default::default()
+        };
+        let cap_cmd = menu_command(MenuAsk::Lookup, &capped, &rules, "").unwrap();
+        assert_eq!(cap_cmd.external_subs.len(), 32);
+        let pick_sub: Message = serde_json::from_str(
+            r#"{"videoPick":{"token":"abc","choice":0,"subLang":"ext:0","subAuto":false}}"#,
+        )
+        .unwrap();
+        let pick_cmd = menu_command(MenuAsk::Pick, &pick_sub, &rules, "").unwrap();
+        assert_eq!(
+            pick_cmd.video_pick,
+            Some(mdm_ipc::VideoPick {
+                token: "abc".into(),
+                choice: 0,
+                store_id: None,
+                sub_lang: Some("ext:0".into()),
+                sub_auto: Some(false),
+            })
+        );
         // No token: answered without asking the app.
         let blank: Message = serde_json::from_str(r#"{"videoPoll":{"token":" "}}"#).unwrap();
         assert_eq!(
@@ -3233,6 +3488,47 @@ mod tests {
         let c = to_command(old);
         assert!(c.cookie_jar.is_empty());
         assert!(!serde_json::to_string(&c).unwrap().contains("cookie_jar"));
+    }
+
+    /// #1540: a file's hand-off with the cookies of each host its download went through in the
+    /// browser (the link's, the redirect's, where it ended; a partitioned one with its
+    /// `partitionKey`, which the app doesn't need): all reach the app with their domains, with
+    /// where it ended.
+    #[test]
+    fn a_files_cookies_for_each_host_reach_the_app() {
+        let m: Message = serde_json::from_str(
+            r#"{"url":"https://site.test/get?id=1","finalUrl":"https://files.cdn.test/f/a.zip","cookies":"sid=1","filename":"a.zip",
+              "cookieJar":[{"name":"sid","value":"1","domain":"site.test","hostOnly":true,"path":"/","secure":true},
+                           {"name":"gate","value":"2","domain":".cdn.test","hostOnly":false,"path":"/","secure":true},
+                           {"name":"part","value":"3","domain":"files.cdn.test","hostOnly":true,"path":"/f","secure":true,"partitionKey":{"topLevelSite":"https://site.test"}}]}"#,
+        )
+        .unwrap();
+        let c = to_command(m);
+        assert_eq!(
+            c.final_url.as_deref(),
+            Some("https://files.cdn.test/f/a.zip")
+        );
+        assert_eq!(c.cookies.as_deref(), Some("sid=1"));
+        let hosts: Vec<_> = c
+            .cookie_jar
+            .iter()
+            .map(|k| {
+                (
+                    k.name.as_str(),
+                    k.domain.as_str(),
+                    k.host_only,
+                    k.path.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            hosts,
+            [
+                ("sid", "site.test", true, "/"),
+                ("gate", ".cdn.test", false, "/"),
+                ("part", "files.cdn.test", true, "/f"),
+            ]
+        );
     }
 
     #[test]

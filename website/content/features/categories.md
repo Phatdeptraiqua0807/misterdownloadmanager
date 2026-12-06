@@ -51,9 +51,12 @@ Hide categories** gives the list the whole window.
 
 The list's **Save To** column shows the folder each download is saved in, so a file you sent
 somewhere else is easy to spot. Click its title, or choose **View → Arrange files → By Save
-Path**, to sort the list by folder. Like every column, right-click any column title to show or
-hide it, and drag it where you want it. **Columns...** in that menu (or **View → Customize URL
-List...**) opens a window to choose them all and their order at once, from the keyboard too.
+Path**, to sort the list by folder. An optional **Download duration** column (hidden by default)
+shows how long each download was actively running (`MM:SS` or `HH:MM:SS`, excluding pauses and
+torrent seeding) and sorts by clicking its title. Like every column, right-click any column title
+to show or hide it, and drag it where you want it. **Columns...** in that menu (or **View →
+Customize URL List...**) opens a window to choose them all and their order at once, from the
+keyboard too.
 
 ## Make your own
 
@@ -76,3 +79,10 @@ either way.
 Changed your mind? **Options → Save to → Restore the built-in categories** brings them back as
 they came, and leaves your own categories alone. **General** and **Torrents** still change only
 their folder.
+
+<!--@coming 0.6.0-->
+
+## A category for one site
+
+A category can be limited to a site, so the same MP4 goes to a different folder depending on where
+it came from. More file types are sorted for you too.

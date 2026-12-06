@@ -1,0 +1,7 @@
+Window shots for the feature pages (the <!-- slot ... --> places in website/content/features/).
+
+All of them are MDM's own screen captures of its windows, in its light and dark themes, at
+1x and 2x, framed (mist for light, navy for dark) and saved as lossless WebP at the size they
+were captured. The files, links and videos in them are open content or neutral test material
+(Blender Foundation open films, Linux install images, MDM's own test server). No other
+program's window or artwork appears in them.

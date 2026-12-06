@@ -43,6 +43,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools" / "release"))
+import version as mdm_version  # noqa: E402  (tools/release/version.py: versions' order)
 REPO = "anefzaoui/misterdownloadmanager"
 MAINTAINER = "anefzaoui"
 API = "https://api.github.com"
@@ -161,8 +163,10 @@ def releases(repo: str = REPO) -> list[dict] | None:
     return sorted(out, key=lambda r: r["at"])
 
 
-def vparts(v: str) -> tuple[int, ...]:
-    return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
+def vparts(v: str) -> tuple:
+    """A version's order: SemVer's, as tools/release/version.py has it (a pre-release before its
+    release)."""
+    return mdm_version.sort_key(v)
 
 
 def window(rels: list[dict], tag: str) -> tuple[str, str]:
@@ -201,6 +205,35 @@ def avatar(url: str, size: int) -> str:
     if not url:
         return ""
     return url + ("&" if "?" in url else "?") + f"s={size}"
+
+
+def maintainer(repo: str = REPO) -> dict | None:
+    """The maintainer as /contributors.html's first section shows them: name, photo, profile and
+    their own pull requests, issues and commits in the repository (GitHub's totals). None when
+    GitHub can't be read; the section then shows the links without the figures."""
+    try:
+        user, _ = _get(f"{API}/users/{MAINTAINER}")
+        counts: dict = {}
+        for key, kind in (("prs", "pr"), ("issues", "issue")):
+            q = urllib.parse.quote(f"repo:{repo} author:{MAINTAINER} is:{kind}")
+            data, _ = _get(f"{API}/search/issues?q={q}&per_page=1")
+            counts[key] = int(data.get("total_count", 0))
+        # Commits: with one commit a page, the last page's number is the total.
+        _, headers = _get(f"{API}/repos/{repo}/commits?author={MAINTAINER}&per_page=1")
+        m = re.search(r'[?&]page=(\d+)>;\s*rel="last"', headers.get("Link", "") or headers.get("link", ""))
+        counts["commits"] = int(m.group(1)) if m else 0
+        # The links on the GitHub profile, as GitHub lists them: social accounts, then the website.
+        accounts, _ = _get(f"{API}/users/{MAINTAINER}/social_accounts")
+        social = [(a.get("provider", ""), a.get("url", "")) for a in accounts if isinstance(a, dict) and a.get("url")]
+        if user.get("blog"):
+            blog = user["blog"] if "://" in user["blog"] else f"https://{user['blog']}"
+            social.append(("website", blog))
+    except Exception as e:  # noqa: BLE001  (the page is built without the figures)
+        log(f"the maintainer's figures couldn't be read: {e}")
+        return None
+    return {"login": MAINTAINER, "name": user.get("name") or MAINTAINER, "avatar": user.get("avatar_url", ""),
+            "profile": user.get("html_url") or f"https://github.com/{MAINTAINER}", "bio": (user.get("bio") or "").strip(),
+            "social": social, **counts}
 
 
 def everyone() -> list[dict] | None:

@@ -1,0 +1,49 @@
+# MDM's crash relay (README.md). No secrets here: the GitHub App's id and private key are Worker
+# secrets (`wrangler secret put`), set once at deploy.
+name = "mdm-crash-relay"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+# Served only at its own address on the site's domain (a Custom Domain), as the ratings service
+# is; no address on Cloudflare's shared Workers domain, no preview addresses.
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "crash.misterdownloadmanager.com", custom_domain = true }]
+
+[vars]
+REPO = "anefzaoui/misterdownloadmanager"
+# New issues a day at most; past it, reports are held privately (README).
+MAX_NEW_ISSUES_PER_DAY = "20"
+# Reports held back by that cap, kept for the maintainer; past it, only answered.
+MAX_HELD_PER_DAY = "50"
+# Notes kept a day at most.
+MAX_NOTES_PER_DAY = "200"
+
+# Everything a report writes (signatures, replays, daily caps, held reports, notes): D1, whose
+# free tier takes far more writes a day than KV's, with atomic counters.
+[[d1_databases]]
+binding = "DB"
+database_name = "mdm-crash-relay"
+# The id `npx wrangler d1 create mdm-crash-relay` prints (README.md).
+database_id = "SET_AT_DEPLOY"
+migrations_dir = "migrations"
+
+# Only the releases' function indexes, cached: written once per release and platform.
+[[kv_namespaces]]
+binding = "INDEX"
+# The id `npx wrangler kv namespace create INDEX` prints (README.md).
+id = "SET_AT_DEPLOY"
+
+# Per sending address (used as a key only, never stored) and per signature.
+[[ratelimits]]
+name = "RL_IP"
+namespace_id = "2701"
+simple = { limit = 6, period = 60 }
+
+[[ratelimits]]
+name = "RL_SIG"
+namespace_id = "2702"
+simple = { limit = 30, period = 60 }
+
+# No request logs on Cloudflare: they would hold senders' addresses.
+[observability]
+enabled = false

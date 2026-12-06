@@ -294,9 +294,42 @@ pub fn zip(name: &str) -> Option<&'static [u8]> {
     })
 }
 
+/// A valid ZIP of exactly `size` bytes (`/zipgen/{size}/{name}`): one stored file of the
+/// generator's bytes, so any reader, MDM's archive test among them, finds it sound. `None` below
+/// 4 KiB or above 512 MiB (it is made in memory).
+pub fn sized(size: u64) -> Option<Vec<u8>> {
+    if !(4 << 10..=512 << 20).contains(&size) {
+        return None;
+    }
+    let overhead = build(&[File::new("photo.bin", Vec::new(), 0)], false).len() as u64;
+    let mut data = vec![0u8; (size - overhead) as usize];
+    crate::content::fill(0, 0, &mut data);
+    Some(build(&[File::new("photo.bin", data, 0)], false))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sized ZIP has the size asked, and its one file's CRC-32 and length are the table's.
+    #[test]
+    fn a_sized_zip_is_whole_and_exact() {
+        for size in [4096u64, 100_000, 3 << 20] {
+            let z = sized(size).unwrap();
+            assert_eq!(z.len() as u64, size);
+            let end = end_of(&z);
+            assert_eq!(&z[end..end + 4], b"PK\x05\x06");
+            let dir = u32::from_le_bytes(z[end + 16..end + 20].try_into().unwrap()) as usize;
+            assert_eq!(&z[dir..dir + 4], b"PK\x01\x02");
+            let crc32 = u32::from_le_bytes(z[dir + 16..dir + 20].try_into().unwrap());
+            let len = u32::from_le_bytes(z[dir + 24..dir + 28].try_into().unwrap()) as usize;
+            let body = 30 + "photo.bin".len();
+            assert_eq!(body + len, dir);
+            assert_eq!(crc(&z[body..dir]), crc32);
+        }
+        assert!(sized(100).is_none());
+        assert!(sized(1 << 40).is_none());
+    }
 
     /// The made-up ZIPs begin and end as ZIPs do (the engine's tests read them whole).
     #[test]

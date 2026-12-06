@@ -2,7 +2,7 @@
 // "Made possible by these amazing humans"): how many times MDM's files were downloaded from
 // GitHub, and how many people use the browser add-on. Read-only, nothing stored in D1.
 //
-//   GET /api/stats -> {downloads, chrome, firefox, checked}
+//   GET /api/stats -> {downloads, chrome, firefox, stars, checked}
 //
 // Each figure is {value, fetched}: the number, and when it was read from its source (ISO 8601),
 // or both null when it was never read. `checked` is when the sources were last asked.
@@ -15,6 +15,8 @@
 //   chrome     the Chrome Web Store has no public API: the users its public listing page shows,
 //              read from the data the page carries for its own script, else from its text (as
 //              tallies.py parse_cws does).
+//   stars      GitHub's repository API: stargazers_count (the home page's star band, build.py
+//              star_band; the build bakes in the count it read).
 //
 // The sources are asked at most once every FRESH_S seconds per Cloudflare location (the Cache
 // API, a stale answer served while it refreshes); a source that can't be read, or answers with
@@ -33,10 +35,11 @@ const MAX_PAGES = 10;
 export const REPO = "anefzaoui/misterdownloadmanager";
 export const CWS_ID = "ejoleppdfgjdndddcjoehopknmlglojp";
 const RELEASES = `https://api.github.com/repos/${REPO}/releases?per_page=100&page=`;
+const REPO_API = `https://api.github.com/repos/${REPO}`;
 const AMO_API = "https://addons.mozilla.org/api/v5/addons/addon/mister-download-manager/";
 const CWS_PAGE = `https://chromewebstore.google.com/detail/mister-download-manager/${CWS_ID}?hl=en`;
 const UA = "misterdownloadmanager-stats";
-const SOURCES = ["downloads", "chrome", "firefox"];
+const SOURCES = ["downloads", "chrome", "firefox", "stars"];
 
 // This isolate's copy of the figures (the Cache API's is per location and outlives it).
 let memo = null;
@@ -99,7 +102,7 @@ function refresh(known, key) {
 // Every source asked at once; each keeps its last good value when it can't be read.
 export async function readAll(known, now = new Date(Date.now())) {
   const old = known || {};
-  const read = await Promise.all([readDownloads(), readChrome(), readFirefox()].map((p) => p.catch(() => null)));
+  const read = await Promise.all([readDownloads(), readChrome(), readFirefox(), readStars()].map((p) => p.catch(() => null)));
   const out = { checked: now.toISOString() };
   SOURCES.forEach((name, i) => {
     const before = old[name] && Number.isInteger(old[name].value) ? old[name] : null;
@@ -119,7 +122,7 @@ export async function readAll(known, now = new Date(Date.now())) {
 // number usually does.
 export function plausible(name, value, before) {
   if (!before) return true;
-  return value >= Math.floor(before.value / (name === "downloads" ? 2 : 4));
+  return value >= Math.floor(before.value / (name === "downloads" || name === "stars" ? 2 : 4));
 }
 
 async function get(url, accept) {
@@ -153,6 +156,13 @@ export function countDownloads(releases) {
     }
   }
   return n;
+}
+
+// The repository's stars.
+export async function readStars() {
+  const data = await (await get(REPO_API, "application/vnd.github+json")).json();
+  const n = data && data.stargazers_count;
+  return Number.isInteger(n) ? n : null;
 }
 
 export async function readFirefox() {

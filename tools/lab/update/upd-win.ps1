@@ -122,7 +122,7 @@ json.dump({"next_id": 1, "items": [], "version": 2, "settings": s}, open(path, "
     $suffix = "$lang-" + $(if ($dark) { "dark" } else { "light" })
     if ($shots) {
       $before = [UW]::Of([uint32]$app.Id) | ForEach-Object { $_.Key }
-      & "$copy\misterdownloadmanager.exe" /d "http://127.0.0.1:$Port/gen/2M/holiday-photos.zip" /p "$w\Downloads" /n | Out-Null
+      & "$copy\misterdownloadmanager.exe" /d "http://127.0.0.1:$Port/zipgen/2M/holiday-photos.zip" /p "$w\Downloads" /n | Out-Null
       Start-Sleep 4
       $dc = [UW]::Of([uint32]$app.Id) | Where-Object { $before -notcontains $_.Key } | Select-Object -Last 1
       & "$root\tools\lab\cap-own.ps1" -ProcessId $app.Id -Title $dc.Value -Out "$ShotDir\download-complete-$suffix.png" | Out-Null

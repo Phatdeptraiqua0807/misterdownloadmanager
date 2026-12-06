@@ -66,6 +66,8 @@ pub enum PopUp {
     SevenZip,
     /// The browser extension's offer, once per start.
     Extension,
+    /// The start's check found something MDM needs missing (startcheck.rs).
+    StartCheck,
     /// A link copied to the clipboard (its number): its Download File Info.
     CopiedLink(u64),
 }

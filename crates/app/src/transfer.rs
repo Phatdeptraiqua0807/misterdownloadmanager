@@ -53,7 +53,30 @@ fn read_list_within(path: &Path, limit: u64) -> ListRead {
     if bytes.len() as u64 > limit {
         return ListRead::TooBig(bytes.len() as u64);
     }
-    ListRead::Found(import(&String::from_utf8_lossy(&bytes)))
+    ListRead::Found(import(&list_text(&bytes)))
+}
+
+/// Windows text editors and Windows PowerShell can save lists in UTF-16. Only switch encodings
+/// when the file declares its byte order, after enforcing the same limit on bytes read.
+fn list_text(bytes: &[u8]) -> std::borrow::Cow<'_, str> {
+    let (data, little_endian) = match bytes {
+        [0xff, 0xfe, rest @ ..] => (rest, true),
+        [0xfe, 0xff, rest @ ..] => (rest, false),
+        _ => return String::from_utf8_lossy(bytes),
+    };
+    let read_unit = if little_endian {
+        u16::from_le_bytes
+    } else {
+        u16::from_be_bytes
+    };
+    let (pairs, tail) = data.as_chunks::<2>();
+    let mut text: String = char::decode_utf16(pairs.iter().copied().map(read_unit))
+        .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
+        .collect();
+    if !tail.is_empty() {
+        text.push(char::REPLACEMENT_CHARACTER);
+    }
+    text.into()
 }
 
 /// How a list file is read: [`read_list`], or a test's slow one.
@@ -768,6 +791,36 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn utf16_lists_use_the_declared_byte_order_before_parsing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("links.ef2");
+        let text = "<\r\nhttps://example.org/one.zip\r\nfilename: 音楽🎵.zip\r\n>\r\n";
+        for little in [true, false] {
+            let encode = if little {
+                u16::to_le_bytes
+            } else {
+                u16::to_be_bytes
+            };
+            let bytes: Vec<_> = std::iter::once(0xfeff)
+                .chain(text.encode_utf16())
+                .flat_map(encode)
+                .collect();
+            std::fs::write(&path, &bytes).unwrap();
+            let ListRead::Found(got) = read_list(&path) else {
+                panic!("list unreadable")
+            };
+            assert_eq!(got.len(), 1);
+            assert_eq!(got[0].name.as_deref(), Some("音楽🎵.zip"));
+            assert_eq!(got[0].url, "https://example.org/one.zip");
+            assert_eq!(
+                read_list_within(&path, bytes.len() as u64 - 1),
+                ListRead::TooBig(bytes.len() as u64)
+            );
+        }
+        assert_eq!(list_text(&[0xff, 0xfe, 0x61, 0x00, 0x7f]), "a�");
     }
 
     #[test]

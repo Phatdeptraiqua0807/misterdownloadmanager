@@ -1,29 +1,40 @@
 # Fuzzing (ClusterFuzzLite, fuzz/): a pull request that changes a crate the fuzz targets read
 # through, or the targets themselves, has each target run for about two minutes with
 # AddressSanitizer, starting from its seeds and the corpus the weekly run keeps. A crash fails the
-# run, with the input that caused it as an artifact.
+# run, with the input that caused it as an artifact. The `plan` job decides (tools/ci/affected.py:
+# the crates fuzz/Cargo.toml builds with and what they build with, fuzz/, .clusterfuzzlite/; a
+# root file or a file no rule knows runs it too).
 name: Fuzzing (pull request)
 
 on:
   pull_request:
-    paths:
-      - "crates/cnl/**"
-      - "crates/engine/**"
-      - "crates/extract/**"
-      - "crates/ipc/**"
-      - "crates/tools/**"
-      - "crates/torrent/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "fuzz/**"
-      - ".clusterfuzzlite/**"
-      - ".github/workflows/cflite_pr.yml"
   workflow_dispatch:
 
 permissions: {}
 
 jobs:
+  # Whether this run fuzzes (.github/actions/affected, tools/ci/affected.py): on a pull request,
+  # when a crate the fuzz targets read or the targets changed; run by hand, always.
+  plan:
+    name: what to run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      fuzz: ${{ steps.affected.outputs.fuzz }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # A pull request's merge commit and its first parent, the base it is compared with.
+          fetch-depth: 2
+      - id: affected
+        uses: ./.github/actions/affected
+
   fuzz:
+    needs: plan
+    if: needs.plan.outputs.fuzz == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:

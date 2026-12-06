@@ -1,0 +1,60 @@
+{
+ "title": "multilang",
+ "language": "en",
+ "format_id": "v1+a_en",
+ "subtitles": {
+  "de": [
+   {}
+  ],
+  "fr": [
+   {}
+  ],
+  "und": [
+   {}
+  ]
+ },
+ "formats": [
+  {
+   "format_id": "a_de",
+   "ext": "m4a",
+   "width": null,
+   "height": null,
+   "fps": null,
+   "vcodec": "none",
+   "acodec": "mp4a.40.2",
+   "filesize": null,
+   "tbr": 128.0,
+   "protocol": "http_dash_segments",
+   "language": "de",
+   "dynamic_range": null
+  },
+  {
+   "format_id": "a_en",
+   "ext": "m4a",
+   "width": null,
+   "height": null,
+   "fps": null,
+   "vcodec": "none",
+   "acodec": "mp4a.40.2",
+   "filesize": null,
+   "tbr": 128.0,
+   "protocol": "http_dash_segments",
+   "language": "en",
+   "dynamic_range": null
+  },
+  {
+   "format_id": "v1",
+   "ext": "mp4",
+   "width": 1280,
+   "height": 720,
+   "fps": null,
+   "vcodec": "avc1.4d401f",
+   "acodec": "none",
+   "filesize": null,
+   "tbr": 2000.0,
+   "protocol": "http_dash_segments",
+   "language": null,
+   "dynamic_range": "SDR"
+  }
+ ]
+}

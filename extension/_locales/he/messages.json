@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "התאמה מרבית"
   },
+  "video_choice_expired": {
+    "message": "בחירה זו פגה. בחר איכות שוב."
+  },
   "popup_video_hide_fullscreen": {
     "message": "הסתרת לחצן ההורדה במסך מלא"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "השרת לא נגיש"
+  },
+  "video_subs": {
+    "message": "כתוביות"
+  },
+  "video_sub_none": {
+    "message": "ללא"
   }
 }

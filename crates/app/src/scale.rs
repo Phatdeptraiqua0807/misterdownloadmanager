@@ -62,12 +62,31 @@ pub fn startup(setting: u16) -> f32 {
 /// taken ([`set`] applies at the next frame, whose window rects are still measured at the old
 /// zoom).
 pub fn start(ctx: &egui::Context, zoom: f32) {
-    ctx.options_mut(|o| o.zoom_factor = zoom);
+    ctx.options_mut(|o| o.zoom_factor = zoom * device());
 }
 
 /// Draw every window at `percent` from the next frame on.
 pub fn set(ctx: &egui::Context, percent: u16) {
-    ctx.set_zoom_factor(factor(percent));
+    ctx.set_zoom_factor(factor(percent) * device());
+}
+
+/// What the display puts in the window's zoom under the interface size: on Android its own
+/// density where winit's scale differs, and the user's font scale (android.rs
+/// `follow_display`); 1 elsewhere. The interface size is the zoom divided by it.
+pub fn device() -> f32 {
+    #[cfg(target_os = "android")]
+    {
+        crate::android::applied_device_zoom()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        1.0
+    }
+}
+
+/// The interface size's zoom in `ctx`: its zoom without the display's part ([`device`]).
+pub fn interface_zoom(ctx: &egui::Context) -> f32 {
+    ctx.zoom_factor() / device()
 }
 
 /// The interface size keys, as a browser takes them, pressed in the window being drawn: Ctrl +
@@ -75,7 +94,7 @@ pub fn set(ctx: &egui::Context, percent: u16) {
 /// The size changes at once, in every window.
 pub fn keys(ctx: &egui::Context) {
     use egui::gui_zoom::kb_shortcuts as k;
-    let now = of_zoom(ctx.zoom_factor());
+    let now = of_zoom(interface_zoom(ctx));
     let want = ctx.input_mut(|i| {
         if i.consume_shortcut(&k::ZOOM_RESET) {
             Some(100)
@@ -147,6 +166,14 @@ pub fn work_area(ctx: &egui::Context, at: Pos2) -> Option<Rect> {
 /// less a frame (Windows), else the monitor less a frame and the desktop's panels. None when
 /// unknown.
 pub fn room(ctx: &egui::Context, at: Pos2) -> Option<Vec2> {
+    // A phone's layout (Android): its one window is the room, every window a page in it
+    // under its top bar (phone.rs `sheet`).
+    if crate::app::phone::active(ctx) {
+        return Some(egui::vec2(
+            crate::app::phone::sheet_width(ctx),
+            crate::app::phone::sheet_height(ctx),
+        ));
+    }
     let zoom = ctx.zoom_factor();
     if let Some(screen) = test_screen() {
         let ppp = ctx.pixels_per_point();
@@ -366,6 +393,11 @@ pub fn pane<R>(
         };
         pos2(x.round(), (port.min.y - off.y).round())
     };
+    // A phone (phone.rs): a finger moves the page, both ways, from wherever it lands off a
+    // control (the controls, drawn after, take their own touches). Sensed before the body, so
+    // under it.
+    let drag = crate::app::phone::active(ui.ctx())
+        .then(|| ui.interact(port, id.with("pane-drag"), egui::Sense::drag()));
     let at = origin(off);
     let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, content)));
     inner.set_clip_rect(port.intersect(ui.clip_rect()));
@@ -394,6 +426,11 @@ pub fn pane<R>(
         .is_some_and(|p| port.contains(p));
     if hovered && need_v && !crate::winui::wheel_taken(ui) {
         off.y += crate::winui::wheel_rows(ui, 16.0, (port.height() / 16.0).floor().max(1.0)) * 16.0;
+    }
+    if let Some(d) = drag.filter(|d| d.dragged()) {
+        let moved = d.drag_delta();
+        off.y -= moved.y;
+        off.x += if rtl { moved.x } else { -moved.x };
     }
     // The bars, in the window's direction.
     let _surface = crate::winui::Surface::enter(view.min.x, view.max.x);

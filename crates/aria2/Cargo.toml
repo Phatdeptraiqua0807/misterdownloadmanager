@@ -1,0 +1,36 @@
+[package]
+name = "mdm-aria2"
+description = "Mister Download Manager as an aria2 RPC server (#2171): aria2's JSON-RPC over HTTP and WebSocket, so aria2's programs hand their downloads to MDM"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[features]
+default = ["server"]
+# The listener (axum, WebSocket); without it, the protocol alone (the fuzz target).
+server = ["dep:axum", "dep:futures", "dep:mdm-remote", "dep:tokio", "dep:tracing"]
+
+[dependencies]
+axum = { workspace = true, features = ["ws"], optional = true }
+base64.workspace = true
+futures = { workspace = true, optional = true }
+mdm-ipc.workspace = true
+# Where to listen and which names a request may use, as the remote control (addrs.rs, may_bind).
+mdm-remote = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+url.workspace = true
+
+[dev-dependencies]
+reqwest = { workspace = true, features = ["json"] }
+tokio = { workspace = true }
+# A WebSocket client for the server's tests (axum's WebSocket is the same crate's server side).
+tokio-tungstenite = "0.29"
+
+[lints]
+workspace = true

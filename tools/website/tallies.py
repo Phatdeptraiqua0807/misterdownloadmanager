@@ -3,7 +3,7 @@ stores' users and ratings (Chrome Web Store, Firefox Add-ons), the downloads of 
 every GitHub release and the site's own star ratings (the ratings Worker, website/ratings/).
 
 Each is kept with the date it was read in a committed file under website/content/ (stores.json,
-downloads.json, ratings.json), the last known values. A build reads them fresh; when a source can't be read, or
+downloads.json, ratings.json, stars.json), the last known values. A build reads them fresh; when a source can't be read, or
 answers with something that doesn't look like its numbers (a changed page, a sudden drop), the
 build keeps the last known values, says so on stderr, and goes on. A file is written only when
 its numbers changed, so a build doesn't touch it for nothing; the date the page shows is the
@@ -28,6 +28,7 @@ CONTENT = ROOT / "website" / "content"
 STORES_FILE = CONTENT / "stores.json"
 RATINGS_FILE = CONTENT / "ratings.json"
 DOWNLOADS_FILE = CONTENT / "downloads.json"
+STARS_FILE = CONTENT / "stars.json"
 
 CWS_ID = "ejoleppdfgjdndddcjoehopknmlglojp"
 CWS_PAGE = f"https://chromewebstore.google.com/detail/mister-download-manager/{CWS_ID}?hl=en"
@@ -223,6 +224,25 @@ def downloads() -> dict:
     fresh = {"total": new, "checked": _today()}
     if _numbers(fresh) != _numbers(known):
         _save(DOWNLOADS_FILE, fresh)
+    return fresh
+
+
+def stars(read: int | None) -> dict:
+    """{"stars": n, "checked": day}: the repository's stars, as build.py's repo_stats() read them
+    (None when GitHub couldn't be read), else the last known (STARS_FILE), so the home page's
+    star button keeps its count when GitHub's rate limit runs out. A count below half the last
+    known is not taken (stars come off one by one, never by halves)."""
+    known = _load(STARS_FILE)
+    if read is not None and (read <= 0 or read < known.get("stars", 0) // 2):
+        _warn(f"GitHub gave {read} stars, which doesn't look right; the last known number is used")
+        read = None
+    if read is None:
+        if known:
+            _warn("GitHub's star count couldn't be read; the last known one is used")
+        return known
+    fresh = {"stars": read, "checked": _today()}
+    if _numbers(fresh) != _numbers(known):
+        _save(STARS_FILE, fresh)
     return fresh
 
 

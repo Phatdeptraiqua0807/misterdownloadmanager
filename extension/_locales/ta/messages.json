@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "அதிக இணக்கமானது"
   },
+  "video_choice_expired": {
+    "message": "இந்தத் தேர்வு காலாவதியானது. மீண்டும் ஒரு தரத்தைத் தேர்ந்தெடுக்கவும்."
+  },
   "popup_video_hide_fullscreen": {
     "message": "முழுத்திரையில் பதிவிறக்க பொத்தானை மறை"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "சேவையகம் அடையப்படவில்லை"
+  },
+  "video_subs": {
+    "message": "வசனங்கள்"
+  },
+  "video_sub_none": {
+    "message": "ஏதுமில்லை"
   }
 }

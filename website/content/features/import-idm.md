@@ -52,3 +52,9 @@ unticked. A link already in your list goes under **Already in the list**, untick
 **Add to queue** adds the ticked links to the **Main download queue**, as the import always did,
 and **Start** starts the queue as well. An `.ef2` file still brings each download's referrer and
 cookies. See [Link grabber and archives](link-grabber.md).
+
+<!--@coming 0.6.0-->
+
+## Names and categories come over
+
+A list you import is read with its file names and categories.

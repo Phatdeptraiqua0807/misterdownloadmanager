@@ -1,0 +1,166 @@
+# What MDM's own ffmpeg is built with (tools/ffmpeg/build.sh): ffmpeg's `--disable-everything`,
+# then each line here enabled, and nothing else. Every line names the MDM feature that needs it.
+# ffmpeg's configure adds what these depend on by itself (the MP4 writer's AAC fix-up, the VP9
+# decoder's frame splitter...). tools/ffmpeg/test.py runs MDM's and yt-dlp's command lines
+# against the build, so a component missing here fails CI.
+#
+# Features, as the comments name them:
+#   merge     yt-dlp joins a video and its sound (`-c copy`, MP4, WebM or MKV)
+#   fixup     yt-dlp's fix-ups of what MDM's engine downloaded (HLS pieces' MPEG-TS into MP4,
+#             a DASH M4A, timestamps)
+#   live      a live stream yt-dlp records with ffmpeg (HLS over HTTPS, AES-128 pieces) and MDM's
+#             remux of the recording into an MP4
+#   part      a part of a video (--download-sections): ffmpeg reads the site's file or HLS, or
+#             MDM's own server on 127.0.0.1 (partserve.rs), and writes the part
+#   exact     an exact part, encoded again (part.rs exact_args): H.264 in MP4, VP9 in WebM,
+#             AAC, Opus, MP3; decoding whatever the site sent
+#   audio     Audio only: MP3 (320/256/192/128 kbit/s or best variable), Opus, FLAC, or the M4A
+#   subs      subtitles converted to SRT, or put into an MP4 (mov_text) or MKV
+#   chapters  chapters written into the file (ffmetadata), split into chapters (`-c copy`)
+#   cover     the video's thumbnail as a sound's cover (cover.rs): JPEG/PNG copied in, WebP or
+#             GIF made a JPEG first, Opus's picture comment from ffmetadata
+#   probe     ffprobe: a recording's length and codecs (video.rs), yt-dlp's checks
+#   adapter   with a network adapter chosen, yt-dlp hands RTMP and FTP to ffmpeg (proc.rs)
+
+# Containers read
+demuxer mov               # merge, fixup, part, exact, audio, cover (MP4, M4A)
+demuxer matroska          # merge, part, exact, audio (WebM, MKV)
+demuxer mpegts            # fixup, live (MPEG-TS pieces and recordings)
+demuxer hls               # live, part (HLS playlists)
+demuxer aac               # fixup, part (ADTS sound)
+demuxer ac3               # live (HLS with Dolby sound)
+demuxer eac3              # live
+demuxer mp3               # part, exact, audio
+demuxer ogg               # part, exact, audio, cover (Ogg, Opus)
+demuxer flac              # part, exact, cover
+demuxer wav               # part, exact
+demuxer flv               # adapter (RTMP)
+demuxer live_flv          # adapter (RTMP live)
+demuxer webvtt            # subs
+demuxer srt               # subs
+demuxer ass               # subs
+demuxer ffmetadata        # chapters, cover (Opus)
+demuxer image2            # cover (a picture file)
+demuxer image_jpeg_pipe   # cover
+demuxer image_png_pipe    # cover
+demuxer image_webp_pipe   # cover
+demuxer gif               # cover
+
+# Containers written
+muxer mp4                 # merge, fixup, live, part, exact, subs, chapters
+muxer ipod                # part, audio, cover (M4A)
+muxer mov                 # merge (MOV)
+muxer webm                # merge, part, exact
+muxer matroska            # merge, part, subs (MKV)
+muxer mpegts              # live (yt-dlp records into MPEG-TS)
+muxer mp3                 # part, exact, audio, cover
+muxer adts                # part (AAC)
+muxer flac                # part, exact, audio, cover
+muxer ogg                 # part, exact
+muxer opus                # audio, cover
+muxer wav                 # part, exact
+muxer srt                 # subs
+muxer webvtt              # part (yt-dlp's vtt)
+muxer ass                 # subs
+muxer ffmetadata          # chapters (yt-dlp reads a file's chapters back)
+muxer image2              # cover (WebP made a JPEG)
+
+# Decoders: only where something is encoded again (exact, audio, cover) or read as text (subs)
+decoder h264              # exact
+decoder hevc              # exact
+decoder vp8               # exact, cover (lossy WebP)
+decoder vp9               # exact
+decoder libdav1d          # exact (AV1)
+decoder mpeg4             # exact
+decoder mjpeg             # cover
+decoder png               # cover
+decoder webp              # cover
+decoder gif               # cover
+decoder aac               # exact, audio
+decoder aac_latm          # exact, audio (LATM in MPEG-TS)
+decoder opus              # exact, audio
+decoder vorbis            # exact, audio
+decoder mp3float          # exact, audio
+decoder mp3               # exact, audio
+decoder flac              # exact, audio
+decoder ac3               # exact, audio
+decoder eac3              # exact, audio
+decoder pcm_s16le         # exact, audio (WAV)
+decoder webvtt            # subs
+decoder subrip            # subs
+decoder ass               # subs
+decoder ssa               # subs
+decoder movtext           # subs (an MP4's own)
+
+# Encoders
+encoder libopenh264       # exact (H.264 in an MP4)
+encoder libvpx_vp9        # exact (VP9 in a WebM)
+encoder mpeg4             # exact (MPEG-4 when no H.264 encoder answers)
+encoder aac               # exact, audio
+encoder libopus           # exact, audio (Opus)
+encoder libmp3lame        # exact, audio (MP3)
+encoder flac              # exact, audio (FLAC)
+encoder pcm_s16le         # exact (WAV)
+encoder mjpeg             # cover (WebP or GIF made a JPEG)
+encoder subrip            # subs (SRT)
+encoder srt               # subs
+encoder movtext           # subs (into an MP4, -c:s mov_text)
+encoder webvtt            # part (yt-dlp's vtt)
+encoder ass               # subs
+
+# Parsers: a stream copied out of MPEG-TS, raw sound or HLS gets its size and timing from these
+parser h264               # merge, fixup, live, part
+parser hevc               # merge, fixup, live, part
+parser av1                # merge, part
+parser vp8                # merge, part
+parser vp9                # merge, part
+parser mpeg4video         # part
+parser aac                # fixup, live, part
+parser aac_latm           # live
+parser ac3                # live
+parser opus               # merge, part, audio
+parser vorbis             # part, audio
+parser flac               # part, audio
+parser mpegaudio          # part, audio
+parser mjpeg              # cover
+parser png                # cover
+parser webp               # cover
+parser gif                # cover
+
+# Bitstream filters
+bsf aac_adtstoasc         # fixup, live (ADTS sound into MP4: yt-dlp's `-bsf:a aac_adtstoasc`)
+bsf h264_mp4toannexb      # live, part (MP4's H.264 into MPEG-TS)
+bsf hevc_mp4toannexb      # live, part
+bsf extract_extradata     # merge, fixup (codec headers from in-band streams)
+bsf vp9_superframe        # merge, part (VP9 into WebM/MP4)
+bsf setts                 # fixup (yt-dlp's FixupTimestamp; yt-dlp checks for it with -bsfs)
+
+# Filters ffmpeg puts in by itself when it encodes: format and size conversion, resampling, the
+# exact cut's trim, a phone video's rotation
+filter scale              # exact, cover
+filter format             # exact, cover (-pix_fmt yuv420p)
+filter aformat            # exact, audio
+filter aresample          # exact, audio
+filter null               # exact, cover
+filter anull              # exact, audio
+filter trim               # exact (accurate seeking)
+filter atrim              # exact
+filter crop               # exact (a decoder's cropping)
+filter transpose          # exact (rotation)
+filter hflip              # exact
+filter vflip              # exact
+
+# Protocols: proc.rs's whitelist for yt-dlp's ffmpeg (file, crypto, data, http, https, tls,
+# tcp, httpproxy), pipe for yt-dlp's `-`, and the adapter's RTMP and FTP
+protocol file              # everything (MDM and yt-dlp pass files as file:<path>)
+protocol pipe              # part (yt-dlp's stdout)
+protocol http              # live, part (MDM's 127.0.0.1 server, sites)
+protocol https             # live, part (sites; TLS by Windows' own Schannel)
+protocol tls               # live, part
+protocol tcp               # live, part
+protocol httpproxy         # live, part (a proxy)
+protocol crypto            # live, part (HLS's AES-128 pieces)
+protocol data              # live, part (yt-dlp passes a playlist as data:)
+protocol ftp               # adapter
+protocol rtmp              # adapter
+protocol rtmps             # adapter

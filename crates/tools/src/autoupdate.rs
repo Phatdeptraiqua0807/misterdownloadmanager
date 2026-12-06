@@ -3,7 +3,7 @@
 //! gallery-dl) is usually what fixes a page that stopped working.
 //!
 //! - **When:** a check a few seconds after MDM starts, then again while it runs: yt-dlp and
-//!   gallery-dl at most every 6 hours, Node.js once a day, ffmpeg once a week (about 80 MB, and
+//!   gallery-dl at most every 6 hours, Node.js once a day, ffmpeg once a week (about 7 MB, and
 //!   only when MDM's signed list of the builds it checked names a newer one). When the next check is due is kept in
 //!   `<tools>/updates.json`, so starting MDM many times asks GitHub nothing more. A check that
 //!   failed is tried again an hour later; it is logged, never shown as an error.

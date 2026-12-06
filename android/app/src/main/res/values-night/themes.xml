@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The time picker in the app's dark colours. -->
+    <style name="Theme.Mdm.TimePicker" parent="android:Theme.Material.Dialog">
+        <item name="android:colorAccent">@color/mdm_primary</item>
+        <item name="android:colorPrimary">@color/mdm_primary</item>
+        <item name="android:colorControlActivated">@color/mdm_primary</item>
+        <item name="android:windowBackground">@drawable/picker_back</item>
+    </style>
+</resources>

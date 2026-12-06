@@ -31,6 +31,8 @@ speaks your browser's.
 language. The window switches at once. **Windows' language**, at the top, follows Windows'
 display language, and falls back to English when MDM doesn't have it.
 
+<!-- slot languages/F86: shot languages-list.webp, light and dark (View → Language). Alt: "The Language window: a search box, and every language with its flag, its own name and its English name" -->
+
 ## Right to left, done properly
 
 ![MDM in Arabic](images/arabic-main.webp)
@@ -57,3 +59,10 @@ Counts, sizes, speeds and percentages will be written the way the chosen languag
 same language keeps its own way. English stays as it is. Buttons will grow to fit their
 translated text in every window, so a longer German or Russian label is no longer cut short.
 Dates keep following your region, or your own choice in **Options → Regional**.
+
+<!--@coming 0.6.0-->
+
+## Sinhala, and checked translations
+
+Sinhala is new, the 87th language. It is machine translated for now, and the browser add-on stays
+in English for it. Russian, Chinese and Bangla have been read over by native speakers.

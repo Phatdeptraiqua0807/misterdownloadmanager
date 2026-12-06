@@ -1,0 +1,18 @@
+[package]
+name = "mdm-adblock"
+description = "The phone browser's ad and tracker blocker: Brave's adblock-rust (MPL-2.0) over the EasyList and EasyPrivacy lists the app downloads, compiled once and kept on disk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Brave's filter engine (MPL-2.0, GPL-compatible: ATTRIBUTION.md). Without its `single-thread`
+# default: WebView asks from several threads at once, so the engine must be Sync.
+adblock = { version = "=0.13.6", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

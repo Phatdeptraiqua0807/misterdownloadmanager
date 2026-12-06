@@ -20,6 +20,19 @@ Every download keeps a log of its recent events: retries, redirects, the server'
 6. If it says **this site lets only browsers through**, the site's bot check (Cloudflare's, for one) turned MDM away. MDM has already asked once more connecting the way your browser does, with your browser's cookies for that site, and once under its own name (some checks let a program that says what it is through), and the site still wants its check answered in a browser. Hold **Alt** (**Option** on a Mac) as you click the link: the browser opens it in the tab, runs the site's check there ("Just a moment...", sometimes a box to tick), and keeps the download that comes after it. MDM leaves that download alone for a minute after your click. See [Browser integration](browser-integration.md#keys-to-force-or-prevent-capture).
 7. If it says **the site sent a web page instead of the file**, the link led to the site's own page: a file host's countdown, a captcha, a **Download** button to press, or a sign-in. MDM never saves that page as your file. Click **Open in browser** in the download's progress window (or open the link yourself), finish there, and when the browser starts the real download, MDM's extension hands it to MDM. Without the extension, let the browser download it.
 
+## MDM can't connect, but the browser can {#cant-connect}
+
+When downloads fail with **cannot connect to the server** (or the server doesn't answer) while web pages open fine, something on your computer is usually stopping MDM, a program new to it. MDM works out what on its own and tells you once, in a window called **Why MDM can't connect**, with the steps for that program; the failed download's reason says it in a few words too. It looks only at your own computer and sends nothing anywhere:
+
+- **A security program or firewall blocks MDM.** When the system itself refused MDM's connection, MDM says so for sure; when servers simply don't answer, it names the security program that filters outgoing connections as the likely cause. It knows the steps for Windows Security, Avast, AVG, Kaspersky, ESET, Norton, Bitdefender and McAfee on Windows, Little Snitch and LuLu on macOS, and OpenSnitch and ufw on Linux; for any other it tells you where to look. macOS's own firewall only filters incoming connections, so it never blocks MDM's.
+- **A Windows Firewall rule blocks MDM.** Click **Unblock**: after Windows asks for your permission, MDM turns off just the rules that block its own program, nothing else (they stay listed, turned off, in Windows Defender Firewall → Advanced settings → Outbound Rules). **Firewall settings** opens Windows' **Allow an app through firewall** page.
+- **The proxy doesn't answer**: the one set in **Options → Proxy / Socks**, or the system's.
+- **The DNS chosen in Options → Connection → DNS doesn't answer** while the system's does.
+- **A VPN is connected** and servers stop answering: turn it off once to see if it is the cause.
+- **Secure connections fail** because an antivirus reads HTTPS connections: add MDM to the exceptions of its web or HTTPS scanning.
+
+So that one dead server never blames your antivirus, MDM waits for a second server to fail too (or its own update check) before it names a likely cause; a refusal by the system itself is named at once. Once it's fixed, select the downloads that failed and click **Resume**.
+
 ## A download says Damaged
 
 Its archive's test found files in it that don't read back whole ([Testing archives](link-grabber.md#testing-archives)): hover over **Status** to see which.
@@ -61,6 +74,26 @@ When none of this helps, the browser keeps the download, so nothing is lost. The
 
 See [If a video won't download](video.md#if-a-video-wont-download).
 
+## MDM saved something in another folder {#helpers-folder}
+
+When MDM can't write where it wants to, it doesn't stop with an error. It tries a short list of places that are usually writable, in order, checks each one with a real test write, uses the first that works, and tells you where things went:
+
+- **Its helpers** (yt-dlp, ffmpeg and the others, normally `tools` in [its data folder](#where-your-data-is)): your user's own application folders (on Windows `%LOCALAPPDATA%\misterdownloadmanager\tools`, then `%APPDATA%`; on Linux `~/.local/share/misterdownloadmanager/tools`; on a Mac `~/Library/Application Support/misterdownloadmanager/tools`), then the system's temporary folder. MDM remembers the folder that worked and keeps using it. At every start it tries its own folder first, and goes back to it as soon as it can write there again.
+- **A download** whose folder can't be written (no permission, a read-only drive), before any of it was saved: `Downloads\Mister Download Manager`, then `Documents`. Only that download moves. The window that says so offers **Use this folder from now on** (the download's category saves there from then on), **Change...** (pick another folder for this download) and **Open folder**. A drive or network share that is gone isn't a folder that can't be written: that download waits for it, as before.
+- **A portable copy** whose `data` folder is read-only (a write-protected USB stick, or a copy inside Program Files): its list and settings go to the installed copy's place (`%APPDATA%\misterdownloadmanager`), and MDM says so at every start until the folder can be written again. Move the copy to a folder you can write to, or turn off the stick's write protection.
+
+The log says, each time, which folder couldn't be written and why.
+
+### When no place works
+
+Only if every place failed for the helpers does MDM show a window saying why, with **Check again**, **Open folder** and **Help**:
+
+- **It can't save files there:** the folder is read-only, belongs to another user, or its drive is full or gone. Give your user the right to write there (on Windows: the folder's **Properties → Security**; on Linux or macOS: `chmod u+w`) or free some space, then choose **Check again**.
+- **Programs can't run there (Linux, macOS):** the drive is mounted `noexec`. Mount it without `noexec`, or start MDM with its data folder on another drive (`MDM_DATA_DIR=/path/to/folder`).
+- **MDM found no data folder:** the system names no folder for programs' data (your user folder is missing or not writable).
+
+**Don't show this again** stops the window for that problem; MDM still checks and writes what it found to its log, and the window comes back if the folder works again and later breaks.
+
 ## A magnet link takes a long time
 
 A magnet link has to get the torrent's file list from other peers first. That can take a minute or two, and longer for torrents with few peers. If nobody answers in about three minutes, MDM gives up; try again later, or use the `.torrent` file if the site offers one.
@@ -97,7 +130,7 @@ On Windows, MDM draws its windows with Direct3D 12; on Linux and macOS, with Ope
 - If neither can start, MDM draws with a software renderer (Microsoft's on Windows, Mesa's on Linux), so the window still opens (Remote Desktop, a virtual machine without a graphics driver). It works, but keeps the processor busier while a window changes.
 - On Windows, Microsoft's software renderer (WARP) keeps the processor much busier than Mesa's (llvmpipe), the more so the larger the window. Where WARP draws for want of a graphics driver, MDM offers once to download llvmpipe (about 66 MB, from Mesa's Windows builds on GitHub), and **View → Draw with → Download Mesa's software renderer (llvmpipe)...** offers it at any time. Nothing downloads until you press **Download**; it is checked against MDM's signed list of checked builds, as ffmpeg is, and kept in MDM's data folder (`tools\mesa`). MDM draws with it from its next start, and **View → Draw with** says **Software (llvmpipe)**. If it can't start or draw there, MDM remembers that and draws with WARP again (**Software (llvmpipe) didn't start here: WARP draws**); a newer llvmpipe is tried again. To stop using it, quit MDM and delete the `tools\mesa` folder.
 - On Windows, when OpenGL fails on a card without Direct3D 12, MDM draws with Direct3D on Microsoft's software renderer (WARP) from the next start, and **View → Draw with** says why: OpenGL couldn't start, it is too old to draw MDM (older than 3.0, such as Intel's first HD Graphics, whose OpenGL 2.1 drew MDM's windows as garbage), its first window didn't show within 10 seconds, MDM froze inside the graphics driver while OpenGL showed a frame (the older Intel HD Graphics and AMD Radeon cards' drivers did), or MDM crashed inside it (**OpenGL crashed inside its driver here**). Choosing **OpenGL** there tries it again; so does a graphics driver update.
-- If the graphics card is reset while MDM runs (a driver update), MDM starts again by itself. Lost twice in 10 minutes, it goes back to OpenGL, and **View → Draw with** says why. If the card isn't back yet when MDM starts again, that start draws another way (OpenGL, or WARP), and the next start tries the card again.
+- If the graphics card is reset while MDM runs (a driver update, or a driver that resets by itself, as some older Radeon cards' do with Direct3D 12), MDM starts again by itself. Lost twice in 10 minutes, it goes back to OpenGL, and **View → Draw with** says why. If the card isn't back yet when MDM starts again, that start draws another way (OpenGL, or WARP), and the next start tries the card again.
 - Updating the graphics driver from the card maker's site (Intel, AMD or NVIDIA) fixes many of these problems.
 - A freeze whose report shows the window thread inside the graphics driver as it shows a frame (`ig4icd64.dll` or `ig9icd64.dll` for Intel, `nvoglv64.dll` for NVIDIA, `atio6axx.dll` for AMD, under `opengl32.dll`) is the driver's OpenGL stuck, not MDM: on Windows, choose **View → Draw with → Direct3D** (the default) and restart MDM, and update the graphics driver. If **Draw with** says Direct3D didn't start there, the line under it says why; MDM then remembers the freeze and draws with WARP from the next start.
 - A crash report whose crashed thread is inside the graphics driver while MDM drew with OpenGL is the same: the driver's names above, or `d3d11.dll` alone with nothing of MDM's on the thread (NVIDIA's driver on a laptop with two graphics chips shows OpenGL's frames through Direct3D 11). On Windows, MDM remembers it and draws with Direct3D 12 from the next start, on WARP if the card can't; updating the graphics driver is still the real fix.
@@ -106,6 +139,9 @@ On Windows, MDM draws its windows with Direct3D 12; on Linux and macOS, with Ope
 ## The setup or MDM won't start
 
 - If Windows says **Windows protected your PC**, click **More info**, check that the file is `MisterDownloadManager-<version>-setup.exe` from the [Releases](https://github.com/anefzaoui/misterdownloadmanager/releases) page, then click **Run anyway**.
+- **The setup says a Microsoft component is missing:** MDM needs Microsoft's Visual C++ Redistributable, and Windows couldn't load it (it is missing, or damaged, such as a 32-bit copy where the 64-bit one should be). Choose **Download and install**: the setup downloads it from Microsoft, checks that the file is signed by Microsoft, runs it (Windows asks for your permission) and checks again. Offline, install it yourself from Microsoft ([x64](https://aka.ms/vc14/vc_redist.x64.exe), [ARM64](https://aka.ms/vc14/vc_redist.arm64.exe), [32-bit](https://aka.ms/vc14/vc_redist.x86.exe)); if it says it is installed already, choose **Repair**. MDM's own programs carry this runtime inside from version 0.6.0, so this is rare.
+- **The setup says your graphics driver may be missing or too old:** MDM found no way to draw its windows with Direct3D 12. It still tries OpenGL when it starts. Update the graphics driver through Windows Update or from your PC's or graphics card's maker (Intel, AMD or NVIDIA); see [The window freezes or draws wrongly](#the-window-freezes-or-draws-wrongly).
+- To run the same check yourself, see [Check that MDM can run here](command-line.md#check-that-mdm-can-run-here).
 - MDM runs only once. Starting it again brings the running copy's window to the front. If nothing appears, look for MDM's icon in the notification area.
 - **Linux, from the AppImage or the tar.gz:** if the system lacks a library MDM's window needs (such as `libxkbcommon-x11`), MDM names it on the terminal and in a message box, with the command that installs it (`sudo apt install libxkbcommon-x11-0`, or your distribution's). The .deb and .rpm bring these libraries themselves. In a Wayland session MDM opens its window on Wayland instead.
 - **Linux, the first start is slow:** MDM looks up the system's fonts for every script once, all together, while it starts (fontconfig); a first start on a busy computer can take a few seconds more. Install your distribution's Noto fonts if some scripts or symbols show as boxes.

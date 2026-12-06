@@ -33,6 +33,59 @@
     });
   })();
 
+  // ---- The ratings Worker's live figures (GET /api/stats), asked once per page ---------------------
+  // The tallies and the star band both read them; whatever fails (offline, a timeout, the Worker
+  // down or not answering a figure yet) leaves the build's figures as they are, silently.
+  var statsAsked = {};
+  function liveStats(api) {
+    if (!api || !window.fetch) return null;
+    if (!statsAsked[api]) {
+      var ctl = window.AbortController ? new AbortController() : null;
+      if (ctl) setTimeout(function () { ctl.abort(); }, 8000);
+      statsAsked[api] = fetch(api, { credentials: "omit", signal: ctl ? ctl.signal : undefined })
+        .then(function (res) { if (!res.ok) throw new Error(String(res.status)); return res.json(); })
+        .then(function (body) { if (!body || typeof body !== "object") throw new Error("body"); return body; });
+    }
+    return statsAsked[api];
+  }
+
+  // ---- The banner over the header: hidden for good by its close button ---------------------------
+  // (build.py announce_bar; the page's head hides it before the first paint once closed.)
+  (function () {
+    var bar = document.querySelector("[data-ann]");
+    if (!bar) return;
+    var x = bar.querySelector(".ann-x");
+    if (!x) return;
+    x.hidden = false;
+    x.addEventListener("click", function () {
+      try { localStorage.setItem("mdm-ann", bar.getAttribute("data-ann")); } catch (e) { /* this page only */ }
+      root.classList.add("ann-off");
+      var main = document.getElementById("main");
+      if (main) { main.setAttribute("tabindex", "-1"); main.focus({ preventScroll: true }); }
+    });
+  })();
+
+  // ---- The star band: GitHub's star count, as the build read it, then as the Worker reads it ----
+  // (build.py star_band.) Only a higher figure replaces the build's; a lower one is the Worker's
+  // older copy, or a mistake.
+  (function () {
+    var btn = document.querySelector("[data-stats-api]");
+    var n = btn && btn.querySelector("[data-stars]");
+    if (!n) return;
+    var baked = +n.getAttribute("data-stars") || 0;
+    var p = liveStats(btn.getAttribute("data-stats-api"));
+    if (!p) return;
+    p.then(function (body) {
+      var f = body.stars;
+      if (!f || typeof f.value !== "number" || Math.floor(f.value) !== f.value || f.value <= baked) return;
+      var lang = root.getAttribute("lang") || "en";
+      var text = String(f.value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      try { text = new Intl.NumberFormat(lang, { maximumFractionDigits: 0, numberingSystem: "latn" }).format(f.value); } catch (e) { /* English */ }
+      n.setAttribute("data-num", String(f.value));
+      n.textContent = text;
+    }).catch(function () { /* the build's figure stays */ });
+  })();
+
   // ---- The tallies: split-flap counters under the crew -----------------------------------------
   // The downloads from GitHub and the add-on's users (build.py tallies_board): the build baked in the
   // figures it read; here they are asked again of the ratings Worker (GET /api/stats, each figure
@@ -270,14 +323,10 @@
       }
     }
 
-    var api = board.getAttribute("data-api");
-    if (api && window.fetch) {
-      var ctl = window.AbortController ? new AbortController() : null;
-      if (ctl) setTimeout(function () { ctl.abort(); }, 8000);
-      fetch(api, { credentials: "omit", signal: ctl ? ctl.signal : undefined })
-        .then(function (res) { if (!res.ok) throw new Error(String(res.status)); return res.json(); })
+    var asked = liveStats(board.getAttribute("data-api"));
+    if (asked) {
+      asked
         .then(function (body) {
-          if (!body || typeof body !== "object") return;
           merge(body);
           live = body;
           if (!animate || started) update(false);
@@ -771,15 +820,164 @@
     wake();
   });
 
+  // ---- The goals' clips: the real app, a few seconds, muted, looping --------------------------
+  // Each clip loads only when its block comes into view, in the site's current theme (light or
+  // dark) and in its smaller version on a phone; it pauses out of view and stays still for anyone
+  // who asked for less motion (the still frame is all they get). Its button pauses it for good.
+  (function () {
+    var figs = document.querySelectorAll("[data-clip]");
+    if (!figs.length || !window.IntersectionObserver) return;
+    var still = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    var night = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+    function theme() {
+      var t = root.getAttribute("data-theme");
+      if (t === "light" || t === "dark") return t;
+      return night && night.matches ? "dark" : "light";
+    }
+    function moving() { return !(still && still.matches); }
+    function source(v, src, type) {
+      var s = document.createElement("source");
+      s.src = src;
+      s.type = type;
+      v.appendChild(s);
+    }
+    function load(fig) {
+      var v = fig.querySelector("video");
+      var th = theme();
+      // Only the site's own clips: a folder name under /assets/goals/ and a size suffix, checked.
+      var dir = fig.getAttribute("data-clip") || "";
+      var small = fig.getAttribute("data-small") || "";
+      if (!/^[a-z0-9-]+$/.test(dir) || !/^-[0-9]+$/.test(small)) return null;
+      var size = window.innerWidth <= 720 ? small : "";
+      var key = th + size;
+      if (fig.getAttribute("data-key") === key) return v;
+      fig.setAttribute("data-key", key);
+      fig.classList.remove("is-playing");
+      v.pause();
+      while (v.firstChild) v.removeChild(v.firstChild);
+      var folder = "/assets/goals/" + dir + "/";
+      v.poster = folder + "poster-" + th + ".webp";
+      var base = folder + "clip-" + th + size;
+      source(v, base + ".webm", "video/webm");
+      source(v, base + ".mp4", "video/mp4");
+      v.load();
+      return v;
+    }
+    function play(fig) {
+      if (!moving() || fig.getAttribute("data-paused") === "1" || fig.getAttribute("data-seen") !== "1") return;
+      var v = load(fig);
+      if (!v) return;
+      var p = v.play();
+      if (p && p.catch) p.catch(function () { /* the browser said no: the still frame stays */ });
+    }
+    function stop(fig) {
+      var v = fig.querySelector("video");
+      if (v) v.pause();
+    }
+    var watch = new IntersectionObserver(function (entries) {
+      for (var i = 0; i < entries.length; i++) {
+        var fig = entries[i].target;
+        fig.setAttribute("data-seen", entries[i].isIntersecting ? "1" : "0");
+        if (entries[i].isIntersecting) play(fig); else stop(fig);
+      }
+    }, { rootMargin: "120px 0px" });
+    function setUp() {
+      for (var i = 0; i < figs.length; i++) {
+        var fig = figs[i];
+        var button = fig.querySelector(".goal-toggle");
+        if (button) button.hidden = !moving();
+        if (!moving()) {
+          stop(fig);
+          fig.classList.remove("is-playing");
+        } else if (fig.getAttribute("data-seen") === "1") {
+          play(fig);
+        }
+      }
+    }
+    for (var i = 0; i < figs.length; i++) {
+      (function (fig) {
+        var v = fig.querySelector("video");
+        v.addEventListener("playing", function () { fig.classList.add("is-playing"); });
+        var button = fig.querySelector(".goal-toggle");
+        if (button) {
+          button.addEventListener("click", function () {
+            var paused = fig.getAttribute("data-paused") === "1";
+            fig.setAttribute("data-paused", paused ? "0" : "1");
+            button.setAttribute("aria-pressed", String(!paused));
+            if (paused) play(fig); else stop(fig);
+          });
+        }
+        watch.observe(fig);
+      })(figs[i]);
+    }
+    setUp();
+    function again() {
+      for (var i = 0; i < figs.length; i++) {
+        if (figs[i].getAttribute("data-key")) {
+          if (figs[i].getAttribute("data-seen") === "1") play(figs[i]);
+          else figs[i].removeAttribute("data-key");
+        }
+      }
+    }
+    if (still && still.addEventListener) still.addEventListener("change", setUp);
+    if (night && night.addEventListener) night.addEventListener("change", again);
+    if (window.MutationObserver) {
+      new MutationObserver(again).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    }
+  })();
+
+  // ---- What's new: narrowed as you type ---------------------------------------------------------
+  // Every word typed must be in an item (its title, its line, where it runs, its page), accents and
+  // case aside; goals left empty fold away, and the count says how many are left. ?q= fills it in.
+  (function () {
+    var tools = document.querySelector("[data-wn-search]");
+    if (!tools) return;
+    var input = tools.querySelector("input");
+    var count = tools.querySelector(".wn-count");
+    var empty = document.querySelector(".wn-empty");
+    var groups = document.querySelectorAll("[data-wn-group]");
+    var total = +count.getAttribute("data-total");
+    function fold(s) {
+      s = s.toLowerCase();
+      return s.normalize ? s.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : s;
+    }
+    var items = [];
+    each(".wn-item", function (el) { items.push({ el: el, text: fold(el.textContent) }); });
+    function run() {
+      var words = fold(input.value).split(/\s+/).filter(Boolean);
+      var shown = 0;
+      for (var i = 0; i < items.length; i++) {
+        var ok = true;
+        for (var w = 0; w < words.length && ok; w++) ok = items[i].text.indexOf(words[w]) !== -1;
+        items[i].el.hidden = !ok;
+        if (ok) shown++;
+      }
+      for (var g = 0; g < groups.length; g++) {
+        groups[g].hidden = !groups[g].querySelector(".wn-item:not([hidden])");
+      }
+      empty.hidden = shown !== 0;
+      count.textContent = words.length ? t("{n} of {total}").replace("{n}", shown).replace("{total}", total) : "";
+    }
+    tools.hidden = false;
+    var q = /[?&]q=([^&]*)/.exec(location.search);
+    if (q) {
+      try { input.value = decodeURIComponent(q[1].replace(/\+/g, " ")); } catch (e) { /* not a word */ }
+    }
+    input.addEventListener("input", run);
+    run();
+  })();
+
   // ---- Your system -------------------------------------------------------------------------
   // Each system's card (.os-card[data-os]) carries its main file and label; the download
-  // buttons take the visitor's, and the cards mark it. Phones and tablets keep Windows and see
-  // that it's a desktop app.
+  // buttons take the visitor's, and the cards mark it. An Android phone gets the Android app's
+  // card (build.py get_android); other phones and tablets keep Windows and see that it's a
+  // desktop app.
   function detect() {
     var uad = navigator.userAgentData;
     var platform = ((uad && uad.platform) || navigator.platform || "").toLowerCase();
     var ua = (navigator.userAgent || "").toLowerCase();
-    if (/android|iphone|ipad|ipod|mobile/.test(ua) || (uad && uad.mobile)) return "mobile";
+    if (ua.indexOf("android") >= 0 || platform === "android") return "android";
+    if (/iphone|ipad|ipod|mobile/.test(ua) || (uad && uad.mobile)) return "mobile";
     // iPadOS reports a Mac; a touch screen gives it away.
     if (platform.indexOf("mac") === 0 && navigator.maxTouchPoints > 1) return "mobile";
     if (platform.indexOf("win") === 0 || ua.indexOf("windows") >= 0) return "windows";

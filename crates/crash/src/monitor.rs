@@ -163,17 +163,31 @@ impl minidumper::ServerHandler for Handler {
 }
 
 /// Serve the app's socket until it disconnects, sending what happens to `events`. Blocks: run it
-/// on a thread of its own.
-pub fn serve(socket: &Path, data: &Path, events: Sender<Event>) -> Result<(), String> {
-    // A socket file left by an earlier run of the same pid would refuse the new one.
-    let _ = std::fs::remove_file(socket);
-    let mut server = minidumper::Server::with_name(minidumper::SocketName::Path(socket))
-        .map_err(|e| e.to_string())?;
+/// on a thread of its own. `parent`: the app's process. Where Windows has no Unix domain sockets
+/// (Windows 7 and 8.x, Windows 10 before 1803: #2649), the app is served on 127.0.0.1 instead
+/// (`loopback`), with the same messages.
+pub fn serve(socket: &Path, data: &Path, parent: u32, events: Sender<Event>) -> Result<(), String> {
     let handler = Handler {
         dir: crashes_dir(data),
         notes: Mutex::new(Notes::default()),
         events: Mutex::new(events),
         heard: AtomicBool::new(false),
+    };
+    #[cfg(windows)]
+    if crate::loopback::forced() {
+        return crate::loopback::serve(socket, Some(parent), Box::new(handler));
+    }
+    #[cfg(not(windows))]
+    let _ = parent;
+    // A socket file left by an earlier run of the same pid would refuse the new one.
+    let _ = std::fs::remove_file(socket);
+    let mut server = match minidumper::Server::with_name(minidumper::SocketName::Path(socket)) {
+        Ok(server) => server,
+        #[cfg(windows)]
+        Err(e) if crate::loopback::unsupported(&e) => {
+            return crate::loopback::serve(socket, Some(parent), Box::new(handler));
+        }
+        Err(e) => return Err(e.to_string()),
     };
     let shutdown = AtomicBool::new(false);
     let result = server
@@ -199,7 +213,7 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         let served = {
             let socket = socket.clone();
-            std::thread::spawn(move || serve(&socket, &data, tx))
+            std::thread::spawn(move || serve(&socket, &data, std::process::id(), tx))
         };
         let connect = || {
             let limit = Instant::now() + Duration::from_secs(10);

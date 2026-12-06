@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "Meest compatibel"
   },
+  "video_choice_expired": {
+    "message": "Deze keuze is verlopen. Kies opnieuw een kwaliteit."
+  },
   "popup_video_hide_fullscreen": {
     "message": "Downloadknop verbergen in volledig scherm"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "Server niet bereikt"
+  },
+  "video_subs": {
+    "message": "Ondertitels"
+  },
+  "video_sub_none": {
+    "message": "Geen"
   }
 }

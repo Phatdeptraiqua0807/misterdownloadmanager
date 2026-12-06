@@ -521,6 +521,10 @@
     "message": "Most compatible",
     "description": "in the list under the download button over a video, after a quality's height (1080p): the H.264 video with AAC sound in an MP4, the file that plays in every video editor, TV and phone; short, about 20 characters at most"
   },
+  "video_choice_expired": {
+    "message": "This choice expired. Choose a quality again.",
+    "description": "browser video download could not use the confirmed lookup; ask the user to select again instead of silently changing the format"
+  },
   "popup_video_hide_fullscreen": {
     "message": "Hide the download button in full screen",
     "description": "Option in the toolbar button's popup: while a web page is in full screen, the Download video button over its videos stays hidden"
@@ -1146,5 +1150,13 @@
   "status_unreachable": {
     "message": "Server not reached",
     "description": "the toolbar button's status when the paired server does not answer"
+  },
+  "video_subs": {
+    "message": "Subtitles",
+    "description": "video overlay menu filter label for subtitle track selection"
+  },
+  "video_sub_none": {
+    "message": "None",
+    "description": "video overlay menu chip to download video without subtitles"
   }
 }

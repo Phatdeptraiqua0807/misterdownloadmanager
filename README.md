@@ -71,6 +71,11 @@
 | 🚀 [Download](#download) | ⚡ [Why switch](#why-switch-from-idm) | 🖼️ [Screenshots](#screenshots) | ✨ [Getting started](docs/getting-started.md) | 📜 [Help and tutorials](docs/README.md) |
 | --- | --- | --- | --- | --- |
 
+<p align="center">
+  <b>📱 MDM for Android: coming soon to Google Play</b><br>
+  <a href="#on-android-a-preview-built-from-source"><img src="docs/images/android-play-shots.webp" width="920" alt="Mister Download Manager on Android: the download list, a video's quality picker, a torrent's files, resuming after a drop, queues and the scheduler, the built-in browser finding a video, and the same app on a computer"></a>
+</p>
+
 ## Why switch from IDM?
 
 **Same window you know. Your downloads finish sooner. And it costs nothing.**
@@ -116,7 +121,8 @@ one:
 | `...-portable.zip` | You want MDM on a USB stick or without installing: unzip and run. Everything stays in its folder. |
 | `...-x64.zip` | You want the plain programs without an installer. |
 | `...-setup-arm64.exe`, `...-portable-arm64.zip`, `...-arm64.zip` | The same three for **Windows on ARM** (Snapdragon and other ARM PCs). |
-| `...-setup-x86.exe`, `...-portable-x86.zip`, `...-x86.zip` | The same three for **32-bit Windows 10**. There, choose your own ffmpeg in **Helpers** for the best video qualities: none is built for it that MDM can check. |
+| `...-setup-x86.exe`, `...-portable-x86.zip`, `...-x86.zip` | The same three for **32-bit Windows 10**, MDM's own ffmpeg included. |
+| `...-setup-win7-x64.exe`, `...-setup-win7-x86.exe` and their zips | From a later release (none in 0.5.2): **Windows 7 SP1** (experimental, not yet tried on a real Windows 7 PC): OpenGL only, no browser extension there, your own yt-dlp. See [Windows 7](docs/windows-7.md). |
 | `...-extension-chromium.zip` | You want to add the browser extension by hand (Chrome, Edge, Brave, Opera, Vivaldi). From the stores is easier: [Add to Chrome](https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp), [Add to Firefox](https://addons.mozilla.org/firefox/addon/mister-download-manager/). |
 
 The ARM64 and 32-bit files come with every release from 0.6.0; **Check for updates** keeps each
@@ -193,6 +199,16 @@ help make them as solid as the Windows and Linux versions.
 | --- | --- |
 | `...-macos-arm64-experimental.dmg` | Mac with Apple Silicon (M1 or later). Open it and drag MDM to Applications. The first time, right-click the app and choose **Open**. |
 | `...-macos-x86_64-experimental.dmg` | Mac with an Intel processor, the same way. |
+
+### On Android: a preview, built from source
+
+MDM runs on Android phones too, with its own interface laid out for a finger, downloads that go
+on in the background with their notifications, and links shared to it from other apps. It has
+its own web browser, with tabs, private tabs and an ad and tracker blocker that is on to begin
+with (Brave's adblock-rust over EasyList and EasyPrivacy, a shield per site to turn it off),
+whose downloads and videos go straight to MDM ([docs/android-browser.md](docs/android-browser.md)). It isn't
+in the releases yet, and it's coming soon to Google Play: to try it now, build it from source
+([android/README.md](android/README.md)).
 
 ## 🌍 In your language
 
@@ -296,7 +312,7 @@ right-to-left window.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/video-button-youtube.webp" alt="The Download video button over a YouTube video in Chrome"><br><sub><b>One click on YouTube</b>: the Download video button appears over the video.</sub></td>
+    <td width="50%"><img src="docs/images/video-button-youtube.webp" alt="The Download video button over a YouTube video in Chrome"><br><sub><b>One click on YouTube</b>: the Download video button appears with the video.</sub></td>
     <td width="50%"><img src="docs/images/video-button-page.webp" alt="The Download video button over a video file playing in Chrome"><br><sub><b>Any video on any page</b>: drag the button where you like, it stays there.</sub></td>
   </tr>
   <tr>
@@ -325,20 +341,28 @@ right-to-left window.
 
 - **Speeds up every download** by fetching parts of the file at the same time, and keeps
   re-balancing until the last byte.
-- **Resumes** after a crash, a restart or a dropped connection, without starting over.
+- **Resumes** after a crash, a restart or a dropped connection, without starting over. A link
+  that expired doesn't stop it either: **Refresh download address** waits for the new one from
+  your browser or the clipboard, checks it is the same file first, and goes on
+  ([how](docs/guide-resume-broken-download.md#when-the-link-has-expired)).
+- **Plays a video or song while it downloads**: right-click it → **Preview**, and MDM fetches it
+  from the start first ([how](docs/download-list.md#opening-a-download)).
 - **Site rules**: a User-Agent, extra request headers, a number of connections, "connect the
   way a browser does" and a proxy (none, or one of its own) for every download from a site
   (`*.example.com`): only the sites that need a proxy go through one. A stopped download's
   Properties change its own headers, proxy and connections, and MDM checks it is still the same
-  file before it goes on ([how](docs/connections-and-speed.md#site-rules)).
+  file before it goes on ([how](docs/connections-and-speed.md#site-rules)). Give it **mirrors**,
+  other addresses of the same file, and parts come from all of them at once, each checked to be
+  the same file first ([how](docs/connections-and-speed.md#mirrors)).
 - **Catches downloads from Firefox, Chrome, Edge, Brave, Opera, Vivaldi and Helium** (the
   extension is on Firefox Add-ons and the Chrome Web Store), and gives them back to the browser
   when MDM isn't running. Its toolbar button finds **all the images on a page**, at the largest
   size the page lists, filtered by size and type, and sends them to the Link grabber; the
   right-click menu's **Download all links** brings the page's pictures too, hidden until you ask.
-- **Downloads videos** from web pages (a button appears over the video, on many pages before it plays; playlists,
-  subtitles, the sound alone), **image galleries** with gallery-dl, and **torrents and magnet links**
-  (sequential order, RSS feeds, sharing limits, an optional public tracker list for more peers).
+- **Downloads videos** from web pages (a button appears just above the video, never over the picture, on many pages before it plays, dark or light as the site is; playlists,
+  subtitles, also those a page's own player shows, the sound alone), **image galleries** with gallery-dl, and **torrents and magnet links**
+  (sequential order, RSS feeds, your own trackers and an optional public tracker list for more peers; finished torrents share
+  only once you say yes, stop at a share ratio of 1.00, use at most half your upload speed and pause on metered connections).
 - **Many links at once**: the Link grabber sorts them into packages and extracts the archives
   (zip, 7z, rar) when they're in. Give it an **FTP folder or a web server's "Index of" page** and it
   lists every file in it and its subfolders, keeping the folder tree when they download; paste a
@@ -349,22 +373,33 @@ right-to-left window.
   unwraps `thunder://`, `flashget://` and `qqdl://` links to the address inside them. Debrid accounts (Real-Debrid, AllDebrid, Premiumize, TorBox, Mega-Debrid; experimental) download
   file-host links through your own account.
 - **Sorts downloads into categories** by file type, each with a folder of its own, or **every
-  download in one folder** if you prefer, the categories still sorting the list
+  download in one folder** if you prefer, the categories still sorting the list; a category can
+  take its files **from some sites only**, matched by the page you downloaded from
   ([how](docs/options.md#save-to)).
 - **A list laid out your way**: show, move, resize and sort its columns, **Save To** (the folder
-  each download is in) among them, choose them and their order in the **Columns** window (from
-  the keyboard too), and filter any column ([how](docs/download-list.md)).
+  each download is in) and optional **Download duration** (active time per download) among them,
+  choose them and their order in the **Columns** window (from the keyboard too), and filter any
+  column ([how](docs/download-list.md)). Finished downloads whose file is gone are greyed out,
+  and **Delete Missing** clears them from the list after asking
+  ([how](docs/download-list.md#downloads-whose-file-is-gone)).
 - **Downloads overnight** with queues and a scheduler that can wake the computer, then shuts it
-  down if you like.
+  down if you like. Drag files into the order you want on the Scheduler’s **Files in the queue** tab.
 - **Through your VPN only**, if you want: hold every download to one network adapter, with a kill
   switch, and choose an encrypted DNS. Each download shows its server's country.
 - **From your phone, or on a server**: control MDM from a phone on your home network, or run it
-  without a window on a NAS (Docker, Unraid) ([how](docs/server.md)). On a Windows Server or a
+  without a window on a NAS (Docker, Unraid) ([how](docs/server.md)). **Send to ▸** hands a
+  download, or its finished file, to another MDM on your network, found without typing an
+  address ([how](docs/remote-control.md#send-downloads-to-a-phone-or-another-computer)). On a Windows Server or a
   virtual machine with no graphics card, it offers a lighter software renderer (Mesa's llvmpipe),
   downloaded only if you say yes ([how](docs/troubleshooting.md#the-window-freezes-or-draws-wrongly)).
 - **Works from scripts too**: IDM's command-line switches, a command-line tool, and a local API for other programs ([how](docs/command-line.md)).
+- **Speaks aria2's RPC**: AriaNg, browser add-ons made for aria2, NAS tools and scripts send their downloads to MDM, unchanged; off by default, with a secret ([how](docs/aria2-rpc.md)).
 - **Works with your AI assistant**: an MCP server lets Claude, Cursor or VS Code list, add, pause and remove your downloads ([set it up](docs/ai-assistants.md)).
 - **Leaves you some speed**: limit one download or all of them, only while you're at the computer.
+- **Tells you why it can't connect**: when MDM can't reach servers while your browser can, it
+  works out why on your computer (an antivirus or firewall blocking it, a Windows Firewall rule,
+  a proxy or DNS that doesn't answer, a VPN) and shows the steps for that very program, once
+  ([how](docs/troubleshooting.md#cant-connect)).
 - **Stays out of your game**: while a full-screen game, video or presentation is on, or the screen
   is locked, **Download complete** and MDM's other pop-ups wait, and show when you're back
   ([how](docs/options.md#downloads)).
@@ -373,6 +408,14 @@ right-to-left window.
   to 200 %, with **View → Interface size**. 87 languages, and a portable version for USB sticks.
 - **Works from the keyboard and with screen readers** (Narrator, NVDA): every window, dialog and
   menu ([the keys](docs/keyboard-shortcuts.md)).
+- **Copy any address or value**: a download's address, folder, status or an error, in
+  Properties, the progress window and the dialogs, selects like text: drag or double-click, then
+  **Ctrl+C** or right-click → **Copy**; on a phone, hold a word to select it, as in Android
+  ([how](docs/download-list.md#properties)).
+- **Takes your setup along**: export your settings to a file, or copy them as text and paste them
+  in MDM on another computer or phone; you see each change before it's made and tick the ones you
+  want (one site rule from a file, not the rest), and passwords never leave the computer
+  ([how](docs/options.md#export-and-import-settings)).
 - **No ads, no trial, no account**. Free and open source.
 
 Step by step: [your first download](docs/guide-first-download.md) ·
@@ -446,7 +489,8 @@ command line), `misterdownloadmanager-mcp.exe` (the MCP server for AI assistants
 `tools\installer\build.ps1` builds the installer and both zips into `target\dist\` (needs
 [Inno Setup 6.3](https://jrsoftware.org/isinfo.php) or later), for x64; `-Arch arm64` or
 `-Arch x86` for Windows on ARM or 32-bit Windows (after `rustup target add
-aarch64-pc-windows-msvc` or `i686-pc-windows-msvc`). `tools/installer/build-linux.sh` builds the
+aarch64-pc-windows-msvc` or `i686-pc-windows-msvc`); `-Windows7` for Windows 7 SP1's build
+(x64 or x86, with a pinned nightly: [Windows 7](docs/windows-7.md#for-developers)). `tools/installer/build-linux.sh` builds the
 Linux files for the machine's own processor (x86-64 or ARM64). A `vX.Y.Z` tag does all of them
 on GitHub Actions and publishes the release.
 
@@ -471,7 +515,8 @@ pieces fit.
 | [`mdm-mcp`](crates/mcp) | The MCP server, for AI assistants |
 | [`mdm-nmhost`](crates/nmhost) | The browser's native messaging host |
 | [`mdm-ipc`](crates/ipc) | Talking to a running app; shared capture rules; the extension's IDs |
-| [`mdm-remote`](crates/remote) | The remote control: the HTTPS server and page a paired phone uses |
+| [`mdm-remote`](crates/remote) | The remote control: the HTTPS server and page a paired phone uses, and Send to device (pairing with another MDM, discovery, file handover) |
+| [`mdm-aria2`](crates/aria2) | aria2's JSON-RPC over HTTP and WebSocket, so aria2's programs (AriaNg, add-ons, scripts) hand downloads to MDM |
 | [`mdm-crash`](crates/crash) | Crash and freeze reports: the monitor, minidumps, stacks |
 | [`mdm-debrid`](crates/debrid) | Debrid accounts through the services' official APIs |
 | [`mdm-extract`](crates/extract) | Archive extraction (zip, tar, gz, xz; 7z and RAR through 7-Zip; in place through HatchZip) |

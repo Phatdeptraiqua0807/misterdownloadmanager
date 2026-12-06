@@ -99,6 +99,8 @@ function Scenario([string]$name, [hashtable]$item, [int]$wait, [scriptblock]$pre
   [IO.File]::WriteAllText("$dir\data\downloads.json", ($list | ConvertTo-Json -Depth 8))
   $env:MDM_DATA_DIR = "$dir\data"
   $env:MDM_OFFSCREEN = "1"
+  # Off-screen windows never have the focus: every title bar is drawn as the active window's.
+  $env:MDM_TEST_ACTIVE = "1"
   if ($At) { $env:MDM_OFFSCREEN_AT = $At }
   $app = Start-Process -PassThru $exe
   try {

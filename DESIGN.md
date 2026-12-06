@@ -31,6 +31,9 @@ colors:
   line-dark: "#2a3242"
   link-dark: "#86b6ff"
   stamp-dark: "#6bdb6e"
+  banner-paper: "#f7dc74"
+  banner-ink: "#1c1909"
+  banner-ink-2: "#463d1c"
 typography:
   display:
     fontFamily: "Archivo, Segoe UI, system-ui, sans-serif"
@@ -179,6 +182,20 @@ components:
   footer:
     backgroundColor: "{colors.ink}"
     textColor: "{colors.paper}"
+  release-banner:
+    backgroundColor: "{colors.banner-paper}"
+    textColor: "{colors.banner-ink}"
+    height: "48px"
+  apk-button:
+    backgroundColor: "#000000"
+    textColor: "#ffffff"
+    rounded: "7.5px"
+    height: "58px"
+  soon-tag:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.item}"
+    padding: "6px 10px 6px 8px"
 ---
 
 # Design System: Mister Download Manager website
@@ -205,7 +222,7 @@ The site ships in 21 languages, Arabic and Persian right to left. Every directio
 Two materials and one law: the board in the logo's blue, label stock in white and ink, and the logo's green reserved for the action and for arrival.
 
 ### Primary
-- **Logo Blue Board** (board): the page itself, the sticky header and every surface between sheets. Text on it is On-Board White or On-Board Haze only (both checked WCAG AA). Board Deep marks the closing section; Board Edge is the header's and closing's hairline.
+- **Logo Blue Board** (board): the page itself, the sticky header and every surface between sheets. Text on it is On-Board White or On-Board Haze only (both checked WCAG AA). Board Deep marks the closing section and the home page's Android band; Board Edge is their hairline and the header's.
 - **Navy Depot** (board-dark family): the same roles in dark theme; a deep navy board, never black.
 
 ### Secondary
@@ -214,6 +231,9 @@ Two materials and one law: the board in the logo's blue, label stock in white an
 
 ### Tertiary
 - **Label Link Blue** (link): links inside sheets (prose, FAQ answers) and the focus ring everywhere. On the board, links take the board's text colour and are underlined instead.
+
+### The Banner's Label
+- **Banner Paper** (banner-paper): warm paper yellow, the Release Banner's stock and nothing else, the same in both themes; Banner Ink and Banner Ink 2 print on it (checked AA, 13:1 and 8:1).
 
 ### Neutral
 - **Thermal Paper** (paper): every sheet, label, menu and dialog. Paper Grey (paper-2) is the hover and selected row on a sheet, code and quote wells.
@@ -230,7 +250,8 @@ Two materials and one law: the board in the logo's blue, label stock in white an
 ## Typography
 
 **Display Font:** Archivo, variable width, condensed (with Segoe UI, system-ui)
-**Body Font:** Archivo at normal width (with Segoe UI, system-ui; Tahoma and Noto Sans Arabic for Arabic and Persian)
+**Body Font:** Archivo at normal width (with Segoe UI, system-ui)
+**Script Fonts (the owner's choice, 2026-12-05):** for the scripts Archivo doesn't write, one family name, "MDM Script", right after Archivo in `--font`: a reading face up to weight 749 and a title face from 750 (headings, field names, the big figures). Arabic and Persian: IBM Plex Sans Arabic 400/600, Noto Kufi Arabic 700-900 for titles. Russian and Ukrainian: Inter, Oswald for titles (heavy and condensed like the Archivo titles). Hindi, Bengali, Thai: Noto Sans Devanagari, Bengali, Thai (one variable face, bold titles). Chinese, Japanese, Korean: Noto Sans SC, JP, KR in Google's small character slices. Self-hosted (`website/vendor/fonts/`, `tools/website/fonts.py`, OFL), only on that language's pages, its title face preloaded (not for CJK, whose slices depend on the page's text). Latin letters and digits stay Archivo's in every language.
 **Label/Mono Font:** Cascadia Mono (with Consolas, SF Mono) for code and the barcode's human-readable line
 
 **Character:** One self-hosted grotesk does everything, by its width axis: narrowed to about 68-80% and heavy for headlines, stamps and field names, normal width for reading. The condensed caps carry the label's voice; the plain body is the fine print you actually read.
@@ -251,7 +272,7 @@ Two materials and one law: the board in the logo's blue, label stock in white an
 ### Named Rules
 **The Tabular Figures Rule.** Every number that can be compared (times, sizes, ratios, versions, dates) is set in tabular figures.
 
-**The Condense, Don't Swap Rule.** Hierarchy comes from Archivo's width and weight axes, never from a second display face. Scripts Archivo lacks fall back to the system's face, without condensing, tracking or uppercase.
+**The Condense, Don't Swap Rule.** Hierarchy comes from Archivo's width and weight axes, never from a second display face for Latin. Scripts Archivo lacks take their own pair (Script Fonts, above), without condensing they don't have, tracking or uppercase (Cyrillic keeps its uppercase field names, in Oswald).
 
 ## Layout
 
@@ -305,7 +326,7 @@ The site's one form input is the Ratings Sheet's star pick (a radio group). Its 
 
 ### Navigation
 - **Header:** the board, 68px (60px on phones), a 1px Board Edge hairline under it, sticky. Links 15px/600 on-board, 6px rounded 12% tint on hover, the current page underlined 2px at 8px offset. The language button is outlined at 55% of the text colour; the header's green Download is always present.
-- **Menu (under 1100px):** a Lift sheet with ink links.
+- **Menu (under 1100px):** a Lift sheet with ink links. It also carries the links the row has no room for: Android, Languages, Contribute, GitHub, Sponsor.
 - **Fit:** the header never runs past its row. Where a language's words don't fit, it gives up, in order and only as far as needed: the Sponsor heart, some spacing (16px gaps, 7px link padding), the links for the menu, then the language's name beside its flag.
 - **Help nav:** field-name group labels, 14.5px links in ink-2, the current page filled ink with paper text.
 - **Footer:** a full ink band with paper text, field-name column heads.
@@ -346,6 +367,36 @@ The people who make MDM possible, from GitHub's public record (`tools/contributo
 ### Tallies (split-flap counters)
 Under the crew in the hero, what they made (the owner's choice, 2026-11-27): the downloads from GitHub (every file of every release, the owner's rule) and the browser add-on's users (`build.py tallies_board`, `main.js`, live from the ratings Worker's `/api/stats`). Each a field name in board text (12.5px/750, width 74%, uppercase where the script has case) over a row of split-flap tiles cut from label stock: paper tiles (white on the blue board, near-black in the navy depot) with ink figures at 800 weight width 78% (34-44px, tabular), 5px corners, a small contact shadow, the lower leaf a shade under the upper one and a 1.5px hairline of the board through the hinge, darker at the two pins. Separators (the page language's own, in Western digits) sit on the board between tiles; the figures read left to right in every language. Side by side; under each other on phones. Fine print under them names the sources and the day the figures were read. Motion, the one entry animation besides the label's feed: once in view, every tile starts blank and flips up from zero, the leaves turning on their hinge (the falling leaf darkening), whole turns where there's time, and settles left to right in about 1.5 s, the last flip landing with a small bounce; figures that come later flip only the tiles that change. No sound. Reduced motion: the total at once. Without scripts, or with the Worker down, the build's figures stand still in the tiles. The number is in the text for screen readers; the tiles are hidden from them.
 
+### Release Banner (the coming version)
+A paper label over every page, above the header (`build.py announce_bar`, `ANNOUNCE`), the owner's choice: it must read as a banner, unlike anything else on the page. Warm paper yellow (Banner Paper #f7dc74, the same in dark mode: it is a printed label, not a theme colour) with dark ink (Banner Ink, Banner Ink 2 for the rest of the line, links underlined in ink); at its start a NEW stamp inked twice round in the label's ink (13px, 900 weight, width 70%, turned -7deg, mirrored in RTL); its lower edge perforated, half holes 6px wide every 12px punched by a mask so the board shows through. The lead ("Version 0.6 is on its way") at 800 weight width 86%, at most three things the version truly brings, as links, then "Star it on GitHub and stay tuned"; a 34px close button at the end. Never green, never sticky (it scrolls away; the header stays). Closing it is remembered per version (`localStorage mdm-ann`), and `THEME_SCRIPT` hides it before the first paint, so nothing moves on the next page. Under 720px the text wraps beside the stamp at 13.5px.
+
+### Star Band
+The home page's ask under the parcel (`build.py star_band`, `#star`), on the board: "Like it? Give it a star." at display scale (900, width 70%, 40 to 84px), and under it, as big, a star button drawn as GitHub's own is split: label stock with the Lift shadow, GitHub's mark (black, white on dark stock, unchanged: `--gh-mark`) and "Star", a 2px ink rule, the line star and the count in tabular figures; the why in fine print beside it (under it from 720px). The count is the build's, replaced only by a higher one from the stats Worker; visitors never call GitHub. Hover lifts it 3px. Never green, never gold.
+
+### Get the App (the Android app's two editions)
+One shared component (`build.py get_android`) wherever the app is offered: the home band, the Android page (first view and "Two ways to get it"), the download page's Android row; on the board or on a sheet. Two real buttons, side by side (under each other under 720px):
+- **Google Play:** Google's own "Get it on Google Play" badge, Google's file unchanged, in the page's language (`website/assets/play/`, `per_language`). Sized by the badge, not the file (Google draws two layouts): 58px tall (52px on phones; Google's minimum is 28px) with a quarter of its height clear round it. Beside it, never on it, a **Soon Tag** while the listing isn't public (`PLAY_LISTING`, one line to switch every badge to the listing): a small Coming sticker (paper, a 1.5px dashed ink rule 4px inside, the clock, 13px/750 width 84%, the Sheet shadow), stuck on at -4deg (mirrored in RTL).
+- **APK:** drawn to match the badge, never to imitate it: the same height, corners (13% of the height) and weight, black with the badge's 1px #a6a6a6 rim, Google's green Android robot's head (Google's own artwork, CC BY 3.0, credited on the page), a small line in caps ("Download the APK", 19% of the height, 650) over a big one ("Full version", 41%, 650 width 90%). Its Soon Tag says "With version 0.6" until a release has the APK.
+- Under each, at 15.5px/650 with a face drawn in line at 21px: sad, "No YouTube downloads" (Play's rules); happy, "YouTube downloads too". Then, over a hairline, "Which one?" in one sentence.
+Hover lifts a button 2px; reduced motion keeps them still. The robot's and the badge's colours are Google's artwork, not ours: the Green By Law Rule doesn't reach inside them. Wherever they are shown, a fine line names the trademarks and carries the robot's CC BY 3.0 line.
+
+### Android Band (home)
+The home page's band under the star (`#android`), the owner's choice: its own full-width stretch of Board Deep with Board Edge hairlines above and below. The title at 40 to 84px (900, width 70%), one plain line at 19.5px, Get the App, then the eight Google Play pictures 4 + 4 (2 across under 720px) at their own size in the column (14px corners, the Lift shadow, hover lifts 4px): each a link to its full picture, together one group in the Screenshot Viewer (next and previous, full size). Under them, where the pictures come from and "See it screen by screen", then the trademark and CC BY line at 12.5px.
+
+### Android Page
+`/android.html`: its own first view on the board: the h1 at 44 to 88px, the lede, Get the App, then the Tallies (the home page's split-flap board, under a hairline), and the Play poster as the parcel (at most 420px, 18px corners) with a small waybill label hanging off its foot (tilted 2deg, mirrored in RTL; under 980px it sits under the poster). Then the Play screenshots one section each, in two equal columns: the picture (18px corners, Lift shadow, at most 470px) on one side and the words on the other, the sides taking turns; each heading says something the picture's own headline doesn't, then a paragraph and a ruled list of points on the board. Then "And the rest of the box." as a labelled sheet of fields, "Two ways to get it, soon." with Get the App, and the trademark and CC BY lines in fine print.
+
+The download page's Android row (`#android`, last in the delivery list): its name, "8.0 and later · phones and tablets" and the Coming tag in the start column; Get the App on the sheet; then the files as fields in four columns, the universal APK first ("Any phone or tablet: the one to take if you're not sure"), then the smaller ones in plain words: "Most phones (2017 and newer)" (arm64-v8a), "Older phones" (armeabi-v7a), "Chromebooks and emulators" (x86_64), then Google Play. Names without links until a release has them (no dead links). An Android phone is sent to this row (`main.js`), other phones read that MDM is for computers and Android phones. The download menu under the split button lists the two editions under a hairline after the computers': "Android · Google Play" and "Android · APK" (the universal one).
+
+### Goals, Then Proof (home)
+The home page's `#goals` (`build.py goals_section`, from `website/content/source-0-6/home-blocks-0-6.md`), under the star band: seven goals on the board, each a headline at 36 to 64px (900, width 70%, at most 13ch), one plain line at 19px, then its items ruled like the waybill's fields (a 1.5px on-board rule above, 26% hairlines between): the item's name at 16.5px/750, its line under it, an arrow at the end (mirrored in RTL) that moves 4px on hover, and, while a release is coming, an outlined "In MDM now" tag on what already ships. Beside it, 5 to 7 columns and the sides taking turns, its proof: a few seconds of the real app in a mount drawn by the page (14px corners, the Lift shadow): mist (#eef3f9 to #dce6f2) by day, navy (#12274d to #081226 with a blue glow at the top end) by night. The clip is silent, loops, plays only while in view and only for visitors who did not ask for less motion; its still frame is shown first and alone otherwise, and a 40px round pause button sits on the clip's lower end corner. The phone's clip stands 340px wide (300 on phones), the free-and-open one 560. Under 980px one column: the headline and line, the proof, then the items. Then "Everything new in 0.6", a paper ticket at 21 to 28px with an arrow, centred. Media in `website/assets/goals/` with `SOURCES.txt`; the goal without a clip (video) shows the real quality list as a still.
+
+### What's New Page
+`/whats-new-0-6.html` (`build.py build_whats_new`, from `whats-new-0-6.md`): the page head, then a sticky paper strip (12px corners, at the header's foot) with a search field (1.5px ink outline, 8px corners, a magnifier at its start) and the count in tabular figures ("12 of 96"); it narrows as the visitor types (every word must match, accents ignored, `?q=` fills it) and says so plainly when nothing matches. Under it the goals as 6px chips on the board with their counts, then one paper sheet per goal: its name at 26 to 36px (850, width 76%) over a 1.5px ink rule, then its items two across in hairline-ruled cells (one column under 860px), each a 19px title, a plain line, and a meta row: the Coming tag (or "Already in MDM" while a release is coming), where it runs, and a link to its feature page by the page's name, with an arrow. An item reached by its address is tinted.
+
+### Feature Shots
+On the feature pages, the windows the text describes (`build.py slot_figures`, from `<!-- slot ... -->` notes in `website/content/features/`): MDM's own window, framed already (mist or navy, like the goals' mount), the light one or the dark one by the site's theme, 1x and 2x, at its own size up to the column's width, opening in the Screenshot Viewer. A slot without both files stays a note in the source.
+
 ### The Film
 The home page's section under the parcel (`#film`): the one-minute film, on the start side (7 of 12 columns, against the parcel's window set toward the end), its intro beside it on the board; one column under 980px, the intro first. The screen is the film's own 16:9 with screenshot corners (8px) and the Lift shadow, a near-black well while the poster loads. The poster is the site's own copy of the film's title card (`website/assets/film/`, 640 and 1280 wide, from the film's Remotion project), never YouTube's thumbnail, so nothing comes from YouTube until play. On its lower start corner, hanging 22px past it, a paper label tilted 2deg like the waybill (mirrored in RTL) with the card shadow: an ink disc with a paper play triangle (pointing right in every language), "Play the film" at 850 weight width 76% over a 1px hairline, then the length ("1:09, with sound") as a field name in ink-3, a 1px ink hairline round the label's edge. Never green. Hover lifts the label 3px; focus rings the screen in board text. The whole poster is a link to the film on YouTube (works without scripts, or with a modifier key for a new tab); `main.js` makes it a button that swaps in YouTube's player from youtube-nocookie.com, playing, in the page's language, titled from `data-label`. The music's licence rules out a file of our own.
 
@@ -377,11 +428,12 @@ Visitors rate MDM on the home page (under Proof of Delivery) and the download pa
 - **Do** show the other download managers on the comparison page with their own logos, 24px beside their names, unretouched, with the trademark notice and `website/assets/alts/SOURCES.txt`; never IDM's.
 - **Do** honour reduced motion: the race shows its finish, the label does not feed, bars and grids sit at rest, the rating's stars and stamp don't move.
 - **Do** print stars in ink (or board text on the board), filled from the start side; never gold, never green.
+- **Do** use Google's Play badge exactly as Google publishes it, in the page's language, sized by the badge with its clear space; anything said about it (Coming soon) goes beside it.
 
 ### Don't:
 - **Don't** use green on secondary buttons, tags, links, icons or decoration.
 - **Don't** put ink-coloured reading text directly on the board, or board text on a sheet.
-- **Don't** add a second typeface for display; condense Archivo instead.
+- **Don't** add a second typeface for display in Latin; condense Archivo instead. Other scripts take their own pair (Script Fonts), loaded only on their pages.
 - **Don't** set a field name above a section headline as a kicker; field names name fields, table columns and nav groups.
 - **Don't** add elevations beyond Sheet, Lift and the Download sticker edge (screenshots inside prose take a lighter contact shadow), and never a glow.
 - **Don't** draw a mock window, retouch a screenshot or use IDM artwork; IDM appears only as a named, text-marked comparison.

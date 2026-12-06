@@ -16,16 +16,20 @@
 // The cases (per browser): folders (another extension's download in a folder of its own keeps
 // it, #578), link (a .zip link, throttled and not), ask (Firefox set to ask what to
 // do with each new type, as Waterfox is: caught before its dialog, #208), cookie (cookies and referrer
-// forwarded), startedfrom (the page a download was started from goes whole, where its Referer is
+// forwarded), chaincookie (a link that redirects to another host: the browser's cookie for that
+// host goes to MDM, which sends each host its own cookies only, #1540), startedfrom (the page a download was started from goes whole, where its Referer is
 // the site's address only; kept with the download for Refresh download address, #607), names
 // (Content-Disposition), torrents (a tracker's .torrent stays with the browser
-// while Torrent settings leave torrents alone, #1058), redirect, redirectNames (a link that only redirects to its file, named by
-// the file's own answer: filename*, a percent-encoded filename, relative and two redirects, #1427), leadon (a page going to the file by script, #374), form (POST, 303), alt (Alt+click leaves it
+// while Torrent settings leave torrents alone, #1058), magnet (magnet:? links clicked in a page
+// follow Torrent settings, and right-click always sends them, #2025), redirect, redirectNames (a link that only redirects to its file, named by
+// the file's own answer: filename*, a percent-encoded filename, relative and two redirects, #1427), onetime (a one-time
+// link the browser's own request spent, answering 517 after: MDM goes on where the browser's download ended, #2358), leadon (a page going to the file by script, #374), form (POST, 303), alt (Alt+click leaves it
 // to the browser: a link, a redirect, a page's script, a bot check's page that runs its script first,
 // #1494; Firefox's own default too, #332), sites (a listed
 // site's page linking to a file on another host leaves it to the browser, #1049), manylinks
 // (Download all links on a page of 20,000 long links, in parts, to one Link grabber list), opened
-// (a PDF or MP3 the browser would show or play), openedNames
+// (a PDF or MP3 the browser would show or play), pages (web pages stay pages while that is on,
+// #2619), openedNames
 // (such a video under its server's name, inline or an attachment, #948), pdfs (a PDF a page shows: at a signed address, typed
 // binary/octet-stream, behind a redirect, in a frame, an embed, an object; one the page's script fetches stays the page's;
 // #1087), spot (the video button
@@ -55,14 +59,21 @@
 // beforeplay (a video that hasn't played: the stream address its page wrote for the player looked
 // up, only what the page names asked for, "Download best" downloading it, #1826),
 // qualities (the button's menu: a stream's qualities looked up by MDM, with their sizes; the one
-// picked downloads with its progress window only, MDM's main window hidden), page (the menu on a
-// real video page, E2E_VIDEO_PAGE, and the line E2E_VIDEO_PICK downloaded: off by default), video (shown,
+// picked downloads with its progress window only, MDM's main window hidden), qualitiesDialog
+// (the stream's 360p row opens Download video with it selected; Cancel adds nothing, Download Now
+// adds it; #1114), page (the menu on a real video page, E2E_VIDEO_PAGE, and the line E2E_VIDEO_PICK
+// downloaded: off by default), video (shown,
 // clicked, dragged, kept; "never on the site" in the last browser; the button's clicks go through
 // its menu's "Open in…" to the Download video window, as in csp, hls, streams, sniffed and
 // inplace), panelOptions (the button follows Options in an open tab: off, on, its size, the site
 // listed; #532, #1278), videoFocus (mouse idle/fullscreen and keyboard focus, #480), fullscreen (one
 // button over a video in full screen, the page's or the player's, and after the extension was
-// updated while it showed, #336), reconnect (a tab opened while
+// updated while it showed, #336), panels (the button over a player in a modal dialog, in a
+// popover, a closed shadow root, an about:srcdoc or about:blank frame, under a pre-roll ad, painted
+// on a canvas over a transparent video (TikTok's), on a page that keeps the pointer's moves: shown, uncovered, its click handing MDM the file), reels (a
+// reel on Instagram's own page for it, muted, looping, without controls, under the site's layer:
+// the button, muted and unmuted; a shop's decorative muted loop: none), survey (E2E_SURVEY: the button over
+// real sites' players, tools/extension/panel-survey.json; off by default), reconnect (a tab opened while
 // the host couldn't start gets the button once it can, no reload; then MDM started by a click, and
 // reached after it quits and starts again, #474), start (MDM not running: the host starts it),
 // exclude (the toolbar button's "Never take downloads from <site>" says it worked, and is switched
@@ -73,12 +84,21 @@
 // remotelinks (Download all links and Download selected links to that other MDM: the types MDM
 // takes, 100 at most, the toolbar button's tip, a server stopped ending the batch, #1596),
 // byhand (the copy loaded here by hand says so in its popup, with its browser's store, #1613),
+// version (the popup says the app's version as people read it, 0.6.0-pre.1 between releases, from
+// either manifest; the app of that version isn't called older, #2471),
 // part (the button's menu's "Download a part from here...": the Download video window, its part
 // starting where the player is, #1662), calm (the button round in a feed and whole over a big
 // player by default, faint as the pointer rests or leaves, dragged outside the player and kept for
 // the site, back in its corner from its menu and from the popup's Reset; #1735 and the feedback
 // of 2026-11-23; E2E_SHOTS: <lang>-<scheme>-feed.png, -player.png, -faint.png, -outside.png,
-// -popup-reset.png).
+// -popup-reset.png), scheme (the button, its menu and its tip in the page's own look, dark or
+// light, on a light and a dark system, and following a site's theme switch and the system's;
+// #2168; E2E_SHOTS, Chromium and Firefox: <browser>-<lang>-<page>-page-<system>-system.png,
+// -dark-page-menu.png), outside (the button's own place outside the player, never over the
+// picture: above its top's end, under it with the page's tabs, its fixed header or the window's
+// top above, inside only over a player filling the window; the user's spot kept, its menu's Put
+// the button back in its corner; #2170; E2E_SHOTS: <browser>-<lang>-place-<page>.png,
+// E2E_OUTSIDE_BEFORE=1 for the add-on as it was).
 //
 // Screenshots for a pull request (Chromium only): E2E_LANG=de (or ar, ...) starts the browser in that
 // language, so the extension shows its _locales text of it; with E2E_SHOTS=<folder> the `qualities`
@@ -118,6 +138,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -125,7 +146,154 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 export const release = path.join(process.env.CARGO_TARGET_DIR ? path.resolve(process.env.CARGO_TARGET_DIR) : path.join(root, "target"), "release");
 export const exe = (name) => path.join(release, process.platform === "win32" ? `${name}.exe` : name);
 // E2E_WORK: the run's own folder instead (its profiles, the instance's data and downloads).
-const work = process.env.E2E_WORK ? path.resolve(process.env.E2E_WORK) : path.join(root, "target", "e2e");
+const rawWorkEnv = process.env.E2E_WORK;
+const work = rawWorkEnv ? path.resolve(rawWorkEnv) : path.join(root, "target", "e2e");
+export const WORK_MARKER = ".mdm-e2e-work";
+const WORK_MARKER_TEXT = "misterdownloadmanager extension e2e work folder\n";
+const USER_FOLDER_NAMES = new Set(["desktop", "documents", "downloads", "music", "pictures", "videos", "favorites", "links", "onedrive"]);
+
+const samePath = (a, b) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+function isInside(parent, child) {
+  if (samePath(parent, child)) return false;
+  const win = process.platform === "win32";
+  const rel = path.relative(win ? parent.toLowerCase() : parent, win ? child.toLowerCase() : child);
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+function isDriveOrRoot(p) {
+  const r = path.resolve(p);
+  return samePath(r, path.parse(r).root) || samePath(path.dirname(r), r);
+}
+
+function resolveReal(targetPath) {
+  let cur = path.resolve(targetPath);
+  const tail = [];
+  for (;;) {
+    try {
+      const real = fs.realpathSync.native ? fs.realpathSync.native(cur) : fs.realpathSync(cur);
+      return tail.length ? path.join(real, ...tail) : real;
+    } catch (e) {
+      if (e && e.code !== "ENOENT" && e.code !== "ENOTDIR") throw e;
+      const parent = path.dirname(cur);
+      if (samePath(parent, cur)) return path.resolve(targetPath);
+      tail.unshift(path.basename(cur));
+      cur = parent;
+    }
+  }
+}
+
+function isUserFolder(p, homeList) {
+  const win = process.platform === "win32";
+  for (const h of homeList) {
+    if (samePath(p, h) || isInside(p, h)) return true;
+    const rel = path.relative(win ? h.toLowerCase() : h, win ? p.toLowerCase() : p);
+    if (rel && !rel.startsWith("..") && !path.isAbsolute(rel) && !rel.includes(path.sep) && USER_FOLDER_NAMES.has(rel.toLowerCase())) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function validateWorkDir(workDir, options = {}) {
+  if (typeof workDir !== "string" || !workDir.trim()) {
+    throw new Error("E2E_WORK must not be empty");
+  }
+  const resolved = path.resolve(workDir);
+  const repoRoot = path.resolve(options.repoRoot || root);
+  const repoReal = resolveReal(repoRoot);
+  const homeRaw = (options.homeDirs ?? [os.homedir(), process.env.HOME, process.env.USERPROFILE]).filter(Boolean);
+  const homeResolved = [...new Set(homeRaw.map((h) => path.resolve(h)))];
+  const homeReals = [...new Set(homeResolved.map((h) => resolveReal(h)))];
+
+  let stat = null;
+  try {
+    stat = fs.lstatSync(resolved);
+  } catch (e) {
+    if (e && e.code === "ENOTDIR") {
+      throw new Error(`refusing E2E_WORK (${resolved}): parent path is not a folder`);
+    }
+    if (!e || e.code !== "ENOENT") throw e;
+  }
+  if (stat && stat.isSymbolicLink()) {
+    throw new Error(`refusing E2E_WORK (${resolved}): symbolic links are not allowed`);
+  }
+
+  const real = resolveReal(resolved);
+  if (isDriveOrRoot(resolved) || isDriveOrRoot(real)) {
+    throw new Error(`refusing E2E_WORK (${resolved}): cannot use a drive or filesystem root`);
+  }
+  if (samePath(resolved, repoRoot) || samePath(real, repoReal) || isInside(resolved, repoRoot) || isInside(real, repoReal)) {
+    throw new Error(`refusing E2E_WORK (${resolved}): cannot use the repository root or its parent folder`);
+  }
+  if (isUserFolder(resolved, homeResolved) || isUserFolder(real, homeReals)) {
+    throw new Error(`refusing E2E_WORK (${resolved}): cannot use a user folder`);
+  }
+
+  const cargoTarget = options.cargoTargetDir !== undefined ? options.cargoTargetDir : process.env.CARGO_TARGET_DIR;
+  const repoTarget = path.join(repoRoot, "target");
+  const defaultTemps = [
+    os.tmpdir(),
+    process.env.TMPDIR,
+    process.env.TEMP,
+    process.env.TMP,
+    process.env.RUNNER_TEMP,
+    ...(process.platform === "win32" ? [] : ["/tmp"]),
+  ].filter(Boolean);
+  const candidateBases = [
+    ...(options.tempDirs ?? defaultTemps),
+    ...(options.runRoots ?? [repoTarget, ...(cargoTarget ? [cargoTarget] : [])]),
+  ].filter(Boolean);
+
+  const allowedBases = [];
+  for (const base of candidateBases) {
+    const bResolved = path.resolve(base);
+    const bReal = resolveReal(bResolved);
+    if (isDriveOrRoot(bResolved) || isDriveOrRoot(bReal)) continue;
+    if (samePath(bReal, repoReal) || isInside(bReal, repoReal)) continue;
+    if (isUserFolder(bReal, homeReals)) continue;
+    if (!allowedBases.some((x) => samePath(x.real, bReal))) {
+      allowedBases.push({ resolved: bResolved, real: bReal });
+    }
+  }
+
+  const exactBase = allowedBases.find((b) => samePath(real, b.real));
+  if (exactBase) {
+    throw new Error(`refusing E2E_WORK (${resolved}): use a subfolder inside ${exactBase.resolved}, not the folder itself`);
+  }
+  // Any other folder is allowed (a run folder beside the worktree, say): the marker check below
+  // keeps a folder this script didn't create from being wiped.
+
+  if (stat) {
+    if (!stat.isDirectory()) {
+      throw new Error(`refusing E2E_WORK (${resolved}): path exists and is not a folder`);
+    }
+    const entries = fs.readdirSync(resolved);
+    if (entries.length > 0) {
+      const markerPath = path.join(resolved, WORK_MARKER);
+      let markerStat = null;
+      try {
+        markerStat = fs.lstatSync(markerPath);
+      } catch (e) {
+        if (!e || e.code !== "ENOENT") throw e;
+      }
+      const validMarker = Boolean(markerStat && markerStat.isFile() && fs.readFileSync(markerPath, "utf8") === WORK_MARKER_TEXT);
+      if (!validMarker) {
+        throw new Error(`refusing to delete E2E_WORK (${resolved}): folder is not empty and has no ${WORK_MARKER} marker file`);
+      }
+    }
+  }
+
+  return resolved;
+}
+
+export function prepareWorkDir(workDir, options = {}) {
+  const resolved = validateWorkDir(workDir, options);
+  fs.rmSync(resolved, { recursive: true, force: true });
+  fs.mkdirSync(resolved, { recursive: true });
+  fs.writeFileSync(path.join(resolved, WORK_MARKER), WORK_MARKER_TEXT);
+  return resolved;
+}
 // E2E_PORT: the ports from one base (see Ports above), else 0: each server's own free port, read
 // back as it starts (run(), before any case).
 const BASE_PORT = process.env.E2E_PORT ? Number(process.env.E2E_PORT) : 0;
@@ -649,6 +817,8 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
     return {
       // Why the browser can't answer any more (it didn't answer in time, or went away), or null.
       gone: () => cdp.failure,
+      // A DevTools command to the tab (the survey case: its frames and closed shadow roots).
+      cdp: (method, params = {}) => cdp.send(method, params, sessionId),
       extension: id,
       base: `chrome-extension://${id}/`,
       serve,
@@ -955,15 +1125,30 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
       const urlPatterns = hosts.flatMap((hostname) => ["http", "https"].map((protocol) => ({ type: "pattern", protocol, hostname })));
       await bidi.send("network.addIntercept", { phases: ["beforeRequestSent"], urlPatterns, contexts: [context] });
     };
-    return {
+    const session = {
       // Why the browser can't answer any more (it didn't answer in time, or went away), or null.
       gone: () => bidi.failure,
+      // A BiDi command, and the tab's context (the survey case: its frames).
+      bidi: (method, params = {}) => bidi.send(method, params),
+      context,
       extension,
       serve,
       // Another add-on (the folder `dir`), temporary beside ours: its ID; and removed again.
       // `dir` a folder, or an extensionData (ours again, as an update brings it: firefoxExtension).
-      install: async (dir) =>
-        (await bidi.send("webExtension.install", { extensionData: typeof dir === "string" ? { type: "path", path: dir } : dir })).extension,
+      install: async (dir) => {
+        const id = (await bidi.send("webExtension.install", { extensionData: typeof dir === "string" ? { type: "path", path: dir } : dir })).extension;
+        if (id === FIREFOX_ID) {
+          const base = await inBrowser(`(() => {
+            const p = typeof WebExtensionPolicy !== "undefined" && WebExtensionPolicy.getByID(${JSON.stringify(id)});
+            if (p && p.mozExtensionHostname) return "moz-extension://" + p.mozExtensionHostname + "/";
+            const u = JSON.parse(Services.prefs.getStringPref("extensions.webextensions.uuids", "{}") || "{}")[${JSON.stringify(id)}];
+            return u ? "moz-extension://" + u + "/" : "";
+          })()`);
+          if (!base) throw new Error(`${name}'s add-on (${id}): no moz-extension UUID after install`);
+          session.base = base;
+        }
+        return id;
+      },
       uninstall: (id) => bidi.send("webExtension.uninstall", { extension: id }),
       inBrowser,
       base: `moz-extension://${FIREFOX_UUID}/`,
@@ -976,6 +1161,16 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
         const { data } = await bidi.send("browsingContext.captureScreenshot", { context });
         fs.writeFileSync(file, Buffer.from(data, "base64"));
       },
+      // A PNG of a page rectangle (CSS pixels), as Chromium's `shot`; only the cases that name it
+      // take Firefox's pictures (scheme).
+      boxShot: async (file, box) => {
+        const x = Math.max(0, Math.floor(box.l));
+        const y = Math.max(0, Math.floor(box.t));
+        const clip = { type: "box", x, y, width: Math.ceil(box.r) - x, height: Math.ceil(box.b) - y };
+        const { data } = await bidi.send("browsingContext.captureScreenshot", { context, origin: "viewport", clip });
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, Buffer.from(data, "base64"));
+      },
       navigate,
       key,
       pill,
@@ -986,6 +1181,7 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
         stop();
       },
     };
+    return session;
   } catch (e) {
     stop();
     throw e;
@@ -1331,6 +1527,48 @@ foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Ch
   return /PRESSED/.test(spawnSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).stdout);
 }
 
+function videoSelectedQuality(pid, quality) {
+  if (!WIN) throw new Skip(NO_UIA);
+  const script = `
+Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes
+$A = [System.Windows.Automation.AutomationElement]
+$pid_ = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${pid})
+$edit = New-Object System.Windows.Automation.AndCondition(
+  (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)),
+  (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Page address')))
+foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $pid_)) {
+  if (-not $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $edit)) { continue }
+  foreach ($e in $w.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+    if ($e.Current.Name -match '(^|\\D)${quality}p(\\D|$)') {
+      try { if ($e.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { 'SELECTED ' + $e.Current.Name; break } } catch { }
+    }
+  }
+}`;
+  const out = spawnSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).stdout;
+  const m = /^SELECTED (.*)$/m.exec(out);
+  return m ? m[1].trim() : null;
+}
+
+function videoCancel(pid) {
+  if (!WIN) throw new Skip(NO_UIA);
+  const script = `
+Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes
+$A = [System.Windows.Automation.AutomationElement]
+$pid_ = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${pid})
+$edit = New-Object System.Windows.Automation.AndCondition(
+  (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)),
+  (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Page address')))
+$cancel = New-Object System.Windows.Automation.AndCondition(
+  (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)),
+  (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Cancel')))
+foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $pid_)) {
+  if (-not $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $edit)) { continue }
+  $b = $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cancel)
+  if ($b) { $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); 'CANCELLED'; break }
+}`;
+  return /CANCELLED/.test(spawnSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).stdout);
+}
+
 // Whether the Download video window's "Download Now" is enabled: yt-dlp looked the address up
 // and offered something to download (#155). null while the window isn't open.
 function videoReady(pid) {
@@ -1409,6 +1647,14 @@ const appPid = () => {
 
 const near = (a, b, what) => {
   if (Math.abs(a - b) > 6) throw new Error(`${what}: ${Math.round(a)} instead of ${Math.round(b)}`);
+};
+
+// The button in its own place (#2170): outside the player `v`, at its top's end (above it, or
+// under it where there's no room above), never over the picture.
+const outsideEnd = (b, v, rtl, what) => {
+  if (rtl) near(b.l, v.l, `${what}: at the player's left end`);
+  else near(b.r, v.r, `${what}: at the player's right end`);
+  if (Math.abs(b.b - (v.t - 6)) > 6 && Math.abs(b.t - (v.b + 6)) > 6) throw new Error(`${what}: ${JSON.stringify(b)}, not 6 px above or under the player ${JSON.stringify(v)}`);
 };
 
 // An element's rectangle (the button's only while shown).
@@ -1518,12 +1764,16 @@ async function hover(session, v) {
 // user does, which opens the app's Download video window (#703: what the button's click did
 // before). Once the video's look-up ended (its rows came): then "All qualities…" stays where it
 // is. "menu" once the window opened.
-async function openInMdm(session, pid, b = null) {
+async function openInMdm(session, pid, b = null, v = null) {
   // The button again first, when it faded meanwhile (1.5 s after the pointer rests): the pointer
-  // moves over its video, just under it.
+  // moves over its video `v`, else just under the button, or just above it when it sits under
+  // the player (#2170: in turns, the side that is the video's; under a player in a feed is the
+  // next post's video, so a caller that knows the video names it).
+  let turn = 0;
   const more = await until("the button's arrow", 8000, async () => {
     const at = await session.pill(MORE_AT);
-    if (!at && b) await session.mouse((b.l + b.r) / 2 + (Date.now() % 2), b.b + 24);
+    if (!at && v) await session.mouse((v.l + v.r) / 2 + (turn++ % 2), (v.t + v.b) / 2);
+    else if (!at && b) await session.mouse((b.l + b.r) / 2 + (turn % 2), turn++ % 4 < 2 ? b.b + 24 : b.t - 24);
     return at;
   });
   await clickArrow(session);
@@ -1559,11 +1809,11 @@ const mainPart = async (session, b) => {
 // video window opens; the address it shows.
 // `shot`: a picture of that window first (PrintWindow: off the screens too), for a PR's body.
 // `open`: the window is left open (closed otherwise).
-async function clickButton(session, b, shot = "", open = false) {
+async function clickButton(session, b, shot = "", open = false, v = null) {
   const pid = appPid();
   appWindows(pid, VIDEO_WINDOW);
   await until("the Download video window closed", 5000, () => !appWindows(pid).includes(VIDEO_WINDOW));
-  await openInMdm(session, pid, b);
+  await openInMdm(session, pid, b, v);
   await until("the Download video window", 15000, () => appWindows(pid).includes(VIDEO_WINDOW));
   const address = await until("the Download video window's address", 10000, () => videoAddress(pid));
   if (shot) {
@@ -1574,9 +1824,9 @@ async function clickButton(session, b, shot = "", open = false) {
   return address;
 }
 
-// Point at a video, see the button at its top right, click it (its qualities' menu, then "Open
-// in…": the app's video window opens), drag it to the bottom left (it stays there after a
-// reload; a drag opens neither); `never`: its menu's "Never on this site" by keyboard, then it no
+// Point at a video, see the button outside its top right (#2170), click it (its qualities'
+// menu, then "Open in…": the app's video window opens), drag it to the bottom left (it stays there
+// after a reload; a drag opens neither); `never`: its menu's "Never on this site" by keyboard, then it no
 // longer shows and the app lists the site.
 async function videoButton(session, never) {
   const page = `${LAB}/page?video=${encodeURIComponent("/gen/1M/clip.mp4")}`;
@@ -1584,8 +1834,7 @@ async function videoButton(session, never) {
   const v = await rect(session, "#video");
   let b = await hover(session, v);
   if (!b) throw new Error("no button over the video");
-  near(b.r, v.r - 8, "button's right edge");
-  near(b.t, v.t + 8, "button's top");
+  outsideEnd(b, v, false, "its own place");
   // #703: a click on its main part downloads the video's own plain file at once (no look-up, no
   // window), then says so in green, with "Show" (MDM's window, the download selected). An earlier
   // browser's download of it off the list first: a duplicate would be asked about.
@@ -1610,15 +1859,18 @@ async function videoButton(session, never) {
   await sleep(300);
   b = await hover(session, v);
   // Its menu's "All qualities and subtitles…": the app's Download video window for the file.
-  const address = await clickButton(session, b);
+  const address = await clickButton(session, b, "", false, v);
   if (address !== `${LAB}/gen/1M/clip.mp4`) throw new Error(`the video window got ${address}`);
   // Drag it to the bottom left: it snaps to that corner. (Shown again first: it fades 1.5 s after
   // the pointer rests, #741, and the window's steps take longer.)
+  // Dropped with its corner where the corner spot is (8 px in): a drop stays where it lands, only
+  // within 12 px of a corner is it put in it (#1923).
   b = await hover(session, v);
   await session.mouse(b.l + 14, (b.t + b.b) / 2, "down");
   await session.mouse(b.l + 30, (b.t + b.b) / 2 + 20);
-  await session.mouse(v.l + 40, v.b - 30);
-  await session.mouse(v.l + 40, v.b - 30, "up");
+  const drop = { x: v.l + 8 + 14, y: v.b - 8 - (b.b - b.t) / 2 };
+  await session.mouse(drop.x, drop.y);
+  await session.mouse(drop.x, drop.y, "up");
   await sleep(300);
   b = await rect(session, "mdm-video-button");
   near(b.l, v.l + 8, "dragged: left edge");
@@ -1654,23 +1906,27 @@ async function videoButton(session, never) {
       return p && p.state === "off" ? p : null;
     });
   };
-  let off = await neverHere();
-  await until("the site in the app's list", 15000, listed);
-  // "Turn on": the site off the app's list again.
-  const on = off.acts.find((a) => a.act === "on");
-  if (!on) throw new Error(`no "Turn on": ${JSON.stringify(off)}`);
-  await session.mouse(on.x, on.y, "click");
-  await until("the site off the app's list", 15000, () => !listed());
-  b = await hover(session, v);
-  if (!b) throw new Error("no button after Turn on");
-  off = await neverHere();
-  await until("the site in the app's list", 15000, listed);
-  // Its state shown a moment, then gone once the pointer leaves.
-  await session.mouse(5, 5);
-  await until("the button gone", 10000, async () => !(await rect(session, "mdm-video-button")));
-  await session.navigate(page);
-  if (await hover(session, v)) throw new Error("the button still shows on a site it should never show on");
-  return "shown, clicked (its file downloaded, Show), its menu's window, dragged, kept, never on the site, turned on, never again";
+  try {
+    let off = await neverHere();
+    await until("the site in the app's list", 15000, listed);
+    // "Turn on": the site off the app's list again.
+    const on = off.acts.find((a) => a.act === "on");
+    if (!on) throw new Error(`no "Turn on": ${JSON.stringify(off)}`);
+    await session.mouse(on.x, on.y, "click");
+    await until("the site off the app's list", 15000, () => !listed());
+    b = await hover(session, v);
+    if (!b) throw new Error("no button after Turn on");
+    off = await neverHere();
+    await until("the site in the app's list", 15000, listed);
+    // Its state shown a moment, then gone once the pointer leaves.
+    await session.mouse(5, 5);
+    await until("the button gone", 10000, async () => !(await rect(session, "mdm-video-button")));
+    await session.navigate(page);
+    if (await hover(session, v)) throw new Error("the button still shows on a site it should never show on");
+    return "shown, clicked (its file downloaded, Show), its menu's window, dragged, kept, never on the site, turned on, never again";
+  } finally {
+    await labUnlisted();
+  }
 }
 
 // ---- the button kept out of the way (#1735, the feedback of 2026-11-23) -----------------------
@@ -1734,6 +1990,23 @@ const MENU_ITEM_AT = (act) => `function () {
 // The button's own direction (its language's): its corner is the top's end.
 const PILL_DIR = `function () { const p = this.querySelector(".pill"); return JSON.stringify(p ? p.dir : null); }`;
 
+// The video case's "Never on the site" (in the last browser) leaves the lab's site listed: taken
+// off the list again, for a case after it that needs the button there.
+async function labUnlisted() {
+  const listed = () => {
+    try {
+      const saved = JSON.parse(fs.readFileSync(path.join(data, "downloads.json"), "utf8").replace(/^﻿/, "")).settings;
+      return (saved.video_panel_sites || "").split(" ").includes("127.0.0.1");
+    } catch {
+      return false;
+    }
+  };
+  if (listed()) {
+    await panelSettings({ video_panel_sites: "" });
+    await sleep(PANEL_KEPT_MS);
+  }
+}
+
 async function calmButton(session) {
   const shots = process.env.E2E_SHOTS && session.shot ? path.resolve(process.env.E2E_SHOTS) : "";
   const tag = `${process.env.E2E_LANG || "en"}-${process.env.E2E_COLOR_SCHEME || "system"}`;
@@ -1783,19 +2056,7 @@ async function calmButton(session) {
     }
   };
   await forget();
-  // The video case's "Never on the site" (in the last browser) leaves the lab's site listed.
-  const listed = () => {
-    try {
-      const saved = JSON.parse(fs.readFileSync(path.join(data, "downloads.json"), "utf8").replace(/^﻿/, "")).settings;
-      return (saved.video_panel_sites || "").split(" ").includes("127.0.0.1");
-    } catch {
-      return false;
-    }
-  };
-  if (listed()) {
-    await panelSettings({ video_panel_sites: "" });
-    await sleep(PANEL_KEPT_MS);
-  }
+  await labUnlisted();
   try {
     // 1. A feed: a post's video gets the round button (Automatic, the default).
     await draw("feed");
@@ -1820,8 +2081,7 @@ async function calmButton(session) {
     });
     const rtl = (await session.pill(PILL_DIR)) === "rtl";
     // Its corner: the top's end (the top left, right to left).
-    if (rtl) near(b.l, fv.l + 8, "feed: the button's left edge (right to left)");
-    else near(b.r, fv.r - 8, "feed: the button's right edge");
+    outsideEnd(b, fv, rtl, "feed: its own place");
     await shoot("feed", { l: post.left - 16, t: post.top - 16, r: post.right + 16, b: post.bottom + 16 });
     done.push(`feed: round (${Math.round(b.r - b.l)} px)`);
 
@@ -1857,29 +2117,31 @@ async function calmButton(session) {
     await until("the whole button again, the pointer moving", 3000, () => whole(session));
     done.push(`faint ${faintMs} ms after the pointer rested (${faint.state}), gone ${goneMs} ms, whole again as it moved`);
 
-    // 4. Dragged outside the player, above its corner: it snaps there, and stays whole while the
-    // pointer goes to it across the gap.
+    // 4. Its own place is outside, above the player's end (#2170); dragged under the player's
+    // corner, it snaps there, and stays whole while the pointer goes to it across the gap.
     b = await hover(session, v);
+    outsideEnd(b, v, rtl, "the big player: its own place");
+    near(b.b, v.t - 6, "the big player: above it");
     const corner = rtl ? v.l + 20 : v.r - 20;
-    b = await drag(b, corner, v.t - 30);
+    b = await drag(b, corner, v.b + 30);
     if (!b) throw new Error("the button went with the drag");
-    near(b.b, v.t - 6, "outside: its bottom, 6 px above the player");
+    near(b.t, v.b + 6, "outside: its top, 6 px under the player");
     if (rtl) near(b.l, v.l, "outside: at the player's left end");
     else near(b.r, v.r, "outside: at the player's right end");
     if (await session.picks()) throw new Error("a drag opened the qualities' menu");
     await session.mouse((v.l + v.r) / 2, (v.t + v.b) / 2);
     await sleep(200);
-    await session.mouse((b.l + b.r) / 2, v.t + 2);
+    await session.mouse((b.l + b.r) / 2, v.b - 2);
     await session.mouse((b.l + b.r) / 2, (b.t + b.b) / 2);
     await sleep(700);
     if (!(await whole(session))) throw new Error("the button outside the player faded as the pointer went to it");
-    await shoot("outside", { l: v.l - 16, t: Math.max(0, b.t - 40), r: v.r + 16, b: Math.min(v.b, v.t + 200) });
-    done.push(`dragged outside: above the player's ${rtl ? "left" : "right"} end, whole as the pointer reached it`);
+    await shoot("outside", { l: v.l - 16, t: Math.max(0, v.b - 160), r: v.r + 16, b: b.b + 40 });
+    done.push(`dragged under the player: at its ${rtl ? "left" : "right"} end, whole as the pointer reached it`);
     // Kept for the site.
     await draw("watch");
     b = await hover(session, v);
     if (!b) throw new Error("no button after a reload");
-    near(b.b, v.t - 6, "after a reload: outside, above the player");
+    near(b.t, v.b + 6, "after a reload: outside, under the player");
     done.push("kept after a reload");
 
     // 5. Its menu's "Put the button back in its corner".
@@ -1888,9 +2150,8 @@ async function calmButton(session) {
     await session.mouse(home.x, home.y, "click");
     await sleep(300);
     b = await hover(session, v);
-    near(b.t, v.t + 8, "back in its corner: its top");
-    if (rtl) near(b.l, v.l + 8, "back in its corner: its left edge");
-    else near(b.r, v.r - 8, "back in its corner: its right edge");
+    near(b.b, v.t - 6, "back in its corner: above the player");
+    outsideEnd(b, v, rtl, "back in its corner");
     done.push("back in its corner from its menu");
 
     // 5b. #1923: dropped in the middle of the player, it stays there (a free spot, no edge it
@@ -1911,7 +2172,7 @@ async function calmButton(session) {
       await session.mouse(home2.x, home2.y, "click");
       await sleep(300);
       b = await hover(session, v);
-      near(b.t, v.t + 8, "back in its corner again: its top");
+      near(b.b, v.t - 6, "back in its corner again: above the player");
     }
     // 5c. #1923: the menu's "Hide the download button in full screen", the popup's same setting.
     {
@@ -1939,9 +2200,10 @@ async function calmButton(session) {
       b = await hover(session, v);
     }
 
-    // 6. Outside again, then the popup's Reset: back in its corner in the open tab, no reload.
-    b = await drag(b, corner, v.t - 30);
-    near(b.b, v.t - 6, "outside again");
+    // 6. Over the player's middle again, then the popup's Reset: back in its own place in the
+    // open tab, no reload.
+    b = await drag(b, (v.l + v.r) / 2 + (b.r - b.l) / 2 - 10, (v.t + v.b) / 2);
+    if (!b || b.t < v.t + 30 || b.b > v.b - 30) throw new Error(`dropped in the middle again, it went to ${JSON.stringify(b)}`);
     await session.mouse(5, 5);
     const popup = await session.tab(`${session.base}popup.html`);
     try {
@@ -1959,12 +2221,324 @@ async function calmButton(session) {
       await popup.close();
     }
     b = await hover(session, v);
-    near(b.t, v.t + 8, "after Reset: its top, in its corner");
+    near(b.b, v.t - 6, "after Reset: above the player, its own place");
     done.push("the popup's Reset: back in its corner in the open tab");
     return done.join("; ");
   } finally {
     await session.mouse(5, 5);
     if (before) await panelSettings({ video_panel_full: false });
+  }
+}
+
+// ---- the button in the page's own look (#2168) -------------------------------------------------
+
+// Our own watch pages, drawn into the lab's page: a bar, a player, its title. `look`: "dark" and
+// "light" (the page's own colours, nothing declared), "plain" (no colours of its own, nothing
+// declared: the system's), "declared" (color-scheme: dark only, the browser's dark canvas), "rtl"
+// (a dark page right to left). `html.light` / `html.dark` is the page's own theme switch, its
+// colours easing over .3 s as many sites' do.
+const THEME_CSS = `
+  html { --bg: #ffffff; --tx: #15181d; --tx2: #5d6470; --line: #dde1e6; --top: #ffffff; }
+  html.dark { --bg: #0f0f0f; --tx: #f1f1f1; --tx2: #aaaaaa; --line: #303030; --top: #181818; }
+  html.dark, html.light { background: var(--bg); color: var(--tx); }
+  html.declared { color-scheme: dark; }
+  body { margin: 0; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; transition: background-color .3s, color .3s; }
+  html.dark body, html.light body { background: var(--bg); }
+  .top { height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 20px; border-bottom: 1px solid var(--line); }
+  html.dark .top, html.light .top { background: var(--top); }
+  .mark { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, #4f7cff, #22b8a7); }
+  .watch { padding: 24px; }
+  .watch video { display: block; width: 720px; height: 405px; background: #000; border-radius: 12px; }
+  .watch h1 { font-size: 19px; margin: 12px 0 6px; }
+  .when { color: var(--tx2); font-size: 12px; }
+`;
+const themePage = (look, clip) => `(() => {
+  const look = ${JSON.stringify(look)};
+  const rtl = look === "rtl";
+  document.head.innerHTML = '<meta charset="utf-8"><title>Sample</title>';
+  const style = document.createElement("style");
+  style.textContent = ${JSON.stringify(THEME_CSS)};
+  document.head.append(style);
+  const html = document.documentElement;
+  html.className = look === "plain" ? "" : look === "declared" ? "declared" : look === "light" ? "light" : "dark";
+  html.dir = rtl ? "rtl" : "ltr";
+  html.lang = rtl ? "ar" : "en";
+  const title = rtl ? "مقطع تجريبي: دقيقة هادئة" : "Sample clip: a calm minute";
+  // A still of our own (a dusk sky over hills, drawn here): the clip has no picture of its own.
+  const POSTER = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="720" height="405"><defs><linearGradient id="s" x2="0" y2="1"><stop offset="0" stop-color="#2b3a67"/><stop offset=".6" stop-color="#e07a5f"/><stop offset="1" stop-color="#f2cc8f"/></linearGradient></defs><rect width="720" height="405" fill="url(#s)"/><path d="M0 330 Q160 260 330 310 T720 290 V405 H0Z" fill="#3d405b"/><path d="M0 370 Q220 320 420 360 T720 350 V405 H0Z" fill="#283044"/></svg>');
+  const when = rtl ? "قناة تجريبية" : "Sample channel · 1,204 views";
+  document.body.innerHTML = '<div class="top"><i class="mark"></i><b>' + (rtl ? "موقع تجريبي" : "Sample site") + '</b></div>' +
+    '<div class="watch"><video id="player" controls preload="metadata" poster="' + POSTER + '" src="' + ${JSON.stringify(clip)} + '"></video><h1>' + title + '</h1><div class="when">' + when + '</div></div>';
+  return document.querySelectorAll("video").length;
+})()`;
+// The look the button, its menu and its tip wear, and the colours it then has.
+const PILL_SCHEME = `function () {
+  const p = this.querySelector(".pill");
+  if (!p) return JSON.stringify(null);
+  const s = getComputedStyle(p);
+  return JSON.stringify({
+    pill: p.classList.contains("dark"), menu: this.querySelector(".menu").classList.contains("dark"), tip: this.querySelector(".tip").classList.contains("dark"),
+    bg: s.getPropertyValue("--bg").trim(), edge: s.borderTopColor, open: this.querySelector(".menu").classList.contains("open"),
+  });
+}`;
+
+// ---- the button's own place, outside the player (#2170) --------------------------------------
+
+// Our own watch pages for where it goes: "plain" (a bar, room above the player), "tabs" (the
+// page's own row of tabs right above the player), "header" (a header bar fixed at the window's
+// top, over the room above the player), "top" (the player at the very top of the window), "full"
+// (a player filling the window).
+const PLACE_CSS = `
+  html, body { margin: 0; background: #fff; color: #15181d; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
+  .top { height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 20px; border-bottom: 1px solid #dde1e6; }
+  .mark { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, #4f7cff, #22b8a7); }
+  .watch { padding: 24px; }
+  .watch video { display: block; width: 720px; height: 405px; background: #000; }
+  .tabs { display: flex; gap: 4px; width: 720px; height: 36px; align-items: end; }
+  .tabs button { font: 600 13px "Segoe UI", system-ui, sans-serif; padding: 8px 14px; border: 1px solid #dde1e6; border-bottom: 0; border-radius: 6px 6px 0 0; background: #f3f4f6; }
+  .tabs .end { margin-inline-start: auto; }
+  .fixed { position: fixed; top: 0; left: 0; right: 0; height: 64px; z-index: 10; display: flex; align-items: center; gap: 14px; padding: 0 20px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  .fixed + .watch { padding-top: 70px; }
+  .flush .watch { padding: 0 24px; }
+  .full video { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+  .watch h1 { font-size: 19px; margin: 12px 0 6px; }
+`;
+const placePage = (kind, clip) => `(() => {
+  const kind = ${JSON.stringify(kind)};
+  document.head.innerHTML = '<meta charset="utf-8"><title>Sample</title>';
+  const style = document.createElement("style");
+  style.textContent = ${JSON.stringify(PLACE_CSS)};
+  document.head.append(style);
+  document.body.className = kind === "top" ? "flush" : kind === "full" ? "full" : "";
+  const bar = '<div class="top"><i class="mark"></i><b>Sample site</b></div>';
+  const fixed = '<div class="fixed"><i class="mark"></i><b>Sample site</b></div>';
+  const tabs = '<div class="tabs" id="tabs"><button>Clip</button><button>Chapters</button><button class="end">Share</button><button>Save</button></div>';
+  const head = kind === "plain" || kind === "tabs" ? bar : kind === "header" ? fixed : "";
+  document.body.innerHTML = head + '<div class="watch">' + (kind === "tabs" ? tabs : "") +
+    '<video id="player" controls preload="metadata" src="' + ${JSON.stringify(clip)} + '"></video><h1>Sample clip: a calm minute</h1></div>';
+  return document.querySelectorAll("video").length;
+})()`;
+
+async function outsideButton(t) {
+  const s = t.session;
+  // E2E_OUTSIDE_BEFORE=1 (pictures for a pull request, with the add-on as it was): the same
+  // pages, nothing checked, the pictures named -before.
+  const before = process.env.E2E_OUTSIDE_BEFORE === "1";
+  const shots = process.env.E2E_SHOTS && (s.shot || s.boxShot) ? path.resolve(process.env.E2E_SHOTS) : "";
+  const lang = process.env.E2E_LANG || "en";
+  const shoot = async (name, box) => {
+    if (!shots) return;
+    await sleep(450);
+    await (s.shot || s.boxShot)(path.join(shots, `${t.name.toLowerCase()}-${lang}-place-${name}${before ? "-before" : ""}.png`), { l: Math.max(0, box.l), t: Math.max(0, box.t), r: box.r, b: box.b });
+  };
+  const clip = `${LAB}/gen/1M/clip.mp4`;
+  const draw = async (kind) => {
+    await s.mouse(5, 5);
+    await s.navigate(`${LAB}/page?link=none`);
+    await s.evaluate(placePage(kind, clip));
+    await sleep(400);
+  };
+  const placeOn = async (at) => {
+    const popup = await s.tab(`${s.base}popup.html`);
+    try {
+      const change = at ? `set({ positions: { "127.0.0.1": ${JSON.stringify(at)} } })` : "remove(['positions', 'videoFilters'])";
+      await until("the button's place kept", 10000, () => popup.evaluate(`(globalThis.browser ?? chrome).storage.local.${change}.then(() => true)`).catch(() => false));
+    } finally {
+      await popup.close();
+    }
+  };
+  const meets = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+  const check = (ok, what) => {
+    if (!before && !ok) throw new Error(what);
+  };
+  await labUnlisted();
+  await placeOn(null);
+  const done = [];
+  try {
+    let rtl = false;
+    for (const kind of ["plain", "tabs", "header", "top", "full"]) {
+      await draw(kind);
+      const v = await rect(s, "#player");
+      // The button over a player filling the window, as the pointer moves over its picture.
+      const b = await hover(s, v);
+      if (!b) throw new Error(`${kind}: no button`);
+      // Settled (it only ever goes on from a spot it leaves, AUTO_MS).
+      await sleep(600);
+      const at = (await rect(s, "mdm-video-button")) || b;
+      rtl = (await s.pill(PILL_DIR)) === "rtl";
+      const end = rtl ? Math.abs(at.l - v.l) <= 6 : Math.abs(at.r - v.r) <= 6;
+      const where = at.b <= v.t ? "above" : at.t >= v.b ? "under" : "inside";
+      const want = kind === "plain" ? "above" : kind === "full" ? "inside" : "under";
+      check(where === want, `${kind}: the button ${where} the player (${JSON.stringify(at)}; the player ${JSON.stringify(v)}), not ${want}`);
+      if (want === "above") check(Math.abs(at.b - (v.t - 6)) <= 6, `${kind}: its bottom at ${at.b}, not 6 px above the player (${v.t})`);
+      if (want === "under") check(Math.abs(at.t - (v.b + 6)) <= 6, `${kind}: its top at ${at.t}, not 6 px under the player (${v.b})`);
+      if (want !== "inside") check(end, `${kind}: not at the player's ${rtl ? "left" : "right"} end (${JSON.stringify(at)})`);
+      for (const sel of ["#tabs", ".fixed"]) {
+        const page = await rect(s, sel);
+        check(!page || !meets(at, page), `${kind}: the button over the page's ${sel} (${JSON.stringify(page)})`);
+      }
+      const box = kind === "full" ? { l: 0, t: 0, r: 1280, b: 260 } : want === "under" ? { l: v.l - 24, t: Math.max(0, v.t - 60), r: v.r + 24, b: v.b + 60 } : { l: v.l - 24, t: Math.max(0, v.t - 90), r: v.r + 24, b: v.t + 160 };
+      if (want === "under") box.t = Math.max(0, v.b - 140);
+      if (kind === "tabs" || kind === "header" || kind === "top") box.t = 0;
+      await shoot(kind, box);
+      done.push(`${kind}: ${where}`);
+    }
+    if (before) return done.join("; ");
+    // A spot the user gave it on this site stays theirs; its menu's "Put the button back in its
+    // corner" takes it outside again.
+    await placeOn({ x: rtl ? 1 : 0, y: 1, exact: true });
+    await draw("plain");
+    const v = await rect(s, "#player");
+    let b = await hover(s, v);
+    check(b && b.t > v.t && b.b < v.b + 1 && b.t > (v.t + v.b) / 2, `the user's spot (inside, at the bottom): ${JSON.stringify(b)}`);
+    await clickArrow(s);
+    const home = await until("Put the button back in its corner, in its menu", 5000, () => s.pill(MENU_ITEM_AT("home")));
+    await s.mouse(home.x, home.y, "click");
+    await sleep(400);
+    b = await hover(s, v);
+    await sleep(600);
+    b = (await rect(s, "mdm-video-button")) || b;
+    check(Math.abs(b.b - (v.t - 6)) <= 6, `back in its corner: ${JSON.stringify(b)}, not above the player (${v.t})`);
+    done.push("the user's spot kept; its menu's Put the button back in its corner: above the player again");
+    return done.join("; ");
+  } finally {
+    await s.mouse(5, 5);
+    await placeOn(null).catch(() => {});
+  }
+}
+
+async function schemeButton(t) {
+  const s = t.session;
+  // E2E_SCHEME_BEFORE=1 (pictures for a pull request, with the add-on as it was): the same pages,
+  // nothing checked, the pictures named -before.
+  const before = process.env.E2E_SCHEME_BEFORE === "1";
+  const shots = process.env.E2E_SHOTS && (s.shot || s.boxShot) ? path.resolve(process.env.E2E_SHOTS) : "";
+  const lang = process.env.E2E_LANG || "en";
+  const shoot = async (name, box) => {
+    if (!shots) return;
+    await sleep(450);
+    await (s.shot || s.boxShot)(path.join(shots, `${t.name.toLowerCase()}-${lang}-${name}${before ? "-before" : ""}.png`), { l: Math.max(0, box.l), t: Math.max(0, box.t), r: box.r, b: box.b });
+  };
+  // The system's setting, as the browser tells pages (prefers-color-scheme), switched while the
+  // tab is open: Chromium's DevTools emulation, Firefox's own preference. "": put back.
+  const system = async (scheme) => {
+    if (s.cdp) await s.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme || "" }] });
+    else {
+      const pref = "layout.css.prefers-color-scheme.content-override";
+      await s.inBrowser(scheme ? `(Services.prefs.setIntPref("${pref}", ${scheme === "dark" ? 0 : 1}), 1)` : `(Services.prefs.clearUserPref("${pref}"), 1)`);
+    }
+    if (!scheme) return;
+    await until(`the page seeing a ${scheme} system`, 5000, () => s.evaluate(`matchMedia("(prefers-color-scheme: dark)").matches === ${scheme === "dark"}`).catch(() => false));
+  };
+  const clip = `${LAB}/gen/1M/clip.mp4`;
+  const draw = async (look) => {
+    await s.mouse(5, 5);
+    await s.navigate(`${LAB}/page?link=none`);
+    await s.evaluate(themePage(look, clip));
+    await sleep(400);
+  };
+  // The button's place on this site, as the add-on keeps it (the popup's own storage): `at`, or
+  // forgotten (where earlier cases put it too).
+  const placeOn = async (at) => {
+    const popup = await s.tab(`${s.base}popup.html`);
+    try {
+      const change = at ? `set({ positions: { "127.0.0.1": ${JSON.stringify(at)} } })` : "remove(['positions', 'videoFilters'])";
+      await until("the button's place kept", 10000, () => popup.evaluate(`(globalThis.browser ?? chrome).storage.local.${change}.then(() => true)`).catch(() => false));
+    } finally {
+      await popup.close();
+    }
+  };
+  await placeOn(null);
+  await labUnlisted();
+  const look = () => s.pill(PILL_SCHEME);
+  // Over the video `v` until the button shows, then its look.
+  const shown = async (v) => {
+    const b = await hover(s, v);
+    if (!b) throw new Error("no button over the player");
+    return { b, l: await until("the button's look", 5000, look) };
+  };
+  const want = (l, dark, what) => {
+    if (before) return;
+    if (!l || l.pill !== dark || l.menu !== dark || l.tip !== dark) throw new Error(`${what}: ${JSON.stringify(l)} (want ${dark ? "dark" : "light"} button, menu and tip)`);
+    const bg = dark ? "#0c1a33" : "#fcfcfb";
+    if (l.bg !== bg) throw new Error(`${what}: its board ${l.bg} (want ${bg})`);
+  };
+  const done = [];
+  try {
+    for (const sys of ["light", "dark"]) {
+      await system(sys);
+      for (const [page, dark] of [["dark", true], ["light", false], ["declared", true], ["plain", sys === "dark"], ["rtl", true]]) {
+        await draw(page);
+        const v = await rect(s, "#player");
+        const { b, l } = await shown(v);
+        want(l, dark, `a ${page} page, a ${sys} system`);
+        await shoot(`${page}-page-${sys}-system`, { l: v.l - 24, t: v.t - 76, r: v.r + 24, b: Math.min(v.b, b.b + 100) });
+        done.push(`${sys} system, ${page} page: ${l.bg === "#0c1a33" ? "dark" : l.bg === "#fcfcfb" ? "light" : l.bg}`);
+      }
+    }
+    // Moved outside the player (#1735): on the page itself, where its look shows most.
+    const rtl = (await s.pill(PILL_DIR)) === "rtl";
+    await placeOn({ x: rtl ? 0 : 1, y: 0, out: true, side: "top", exact: true });
+    try {
+      for (const sys of ["light", "dark"]) {
+        await system(sys);
+        for (const [page, dark] of [["dark", true], ["light", false]]) {
+          await draw(page);
+          const v = await rect(s, "#player");
+          const { b, l } = await shown(v);
+          if (b.b > v.t) throw new Error(`outside: the button at ${JSON.stringify(b)}, not above the player (${JSON.stringify(v)})`);
+          want(l, dark, `outside the player, a ${page} page, a ${sys} system`);
+          await shoot(`outside-${page}-page-${sys}-system`, { l: v.l - 24, t: v.t - 76, r: v.r + 24, b: v.t + 90 });
+        }
+      }
+      done.push("outside the player: the page's look on both systems");
+    } finally {
+      await placeOn(null);
+    }
+    if (before) return done.join("; ");
+    // The menu follows the button: open over the dark page, a light system.
+    await system("light");
+    await draw("dark");
+    let v = await rect(s, "#player");
+    await shown(v);
+    await clickArrow(s);
+    const open = await until("the button's menu open", 8000, async () => {
+      const l = await look();
+      return l && l.open ? l : null;
+    });
+    want(open, true, "the menu over a dark page, a light system");
+    const menuBox = await s.pill(`function () { const r = this.querySelector(".menu").getBoundingClientRect(); return JSON.stringify({ l: r.left, t: r.top, r: r.right, b: r.bottom }); }`);
+    await shoot("dark-page-menu", { l: Math.min(v.l, menuBox.l) - 24, t: v.t - 24, r: Math.max(v.r, menuBox.r) + 24, b: Math.max(menuBox.b, v.t + 200) + 24 });
+    await s.mouse(5, 5, "click");
+    done.push("its menu dark with it");
+    // The site's own theme switch while the button shows: it follows, once the page's colours
+    // eased (.3 s), and back again. The pointer keeps moving over the video meanwhile.
+    for (const [cls, dark] of [["light", false], ["dark", true]]) {
+      await shown(v);
+      await s.evaluate(`(document.documentElement.className = ${JSON.stringify(cls)}, 1)`);
+      const started = Date.now();
+      await until(`the button following the site's switch to ${cls}`, 4000, async () => {
+        await s.mouse((v.l + v.r) / 2 + (Date.now() % 2), (v.t + v.b) / 2);
+        const l = await look();
+        return l && l.pill === dark ? l : null;
+      });
+      done.push(`the site switching to ${cls}: followed in ${Date.now() - started} ms`);
+    }
+    // The system's switch while it shows, on a page that says nothing.
+    await draw("plain");
+    v = await rect(s, "#player");
+    want((await shown(v)).l, false, "a plain page, a light system");
+    await system("dark");
+    await until("the button following the system's switch to dark", 4000, async () => {
+      await s.mouse((v.l + v.r) / 2 + (Date.now() % 2), (v.t + v.b) / 2);
+      const l = await look();
+      return l && l.pill ? l : null;
+    });
+    done.push("the system switching to dark on a plain page: followed");
+    return done.join("; ");
+  } finally {
+    await s.mouse(5, 5);
+    await system(process.env.E2E_COLOR_SCHEME || "").catch(() => {});
   }
 }
 
@@ -1997,7 +2571,9 @@ async function buttonOver(session, v) {
   for (let i = 0; i < 40; i++) {
     await session.mouse((v.l + v.r) / 2 + (i % 2), (v.t + v.b) / 2);
     const b = await rect(session, "mdm-video-button");
-    if (b && b.t >= v.t - 1 && b.b <= v.b + 1 && b.l >= v.l - 1 && b.r <= v.r + 1) {
+    // Over it, or in its own place just above or under it (#2170), within its width.
+    const beside = b && ((b.t >= v.t - 1 && b.b <= v.b + 1) || (b.b <= v.t + 1 && b.b >= v.t - 20) || (b.t >= v.b - 1 && b.t <= v.b + 20));
+    if (beside && b.l >= v.l - 1 && b.r <= v.r + 1) {
       // Settled there (it fades in and follows the video).
       await sleep(400);
       const again = await rect(session, "mdm-video-button");
@@ -2072,7 +2648,7 @@ async function feedVideos(t) {
               await sleep(100);
             }
           })();
-          got = await clickButton(s, b, shot(f, i, "window")).catch(async (e) => {
+          got = await clickButton(s, b, shot(f, i, "window"), false, v).catch(async (e) => {
             await watching;
             if (attempt === 0 && said.size <= 1) return "";
             throw new Error(`${f}: video ${i + 1} (${want}): ${e.message} (the button said: ${[...said].join(" | ")})`);
@@ -2567,6 +3143,323 @@ async function galleryLookups(seed, sent, left) {
   return `; windows: ${open.join(", ")}`;
 }
 
+// ---- the survey: the video button over real sites' players (E2E_SURVEY) ----------------------
+
+// Run in each frame, its document as `this`: the largest video in it (open shadow roots too),
+// kept for the next steps as window.__mdmSurveyVideo; and its largest frames. Rectangles in the
+// frame's own viewport.
+const SURVEY_FIND = `function () {
+  const doc = this, win = doc.defaultView;
+  const all = [];
+  const walk = (root, depth) => {
+    for (const v of root.querySelectorAll("video")) all.push([v, depth > 0]);
+    if (depth > 6) return;
+    for (const e of root.querySelectorAll("*")) if (e.shadowRoot) walk(e.shadowRoot, depth + 1);
+  };
+  walk(doc, 0);
+  const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+  let best = null;
+  for (const [v, shadowed] of all) {
+    const r = box(v);
+    if (r.w * r.h <= 0) continue;
+    if (!best || r.w * r.h > best.r.w * best.r.h) best = { v, r, shadowed };
+  }
+  const frames = [...doc.querySelectorAll("iframe")].map((f) => ({ src: f.src, r: box(f), cl: f.clientLeft, ct: f.clientTop })).filter((f) => f.r.w >= 200 && f.r.h >= 112);
+  frames.sort((a, b) => b.r.w * b.r.h - a.r.w * a.r.h);
+  win.__mdmSurveyVideo = best && best.v;
+  const v = best && best.v;
+  return JSON.stringify({
+    videos: all.length,
+    video: v && { ...best.r, shadowed: best.shadowed, muted: v.muted, loop: v.loop, controls: v.controls,
+      duration: Number.isFinite(v.duration) ? Math.round(v.duration) : null, paused: v.paused,
+      src: (v.currentSrc || "").replace(/^(blob:|https?:\\/\\/[^/]+).*/, "$1"),
+      style: (() => { const s = win.getComputedStyle(v); return [s.display, s.visibility, s.opacity].join(" "); })(),
+      fullscreen: Boolean(doc.fullscreenElement), modal: Boolean(v.closest("dialog[open]")) },
+    frames: frames.slice(0, 3),
+    title: doc.title.slice(0, 80),
+  });
+}`;
+// The kept video scrolled to the middle of its frame's window.
+const SURVEY_SCROLL = `function () {
+  const v = this.defaultView.__mdmSurveyVideo;
+  if (v && v.isConnected) v.scrollIntoView({ block: "center", inline: "center" });
+  return JSON.stringify(Boolean(v));
+}`;
+// The button shown in this frame (its host's rectangle), or null.
+const SURVEY_BUTTON = `function () {
+  const b = [...this.querySelectorAll("mdm-video-button")].find((e) => e.style.getPropertyValue("display") === "block");
+  if (!b) return JSON.stringify(null);
+  const r = b.getBoundingClientRect();
+  // What a click at its middle reaches: the button, or what covers it (a top layer's element).
+  const top = this.elementFromPoint(r.left + Math.min(14, r.width / 2), r.top + r.height / 2);
+  const covered = top && top !== b ? top.localName + (top.id ? "#" + top.id : "") : "";
+  return JSON.stringify({ l: r.left, t: r.top, r: r.right, b: r.bottom, parent: b.parentNode.localName, covered });
+}`;
+
+// The tab's frames, the top one first: each one's address, where its viewport's corner is on the
+// tab, `run(fn)` (fn with its document as this, a JSON answer) and `pill(fn)` (fn on its shown
+// button's closed shadow root, as PILL_STATE). Chromium: one frame tree in one process (the
+// survey runs it with site isolation off); Firefox: each frame's context, placed by its
+// <iframe> in its parent (by address, else the parent's only frame).
+async function surveyFrames(s) {
+  if (s.cdp) {
+    const { root: doc } = await s.cdp("DOM.getDocument", { depth: -1, pierce: true });
+    const frames = [];
+    const walk = async (n, f) => {
+      if (n.nodeName === "MDM-VIDEO-BUTTON") f.buttons.push(n);
+      for (const c of [...(n.children || []), ...(n.shadowRoots || [])]) await walk(c, f);
+      if (n.contentDocument) {
+        const model = await s.cdp("DOM.getBoxModel", { nodeId: n.nodeId }).then((r) => r.model, () => null);
+        if (!model) return;
+        const inner = { doc: n.contentDocument, at: { x: model.content[0], y: model.content[1] }, buttons: [], url: n.contentDocument.documentURL };
+        frames.push(inner);
+        await walk(n.contentDocument, inner);
+      }
+    };
+    const top = { doc, at: { x: 0, y: 0 }, buttons: [], url: doc.documentURL };
+    frames.push(top);
+    await walk(doc, top);
+    const call = async (nodeId, fn) => {
+      const { object } = await s.cdp("DOM.resolveNode", { nodeId });
+      const r = await s.cdp("Runtime.callFunctionOn", { objectId: object.objectId, functionDeclaration: fn, returnByValue: true, awaitPromise: true });
+      return r.result && typeof r.result.value === "string" ? JSON.parse(r.result.value) : null;
+    };
+    return frames.map((f) => ({
+      url: f.url,
+      at: f.at,
+      // The top frame's by its own evaluate: a busy page's DOM changes take node ids away.
+      run: (fn) => (f === top ? s.evaluate(`(${fn}).call(document)`).then((v) => (typeof v === "string" ? JSON.parse(v) : null)) : call(f.doc.nodeId, fn)),
+      pill: async (fn) => {
+        const style = (b) => { const a = b.attributes || []; const i = a.indexOf("style"); return i >= 0 ? a[i + 1] : ""; };
+        const shown = f.buttons.find((b) => /display:\s*block/.test(style(b)));
+        const root = shown && (shown.shadowRoots || [])[0];
+        return root ? call(root.nodeId, fn) : null;
+      },
+    }));
+  }
+  const { contexts } = await s.bidi("browsingContext.getTree", { root: s.context });
+  const frames = [];
+  const value = (r) => (r.type === "success" && r.result && typeof r.result.value === "string" ? JSON.parse(r.result.value) : null);
+  const run = async (context, fn) => value(await s.bidi("script.evaluate", { expression: `(${fn}).call(document)`, target: { context }, awaitPromise: true }));
+  const walk = async (c, at) => {
+    frames.push({ context: c.context, url: c.url, at });
+    if (!(c.children || []).length || !at) return;
+    const found = (await run(c.context, SURVEY_FIND).catch(() => null)) || { frames: [] };
+    for (const child of c.children) {
+      const strip = (u) => String(u || "").replace(/#.*$/, "");
+      const origin = (u) => {
+        try {
+          return new URL(u).origin;
+        } catch {
+          return "";
+        }
+      };
+      // By its address, else by its site (a frame that went on to another address), else the
+      // only frame big enough for a player.
+      const f =
+        found.frames.find((x) => strip(x.src) === strip(child.url)) ||
+        found.frames.find((x) => origin(x.src) && origin(x.src) === origin(child.url)) ||
+        (c.children.length === 1 || found.frames.length === 1 ? found.frames[0] : null);
+      await walk(child, f ? { x: at.x + f.r.l + f.cl, y: at.y + f.r.t + f.ct } : null);
+    }
+  };
+  await walk(contexts[0], { x: 0, y: 0 });
+  return frames.filter((f) => f.at).map((f) => ({
+    url: f.url,
+    at: f.at,
+    run: (fn) => run(f.context, fn),
+    pill: async (fn) => {
+      const r = await s.bidi("script.evaluate", {
+        expression: `[...document.querySelectorAll("mdm-video-button")].find((e) => e.style.getPropertyValue("display") === "block") || null`,
+        target: { context: f.context },
+        awaitPromise: false,
+        resultOwnership: "root",
+        serializationOptions: { includeShadowTree: "all", maxDomDepth: 1 },
+      });
+      const shadow = r.result && r.result.value && r.result.value.shadowRoot;
+      if (!shadow || !shadow.sharedId) return null;
+      const c = await s.bidi("script.callFunction", { functionDeclaration: fn, this: { sharedId: shadow.sharedId }, target: { context: f.context }, awaitPromise: false });
+      return c.result && typeof c.result.value === "string" ? JSON.parse(c.result.value) : null;
+    },
+  }));
+}
+
+// The button shown in any frame: its frame and its rectangle on the tab; null when none shows.
+async function surveyButton(s) {
+  for (const f of await surveyFrames(s)) {
+    const b = await f.run(SURVEY_BUTTON).catch(() => null);
+    if (b) return { f, b: { l: b.l + f.at.x, t: b.t + f.at.y, r: b.r + f.at.x, b: b.b + f.at.y, parent: b.parent, covered: b.covered } };
+  }
+  return null;
+}
+
+// Where the button is over the video `v` (both on the tab): "inside top right", "outside left"…
+function surveyWhere(b, v) {
+  const cx = (b.l + b.r) / 2;
+  const cy = (b.t + b.b) / 2;
+  const inside = cx >= v.l && cx <= v.r && cy >= v.t && cy <= v.b;
+  const y = cy < v.t + (v.b - v.t) / 3 ? "top" : cy > v.b - (v.b - v.t) / 3 ? "bottom" : "middle";
+  const x = cx < v.l + (v.r - v.l) / 3 ? "left" : cx > v.r - (v.r - v.l) / 3 ? "right" : "centre";
+  return `${inside ? "inside" : "outside"} ${y} ${x}`;
+}
+
+// The survey's pages: a real site's address, or `lab:<path>` on the lab server; `setup`, script
+// run on the page first (a lab page made into a player's structure); `click`, a selector clicked
+// first (a poster's play button); `clickFrame`, a click in the largest frame first; `wait`, ms
+// before looking; `scroll`, screens scrolled down for
+// a feed's first video; `handoff: false`, no menu.
+async function surveySite(t, site, shots, index) {
+  const s = t.session;
+  const rec = { name: site.name };
+  const url = site.url.startsWith("lab:") ? `${LAB}${site.url.slice(4)}` : site.url;
+  const pid = appPid();
+  appWindows(pid, VIDEO_WINDOW);
+  await s.evaluate(`(location.href = ${JSON.stringify(url)}, 1)`).catch(() => {});
+  await sleep(1500);
+  await until("the page", 40000, () => s.evaluate(`document.readyState === "complete" && location.href !== "about:blank"`).catch(() => false)).catch(() => (rec.load = "slow"));
+  await sleep(site.wait ?? 4000);
+  if (site.setup) await s.evaluate(site.setup).catch((e) => (rec.setup = e.message.slice(0, 120)));
+  if (site.click) {
+    const c = await s.evaluate(`(() => { const e = document.querySelector(${JSON.stringify(site.click)}); if (!e) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`).catch(() => null);
+    if (c) {
+      await s.mouse(c.x, c.y, "click");
+      await sleep(3000);
+    } else rec.click = "not found";
+  }
+  // `clickFrame`: a click in the middle of the page's largest frame (an embedded player's play).
+  if (site.clickFrame) {
+    const c = await s.evaluate(`(() => { const f = [...document.querySelectorAll("iframe")].sort((a, b) => b.offsetWidth * b.offsetHeight - a.offsetWidth * a.offsetHeight)[0]; if (!f) return null; const r = f.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`).catch(() => null);
+    if (c) {
+      await s.mouse(c.x, c.y, "click");
+      await sleep(4000);
+    } else rec.click = "no frame";
+  }
+  // The largest video in any frame (its frame's corner added), else the largest frame.
+  const find = async () => {
+    let best = null;
+    let frame = null;
+    for (const f of await surveyFrames(s)) {
+      const found = await f.run(SURVEY_FIND).catch(() => null);
+      if (!found) continue;
+      if (found.video && (!best || found.video.w * found.video.h > best.v.w * best.v.h)) best = { f, v: found.video, videos: found.videos };
+      if (f.at.x === 0 && f.at.y === 0 && found.frames[0]) frame = found.frames[0];
+    }
+    return best || (frame && { frame });
+  };
+  let target = await until("a video", site.find ?? 15000, async () => {
+    const x = await find();
+    return x && x.v ? x : null;
+  }).catch(find);
+  // A feed's players come as it scrolls (`scroll`: how many screens down at most).
+  for (let i = 0; i < (site.scroll || 0) && !(target && target.v); i++) {
+    await s.evaluate("(scrollBy(0, innerHeight * 0.8), 1)").catch(() => {});
+    await sleep(2000);
+    target = await find();
+  }
+  if (!target || !target.v) {
+    rec.video = target && target.frame ? `none (a frame ${Math.round(target.frame.r.w)}x${Math.round(target.frame.r.h)} not reached)` : "none";
+    if (shots) await s.screenshot(path.join(shots, `survey-${t.name}-${String(index).padStart(2, "0")}-${site.name.replace(/\W+/g, "-")}.png`)).catch(() => {});
+    return rec;
+  }
+  // Scrolled to only when not in the window yet (a page may move it when scrolled).
+  const inView = await s.evaluate("[innerWidth, innerHeight]").catch(() => [1280, 800]);
+  const t0 = { t: target.v.t + target.f.at.y, b: target.v.b + target.f.at.y };
+  if (t0.t < 0 || t0.b > inView[1]) {
+    await target.f.run(SURVEY_SCROLL).catch(() => {});
+    await sleep(800);
+    target = (await find()) || target;
+  }
+  const v = target.v;
+  const at = target.f.at;
+  let vr = { l: v.l + at.x, t: v.t + at.y, r: v.r + at.x, b: v.b + at.y };
+  // A video waiting out of its frame's sight (YouTube's embed before it plays): the frame is
+  // what a person points at.
+  if ((at.x || at.y) && (v.b <= 0 || v.r <= 0)) {
+    const top = await surveyFrames(s).then((f) => f[0].run(SURVEY_FIND)).catch(() => null);
+    const frame = top && top.frames.find((f) => Math.abs(f.r.l + f.cl - at.x) < 2 && Math.abs(f.r.t + f.ct - at.y) < 2);
+    if (frame) vr = { l: frame.r.l, t: frame.r.t, r: frame.r.r, b: frame.r.b };
+  }
+  rec.video = `${Math.round(v.w)}x${Math.round(v.h)}${v.shadowed ? " shadow" : ""}${at.x || at.y ? " frame" : ""}${v.muted ? " muted" : ""}${v.loop ? " loop" : ""}${v.controls ? " controls" : ""} ${v.src || "no src"}${v.duration !== null ? ` ${v.duration}s` : ""} [${v.style}] of ${target.videos}`;
+  // The pointer over the part of it in the window (a page may scroll it partly away again).
+  const view = (await s.evaluate("[innerWidth, innerHeight]").catch(() => null)) || [1280, 800];
+  const vis = { l: Math.max(vr.l, 1), t: Math.max(vr.t, 1), r: Math.min(vr.r, view[0] - 2), b: Math.min(vr.b, view[1] - 2) };
+  if (vis.r - vis.l < 20 || vis.b - vis.t < 20) {
+    rec.button = `video off the window (${JSON.stringify(vr)} in ${view})`;
+    return rec;
+  }
+  let shown = null;
+  for (let i = 0; i < 50 && !shown; i++) {
+    const x = (vis.l + vis.r) / 2 + (i % 3) * 7 - 7;
+    const y = (vis.t + vis.b) / 2 + (i % 2) * 5;
+    await s.mouse(x, y);
+    await sleep(250);
+    shown = await surveyButton(s);
+  }
+  if (shots) await s.screenshot(path.join(shots, `survey-${t.name}-${String(index).padStart(2, "0")}-${site.name.replace(/\W+/g, "-")}.png`)).catch(() => {});
+  // `after`: a function run in the video's frame now (what a page's own listeners saw).
+  if (site.after) {
+    const fr = (await surveyFrames(s)).find((f) => f.url === target.f.url) || target.f;
+    rec.after = await fr.run(site.after).catch((e) => e.message.slice(0, 120));
+  }
+  if (!shown) {
+    rec.button = "NO";
+    // Headless Firefox's remote protocol moves no pointer into another site's frame (the panels
+    // case found its page sees no move): such a miss there says nothing of the add-on.
+    if (s.bidi && (at.x || at.y)) {
+      const origin = (u) => {
+        try {
+          return new URL(u).origin;
+        } catch {
+          return "";
+        }
+      };
+      const top = await s.evaluate("location.origin").catch(() => "");
+      if (origin(target.f.url) !== top) rec.button = "not measurable (headless Firefox moves no pointer into another site's frame)";
+    }
+    // Chromium: what the extension's background says of the page (the app's answer to `panel`).
+    if (s.inExtension) {
+      const at = await s.evaluate("location.href").catch(() => "");
+      rec.panel = await s.inExtension(`panelOn(${JSON.stringify(at)}, ${JSON.stringify(at)}).then((r) => JSON.stringify(r), (e) => "error " + e)`).catch((e) => e.message.slice(0, 120));
+    }
+    return rec;
+  }
+  rec.button = surveyWhere(shown.b, vr) + (shown.b.parent !== "html" ? ` (in <${shown.b.parent}>)` : "");
+  if (shown.b.covered) {
+    rec.button = `COVERED by <${shown.b.covered}>: ${rec.button}`;
+    return rec;
+  }
+  if (site.handoff === false) return rec;
+  // Its menu, then "All qualities and subtitles…": the Download video window's address. The
+  // button's frame found again for each question (a busy page's DOM changes its nodes' ids).
+  const pill = async (fn) => {
+    for (let i = 0; i < 3; i++) {
+      const now = await surveyButton(s);
+      const r = now && (await now.f.pill(fn).catch(() => null));
+      if (r) return { ...r, off: now.f.at };
+    }
+    return null;
+  };
+  const more = await pill(MORE_AT);
+  if (!more) return { ...rec, handoff: "no arrow" };
+  await s.mouse(more.x + more.off.x, more.y + more.off.y);
+  await sleep(300);
+  const again = (await pill(MORE_AT)) || more;
+  await s.mouse(again.x + again.off.x, again.y + again.off.y, "click");
+  const m = await until("the menu, looked up", 60000, async () => {
+    const p = await pill(PICKS("open"));
+    return p && !p.busy ? p : null;
+  }).catch(() => pill(PICKS("open")));
+  if (!m) return { ...rec, handoff: "no menu" };
+  const off = m.off;
+  rec.menu = m.rows.length ? `${m.rows.length} lines, ${m.rows[0].name}${m.rows[1] ? ` / ${m.rows[1].name} ${m.rows[1].size}` : ""}` : `no lines${m.note ? `: ${m.note.slice(0, 80)}` : ""}`;
+  await s.mouse(m.open.x + off.x, m.open.y + off.y, "click");
+  const opened = await until("the Download video window", 8000, () => appWindows(pid).includes(VIDEO_WINDOW)).catch(() => false);
+  rec.handoff = opened ? (await until("its address", 10000, () => videoAddress(pid)).catch(() => "(no address)")) : "no window";
+  appWindows(pid, VIDEO_WINDOW);
+  await s.mouse(2, 2);
+  return rec;
+}
+
 const CASES = {
   // #578: a download another extension starts in a folder of its own, of a type MDM doesn't
   // take, lands in that folder. Chromium only (Firefox has no onDeterminingFilename): MDM's
@@ -2781,6 +3674,42 @@ const CASES = {
     return `${mdm.length} request(s) with sid=1, the page as referrer, the browser's User-Agent`;
   },
 
+  // #1540: a link whose redirect leads to another host (a file host's CDN) that wants its own
+  // cookie: the browser's cookie for that host goes to MDM with the download, and MDM sends each
+  // host its own only (the link's cookie to the link's host, the CDN's to the CDN). Before #1540
+  // the CDN was asked without any cookie and refused. The link is on `localhost` and the file on
+  // 127.0.0.1: IDM, when it runs, leaves 127.0.0.1 alone but would take a file from localhost.
+  async chaincookie(t) {
+    await localhostListed(t, false);
+    const link = LAB.replace("127.0.0.1", "localhost");
+    const tok = `cdn${t.name.replace(/\W/g, "")}`;
+    await t.session.navigate(`${link}/cookie?set=${encodeURIComponent(`lnk=${tok}`)}`);
+    await t.session.navigate(`${LAB}/cookie?set=${encodeURIComponent(`tok=${tok}`)}`);
+    const file = `e2e-chain-${t.name}.zip`;
+    const target = `${LAB}/gen/1M/${file}?require_cookie=${encodeURIComponent(`tok=${tok}`)}`;
+    await clickLink(t, `${link}/jump?to=${encodeURIComponent(target)}&f=${encodeURIComponent(file)}`);
+    await arrived(file, 1 << 20);
+    const mdm = await mdmRequests(`/gen/1M/${file}`);
+    const has = (e, name) => (e.cookie || "").split(/;\s*/).some((p) => p.split("=")[0] === name);
+    // What a request carried, by the cookies' names only (never their values).
+    const names = (e) => `${brief(e)} ${e.path}, cookies: ${(e.cookie || "").split(/;\s*/).map((p) => p.split("=")[0]).filter(Boolean).join(", ") || "none"}`;
+    for (const e of mdm) {
+      if (!has(e, "tok")) throw new Error(`MDM asked the CDN without its cookie: ${names(e)}`);
+      if (has(e, "lnk")) throw new Error(`the link's cookie reached the CDN: ${names(e)}`);
+      if (e.status >= 400) throw new Error(`MDM's request refused: ${names(e)}`);
+    }
+    // The link's own host: its cookie, never the CDN's (the browser's first ask, then MDM's).
+    const log = await (await fetch(`${LAB}/_log`)).json();
+    const jumps = log.filter((e) => e.path === "/jump" && (e.query || "").includes(encodeURIComponent(file)));
+    if (jumps.length < 2) throw new Error(`the link's host asked ${jumps.length} time(s), not by the browser and MDM`);
+    for (const e of jumps) {
+      if (has(e, "tok")) throw new Error(`the CDN's cookie reached the link's host: ${names(e)}`);
+      if (!has(e, "lnk")) throw new Error(`the link's host asked without its own cookie: ${names(e)}`);
+    }
+    await keptNothing(t.dl);
+    return `${mdm.length} request(s) to the CDN with its own cookie only; ${jumps.length} to the link's host with its own only`;
+  },
+
   // #607: a page whose referrer policy is `origin` (as a link to another site's file gets by
   // default; the lab stays on 127.0.0.1, which IDM may be told to leave alone): the browser sends
   // only the page's site as the Referer, the extension the page itself, which MDM keeps with the
@@ -2916,6 +3845,81 @@ const CASES = {
     return `off: the browser kept ${off}, MDM's log says why (${why.split(": ").slice(-1)[0].slice(0, 60)}...); on: Add torrent fetched it, the browser kept nothing`;
   },
 
+  // #2025: a magnet:? link clicked in a page stays with the browser while Torrent settings leave
+  // torrents alone (right-click Download with MDM still sends it); with it on, a plain click
+  // reaches MDM's Add torrent without Windows' protocol association.
+  async magnet(t) {
+    const MAGNET = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=e2e-magnet";
+    const pageOf = (tag) => `${LAB}/page?title=${tag}&link=${encodeURIComponent(MAGNET)}`;
+    const offPage = pageOf("off");
+    const onPage = pageOf("on");
+    const clickTrusted = async (url, observeOnly = false) => {
+      await t.session.navigate(url);
+      await sleep(100);
+      if (observeOnly) {
+        await t.session.evaluate(`window.addEventListener("click", (e) => { window.__mdmPrevented = e.defaultPrevented; e.preventDefault(); }, false)`);
+      }
+      const a = await rect(t.session, "#link");
+      await t.session.mouse((a.l + a.r) / 2, (a.t + a.b) / 2, "click");
+    };
+    const closeStray = () => {
+      if (WIN && appWindows(appPid()).includes("Add torrent")) appWindows(appPid(), "Add torrent");
+    };
+    if (t.session.inExtension) await t.session.inExtension("refreshRules().then(() => true)");
+    try {
+      await clickTrusted(offPage, true);
+      if (await t.session.evaluate("window.__mdmPrevented !== false")) {
+        throw new Error("off: page.js prevented plain click on magnet link");
+      }
+      await sleep(2000);
+      if (WIN && appWindows(appPid()).includes("Add torrent")) throw new Error("off: Add torrent opened on plain click");
+      if (t.kind === "chromium") {
+        await t.session.inExtension(`(async () => {
+          const tab = (await chrome.tabs.query({})).find((x) => x.url === ${JSON.stringify(offPage)});
+          if (!tab) throw new Error("no tab");
+          await menuClicked({ menuItemId: "mdm-link", linkUrl: ${JSON.stringify(MAGNET)}, pageUrl: tab.url, frameId: 0 }, tab);
+          return true;
+        })()`);
+        if (WIN) {
+          const pid = appPid();
+          await until("Add torrent from menu", 15000, () => appWindows(pid).includes("Add torrent"));
+          appWindows(pid, "Add torrent");
+          await until("Add torrent closed", 5000, () => !appWindows(pid).includes("Add torrent"));
+        }
+      }
+      await panelSettings({ torrent_handler: true });
+      // The extension learns it at its next question for the rules (Chromium: asked now;
+      // Firefox: once its copy is a minute old, at the next download it sees, as in `torrents`),
+      // and page.js from the stored copy that question writes.
+      if (t.session.inExtension) await t.session.inExtension("refreshRules().then(() => true)");
+      else {
+        await sleep(61000);
+        const p = `/gen/16K/tracker-${t.name}/download.php`;
+        const primer = `e2e-magnet-primer-${t.name}.torrent`;
+        await clickLink(t, `${p}?id=42&cd=${encodeURIComponent(primer)}&type=${encodeURIComponent("application/x-bittorrent")}`);
+        await until(`${primer} in the browser's folder`, 20000, () => fs.existsSync(path.join(t.dl, primer)));
+        await sleep(2000);
+        fs.rmSync(path.join(t.dl, primer), { force: true });
+      }
+      await clickTrusted(onPage);
+      if (WIN) {
+        const pid = appPid();
+        await until("Add torrent on plain click", 15000, () => appWindows(pid).includes("Add torrent")).catch(async (e) => {
+          const rules = t.session.inExtension ? await t.session.inExtension("storedRules().then(r => JSON.stringify(r))").catch(() => "?") : "?";
+          e.message += ` (rules: ${rules}; windows: ${JSON.stringify(appWindows(pid))})`;
+          throw e;
+        });
+        appWindows(pid, "Add torrent");
+        await until("Add torrent closed", 5000, () => !appWindows(pid).includes("Add torrent"));
+      }
+    } finally {
+      closeStray();
+      await panelSettings({ torrent_handler: false });
+      if (t.session.inExtension) await t.session.inExtension("refreshRules().then(() => true)").catch(() => {});
+    }
+    return "off: plain click ignored, right-click opened Add torrent; on: plain click opened Add torrent";
+  },
+
   // A redirect: MDM keeps the address clicked (it asks it again to renew the link).
   async redirect(t) {
     const file = `e2e-r-${t.name}.zip`;
@@ -2937,6 +3941,7 @@ const CASES = {
     const cases = [
       ["both", `e2e Report – both ${t.name}.zip`, star, (f) => `/redirect?to=${enc(`/${f}`)}`],
       ["star only", `e2e Report – star ${t.name}.zip`, (n) => `attachment; filename*=UTF-8''${enc(n)}`, (f) => `/redirect?to=${enc(`/${f}`)}`],
+      ["Latin-1", `e2e café ${t.name}.zip`, (n) => `attachment; filename="fallback.bin"; filename*=ISO-8859-1'fr'${n.replace("é", "%E9").replaceAll(" ", "%20")}`, (f) => `/redirect?to=${enc('/' + f)}`],
       ["plain %20", `e2e Report plain ${t.name}.zip`, (n) => `attachment; filename="${n.replaceAll(" ", "%20")}"`, (f) => `/redirect?to=${enc(`/${f}`)}`],
       ["relative", `e2e Report – relative ${t.name}.zip`, star, (f) => `/redirect?to=${enc(f)}`],
       ["two", `e2e Report – two ${t.name}.zip`, star, (f) => `/redirect?to=${enc(`/redirect?to=${enc(`/${f}`)}`)}`],
@@ -2967,6 +3972,48 @@ const CASES = {
       done.push(label);
     }
     return `named by the file's own answer: ${done.join(", ")}`;
+  },
+
+  // #2358: a one-time link that only redirects to its file (an ebook site's /dl/): the browser's own
+  // request spends it before any extension knows it is a download, and asked again it answers
+  // its site's own status (517) and a page. MDM goes on where the browser's download ended: a
+  // .zip (named by the browser), and a PDF and an MP3 sent inline under their own names, which the
+  // browser names after the address ("redirection.pdf", #948's rule) and MDM by the file's own answer.
+  async onetime(t) {
+    const enc = encodeURIComponent;
+    const cases = [
+      ["zip", `e2e-once-${t.name}.zip`, (f) => `/gen/1M/${f}`, "Compressed"],
+      ["pdf inline", `e2e Book once ${t.name}.pdf`, (f) => `/gen/1M/redirection?inline=1&cd=${enc(f)}&type=application%2Fpdf`, "Documents"],
+      // The same way for a type IDM, when it runs, leaves to the browser.
+      ["mp3 inline", `e2e Talk once ${t.name}.mp3`, (f) => `/gen/1M/redirection?inline=1&cd=${enc(f)}&type=audio%2Fmpeg`, "Music"],
+    ];
+    const done = [];
+    for (const [label, file, target, sub] of cases) {
+      // As in `opened`: IDM, when it runs, takes a PDF the browser would show.
+      const idmTakes = idmRunning && label.startsWith("pdf");
+      if (label.includes("inline") && (idmTakes || (t.kind === "chromium" && t.session.major < 128))) {
+        done.push(`${label} (left out: ${idmTakes ? "IDM runs and takes it" : "needs Chromium 128"})`);
+        continue;
+      }
+      const token = `${t.name}-${label}-${Date.now()}`.replace(/\W/g, "");
+      const link = `/dl/${token}?spent=517&to=${enc(target(file))}`;
+      await clickLink(t, link);
+      try {
+        await arrived(file, 1 << 20, sub);
+      } catch (e) {
+        const log = (await requests(`/dl/${token}`)).map(brief).join("; ");
+        e.message = `${label}: ${e.message} [the link's requests: ${log || "none"}; the browser's folder: ${fs.readdirSync(t.dl).join(", ") || "empty"}]`;
+        throw e;
+      }
+      await keptNothing(t.dl);
+      const asked = await requests(`/dl/${token}`);
+      if (asked[0].status !== 302) throw new Error(`${label}: the browser's request for the link got ${brief(asked[0])}`);
+      if (asked.slice(1).some((e) => e.status !== 517)) throw new Error(`${label}: the spent link answered ${asked.map(brief).join("; ")}`);
+      const wrong = fs.readdirSync(path.join(downloads, sub)).filter((f) => /^redirection/.test(f));
+      if (wrong.length) throw new Error(`${label}: saved under the address's name: ${wrong.join(", ")}`);
+      done.push(`${label} (the spent link asked ${asked.length - 1} more time(s), answered 517)`);
+    }
+    return `from where the browser's download ended: ${done.join(", ")}`;
   },
 
   // A page that goes to the file by script (#374): MDM gets the file's address, not the page's.
@@ -3176,6 +4223,28 @@ const CASES = {
     return `${links} links in ${parts} parts to Link grabber in ${(ms / 1000).toFixed(1)} s${windows}; no help page (${clicked})`;
   },
 
+  // Chromium's installed URL exception for Drive's Print tab (#2322). The opened case below
+  // downloads real inline PDFs through the same header rule.
+  async drivePrint(t) {
+    if (t.kind !== "chromium" || t.session.major < 128) throw new Skip("requires Chromium's opened-file rule");
+    const result = await t.session.inExtension(`(async () => {
+      const dnr = chrome.declarativeNetRequest;
+      const rules = await dnr.getSessionRules();
+      const actions = async (url) => {
+        const { matchedRules } = await dnr.testMatchOutcome({
+          url, type: "main_frame",
+        });
+        return matchedRules.map(m => rules.find(r => r.id === m.ruleId)?.action.type);
+      };
+      const root = "https://doc-0a-1b-apps-viewer.googleusercontent.com";
+      return [await actions(root + "/viewer/secure/pdf/document"), await actions(root + "/download/file.pdf")];
+    })()`);
+    if (!result[0].includes("allow") || result[0].includes("modifyHeaders") || result[1].includes("allow")) {
+      throw new Error(`Drive preview / ordinary PDF matched ${JSON.stringify(result)}`);
+    }
+    return "Drive's print URL matches the exception; the ordinary file URL does not";
+  },
+
   // Files the browser would show or play, made downloads, MDM's (Chromium 128+, Firefox): typed
   // into the address bar, the tab stays on its page. A PDF sent with "Content-Disposition:
   // inline; filename=..." (as many servers do), one sent without it, an MP3 sent inline.
@@ -3211,6 +4280,43 @@ const CASES = {
     }
     if (failed.length) throw new Error(`${failed.join(" | ")}${done.length ? ` (taken: ${done.join(", ")})` : ""}`);
     return `taken, the tab stayed: ${[...done, ...left].join(", ")}`;
+  },
+
+  // #2619: web pages stay pages while "Also take files the browser would open" is on. Chromium
+  // 128+ runs the opened-types rule (`opened`), which must match a PDF's or a song's answer only;
+  // before 128 the add-on doesn't set it (those versions drop its type condition, and the rule
+  // made every page a download of itself, "download.htm"). A site's front page at its root, as
+  // the report's (the lab's is its help, as text); a page under a /download path; a page at a
+  // file's address (a host's waiting page); a page with a query. Each shows in the tab, the
+  // browser downloads nothing, MDM gets nothing.
+  async pages(t) {
+    const shapes = [
+      ["root", "/", "text/plain"],
+      ["download path", "/gen/1M/download?html=1", "text/html"],
+      ["file address", `/gen/1M/e2e-pages-${t.name}.zip?html=1`, "text/html"],
+      ["query", "/page?link=none&from=e2e-pages", "text/html"],
+    ];
+    const listed = (await mdmList()).length;
+    const failed = [];
+    const stayed = [];
+    for (const [what, p, shown] of shapes) {
+      await t.session.navigate(`${LAB}/page?link=none`);
+      try {
+        await t.session.navigate(`${LAB}${p}`);
+        const [at, type] = await t.session.evaluate("[location.pathname + location.search, document.contentType]");
+        if (at !== p || type !== shown) throw new Error(`the tab shows ${at} (${type}), not the page`);
+        await keptNothing(t.dl);
+        stayed.push(what);
+      } catch (e) {
+        failed.push(`${what} (${p}): ${e.message} [the browser's folder: ${fs.readdirSync(t.dl).join(", ") || "empty"}]`);
+        for (const f of fs.readdirSync(t.dl)) fs.rmSync(path.join(t.dl, f), { force: true, recursive: true });
+      }
+    }
+    const now = await mdmList();
+    if (now.length !== listed) failed.push(`MDM got ${now.slice(listed).map((d) => `${d.file} (${d.url})`).join(", ")}`);
+    if (failed.length) throw new Error(failed.join(" | "));
+    const rule = t.kind === "chromium" ? (t.session.major >= 128 ? "with the opened-types rule" : "no opened-types rule before 128") : "Firefox";
+    return `pages stayed pages (${rule}): ${stayed.join(", ")}`;
   },
 
   // #1087: a PDF a page shows, as course sites deliver theirs from a CDN: a signed address (a
@@ -3342,7 +4448,7 @@ const CASES = {
     const pill = await t.session.pill();
     if (!pill) throw new Error("the button's pill wasn't found");
     if (Math.abs(pill.h - 30) > 2 || !/linear-gradient/.test(pill.image)) throw new Error(`the tab isn't styled: ${JSON.stringify(pill)}`);
-    const address = await clickButton(t.session, b);
+    const address = await clickButton(t.session, b, "", false, v);
     const want = `${LAB}/gen/1M/clip.mp4?inline=1`;
     if (address !== want) throw new Error(`the video window got ${address}, not ${want}`);
     return `styled (${Math.round(pill.h)}px, ${pill.image.slice(0, 15)}...), sent ${address.replace(LAB, "")}`;
@@ -4030,6 +5136,45 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       await popup.close();
       // Never left listed for the next case.
       if (listed()) await ipc({ include_site: site }).catch(() => {});
+    }
+  },
+
+  // #2471: the add-on says the app's version as people read it (0.6.0-pre.1 between releases),
+  // whatever number the browser took (tools/release/version.py: Firefox's has no version_name and
+  // is decoded), and the app, of the same version, isn't called older (no update-app).
+  async version(t) {
+    if (!t.session.tab || !t.session.base) throw new Skip("the popup in a tab of its own");
+    let forms = null;
+    for (const py of ["python3", "python"]) {
+      const r = spawnSync(py, [path.join(root, "tools", "release", "version.py"), "json"], { encoding: "utf8" });
+      if (r.status === 0) {
+        forms = JSON.parse(r.stdout);
+        break;
+      }
+    }
+    if (!forms) throw new Error("tools/release/version.py didn't run");
+    const p = await t.session.tab(`${t.session.base}popup.html`);
+    try {
+      const read = `(async () => {
+        const ext = globalThis.browser ?? chrome;
+        const m = ext.runtime.getManifest();
+        const { status } = await ext.storage.local.get({ status: null });
+        return JSON.stringify({ number: m.version, name: m.version_name ?? null, shown: document.getElementById("version").textContent, status });
+      })()`;
+      const got = JSON.parse(
+        await until("the popup's version and the app's", 15000, async () => {
+          const v = await p.evaluate(read).catch(() => "");
+          return v && JSON.parse(v).shown && JSON.parse(v).status?.app ? v : "";
+        }),
+      );
+      const name = t.kind === "firefox" ? null : forms.addon_name;
+      if (got.number !== forms.addon || got.name !== name) throw new Error(`the manifest says ${got.number} / ${got.name}, not ${forms.addon} / ${name}`);
+      if (got.shown !== `v${forms.display}`) throw new Error(`the popup says ${got.shown}, not v${forms.display}`);
+      if (got.status.app !== forms.display) throw new Error(`the app answered ${got.status.app}, not ${forms.display}`);
+      if (got.status.why === "update-app") throw new Error(`an app of the same version (${got.status.app}) is called older`);
+      return `manifest ${got.number}${got.name ? ` (version_name ${got.name})` : ""}, the popup says ${got.shown}, the app ${got.status.app}, no update-app`;
+    } finally {
+      await p.close();
     }
   },
 
@@ -4740,6 +5885,82 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     }
   },
 
+  // #1114: picking 360p in the browser's qualities menu opens the real Download video window
+  // with that choice already selected; Cancel adds nothing, while Download Now adds that job.
+  async qualitiesDialog(t) {
+    if (t.kind !== "chromium" && t.kind !== "firefox") throw new Skip("real Chrome or Firefox only");
+    if (!WIN) throw new Skip(NO_UIA);
+    if (!ytdlp) throw new Skip("no yt-dlp (E2E_YTDLP or PATH)");
+    if (!ffmpeg) throw new Skip("no ffmpeg (E2E_FFMPEG or PATH)");
+    const settingsFile = path.join(data, "downloads.json");
+    await stopApp();
+    const settings = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
+    const originalShowStartDialog = settings.settings.show_start_dialog;
+    settings.settings.show_start_dialog = true;
+    fs.writeFileSync(settingsFile, JSON.stringify(settings));
+    try {
+      // An existing destination keeps Download Now clear of the separate Create folder question.
+      fs.mkdirSync(path.join(downloads, "Video"), { recursive: true });
+      await startApp();
+      const pid = appPid();
+      // This isolated harness shares one app data folder across browser cases. Remove only its
+      // earlier local HLS jobs so Download Now cannot stop at the duplicate-download question.
+      const earlierHls = (await mdmList()).filter((d) => d.url.startsWith(`${LAB}/hls/`)).map((d) => d.id);
+      if (earlierHls.length) await ipc({ action: "delete", ids: earlierHls });
+      if ((await mdmList()).some((d) => d.url.startsWith(`${LAB}/hls/`))) throw new Error("could not clear earlier local HLS jobs");
+      const handoff = async (pageQuery, title) => {
+        await t.session.navigate(`${LAB}/page?hls=1&case=${pageQuery}`);
+        if (await until("the stream player", 15000, () => t.session.evaluate("document.body.dataset.stream || ''")) !== "done") throw new Error("the stream player did not start");
+        const v = await rect(t.session, "#player");
+        const beforeHover = lookupsLogged().length;
+        if (!(await hover(t.session, v))) throw new Error("no button over the stream's player");
+        // Hovering the video itself is not the lookup trigger; clickArrow moves to the pill and
+        // opens its menu before the delayed lookup can make the button fade.
+        await clickArrow(t.session);
+        const menu = await until("the qualities menu", 60000, async () => {
+          const p = await t.session.picks("row");
+          return p && !p.busy && p.rows.length ? p : null;
+        });
+        const lookupAt = lookupsLogged().length;
+        if (lookupAt !== beforeHover + 1) throw new Error(`opening the qualities menu caused ${lookupAt - beforeHover} lookups, expected one`);
+        if (lookupsLogged().length !== lookupAt) throw new Error("opening the menu caused another lookup beyond the hover lookup");
+        const row = menu.rows.find((r) => r.kind === "video" && /\b360p\b/.test(r.name));
+        if (!row) throw new Error(`no 360p video row in the browser menu: ${JSON.stringify(menu.rows.map((r) => r.name))}`);
+        const jobsBefore = new Set((await mdmList()).map((d) => d.id));
+        await t.session.mouse(row.x, row.y, "click");
+        await until(`${title}: native Download video window`, 15000, () => appWindows(pid).includes(VIDEO_WINDOW));
+        const address = await until("the native window's Page address", 15000, () => videoAddress(pid));
+        if (address !== `${LAB}/hls/master.m3u8`) throw new Error(`the dialog address is ${address}, not the clicked stream manifest`);
+        await until("Download Now ready", 45000, () => videoReady(pid));
+        const selected = await until("the browser-picked 360p selected in the native dialog", 5000, () => videoSelectedQuality(pid, 360));
+        if (!/360p/.test(selected)) throw new Error(`the dialog selected ${selected}, not the browser's 360p row`);
+        if (lookupsLogged().length !== lookupAt) throw new Error("opening the native dialog caused another qualities lookup");
+        return { lookupAt, jobsBefore };
+      };
+
+      const first = await handoff("dialog-cancel", "first hand-off");
+      if ((await mdmList()).some((d) => !first.jobsBefore.has(d.id))) throw new Error("a job was added while the ready native dialog was open");
+      if (!videoCancel(pid)) throw new Error("the native dialog's Cancel button was not available");
+      await until("the cancelled Download video window to close", 5000, () => !appWindows(pid).includes(VIDEO_WINDOW));
+      if ((await mdmList()).some((d) => !first.jobsBefore.has(d.id))) throw new Error("Cancel added a download job");
+      if (lookupsLogged().length !== first.lookupAt) throw new Error("Cancel caused another qualities lookup");
+
+      // A new page instance gets its own lookup and hand-off after the first dialog was cancelled.
+      const second = await handoff("dialog-download", "second hand-off");
+      if ((await mdmList()).some((d) => !second.jobsBefore.has(d.id))) throw new Error("a job appeared before Download Now in the second dialog");
+      if (!videoDownloadNow(pid)) throw new Error('the native "Download Now" button was not available');
+      const item = await until("the confirmed browser-picked 360p job", 15000, async () => (await mdmList()).find((d) => !second.jobsBefore.has(d.id)));
+      if (item.url !== `${LAB}/hls/master.m3u8`) throw new Error(`the confirmed job uses ${item.url}`);
+      if (lookupsLogged().length !== second.lookupAt) throw new Error("confirming the cached choice caused another qualities lookup");
+      return `${t.name}: browser menu picked 360p; Cancel added no job; new-page hand-off picked 360p and Download Now added ${item.file}`;
+    } finally {
+      await stopApp();
+      const latest = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
+      latest.settings.show_start_dialog = originalShowStartDialog;
+      fs.writeFileSync(settingsFile, JSON.stringify(latest));
+    }
+  },
+
   // #1662: the button's menu has "Download a part from here..." under "All qualities and
   // subtitles...": it opens the app's Download video window for the video, its part starting at
   // the second the player is at (the app says so in its log).
@@ -5195,6 +6416,284 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     }
   },
 
+  // E2E_SURVEY=<a JSON file>: the video button over real sites' players (the network's, so never
+  // by default; tools/extension/panel-survey.json): for each page ([{name, url, setup, click,
+  // wait, handoff}], surveySite), its largest video in any frame, the pointer over it, the button
+  // looked for in every frame and where it shows, then its menu's "All qualities and
+  // subtitles..." and the address the Download video window got; nothing is downloaded.
+  // E2E_SURVEY_ONLY=<pattern of names>; with E2E_SHOTS, a picture of each page and
+  // survey-<browser>.json. Chromium: run with E2E_CHROMIUM_ARGS="--disable-site-isolation-trials
+  // --disable-features=IsolateOrigins,site-per-process" so its frames are one tree.
+  async survey(t) {
+    const list = process.env.E2E_SURVEY;
+    if (!list) throw new Skip("no E2E_SURVEY");
+    if (!WIN) throw new Skip(NO_UIA);
+    const wanted = process.env.E2E_SURVEY_ONLY ? new RegExp(process.env.E2E_SURVEY_ONLY, "i") : null;
+    const sites = JSON.parse(fs.readFileSync(list, "utf8")).filter((x) => !wanted || wanted.test(x.name));
+    const shots = process.env.E2E_SHOTS ? path.resolve(process.env.E2E_SHOTS) : "";
+    if (shots) fs.mkdirSync(shots, { recursive: true });
+    // A headless Chromium names itself so; some sites serve it nothing.
+    if (t.session.cdp) await t.session.cdp("Emulation.setUserAgentOverride", { userAgent: t.ua.replace("HeadlessChrome", "Chrome") });
+    const out = [];
+    for (const [i, site] of sites.entries()) {
+      let rec;
+      try {
+        rec = await surveySite(t, site, shots, i + 1);
+      } catch (e) {
+        rec = { name: site.name, error: e.message.slice(0, 200) };
+      }
+      out.push(rec);
+      console.error(`    ${t.name} ${JSON.stringify(rec)}`);
+      if (shots) fs.writeFileSync(path.join(shots, `survey-${t.name}.json`), JSON.stringify(out, null, 1));
+      if (t.session.gone()) break;
+    }
+    return `${out.filter((r) => r.button && r.button !== "NO").length} of ${out.length} with the button`;
+  },
+
+  // The video button where it didn't show, or showed covered (the survey's misses, lab pages with
+  // the same structure): a player in a modal <dialog> (a lightbox) and in a popover, both in the
+  // page's top layer, drawn over any z-index; a player that closed its shadow root; a player
+  // written into a frame of the page's own (about:srcdoc, and about:blank by document.write); a
+  // pre-roll ad laid over the player; a page whose script keeps the pointer's moves to itself.
+  // Each time the button shows over the video, nothing covers it, and its click hands MDM the
+  // video's file.
+  async panels(t) {
+    const s = t.session;
+    const clip = `${LAB}/gen/1M/clip.mp4`;
+    const firefox = Boolean(s.inBrowser);
+    // Headless Firefox grants full screen only to a page whose window has the focus (fullscreen).
+    const focus = () =>
+      firefox &&
+      s.inBrowser(`(() => { window.focus(); Services.focus.activeWindow = window; gBrowser.selectedBrowser.focus(); return Services.focus.activeWindow === window; })()`);
+    if (firefox) {
+      await focus();
+      await s.inBrowser(`(Services.prefs.setIntPref("full-screen-api.warning.timeout", 0), Services.prefs.setCharPref("full-screen-api.transition-duration.enter", "0 0"), Services.prefs.setCharPref("full-screen-api.transition-duration.leave", "0 0"), Services.prefs.setBoolPref("full-screen-api.allow-trusted-requests-only", false), "set")`);
+    }
+    const src = JSON.stringify(clip);
+    const layouts = [
+      ["a modal dialog", `(() => { const v = document.querySelector("#video"); const d = document.createElement("dialog"); d.style.cssText = "padding:0;border:0;transform:translateY(10px)"; document.body.append(d); d.append(v); d.showModal(); return d.matches(":modal"); })()`],
+      ["a popover", `(() => { const v = document.querySelector("#video"); const d = document.createElement("div"); d.popover = "manual"; d.style.cssText = "padding:0;border:0"; document.body.append(d); d.append(v); d.showPopover(); return d.matches(":popover-open"); })()`],
+      // (Found by its player's box: the page's own scripts can't reach the video.)
+      ["a closed shadow root", `(() => { const v = document.querySelector("#video"); const h = document.createElement("closed-player"); h.style.cssText = "display:block;width:640px;height:360px"; v.before(h); h.attachShadow({ mode: "closed" }).append(v); return !h.shadowRoot; })()`, "", "closed-player"],
+      ["an about:srcdoc frame", `(() => { const v = document.querySelector("#video"); const f = document.createElement("iframe"); f.width = 680; f.height = 400; f.srcdoc = '<video src="' + ${src} + '" controls width=640 height=360></video>'; v.replaceWith(f); return new Promise((r) => f.addEventListener("load", () => r(true))); })()`],
+      ["an about:blank frame written by script", `(() => { const v = document.querySelector("#video"); const f = document.createElement("iframe"); f.width = 680; f.height = 400; v.replaceWith(f); const d = f.contentDocument; d.open(); d.write('<video src="' + ${src} + '" controls width=640 height=360></video>'); d.close(); return true; })()`],
+      // A pre-roll ad laid over the player, from Google's ad server (answered here, never the
+      // network's): the button is the page's video's, and hands MDM its file, not the ad.
+      ["a pre-roll ad over the player", `(() => { const v = document.querySelector("#video"); const w = document.createElement("div"); w.style.cssText = "position:relative;width:640px;height:360px"; v.before(w); w.append(v); const ad = document.createElement("video"); ad.preload = "none"; ad.muted = true; ad.src = "https://redirector.gvt1.com/videoplayback/id/lab/itag/22/source/dclk_video_ads/ad.mp4"; ad.style.cssText = "position:absolute;left:1px;top:1px;width:638px;height:358px;z-index:2"; w.append(ad); return /gvt1/.test(ad.currentSrc || ad.src); })()`],
+      // A player that paints its video on a canvas over it, the <video> kept transparent
+      // (TikTok's in Chromium: its frames drawn on a canvas in a sibling element).
+      ["a player that paints its video on a canvas", `(() => { const v = document.querySelector("#video"); const w = document.createElement("div"); w.style.cssText = "position:relative;width:640px;height:360px"; v.before(w); w.append(v); v.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;opacity:0"; const sr = document.createElement("tt-vod-sr-wrap"); sr.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none"; const c = document.createElement("canvas"); c.width = 640; c.height = 360; c.style.cssText = "display:block;width:100%;height:100%"; const g = c.getContext("2d"); g.fillStyle = "#34506b"; g.fillRect(0, 0, 640, 360); sr.append(c); w.append(sr); return getComputedStyle(v).opacity === "0"; })()`],
+      // A player page whose own script, run before anything else, keeps the pointer's moves to
+      // itself (YouTube's embedded player does): the button still follows them.
+      ["a player that stops the pointer's moves", "true", "http://player.example.test/embed"],
+      // YouTube's embedded player before it plays, as its page lays it out (answered here): its
+      // <video> waits above the player, out of sight. Not clicked: the look-up would be YouTube's.
+      ["YouTube's embedded player before it plays", "true", "https://www.youtube.com/embed/lab-video1", "#movie_player", "no click"],
+      // A player on another site, in a frame (an embed): its own copy of the add-on shows it.
+      // Headless Firefox's remote protocol moves no pointer into another site's frame (its page
+      // sees no move at all), nor keys past the first Tab: there, Tab to the player shows the
+      // button (the frame's copy of the add-on runs and may show it), and no click follows.
+      ["a player in another site's frame", `(() => { const v = document.querySelector("#video"); const f = document.createElement("iframe"); f.width = 680; f.height = 400; f.src = "http://frame.example.test/player"; v.replaceWith(f); return new Promise((r) => f.addEventListener("load", () => r(true))); })()`, "", "", "", "another site"],
+    ];
+    const player = `<!doctype html><meta charset=utf-8><title>player</title><script>for (const t of ["pointermove", "mousemove", "pointerover", "mouseover"]) addEventListener(t, (e) => e.stopImmediatePropagation(), true);</script><video id=video src="${clip}" controls width=640 height=360></video>`;
+    const embed = `<!doctype html><meta charset=utf-8><title>embed</title><style>body{margin:0}#movie_player{position:relative;width:640px;height:360px;overflow:hidden;background:#20242c}video{position:absolute;left:0;top:-360px;width:640px;height:360px}</style><div id=movie_player class=html5-video-player><div class=html5-video-container><video class="video-stream html5-main-video"></video></div></div>`;
+    const framed = `<!doctype html><meta charset=utf-8><title>framed</title><video id=video src="${clip}" controls width=640 height=360></video>`;
+    const pages = { "player.example.test": player, "www.youtube.com": embed, "frame.example.test": framed };
+    await s.serve(["redirector.gvt1.com", "player.example.test", "www.youtube.com", "frame.example.test"], (url) => {
+      const body = pages[new URL(url).hostname];
+      return body ? { status: 200, type: "text/html", body } : { status: 404, type: "text/plain", body: "" };
+    });
+    const done = [];
+    // Each layout on its own: one that fails doesn't hide what the others do.
+    const failed = [];
+    for (const [what, setup, page, box, noClick, otherSite] of layouts) {
+      try {
+        await s.navigate(page || `${LAB}/page?video=${encodeURIComponent("/gen/1M/clip.mp4")}`);
+        await focus();
+        const set = await s.evaluate(setup);
+        if (set !== true) throw new Error(`${what}: the page wasn't set up (${set})`);
+        // The video, in whichever frame it is.
+        const found = await until(`${what}: the video`, 10000, async () => {
+          if (box) {
+            const r = await s.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(box)}).getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width }; })()`);
+            return { f: { at: { x: 0, y: 0 } }, v: r };
+          }
+          for (const f of await surveyFrames(s)) {
+            const x = await f.run(SURVEY_FIND).catch(() => null);
+            if (x && x.video && x.video.w > 300) return { f, v: x.video };
+          }
+          return null;
+        }).catch((e) => {
+          // Chromium with site isolation (its default) runs another site's frame in a process of
+          // its own, out of this tab's DOM tree: that layout is checked only with it off
+          // (E2E_CHROMIUM_ARGS="--disable-site-isolation-trials --disable-features=IsolateOrigins,site-per-process").
+          if (otherSite && !firefox) return null;
+          throw e;
+        });
+        if (!found) {
+          done.push(`${what}: not checked (another process's frame: site isolation is on)`);
+          continue;
+        }
+        const v = { l: found.v.l + found.f.at.x, t: found.v.t + found.f.at.y, r: found.v.r + found.f.at.x, b: found.v.b + found.f.at.y };
+        const keys = Boolean(otherSite && firefox);
+        const hovered = Date.now();
+        let shown = null;
+        // Until 30 s: the button waits for the app's word that it may show (each question starts
+        // the host anew; on a busy computer one took 6.7 s, and the answer is kept 5 s only).
+        for (let i = 0; !shown && Date.now() - hovered < 30000; i++) {
+          if (keys && i < 4) await s.key("Tab");
+          else await s.mouse((v.l + v.r) / 2 + (i % 3) * 5, (v.t + v.b) / 2 + (i % 2) * 5);
+          await sleep(keys ? 600 : 200);
+          shown = await surveyButton(s);
+        }
+        // E2E_SHOTS (Chromium): the player as it is now, button or none, for a pull request:
+        // <lang>-<scheme>-panel-<layout>.png.
+        if (process.env.E2E_SHOTS && s.shot) {
+          await sleep(400);
+          const name = `${process.env.E2E_LANG || "en"}-${process.env.E2E_COLOR_SCHEME || "light"}-panel-${what.replace(/\W+/g, "-").replace(/^-|-$/g, "")}.png`;
+          await s.shot(path.join(path.resolve(process.env.E2E_SHOTS), name), { l: v.l - 16, t: v.t - 16, r: v.r + 16, b: v.b + 16 });
+        }
+        if (!shown) {
+          // What the frames are, and (Chromium) what the extension says of the video's page.
+          const frames = (await surveyFrames(s).catch(() => [])).map((f) => f.url).join(", ");
+          // How long the app takes to answer the button's question now (the host started anew).
+          const panel = s.inExtension
+            ? await s.inExtension(`(async () => { const t = Date.now(); const r = await native({ panel: true, url: ${JSON.stringify(await s.evaluate("location.href"))} }); const { status } = await chrome.storage.local.get("status"); return JSON.stringify({ ok: r.ok, ms: Date.now() - t, status }); })()`).catch((e) => e.message)
+            : "";
+          throw new Error(`${what}: no button over the video (frames: ${frames}${panel ? `; panel: ${panel}` : ""})`);
+        }
+        if (shown.b.covered) throw new Error(`${what}: the button is covered by <${shown.b.covered}>`);
+        const after = Date.now() - hovered;
+        const where = `${surveyWhere(shown.b, v)} after ${after} ms`;
+        // Its own place, outside above or under the player's top end (#2170), or in its top corner
+        // where there's no room outside (a frame as big as its player).
+        if (!/^(outside (top|bottom)|inside top) /.test(where)) throw new Error(`${what}: the button is ${where}`);
+        if (noClick || keys) {
+          done.push(`${what}: ${where}${keys ? " (by the keyboard, not clicked)" : ""}`);
+          continue;
+        }
+        // Its click: the video's file, to MDM (the button reachable: not inert, not under the layer).
+        const earlier = (await mdmList()).filter((d) => d.url === clip).map((d) => d.id);
+        if (earlier.length) await ipc({ action: "delete", ids: earlier });
+        const before = new Set((await mdmList()).map((d) => d.id));
+        const go = await shown.f.pill(GO_AT).catch(() => null);
+        const x = go && go.w ? go.x + shown.f.at.x : shown.b.l + 14;
+        await s.mouse(x, (shown.b.t + shown.b.b) / 2, "click");
+        const added = await until(`${what}: the video's file in MDM's list`, 15000, async () => (await mdmList()).find((d) => !before.has(d.id))).catch(async (e) => {
+          throw new Error(`${e.message} (the button: ${JSON.stringify(await shown.f.pill(PILL_STATE).catch(() => null))})`);
+        });
+        if (added.url !== clip) throw new Error(`${what}: MDM downloads ${added.url}`);
+        await ipc({ action: "delete", ids: [added.id] });
+        if (await s.evaluate("Boolean(document.fullscreenElement)")) await s.evaluate("document.exitFullscreen().then(() => true)");
+        done.push(`${what}: ${where}${shown.b.parent !== "html" ? ` in <${shown.b.parent}>` : ""}`);
+      } catch (e) {
+        failed.push(e.message);
+        await s.evaluate("document.fullscreenElement ? document.exitFullscreen().then(() => true) : true").catch(() => {});
+      }
+    }
+    await s.mouse(2, 2);
+    if (failed.length) throw new Error(`${failed.join("; ")} (passed: ${done.join("; ") || "none"})`);
+    return done.join("; ");
+  },
+
+  // A reel on Instagram's own page for it (instagram.com/reels/<code>/): its <video> plays a
+  // MediaSource (blob:), muted at first, looping, without controls, under a layer that takes the
+  // pointer and the sound's button, as the site lays it out (our own sample: no real account or
+  // text; served here, never the network's). Short, muted and looping, it looked like a moving
+  // picture and got no button. It does now, muted and after its sound's button unmuted it. A
+  // shop's decorative loop (a background behind its heading, the same kind of <video>) still gets
+  // none, once the button showed over the same page's product video (the app's answer is in).
+  async reels(t) {
+    const s = t.session;
+    const reel = (id, next) => `<div class="reel" id="${id}"><div class="box"><div class="ratio"></div>
+<video class="x1lliihq x5yr21d xh8yej3" playsinline="" preload="none" style="display: block;"></video>
+<div class="layer" role="presentation"></div><div class="sound" role="button" aria-label="Toggle audio" tabindex="0"></div></div>
+<div class="side"><a href="/sample.account.${id}/">sample.account.${id}</a> <a href="/reels/audio/1234567890123456/">Original audio</a>${next ? ` <a href="/reels/${next}/">next</a>` : ""}</div></div>`;
+    // What the page's own script does: each reel's MediaSource, muted and looping (the site
+    // loops its reels), the pointer's moves kept by the layer, the sound's button.
+    const script = `<script>
+for (const v of document.querySelectorAll("video")) { v.muted = true; v.loop = true; v.src = URL.createObjectURL(new MediaSource()); }
+for (const l of document.querySelectorAll(".layer")) { l.addEventListener("pointermove", (e) => e.stopPropagation()); l.addEventListener("click", (e) => e.preventDefault()); }
+for (const b of document.querySelectorAll(".sound")) b.addEventListener("click", () => { const v = b.parentElement.querySelector("video"); v.muted = !v.muted; });
+</script>`;
+    const reelsPage = `<!doctype html><html><head><meta charset="utf-8"><title>Instagram</title><style>
+body{margin:0;background:#000;color:#fff;font:14px system-ui}
+.reel{height:100vh;display:flex;justify-content:center;align-items:center;gap:12px}
+.box{position:relative;width:340px}.ratio{padding-bottom:177.778%}
+.box video{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.layer{position:absolute;inset:0}
+.sound{position:absolute;right:12px;bottom:12px;width:28px;height:28px;border-radius:50%;background:#333;cursor:pointer}
+.side a{color:#fff;display:block}
+</style></head><body><main role="main">${reel("a", "DSampleReel2")}${reel("b", "")}</main>${script}</body></html>`;
+    const clip = `${LAB}/gen/1M/clip.mp4`;
+    const shopPage = `<!doctype html><html><head><meta charset="utf-8"><title>A shop</title><style>
+body{margin:0;font:16px system-ui}
+.hero{position:relative;height:260px;overflow:hidden}
+.hero video{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;z-index:-1}
+.hero h1{margin:0;padding:100px 40px;color:#fff}
+.product{margin:40px}
+</style></head><body><div class="hero"><video id="loop" playsinline="" autoplay=""></video><h1>Spring collection</h1></div>
+<div class="product"><video id="product" src="${clip}" controls width="480" height="270"></video></div>
+<script>const v = document.querySelector("#loop"); v.muted = true; v.loop = true; v.src = URL.createObjectURL(new MediaSource());</script></body></html>`;
+    await s.serve(["www.instagram.com", "shop.example.test"], (url) => {
+      const u = new URL(url);
+      if (u.hostname === "www.instagram.com" && u.pathname.startsWith("/reels/DSampleReel")) return { status: 200, type: "text/html; charset=utf-8", body: reelsPage };
+      if (u.hostname === "shop.example.test" && u.pathname === "/") return { status: 200, type: "text/html; charset=utf-8", body: shopPage };
+      return { status: 404, type: "text/plain", body: "not a sample page" };
+    });
+    const box = (sel) => s.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; })()`);
+    // The pointer moved over `v` until the button shows (30 s at most: the app's first answer
+    // starts its host anew), or for `ms` when none is wanted; the button seen, or null.
+    const pointAt = async (v, ms = 30000) => {
+      const from = Date.now();
+      for (let i = 0; Date.now() - from < ms; i++) {
+        await s.mouse((v.l + v.r) / 2 + (i % 3) * 5, (v.t + v.b) / 2 + (i % 2) * 5);
+        await sleep(200);
+        const shown = await surveyButton(s);
+        if (shown) return { ...shown, after: Date.now() - from };
+      }
+      return null;
+    };
+    const done = [];
+    await s.navigate("https://www.instagram.com/reels/DSampleReel1/");
+    const state = await s.evaluate(`(() => { const v = document.querySelector("#a video"); return { muted: v.muted, loop: v.loop, controls: v.controls, blob: /^blob:/.test(v.currentSrc || v.src), videos: document.querySelectorAll("video").length }; })()`);
+    if (!state.muted || !state.loop || state.controls || !state.blob) throw new Error(`the reel isn't laid out as the site does: ${JSON.stringify(state)}`);
+    const v = await box("#a video");
+    for (const step of ["muted", "unmuted"]) {
+      if (step === "unmuted") {
+        await s.mouse(2, 2);
+        const sound = await box("#a .sound");
+        await s.mouse((sound.l + sound.r) / 2, (sound.t + sound.b) / 2, "click");
+        const muted = await s.evaluate(`document.querySelector("#a video").muted`);
+        if (muted !== false) throw new Error("the reel's sound button didn't unmute it");
+      }
+      const shown = await pointAt(v);
+      if (!shown) throw new Error(`a reel on its own page, ${step}: no button over it`);
+      if (shown.b.covered) throw new Error(`a reel on its own page, ${step}: the button is covered by <${shown.b.covered}>`);
+      const where = surveyWhere(shown.b, v);
+      // Beside the reel's top or bottom (its own place, #2170), or over it where there's no room.
+      if (!/^(inside|outside (top|bottom)) /.test(where)) throw new Error(`a reel on its own page, ${step}: the button is ${where}`);
+      done.push(`a reel on its own page, ${step}: ${where} after ${shown.after} ms`);
+    }
+    await s.mouse(2, 2);
+    await s.navigate("http://shop.example.test/");
+    const product = await box("#product");
+    const first = await pointAt(product);
+    if (!first) throw new Error("a shop's product video: no button over it");
+    const hero = await box("#loop");
+    const over = (b) => b && (b.l + b.r) / 2 >= hero.l && (b.l + b.r) / 2 <= hero.r && (b.t + b.b) / 2 >= hero.t && (b.t + b.b) / 2 <= hero.b;
+    const from = Date.now();
+    while (Date.now() - from < 4000) {
+      await s.mouse((hero.l + hero.r) / 2 + ((Date.now() / 200) % 3) * 5, (hero.t + hero.b) / 2);
+      await sleep(200);
+      const shown = await surveyButton(s);
+      if (shown && over(shown.b)) throw new Error("a shop's decorative loop (muted, looping, no controls) got the button");
+    }
+    done.push("a shop's decorative loop: none, 4 s after its product video's showed");
+    await s.mouse(2, 2);
+    return done.join("; ");
+  },
+
   // Before `video`, which ends with "Never on this site" for the lab in the last browser.
   async panelOptions(t) {
     return videoButtonFollowsOptions(t.session);
@@ -5327,6 +6826,22 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     return calmButton(t.session);
   },
 
+  // #2168: the button, its menu and its tip in the page's own look (a dark page, a light one, one
+  // declaring dark, one saying nothing, right to left) on a light and a dark system, and
+  // following the site's theme switch and the system's while shown.
+  async scheme(t) {
+    return schemeButton(t);
+  },
+
+  // #2170: the button's own place outside the player, never over the picture: above its top's
+  // end on a plain page, under its bottom's end with the page's tabs or its fixed header right
+  // above, or with the player at the very top; inside only over a player filling the window; a
+  // spot the user dragged it to kept, and its menu's "Put the button back in its corner" back
+  // outside.
+  async outside(t) {
+    return outsideButton(t);
+  },
+
   // #474: a tab opened while the browser can't reach MDM's host (MDM being installed or updated,
   // the host failing to start) gets the video button within seconds once the host is back, with
   // no reload; its click then starts MDM, and after MDM quits and starts again under the open
@@ -5356,6 +6871,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       await s.mouse(await mainPart(s, b), (b.t + b.b) / 2, "click");
     };
     const done = [];
+    await labUnlisted();
     await stopApp();
     try {
       fs.renameSync(nmhost, away);
@@ -5784,6 +7300,10 @@ async function run() {
     return wanted.length || BROWSERS[n][1].some((p) => fs.existsSync(p));
   });
   for (const c of only) if (!CASES[c]) throw new Error(`unknown case ${c} (${Object.keys(CASES).join(", ")})`);
+  if (rawWorkEnv !== undefined && rawWorkEnv !== "" && !rawWorkEnv.trim()) {
+    throw new Error("E2E_WORK must not be blank");
+  }
+  validateWorkDir(work);
   // IDM's browser integration takes browsers' downloads at the network level (the browser gets
   // "204 No Content"): it would take the test's files and show its own windows. E2E_IDM_OK=1 when
   // IDM leaves 127.0.0.1 alone (an exception for it in its options).
@@ -5796,7 +7316,7 @@ async function run() {
     if (!fs.existsSync(p)) throw new Error(`build it first: ${p}`);
   }
   const t0 = Date.now();
-  fs.rmSync(work, { recursive: true, force: true });
+  prepareWorkDir(work);
   data = path.join(work, "data");
   downloads = path.join(work, "Downloads");
   fs.mkdirSync(data, { recursive: true });

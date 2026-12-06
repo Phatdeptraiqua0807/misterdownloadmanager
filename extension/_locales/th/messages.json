@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "เข้ากันได้มากที่สุด"
   },
+  "video_choice_expired": {
+    "message": "ตัวเลือกนี้หมดอายุแล้ว โปรดเลือกคุณภาพอีกครั้ง"
+  },
   "popup_video_hide_fullscreen": {
     "message": "ซ่อนปุ่มดาวน์โหลดเมื่อเต็มหน้าจอ"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "ไม่สามารถเข้าถึงเซิร์ฟเวอร์ได้"
+  },
+  "video_subs": {
+    "message": "คำบรรยาย"
+  },
+  "video_sub_none": {
+    "message": "ไม่มี"
   }
 }

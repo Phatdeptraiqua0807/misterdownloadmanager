@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "સૌથી સુસંગત"
   },
+  "video_choice_expired": {
+    "message": "આ પસંદગીની સમયસીમા સમાપ્ત થઈ ગઈ છે. ફરીથી ગુણવત્તા પસંદ કરો."
+  },
   "popup_video_hide_fullscreen": {
     "message": "પૂર્ણ સ્ક્રીનમાં ડાઉનલોડ બટન છુપાવો"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "સર્વર પહોંચી શકાયું નથી"
+  },
+  "video_subs": {
+    "message": "સબટાઇટલ્સ"
+  },
+  "video_sub_none": {
+    "message": "કોઈ નહીં"
   }
 }

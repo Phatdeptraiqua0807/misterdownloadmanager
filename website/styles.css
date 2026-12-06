@@ -26,7 +26,9 @@
 
 :root {
   color-scheme: light;
-  --font: "Archivo", "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif;
+  /* "MDM Script": the fonts for the scripts Archivo doesn't write, defined only on the pages of the
+     languages that use them (tools/website/fonts.py, website/vendor/fonts/<script>.css). */
+  --font: "Archivo", "MDM Script", "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif;
   --mono: "Cascadia Mono", Consolas, "SF Mono", ui-monospace, Menlo, monospace;
   /* The board: the page, in the logo's blue. Text on it is --on-board, or --on-board-2 (both
      checked AA on the board). */
@@ -48,6 +50,8 @@
   --go-ink: #08200b;
   --link: #0d58c9;
   --stamp: #1b7a26;
+  /* GitHub's mark, as GitHub's brand rules allow it: black, or white on dark stock. */
+  --gh-mark: #000000;
   --shadow-sheet: 0 1px 0 rgba(6, 22, 60, .14), 0 16px 32px -14px rgba(4, 18, 52, .5);
   --shadow-lift: 0 2px 0 rgba(6, 22, 60, .16), 0 28px 48px -18px rgba(3, 14, 44, .6);
   /* The hero card: a contact shadow and a long soft one, cast down and away from the light. */
@@ -71,7 +75,7 @@
     color-scheme: dark;
     --board: #0c1a33; --board-deep: #081226; --board-edge: #1c2e52; --on-board: #f2f5fb; --on-board-2: #c3cde0;
     --paper: #11151d; --paper-2: #192030; --ink: #eef1f6; --ink-2: #c3cad6; --ink-3: #98a1b1; --line: #2a3242;
-    --link: #86b6ff; --stamp: #6bdb6e;
+    --link: #86b6ff; --stamp: #6bdb6e; --gh-mark: #ffffff;
     --shadow-sheet: 0 1px 0 rgba(0, 0, 0, .5), 0 18px 36px -16px rgba(0, 0, 0, .8);
     --shadow-lift: 0 2px 0 rgba(0, 0, 0, .5), 0 30px 50px -18px rgba(0, 0, 0, .9);
     --shadow-card: 0 1px 1px rgba(0, 0, 0, .5), 0 6px 10px -4px rgba(0, 0, 0, .55), 18px 34px 50px -16px rgba(0, 0, 0, .75), 40px 70px 90px -40px rgba(0, 0, 0, .7);
@@ -82,7 +86,7 @@
   color-scheme: dark;
   --board: #0c1a33; --board-deep: #081226; --board-edge: #1c2e52; --on-board: #f2f5fb; --on-board-2: #c3cde0;
   --paper: #11151d; --paper-2: #192030; --ink: #eef1f6; --ink-2: #c3cad6; --ink-3: #98a1b1; --line: #2a3242;
-  --link: #86b6ff; --stamp: #6bdb6e;
+  --link: #86b6ff; --stamp: #6bdb6e; --gh-mark: #ffffff;
   --shadow-sheet: 0 1px 0 rgba(0, 0, 0, .5), 0 18px 36px -16px rgba(0, 0, 0, .8);
   --shadow-lift: 0 2px 0 rgba(0, 0, 0, .5), 0 30px 50px -18px rgba(0, 0, 0, .9);
   --shadow-card: 0 1px 1px rgba(0, 0, 0, .5), 0 6px 10px -4px rgba(0, 0, 0, .55), 18px 34px 50px -16px rgba(0, 0, 0, .75), 40px 70px 90px -40px rgba(0, 0, 0, .7);
@@ -192,6 +196,8 @@ dt, .field-name, .carrier-row h3, .doc-nav p, th[scope="col"] {
 .split-menu b { display: block; font-size: 15px; }
 .split-menu small { display: block; font-size: 13px; color: var(--ink-3); }
 .split-menu .split-all { margin-top: 4px; border-top: 1px solid var(--line); }
+/* The phone's two rows after the computers', under a hairline. */
+.split-menu .split-droid { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
 .split-menu .split-all a { font-size: 14px; font-weight: 650; }
 
 /* ---- Header ------------------------------------------------------------------------------------ */
@@ -594,6 +600,16 @@ tbody th { font-weight: 650; }
    follows the width (build.py PILE_TIERS: 7, 11 from 561px, 15 from 1200px). */
 .parcel-crew { grid-area: 2 / 1; align-self: start; min-width: 0; margin-top: 28px; margin-inline-start: calc(max(340px, 35.6% + 2px) + clamp(40px, 5vw, 72px)); color: var(--on-board); }
 [dir="rtl"] .parcel-crew { margin-inline-start: calc(max(340px, 31.2% + 2px) + clamp(40px, 5vw, 72px)); }
+/* The maker, above the thanks: photo, name, GitHub; on the board's blue. */
+.lead-mini { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+.lead-mini-pic { flex: none; display: block; width: 48px; height: 48px; border-radius: 50%; }
+.lead-mini-pic img { display: block; width: 48px; height: 48px; border-radius: 50%; object-fit: cover; background: var(--board-deep); box-shadow: 0 0 0 2.5px var(--on-board); }
+.lead-mini p { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 0; font-size: clamp(21px, 2vw, 24px); font-weight: 600; font-stretch: 80%; letter-spacing: -.005em; line-height: 1.15; color: var(--on-board-2); }
+.lead-mini-name { color: var(--on-board); font-weight: 800; text-decoration: none; }
+.lead-mini-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.lead-mini-gh { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--on-board); }
+.lead-mini-gh svg { width: 21px; height: 21px; fill: currentColor; }
+.lead-mini-gh:hover { background: color-mix(in srgb, var(--on-board) 14%, transparent); }
 .crew-title { font-size: clamp(22px, 2.2vw, 28px); font-weight: 800; font-stretch: 78%; line-height: 1.1; letter-spacing: -.01em; text-wrap: balance; }
 .pile { flex-wrap: nowrap; gap: 0; margin-top: 16px; }
 .pile > li + li { margin-inline-start: -8px; }
@@ -694,6 +710,43 @@ tbody th { font-weight: 650; }
 .roster-counts { display: flex; flex-wrap: wrap; gap: 0 10px; margin: 2px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
 .roster-counts b { font-weight: 750; color: var(--ink); font-variant-numeric: tabular-nums; }
 .crew-join { margin: 0; }
+/* The maintainer first, alone and centred, in the roster's own sheet. */
+.lead-sheet .sheet-band { line-height: 1.15; letter-spacing: 0; text-wrap: initial; box-shadow: inset 0 -3px 0 var(--lead-blue); }
+.lead-sheet .sheet-band span { font-weight: 400; font-stretch: 100%; }
+.lead { display: grid; justify-items: center; gap: 10px; padding: clamp(26px, 4vw, 40px) 18px clamp(24px, 3.5vw, 34px); text-align: center;
+  --lead-blue: var(--board); --lead-wash: 20%;
+  background: radial-gradient(560px 260px at 50% 0, color-mix(in srgb, var(--lead-blue) var(--lead-wash), transparent), transparent 75%); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lead, :root:not([data-theme="light"]) .lead-sheet { --lead-blue: var(--link); --lead-wash: 12%; } }
+:root[data-theme="dark"] .lead, :root[data-theme="dark"] .lead-sheet { --lead-blue: var(--link); --lead-wash: 12%; }
+.lead-sheet { --lead-blue: var(--board); }
+.lead-pic { display: block; width: 112px; height: 112px; border-radius: 50%; }
+.lead-pic img { display: block; width: 112px; height: 112px; border-radius: 50%; object-fit: cover; background: var(--paper-2); box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--paper), 0 0 0 7px var(--lead-blue); transition: box-shadow .15s ease; }
+.lead-pic:hover img { box-shadow: 0 0 0 3px var(--ink), 0 0 0 6px var(--paper), 0 0 0 8px var(--lead-blue); }
+@media (prefers-reduced-motion: reduce) { .lead-pic img { transition: none; } }
+.lead-name { display: inline-flex; align-items: center; gap: 8px; margin: 10px 0 0; font-size: clamp(30px, 3.4vw, 40px); font-weight: 850; font-stretch: 74%; line-height: 1.0; letter-spacing: -.012em; }
+.lead-name a { color: var(--ink); text-decoration: none; }
+.lead-name a:hover { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; }
+.lead-headline { margin: 2px 0 0; font-size: clamp(17px, 1.6vw, 19px); font-weight: 750; line-height: 1.3; color: var(--ink); }
+.lead-bio { margin: 0 0 6px; max-width: 52ch; font-size: 16px; line-height: 1.5; color: var(--ink-2); text-wrap: balance; }
+.lead-social { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
+.lead-social a { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); transition: color .15s ease, box-shadow .15s ease; }
+.lead-social a:hover { color: var(--lead-blue); box-shadow: inset 0 0 0 1.5px var(--lead-blue); }
+.lead-social svg { width: 18px; height: 18px; fill: currentColor; }
+@media (prefers-reduced-motion: reduce) { .lead-social a { transition: none; } }
+.lead-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 18px; margin: 0; padding: 0; list-style: none; font-size: 15px; line-height: 1.45; }
+.lead-stats a { color: var(--ink-2); text-decoration: none; }
+.lead-stats a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.lead-stats b { font-weight: 750; color: var(--ink); font-variant-numeric: tabular-nums; }
+.lead-go { margin: 8px 0 0; }
+/* Built like the Download sticker, in the maintainer's blue (green stays Download's alone). */
+.lead-btn { height: 50px; padding: 0 24px; background: var(--lead-blue); color: #ffffff;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .22), 0 0 0 1.5px color-mix(in srgb, var(--lead-blue) 55%, #000), 0 10px 22px -10px color-mix(in srgb, var(--lead-blue) 80%, transparent); }
+.lead-btn:hover { background: color-mix(in srgb, var(--lead-blue) 88%, #000); }
+.lead-btn svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lead-btn { color: var(--paper); } }
+:root[data-theme="dark"] .lead-btn { color: var(--paper); }
+.lead-mark { flex: none; width: .62em; height: .62em; fill: var(--lead-blue); }
+.lead-mark .lead-tick { stroke: var(--paper); }
 
 /* Signed for (home) and /press.html: the stores' figures as fields, then what people wrote, ruled
    like the packing list. A quote stays as written, in its language (quotes: auto gives each
@@ -1605,16 +1658,365 @@ html[lang|="it"] .said-tr[data-same="it"], html[lang|="tr"] .said-tr[data-same="
   .rate-star svg { width: 36px; height: 36px; }
 }
 
+/* ---- The coming release: a paper label over every page (build.py announce_bar) ------------------ */
+/* The owner's choice: it has to read as a banner, unlike anything else on the page. A label in warm
+   paper yellow (the same in dark mode: it is a printed label, not a theme colour), dark ink, a NEW
+   stamp inked at its start, and a perforated lower edge, punched like a tear-off strip (a mask, so
+   the board shows through the holes). Never green. It scrolls away with the page; the header stays.
+   Hidden for good by its close button, before the first paint (THEME_SCRIPT), so nothing jumps. */
+.ann {
+  --ann-paper: #f7dc74; --ann-ink: #1c1909; --ann-ink-2: #463d1c;
+  position: relative; padding-bottom: 5px; background: var(--ann-paper); color: var(--ann-ink);
+  -webkit-mask: radial-gradient(circle 3.2px at 50% 100%, transparent 3px, #000 3.5px) 0 0 / 12px 100% repeat-x;
+  mask: radial-gradient(circle 3.2px at 50% 100%, transparent 3px, #000 3.5px) 0 0 / 12px 100% repeat-x;
+}
+.ann-inner { display: flex; align-items: center; gap: 14px; min-height: 48px; padding-block: 8px; }
+/* NEW, inked twice round like the site's other stamps, in the label's own ink (never green). */
+.ann-stamp {
+  flex: none; padding: 4px 7px 3px; border: 2px solid var(--ann-ink); border-radius: 4px;
+  outline: 1.25px solid var(--ann-ink); outline-offset: 1.5px;
+  font-size: 13px; font-weight: 900; font-stretch: 70%; line-height: 1; letter-spacing: .09em; text-transform: uppercase;
+  rotate: -7deg;
+}
+[dir="rtl"] .ann-stamp { rotate: 7deg; }
+.ann-text { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.45; color: var(--ann-ink-2); }
+.ann-text b { color: var(--ann-ink); font-size: 15.5px; font-weight: 800; font-stretch: 86%; }
+.ann-text a { color: var(--ann-ink); font-weight: 650; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.ann-text a:hover { text-decoration-thickness: 2.5px; }
+.ann :focus-visible { outline-color: var(--ann-ink); }
+.ann-x { flex: none; width: 34px; height: 34px; margin-inline-end: -8px; color: var(--ann-ink); }
+.ann-x svg { width: 18px; height: 18px; }
+.ann-off .ann { display: none; }
+@media (max-width: 720px) {
+  .ann-inner { gap: 11px; align-items: flex-start; padding-block: 9px 8px; }
+  .ann-stamp { margin-top: 1px; font-size: 12px; }
+  .ann-text { font-size: 13.5px; }
+  .ann-text b { font-size: 14.5px; }
+}
+
+/* ---- The star: the ask set large, GitHub's star button drawn as big (build.py star_band) -------- */
+/* The ask on one line, the button under it as big, the why beside the button. */
+.star-inner { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 24px clamp(24px, 3.5vw, 48px); }
+.star-head { grid-column: 1 / -1; }
+.star-head, .star-btn { font-size: clamp(40px, 6vw, 84px); }
+.star-head { font-weight: 900; font-stretch: 70%; line-height: .98; letter-spacing: -.02em; }
+/* Label stock with an ink rule between the ask and the count, as GitHub's own button splits them. */
+.star-btn {
+  display: inline-flex; align-items: stretch; border-radius: .16em; overflow: hidden;
+  background: var(--paper); color: var(--ink); box-shadow: var(--shadow-lift);
+  font-weight: 900; font-stretch: 72%; line-height: 1; letter-spacing: -.01em; text-decoration: none;
+  transition: transform .2s cubic-bezier(.16, 1, .3, 1), background-color .15s ease;
+}
+.star-btn:hover { transform: translateY(-3px); text-decoration: none; }
+.star-btn:active { transform: translateY(1px); }
+.star-btn:focus-visible { outline: 3px solid var(--on-board); outline-offset: 4px; border-radius: .16em; }
+.star-act, .star-n { display: inline-flex; align-items: center; gap: .2em; padding: .2em .3em .22em; }
+.star-act { padding-inline-start: .26em; }
+.star-btn:hover .star-act { background: var(--paper-2); }
+.gh-mark { flex: none; width: .74em; height: .74em; fill: var(--gh-mark); }
+.star-n { border-inline-start: max(2px, .03em) solid var(--ink); font-variant-numeric: tabular-nums; }
+.star-n svg { flex: none; width: .6em; height: .6em; }
+.star-btn { justify-self: start; }
+.star-fine { max-width: 44ch; font-size: 18px; line-height: 1.5; color: var(--on-board-2); }
+@media (max-width: 720px) {
+  .star-inner { grid-template-columns: minmax(0, 1fr); }
+  .star-fine { font-size: 16.5px; }
+}
+
+/* ---- The Android app: its two editions' buttons, the home band, its own page --------------------- */
+/* The two editions as two real buttons (build.py get_android), the same component on the board
+   (home, Android page) and on label stock (the download page). Google's Play badge is Google's own
+   file, unchanged: sized here by the badge, not the file (Google draws it in two layouts, see
+   website/assets/play/SOURCES.txt), --badge-h tall (Google's minimum is 28px) with a quarter of
+   that clear round it. The APK's button is drawn to match it: the same height, shape and weight,
+   black with the badge's grey rim, Google's Android robot, a small line in caps over a big one. */
+.getapp { --badge-h: 58px; display: flex; flex-wrap: wrap; gap: 24px clamp(32px, 4vw, 56px); align-items: flex-start; margin-top: 32px; }
+.getapp-opt { flex: none; max-width: 100%; }
+.getapp-row { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--badge-h) / 4); }
+.play-badge, .apk-btn {
+  position: relative; flex: none; height: var(--badge-h); border-radius: calc(var(--badge-h) * .13);
+  transition: transform .2s cubic-bezier(.16, 1, .3, 1), box-shadow .2s ease;
+}
+.play-badge { display: block; width: calc(var(--badge-h) * 3.365); }
+.play-badge:hover, .apk-btn:hover { transform: translateY(-2px); text-decoration: none; }
+.play-badge:active, .apk-btn:active { transform: translateY(1px); }
+.play-img { position: absolute; max-width: none; }
+.play-pad { height: calc(var(--badge-h) * 250 / 168); width: auto; top: calc(var(--badge-h) * -41 / 168); left: calc(var(--badge-h) * -41 / 168); }
+.play-full { height: calc(var(--badge-h) * 250 / 192); width: auto; top: calc(var(--badge-h) * -29 / 192); left: 0; }
+.apk-btn {
+  display: inline-flex; align-items: center; gap: calc(var(--badge-h) * .2); min-width: calc(var(--badge-h) * 3.365);
+  padding-inline: calc(var(--badge-h) * .24) calc(var(--badge-h) * .34);
+  background: #000; color: #fff; box-shadow: inset 0 0 0 1px #a6a6a6; text-decoration: none;
+}
+.apk-robot { flex: none; width: calc(var(--badge-h) * .74); height: auto; margin-top: calc(var(--badge-h) * .02); }
+.apk-words { display: grid; gap: calc(var(--badge-h) * .04); min-width: 0; text-align: start; }
+.apk-words small { font-size: calc(var(--badge-h) * .19); font-weight: 650; line-height: 1; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+.apk-words b { font-size: calc(var(--badge-h) * .41); font-weight: 650; font-stretch: 90%; line-height: 1; letter-spacing: -.012em; white-space: nowrap; }
+.getapp-board :is(.play-badge, .apk-btn):focus-visible { outline: 3px solid var(--on-board); outline-offset: 3px; }
+/* Beside the button, never on it: a small Coming sticker, stuck on at a slant. */
+.soon-tag {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px 6px 8px; border-radius: 6px;
+  background: var(--paper); color: var(--ink); outline: 1.5px dashed var(--ink); outline-offset: -4px; box-shadow: var(--shadow-sheet);
+  font-size: 13px; font-weight: 750; font-stretch: 84%; line-height: 1.15; white-space: nowrap; rotate: -4deg;
+}
+[dir="rtl"] .soon-tag { rotate: 4deg; }
+.soon-tag svg { flex: none; width: 15px; height: 15px; }
+/* What sets each apart, under it, with its face. */
+.getapp-note { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 15.5px; font-weight: 650; line-height: 1.3; }
+.getapp-face { flex: none; width: 26px; height: 26px; }
+.getapp-which { flex: 1 0 100%; max-width: 62ch; padding-top: 16px; border-top: 1px solid color-mix(in srgb, currentColor 30%, transparent); font-size: 15.5px; line-height: 1.5; }
+.getapp-board .getapp-note, .getapp-board .getapp-which b { color: var(--on-board); }
+.getapp-board .getapp-which { color: var(--on-board-2); }
+.getapp-sheet { color: var(--ink); }
+.getapp-sheet .getapp-which { color: var(--ink-2); }
+.getapp-sheet .getapp-which b { color: var(--ink); }
+.getapp-sheet .soon-tag { box-shadow: none; background: var(--paper-2); }
+@media (max-width: 720px) {
+  .getapp { --badge-h: 52px; flex-direction: column; gap: 20px; }
+  .getapp-which { flex: none; }
+  .getapp-note { margin-top: 10px; }
+  .soon-tag { gap: 5px; padding: 5px 8px 5px 7px; font-size: 12px; }
+  .soon-tag svg { width: 13px; height: 13px; }
+}
+
+/* The home page's band: its own full-width stretch of the deeper board, the title, one plain line,
+   the buttons, then the eight Play pictures 4 + 4 at a size that reads, opening in the viewer. */
+.droid-band { margin-top: var(--gap-section); padding-block: clamp(56px, 7vw, 96px) clamp(40px, 5vw, 64px); background: var(--board-deep); border-block: 1px solid var(--board-edge); }
+.droid-band + .sec { padding-top: var(--gap-section); }
+.droid-band-head { max-width: 980px; }
+.droid-band-head h2 { max-width: 16ch; font-size: clamp(40px, 6vw, 84px); font-weight: 900; font-stretch: 70%; line-height: .96; letter-spacing: -.02em; }
+.droid-band-line { max-width: 54ch; margin-top: 20px; font-size: 19.5px; line-height: 1.5; color: var(--on-board); }
+.play-shots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(16px, 2.2vw, 28px); margin: clamp(44px, 5vw, 64px) 0 0; padding: 0; list-style: none; }
+.play-shot { display: block; border-radius: 14px; box-shadow: var(--shadow-lift); transition: transform .25s cubic-bezier(.16, 1, .3, 1); }
+.play-shot img { width: 100%; border-radius: 14px; background: color-mix(in srgb, var(--on-board) 8%, transparent); }
+.play-shot:hover { transform: translateY(-4px); }
+.play-shot:focus-visible { outline: 3px solid var(--on-board); outline-offset: 4px; border-radius: 16px; }
+.droid-band-foot { display: grid; gap: 10px; margin-top: 28px; font-size: 15px; line-height: 1.55; color: var(--on-board-2); }
+.droid-band-foot .text-link { color: var(--on-board); }
+.droid-band-legal, .dl-droid-fine { font-size: 12.5px; line-height: 1.5; }
+.droid-band-legal { max-width: 110ch; color: color-mix(in srgb, var(--on-board-2) 88%, var(--board-deep)); }
+.droid-band-legal a, .droid-legal .fine a { color: inherit; }
+@media (max-width: 720px) {
+  .play-shots { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .play-shot, .play-shot img { border-radius: 10px; }
+  .droid-band-line { font-size: 17.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .play-shot, .play-badge, .apk-btn { transition: none; }
+  .play-shot:hover, .play-badge:hover, .apk-btn:hover { transform: none; }
+}
+
+/* /android.html: its own first view, the Play poster as the parcel with a label stuck to its foot;
+   the buttons and the downloads so far (the home page's split-flap board) beside it. */
+.droid-hero { padding: clamp(28px, 4vw, 48px) 0 0; }
+.droid-hero-inner { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(28px, 5vw, 80px); align-items: center; }
+.droid-hero h1 { max-width: 13ch; font-size: clamp(44px, 6.2vw, 88px); font-weight: 900; font-stretch: 70%; line-height: .96; letter-spacing: -.02em; }
+.droid-hero .lede { max-width: 60ch; margin-top: 22px; font-size: 19px; line-height: 1.55; }
+.droid-hero .tallies-board { margin-top: 40px; padding-top: 26px; border-top: 1px solid color-mix(in srgb, var(--on-board) 28%, transparent); }
+.droid-get .fine a { color: var(--on-board); font-weight: 650; }
+.droid-parcel { position: relative; justify-self: center; width: min(100%, 420px); padding-bottom: 28px; }
+.droid-poster, .droid-shot { margin: 0; }
+.droid-poster img, .droid-shot img { width: 100%; border-radius: 18px; box-shadow: var(--shadow-lift); }
+.droid-label-card { position: absolute; inset-inline-start: -64px; bottom: 0; z-index: 1; width: 280px; transform: rotate(-2deg); transform-origin: 30% 80%; box-shadow: var(--shadow-card); }
+[dir="rtl"] .droid-label-card { transform: rotate(2deg); }
+.droid-label-card .wb-band img { width: 32px; height: 32px; }
+.droid-label-card .fields dd { font-size: 15px; }
+/* Section by section: the picture on one side, what it shows on the other, sides taking turns;
+   the picture as big as the column lets it (the owner: the phone's screens were too small). */
+.droid-row-inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(32px, 6vw, 96px); align-items: center; }
+.droid-row.flip .droid-shot { order: 2; }
+.droid-shot { justify-self: center; width: min(100%, 470px); }
+.droid-copy h2 { font-size: clamp(34px, 4.4vw, 58px); font-weight: 850; font-stretch: 74%; letter-spacing: -.012em; }
+.droid-copy > p { max-width: 56ch; margin-top: 18px; font-size: 19px; line-height: 1.55; }
+.droid-copy code, .droid-get code { padding: .08em .35em; border-radius: 4px; background: color-mix(in srgb, var(--on-board) 14%, transparent); }
+.droid-points { max-width: 56ch; margin: 26px 0 0; padding: 0; list-style: none; border-top: 1.5px solid color-mix(in srgb, var(--on-board) 60%, transparent); }
+.droid-points li { padding: 12px 0 13px; border-bottom: 1px solid color-mix(in srgb, var(--on-board) 26%, transparent); font-size: 16px; line-height: 1.5; color: var(--on-board-2); }
+.droid-points b, .droid-copy b { color: var(--on-board); font-weight: 700; }
+.droid-act { margin-top: 28px; }
+.droid-fields dd { font-size: 16px; font-weight: 600; }
+.droid-fields code { font-size: .9em; }
+.droid-get-inner { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(28px, 4.5vw, 72px); align-items: start; }
+.droid-get-inner .sec-intro { margin-bottom: 0; }
+.droid-get-act .getapp { margin-top: 6px; }
+.droid-legal .fine { max-width: 110ch; font-size: 13px; color: var(--on-board-2); }
+
+/* The download page's Android row: its name and tag, the two buttons, then the files. */
+.dl-droid { grid-template-columns: minmax(0, 220px) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; align-items: start; }
+.dl-droid > .getapp { grid-column: 2; grid-row: 1 / 3; margin-top: 4px; }
+.dl-droid > .dl-droid-files { grid-column: 2; grid-row: 3; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 6px; border-top: 1.5px solid var(--ink); padding-top: 4px; }
+.dl-droid > .dl-droid-files > div:first-child { border-inline-start: 0; padding-inline-start: 0; }
+.dl-droid > .dl-droid-files > div:nth-child(5) { grid-column: 1 / -1; border-inline-start: 0; border-top: 1px solid var(--line); padding-inline-start: 0; }
+.dl-droid-files .file { font-family: var(--mono); font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.dl-droid-files dt a { color: var(--link); }
+.dl-droid > .dl-droid-fine { grid-column: 2; grid-row: 4; color: var(--ink-3); }
+.dl-droid-fine a { color: var(--link); }
+.dl-droid > .service-tags { align-self: start; }
+
+@media (max-width: 980px) {
+  .droid-hero-inner, .droid-row-inner, .droid-get-inner { grid-template-columns: minmax(0, 1fr); }
+  .droid-row.flip .droid-shot { order: 0; }
+  .droid-shot { justify-self: start; width: min(84vw, 400px); }
+  .droid-parcel { justify-self: start; width: min(100%, 340px); padding-bottom: 0; }
+  .droid-label-card { position: relative; inset: auto; width: min(100%, 300px); margin: -64px 0 0 auto; transform: rotate(1.2deg); }
+  [dir="rtl"] .droid-label-card { margin: -64px auto 0 0; transform: rotate(-1.2deg); }
+  .dl-droid { grid-template-columns: 1fr auto; }
+  .dl-droid > :is(.getapp, .dl-droid-files, .dl-droid-fine) { grid-column: 1 / -1; grid-row: auto; }
+  .dl-droid > .dl-droid-files { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dl-droid > .dl-droid-files > div:nth-child(3) { border-inline-start: 0; padding-inline-start: 0; }
+}
+@media (max-width: 720px) {
+  .dl-droid > .dl-droid-files { grid-template-columns: minmax(0, 1fr); }
+  /* Its tag under its name, so "8.0 and later · phones and tablets" keeps one line. */
+  .dl-droid > h2 { grid-column: 1 / -1; }
+  .dl-droid > .service-tags { grid-column: 1 / -1; grid-row: auto; justify-content: start; }
+}
+
+/* ---- Goals, then proof (home, build.py goals_section) --------------------------------------------- */
+/* Seven goals on the board, each its headline, one plain line and its items ruled like the waybill's
+   fields, beside its proof: a few seconds of the real app in a mount the theme picks (mist by day,
+   navy by night), the clip over its still frame. Visitors who asked for less motion, or have no
+   scripts, get the still alone. */
+:root { --frame: linear-gradient(160deg, #eef3f9, #dce6f2); --frame-ring: rgba(17, 19, 24, .11); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --frame: radial-gradient(55% 45% at 94% 0%, rgba(0, 120, 212, .34), transparent 72%), linear-gradient(160deg, #12274d, #081226); --frame-ring: rgba(255, 255, 255, .18); }
+}
+:root[data-theme="dark"] { --frame: radial-gradient(55% 45% at 94% 0%, rgba(0, 120, 212, .34), transparent 72%), linear-gradient(160deg, #12274d, #081226); --frame-ring: rgba(255, 255, 255, .18); }
+
+.goals .wrap { display: grid; gap: clamp(80px, 10vw, 144px); }
+.goals-coming { margin: 0 0 calc(-1 * clamp(24px, 4vw, 64px)); box-shadow: var(--shadow-sheet); }
+.goal { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 80px); align-items: center; }
+.goal.flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+.goal.flip .goal-text { order: 2; }
+.goal-tall, .goal-tall.flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+.goal-tall .goal-media { justify-self: center; width: min(100%, 340px); }
+.goal-narrow .goal-media { justify-self: center; width: min(100%, 560px); }
+.goal h2 { max-width: 13ch; font-size: clamp(36px, 4.6vw, 64px); font-weight: 900; font-stretch: 70%; line-height: .97; letter-spacing: -.018em; color: var(--on-board); hyphens: auto; }
+/* German and Dutch join words into long ones: the headline takes its column and breaks them with a hyphen. */
+:is(:lang(de), :lang(nl)) .goal h2 { max-width: none; }
+.goal-line { max-width: 44ch; margin-top: 20px; font-size: 19px; line-height: 1.5; color: var(--on-board-2); }
+.goal-items { margin: 30px 0 0; padding: 0; list-style: none; border-top: 1.5px solid var(--on-board); }
+.goal-items a { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; padding: 13px 2px 14px; border-bottom: 1px solid color-mix(in srgb, var(--on-board) 26%, transparent); color: var(--on-board); text-decoration: none; }
+.goal-items b { font-size: 16.5px; font-weight: 750; line-height: 1.3; }
+.goal-items span { grid-column: 1; margin-top: 3px; font-size: 15px; line-height: 1.45; color: var(--on-board-2); }
+.goal-now { grid-column: 1; justify-self: start; margin-top: 8px; padding: 2px 7px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--on-board-2); color: var(--on-board); font-size: 11.5px; font-style: normal; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.goal-arrow { grid-column: 2; grid-row: 1 / span 3; align-self: center; width: 18px; height: 18px; fill: none; stroke: currentColor; transition: translate .2s cubic-bezier(.16, 1, .3, 1); }
+.goal-items a:hover b { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.goal-items a:hover .goal-arrow { translate: 4px 0; }
+[dir="rtl"] .goal-arrow, [dir="rtl"] .goals-more svg, [dir="rtl"] .wn-more svg { transform: scaleX(-1); }
+[dir="rtl"] .goal-items a:hover .goal-arrow { translate: -4px 0; }
+.goal-items a:focus-visible { outline: 3px solid var(--on-board); outline-offset: 2px; border-radius: 4px; }
+
+.goal-media { --pad: clamp(14px, 3vw, 36px); position: relative; margin: 0; min-width: 0; }
+.goal-frame { position: relative; display: block; padding: var(--pad); border-radius: 14px; background: var(--frame); box-shadow: var(--shadow-lift), inset 0 0 0 1px var(--frame-ring); }
+.goal-frame img { width: 100%; height: auto; border-radius: 6px; vertical-align: top; }
+.goal-tall .goal-frame img, .goal-tall .goal-clip { border-radius: 18px; }
+.goal-clip { position: absolute; top: var(--pad); left: var(--pad); width: calc(100% - 2 * var(--pad)); height: auto; border-radius: 6px; opacity: 0; transition: opacity .45s ease; }
+.goal-media.is-playing .goal-clip { opacity: 1; }
+/* A window's clip or still carries its own backdrop, the Windows 11 corners, border and shadow (tools: make_clip.py): the page's frame holds it without a padding of its own. The phone's keeps the page's frame. */
+.goal:not(.goal-tall) .goal-media { --pad: 0px; }
+.goal:not(.goal-tall) .goal-frame { overflow: hidden; }
+.goal:not(.goal-tall) .goal-frame img, .goal:not(.goal-tall) .goal-clip { border-radius: 0; }
+.goal-toggle { position: absolute; inset-inline-end: calc(var(--pad) + 10px); bottom: calc(var(--pad) + 10px); display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: rgba(8, 18, 38, .74); color: #fff; cursor: pointer; opacity: .82; transition: opacity .2s ease, transform .2s ease; }
+.goal-toggle:hover { opacity: 1; transform: scale(1.06); }
+.goal-toggle:focus-visible { opacity: 1; outline: 3px solid var(--on-board); outline-offset: 3px; }
+.goal-toggle svg { width: 18px; height: 18px; fill: currentColor; }
+.goal-toggle .goal-play, .goal-toggle[aria-pressed="true"] .goal-pause { display: none; }
+.goal-toggle[aria-pressed="true"] .goal-play { display: block; }
+
+.goals-more { margin: 0; justify-self: center; }
+.goals-more a { display: inline-flex; align-items: center; gap: 14px; padding: 18px 26px 18px 30px; border-radius: 12px; background: var(--paper); color: var(--ink); box-shadow: var(--shadow-sheet); font-size: clamp(21px, 2.4vw, 28px); font-weight: 850; font-stretch: 78%; text-decoration: none; transition: transform .2s cubic-bezier(.16, 1, .3, 1); }
+.goals-more a:hover { transform: translateY(-2px); }
+.goals-more a:focus-visible { outline: 3px solid var(--on-board); outline-offset: 3px; }
+.goals-more svg { width: 22px; height: 22px; fill: none; stroke: currentColor; }
+@media (prefers-reduced-motion: reduce) {
+  .goal-clip, .goal-arrow, .goals-more a, .goal-toggle { transition: none; }
+}
+@media (max-width: 980px) {
+  /* One column: the headline and its line, the proof, then the items. */
+  .goal, .goal.flip, .goal-tall, .goal-tall.flip { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .goal-text { display: contents; }
+  .goal h2 { order: 1; }
+  .goal-line { order: 2; }
+  .goal-media { order: 3; margin-top: 28px; }
+  .goal-items { order: 4; }
+  .goal-tall .goal-media { width: min(100%, 300px); }
+}
+@media (max-width: 720px) {
+  .goal-line { font-size: 17.5px; }
+  .goal-toggle { width: 36px; height: 36px; }
+}
+
+/* ---- Feature pages' own pictures (build.py slot_figures): framed already, light and dark ---------- */
+.feature-fig { width: fit-content; max-width: 100%; margin: 1.6em 0 1.9em; }
+.feature-fig img { max-width: 100%; height: auto; vertical-align: top; }
+
+/* ---- What's new in 0.6 (build.py build_whats_new) ------------------------------------------------- */
+/* Every new thing by goal, on label stock: a search that narrows it as you type, the goals as
+   chips, then each goal's items ruled two across, each with its mark, where it runs and its page. */
+.whats-new { margin-bottom: var(--gap-section); }
+.wn-tools { position: sticky; top: 82px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px; margin-bottom: 18px; border-radius: 12px; background: var(--paper); box-shadow: var(--shadow-sheet); }
+.wn-tools[hidden] { display: none; }
+.wn-search { position: relative; flex: 1 1 320px; display: block; }
+.wn-search svg { position: absolute; inset-inline-start: 14px; top: 50%; width: 20px; height: 20px; translate: 0 -50%; fill: var(--ink-3); pointer-events: none; }
+.wn-search input { width: 100%; min-height: 48px; padding: 10px 14px; padding-inline-start: 44px; border: 1.5px solid var(--ink); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; font-size: 17px; }
+.wn-search input:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+.wn-search input::placeholder { color: var(--ink-3); opacity: 1; }
+.wn-count { margin: 0; padding-inline: 4px; font-size: 15px; font-weight: 650; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.wn-chips ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 clamp(28px, 4vw, 44px); padding: 0; list-style: none; }
+.wn-chips a { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px 8px 14px; border-radius: 6px; background: color-mix(in srgb, var(--on-board) 12%, transparent); color: var(--on-board); font-size: 15px; font-weight: 650; text-decoration: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-board) 34%, transparent); }
+.wn-chips a:hover { background: color-mix(in srgb, var(--on-board) 20%, transparent); }
+.wn-chips a:focus-visible { outline: 3px solid var(--on-board); outline-offset: 2px; }
+.wn-chips span { min-width: 1.6em; padding: 1px 6px; border-radius: 4px; background: var(--on-board); color: var(--board-deep); font-size: 12.5px; font-weight: 750; text-align: center; font-variant-numeric: tabular-nums; }
+.wn-empty { margin: 0 0 28px; padding: 18px 20px; border-radius: 10px; background: var(--paper); color: var(--ink); font-size: 17px; box-shadow: var(--shadow-sheet); }
+.wn-group { scroll-margin-top: 170px; margin-bottom: clamp(28px, 4vw, 44px); border-radius: var(--radius); background: var(--paper); color: var(--ink); box-shadow: var(--shadow-sheet); overflow: hidden; }
+.wn-group[hidden] { display: none; }
+.wn-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; padding: 18px clamp(18px, 3vw, 32px) 16px; border-bottom: 1.5px solid var(--ink); }
+.wn-group-head h2 { font-size: clamp(26px, 3vw, 36px); font-weight: 850; font-stretch: 76%; line-height: 1.05; }
+.wn-group-line { margin: 0; font-size: 16px; color: var(--ink-2); }
+.wn-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.wn-item { scroll-margin-top: 170px; padding: 18px clamp(18px, 3vw, 32px) 20px; border-bottom: 1px solid var(--line); }
+.wn-item:nth-child(odd) { border-inline-end: 1px solid var(--line); }
+.wn-item[hidden] { display: none; }
+.wn-item h3 { font-size: 18px; font-weight: 800; font-stretch: 88%; line-height: 1.25; }
+.wn-item > p:not(.wn-meta) { margin: 6px 0 0; font-size: 15.5px; line-height: 1.5; color: var(--ink-2); max-width: 60ch; }
+.wn-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 12px 0 0; font-size: 13.5px; color: var(--ink-3); }
+.wn-already { padding: 3px 8px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--ink-3); color: var(--ink-2); font-size: 12px; font-weight: 700; }
+.wn-more { display: inline-flex; align-items: center; gap: 5px; color: var(--link); font-weight: 650; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.wn-more svg { width: 14px; height: 14px; fill: none; stroke: currentColor; }
+.wn-item:target { background: color-mix(in srgb, var(--link) 9%, var(--paper)); }
+@media (max-width: 860px) {
+  .wn-list { grid-template-columns: minmax(0, 1fr); }
+  .wn-item:nth-child(odd) { border-inline-end: 0; }
+}
+@media (max-width: 720px) {
+  .wn-tools { top: 70px; padding: 10px; }
+  .wn-chips ul { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scrollbar-width: none; }
+  .wn-chips a { white-space: nowrap; }
+}
+
 /* ---- Other languages (tools/website/sitei18n.py)------------------------------------------------ */
 
 /* Arrows that point somewhere point the other way. */
 
 [dir="rtl"] code, [dir="rtl"] pre, [dir="rtl"] kbd { direction: ltr; unicode-bidi: isolate; }
 /* Joined and syllabic scripts: no tracking (it breaks Arabic joining), no condensing they lack,
-   room for their marks; the system's faces for scripts Archivo doesn't have. */
+   room for their marks. Their letters come from "MDM Script" (fonts.py): a reading face up to 749
+   and a title face from 750 (headings, field names, the big figures), self-hosted, only on their
+   own pages. */
 :lang(ar), :lang(fa), :lang(hi), :lang(bn), :lang(th), :lang(zh-Hans), :lang(ja), :lang(ko) { letter-spacing: 0 !important; }
 :lang(ar) *, :lang(fa) *, :lang(hi) *, :lang(bn) *, :lang(th) *, :lang(zh-Hans) *, :lang(ja) *, :lang(ko) * { letter-spacing: 0 !important; text-transform: none !important; }
 :lang(ar) :is(h1, h2, h3, .wb-head), :lang(fa) :is(h1, h2, h3, .wb-head), :lang(hi) :is(h1, h2, h3, .wb-head),
 :lang(bn) :is(h1, h2, h3, .wb-head), :lang(th) :is(h1, h2, h3, .wb-head) { line-height: 1.35; }
 :lang(zh-Hans) :is(h1, h2, h3, .wb-head), :lang(ja) :is(h1, h2, h3, .wb-head), :lang(ko) :is(h1, h2, h3, .wb-head) { line-height: 1.25; }
-:lang(ar) body, :lang(fa) body { font-family: var(--font), "Segoe UI", Tahoma, "Noto Sans Arabic", "Geeza Pro", sans-serif; }
+/* Titles in Chinese, Japanese and Korean: as wide as the column (13ch holds only seven of their
+   letters), broken between phrases in Japanese and between words in Korean, never inside one. */
+:is(:lang(zh-Hans), :lang(ja), :lang(ko)) :is(h1, h2, .wb-head) { max-width: none; }
+:lang(ja) :is(h1, h2, h3, .wb-head) { word-break: auto-phrase; }
+:lang(ko) { word-break: keep-all; }
+/* Their letters are square and full height: the Android page's big title a size down, so a
+   phrase ("途切れずダウンロード。") fits one line on a computer. */
+:is(:lang(zh-Hans), :lang(ja), :lang(ko)) .droid-hero h1 { font-size: clamp(34px, 4vw, 58px); }
+/* Noto Kufi's titles (smaller by fonts.py's size-adjust) need less room between lines than 1.35. */
+:is(:lang(ar), :lang(fa)) :is(h1, h2) { line-height: 1.28; }
+/* Russian and Ukrainian: long words, in Oswald's narrow titles; room for them, hyphenated if not. */
+:is(:lang(ru), :lang(uk)) :is(h1, h2) { max-width: none; hyphens: auto; }

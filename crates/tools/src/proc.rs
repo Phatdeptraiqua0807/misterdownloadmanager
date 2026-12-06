@@ -154,13 +154,16 @@ fn browser_cookie_args(args: &[String], chosen: Option<&BrowserCookies>) -> Vec<
 /// yt-dlp's "no cookies from any browser": a run told this gets none of the chosen browser's.
 const NO_COOKIES: &str = "--no-cookies-from-browser";
 
-/// `ours` for a run without cookies (#352, #686): the cookie file taken out, the browser's store
-/// refused.
+/// `ours` for a run without cookies (#352, #686): the cookie file taken out, with the Google
+/// account it signed in as ([`google_account_args`]), the browser's store refused.
 pub fn without_cookies(ours: &[String]) -> Vec<String> {
     let mut out = Vec::with_capacity(ours.len() + 1);
-    let mut args = ours.iter();
+    let mut args = ours.iter().peekable();
     while let Some(a) = args.next() {
-        if a == "--cookies" || a == "--cookies-from-browser" {
+        if a == "--cookies"
+            || a == "--cookies-from-browser"
+            || args.peek().is_some_and(|v| is_google_account_arg(a, v))
+        {
             args.next();
         } else if a != NO_COOKIES {
             out.push(a.clone());
@@ -209,7 +212,8 @@ pub struct LookedUp {
 /// (it looks for Deno alone) every video is dropped: "Requested format is not available". The
 /// same page without the cookies lists its qualities, so a look-up that fails this way and had
 /// cookies is made once more without them, as is a YouTube look-up refused for its signed-in
-/// viewer (#686: the bot check, a 403, a PO token; [`refused_with_cookies`]); if that fails too,
+/// viewer (#686: the bot check, a 403, a PO token; [`refused_with_cookies`]). An unreadable
+/// configured browser store also gets one try without cookies (#2254). If the try fails,
 /// the first error is the one told.
 /// A look-up whose secure connection failed for a certificate yt-dlp doesn't trust is made once
 /// more with the system's certificates ([`with_system_certs`], #955).
@@ -222,11 +226,27 @@ pub fn look_up(
     timeout: Duration,
 ) -> Result<LookedUp, ProcError> {
     // A plain file a server's program sends gets its real type (#695).
-    let run = |args: &[String]| {
+    let once = |args: &[String]| {
         quick_first(args, |args| {
             output_warned(ytdlp(exe, &[], args, url)?, "yt-dlp", timeout)
                 .map(|(json, warnings)| (crate::resolve::typed_scripts(json), warnings))
         })
+    };
+    // A page cut short on its way (Instagram's `IncompleteRead`, #2205) is read once more.
+    let run = |args: &[String]| match once(args) {
+        Err(e) if cut_short(&e.to_string()) => {
+            tracing::info!("yt-dlp's look-up was cut short ({e}): once more");
+            once(args)
+        }
+        done => done,
+    };
+    let retry_without_cookies = |error: &ProcError| {
+        let chosen = browser_cookies();
+        let message = error.to_string();
+        with_cookies(ours, chosen.as_ref())
+            && (refused_with_cookies(url, &message)
+                || (!browser_cookie_args(ours, chosen.as_ref()).is_empty()
+                    && cookie_trouble(&message)))
     };
     match with_system_certs(&SYSTEM_CERTS, || run(ours)) {
         Ok((json, warnings)) => Ok(LookedUp {
@@ -234,31 +254,41 @@ pub fn look_up(
             without_cookies: false,
             warnings,
         }),
-        Err(first)
-            if with_cookies(ours, browser_cookies().as_ref())
-                && refused_with_cookies(url, &first.to_string()) =>
-        {
-            match run(&without_cookies(ours)) {
-                Ok((json, warnings)) => {
-                    tracing::info!(
-                        "yt-dlp's look-up failed with the browser's cookies ({first}); without them, it worked"
-                    );
-                    Ok(LookedUp {
-                        json,
-                        without_cookies: true,
-                        warnings,
-                    })
-                }
-                Err(e) => {
-                    tracing::info!(
-                        "yt-dlp's look-up failed with the browser's cookies ({first}), and without them ({e})"
-                    );
-                    Err(first)
-                }
+        Err(first) if retry_without_cookies(&first) => match run(&without_cookies(ours)) {
+            Ok((json, warnings)) => {
+                tracing::info!(
+                    "yt-dlp's look-up failed with the browser's cookies ({first}); without them, it worked"
+                );
+                Ok(LookedUp {
+                    json,
+                    without_cookies: true,
+                    warnings,
+                })
             }
-        }
+            Err(e) => {
+                tracing::info!(
+                    "yt-dlp's look-up failed with the browser's cookies ({first}), and without them ({e})"
+                );
+                Err(first)
+            }
+        },
         Err(e) => Err(e),
     }
+}
+
+/// yt-dlp's error says the page came cut short or the connection dropped while it read it
+/// (Python's `IncompleteRead`, a reset): worth one more try (#2205).
+pub fn cut_short(error: &str) -> bool {
+    let lower = error.to_ascii_lowercase();
+    [
+        "incompleteread",
+        "incomplete read",
+        "remote end closed connection",
+        "connection reset by peer",
+        "connectionreseterror",
+    ]
+    .iter()
+    .any(|k| lower.contains(k))
 }
 
 /// yt-dlp checks the sites' certificates with the system's (`--compat-options no-certifi`)
@@ -278,6 +308,16 @@ fn cert_args(system: bool) -> &'static [&'static str] {
         &["--compat-options", "no-certifi"]
     } else {
         &[]
+    }
+}
+
+/// [`cert_args`] on `cmd`; with the system's, also the system's roots in a file where yt-dlp's
+/// Python can't read the system's store itself: on macOS it never reads the Keychain, and on
+/// Linux its own OpenSSL looks in the folder it was built with ([`crate::roots`], #2330).
+fn certs(cmd: &mut Command, system: bool) {
+    cmd.args(cert_args(system));
+    if system {
+        crate::roots::give_system_roots(cmd);
     }
 }
 
@@ -423,6 +463,16 @@ static PROXY: std::sync::RwLock<mdm_engine::Proxy> =
 pub fn set_proxy(proxy: mdm_engine::Proxy) {
     if *PROXY.read().unwrap() != proxy {
         *PROXY.write().unwrap() = proxy;
+    }
+}
+
+/// MDM's own engine as the helpers' connection is set (the app's proxy, DNS and adapter), for
+/// what MDM fetches for them itself (the browsers' User-Agent list, `crate::agents`).
+pub(crate) fn helper_net() -> mdm_engine::Options {
+    mdm_engine::Options {
+        dns: dns(),
+        route: ROUTE.read().unwrap().clone(),
+        ..crate::net(PROXY.read().unwrap().clone())
     }
 }
 
@@ -744,8 +794,17 @@ pub fn safe(s: &str) -> Result<&str, ProcError> {
     }
 }
 
+/// Whether `ua` is a phone's or a tablet's browser's User-Agent (Android's, iOS's), which sites
+/// answer with their mobile pages (`FromBrowser::args`, #2557).
+pub fn is_mobile_agent(ua: &str) -> bool {
+    ["Android", "iPhone", "iPad", "iPod", "Mobile"]
+        .iter()
+        .any(|t| ua.contains(t))
+}
+
 /// What the browser's request for a page carried, so yt-dlp asks as the browser did: the page
-/// that embeds a player (Referer), the browser's User-Agent, and the page's cookies, which sign a
+/// that embeds a player (Referer), the browser's User-Agent (a computer's: not a phone's,
+/// `args`), and the page's cookies, which sign a
 /// member's or a site's own videos in: each with its domain and flags (`jar`), or, from an older
 /// extension, a Cookie header's `name=value; …` (`cookies`). For a stream the page's player
 /// asked for, the `Origin` it sent too (#900): a site's video server may serve its own pages'
@@ -760,6 +819,25 @@ pub struct FromBrowser {
     pub user_agent: Option<String>,
     pub cookies: Option<String>,
     pub jar: Vec<mdm_ipc::BrowserCookie>,
+    /// The signed-in Google account a YouTube page used, when not the browser's first one
+    /// ([`google_account_args`]).
+    pub google: Option<mdm_ipc::GoogleAccount>,
+    /// Which User-Agent yt-dlp asks with ([`FromBrowser::agent_for`]): chosen by a look-up's
+    /// tries (`crate::agents::try_agents`, #2559), else as before.
+    pub agent: AgentPick,
+}
+
+/// The User-Agent yt-dlp is told to ask with.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum AgentPick {
+    /// The browser's own (a computer's), else the one that last worked for the site
+    /// (`crate::agents::remembered`), else yt-dlp's own.
+    #[default]
+    Auto,
+    /// This one (from the list of current browsers, `crate::agents`).
+    Given(String),
+    /// yt-dlp's own: no `--user-agent`.
+    Own,
 }
 
 /// A private cookie file in the Netscape format yt-dlp's `--cookies` reads, removed when
@@ -772,19 +850,43 @@ impl Drop for CookieFile {
     }
 }
 
+fn given(s: &Option<String>) -> Option<&str> {
+    s.as_deref().map(str::trim).filter(|s| !s.is_empty())
+}
+
 impl FromBrowser {
+    /// The browser's own User-Agent when yt-dlp may ask with it: a computer's.
+    ///
+    /// A phone's browser asks as a phone (MDM's own on Android: its WebView's User-Agent), and
+    /// a site answers a phone with its mobile page, which yt-dlp's readers, written for the
+    /// pages computers get, may find nothing in: TikTok's has no video data ("Video not
+    /// available, status code 0", #2557).
+    pub fn desktop_agent(&self) -> Option<&str> {
+        given(&self.user_agent).filter(|ua| !is_mobile_agent(ua))
+    }
+
+    /// The User-Agent yt-dlp asks `url`'s page with ([`AgentPick`]); None: its own. The Referer
+    /// and cookies go whichever it is. The stream's download follows it: MDM's engine sends the
+    /// headers yt-dlp gives each format (`streams`), which carry it.
+    pub fn agent_for(&self, url: &str) -> Option<String> {
+        match &self.agent {
+            AgentPick::Given(ua) => Some(ua.clone()),
+            AgentPick::Own => None,
+            AgentPick::Auto => self.desktop_agent().map(str::to_owned).or_else(|| {
+                crate::agents::site_of(url).and_then(|site| crate::agents::remembered(&site))
+            }),
+        }
+    }
+
     /// yt-dlp's arguments for `url`'s page, and the cookie file they name. Cookies never go on
     /// the command line, where other programs can read them.
     pub fn args(&self, url: &str) -> Result<(Vec<String>, Option<CookieFile>), ProcError> {
-        fn given(s: &Option<String>) -> Option<&str> {
-            s.as_deref().map(str::trim).filter(|s| !s.is_empty())
-        }
         let mut args = Vec::new();
         if let Some(r) = given(&self.referer) {
             args.extend(["--referer".to_owned(), safe(r)?.to_owned()]);
         }
-        if let Some(ua) = given(&self.user_agent) {
-            args.extend(["--user-agent".to_owned(), safe(ua)?.to_owned()]);
+        if let Some(ua) = self.agent_for(url) {
+            args.extend(["--user-agent".to_owned(), safe(&ua)?.to_owned()]);
         }
         // yt-dlp sends it with the address and keeps it in each format's headers, which MDM's
         // engine sends with the stream's playlists and each of its pieces (#769).
@@ -809,6 +911,11 @@ impl FromBrowser {
                     "--cookies".to_owned(),
                     file.0.to_string_lossy().into_owned(),
                 ]);
+                if let Some(account) = &self.google
+                    && crate::youtube::is_youtube(url)
+                {
+                    args.extend(google_account_args(account)?);
+                }
                 Some(file)
             }
             _ => {
@@ -820,6 +927,49 @@ impl FromBrowser {
         };
         Ok((args, file))
     }
+}
+
+/// yt-dlp's arguments for a YouTube page signed in as `account`: another of the browser's
+/// signed-in Google accounts than the first, or a brand channel. Their cookies are one jar
+/// for all, and YouTube serves the account the request names (`X-Goog-AuthUser`, its place
+/// among them; `X-Goog-PageId`, a brand channel's), which a page's own script asks with (the
+/// watch page first loads as the first account's, then the player asks again as the chosen
+/// one's). yt-dlp reads the account from the watch page it loads itself, without the browser's
+/// choice: always the first, whose own header would replace ours. Its watch page is skipped
+/// (`player_skip=webpage`), so ours is the one its player requests send: a members-only video
+/// the chosen account may watch is served, as in the browser. None for the first account's
+/// own channel, which yt-dlp picks anyway.
+fn google_account_args(account: &mdm_ipc::GoogleAccount) -> Result<Vec<String>, ProcError> {
+    if !account.chosen() {
+        return Ok(Vec::new());
+    }
+    let mut args = vec![
+        "--add-header".to_owned(),
+        format!("{AUTH_USER}{}", account.auth_user),
+    ];
+    if let Some(page) = account
+        .page_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    {
+        args.extend([
+            "--add-header".to_owned(),
+            format!("{PAGE_ID}{}", safe(page)?),
+        ]);
+    }
+    args.extend(["--extractor-args".to_owned(), SKIP_WATCH_PAGE.to_owned()]);
+    Ok(args)
+}
+
+const AUTH_USER: &str = "X-Goog-AuthUser:";
+const PAGE_ID: &str = "X-Goog-PageId:";
+const SKIP_WATCH_PAGE: &str = "youtube:player_skip=webpage";
+
+/// Is `pair` (an option and its value) one of [`google_account_args`]'?
+fn is_google_account_arg(option: &str, value: &str) -> bool {
+    (option == "--add-header" && (value.starts_with(AUTH_USER) || value.starts_with(PAGE_ID)))
+        || (option == "--extractor-args" && value == SKIP_WATCH_PAGE)
 }
 
 /// The first line of a cookie file in the Netscape format (yt-dlp's `--cookies`). Each cookie is
@@ -953,6 +1103,26 @@ fn helper_command(exe: &Path) -> Command {
     cmd.env("PYTHONIOENCODING", "utf-8");
     crate::workdir::apply(&mut cmd, crate::workdir::folders());
     cmd
+}
+
+/// yt-dlp started once and let go (`--version`, its output dropped, nothing asked of the
+/// network), so the first look-up after the app's start doesn't pay its cold start: on a phone,
+/// Python and the zipapp read from storage for the first time (#2201). How long it took, None
+/// if it couldn't run.
+pub fn warm_up(exe: &Path) -> Option<Duration> {
+    let started = std::time::Instant::now();
+    let mut cmd = helper_command(exe);
+    cmd.args(["--ignore-config", "--no-update", "--version"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    match cmd.status() {
+        Ok(_) => Some(started.elapsed()),
+        Err(e) => {
+            tracing::info!("yt-dlp not warmed up: {e}");
+            None
+        }
+    }
 }
 
 /// The user's extras and ours, then the chosen browser's cookies when the run has none
@@ -1369,7 +1539,7 @@ pub fn ytdlp(
     }
     cmd.args(["--no-exec", "--no-update"]);
     cmd.args(js_runtime_args(exe));
-    cmd.args(cert_args(SYSTEM_CERTS.load(Ordering::Relaxed)));
+    certs(&mut cmd, SYSTEM_CERTS.load(Ordering::Relaxed));
     cmd.args(UTF8);
     cmd.args(route);
     cmd.arg("--");
@@ -1398,7 +1568,7 @@ pub fn ytdlp_info(
     }
     cmd.args(["--no-exec", "--no-update"]);
     cmd.args(js_runtime_args(exe));
-    cmd.args(cert_args(SYSTEM_CERTS.load(Ordering::Relaxed)));
+    certs(&mut cmd, SYSTEM_CERTS.load(Ordering::Relaxed));
     cmd.args(UTF8);
     cmd.args(route);
     cmd.arg("--load-info-json");
@@ -2016,6 +2186,57 @@ mod tests {
         assert!(none.0.is_empty() && none.1.is_none());
     }
 
+    /// #2557: a phone's browser's User-Agent (MDM's own browser on Android, its WebView's) never
+    /// goes to yt-dlp, which asks with its own: TikTok answered the phone's with a page holding
+    /// no video ("Video not available, status code 0"). The Referer and cookies still go; a
+    /// computer's browser's User-Agent (the desktop add-on's) still goes as before.
+    #[test]
+    fn a_phones_user_agent_isnt_given_to_ytdlp() {
+        const WEBVIEW: &str = "Mozilla/5.0 (Linux; Android 14; K; wv) AppleWebKit/537.36 \
+            (KHTML, like Gecko) Version/4.0 Chrome/150.0.0.0 Mobile Safari/537.36";
+        const CHROME_ANDROID: &str = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 \
+            (KHTML, like Gecko) Chrome/150.0.0.0 Mobile Safari/537.36";
+        const IPHONE: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) \
+            AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.1 Mobile/15E148 Safari/604.1";
+        const ANDROID_TABLET: &str = "Mozilla/5.0 (Linux; Android 14; SM-X710) \
+            AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36";
+        const WINDOWS: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
+            (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36";
+        const MAC_FIREFOX: &str =
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 15.7; rv:150.0) Gecko/20100101 Firefox/150.0";
+        let page = "https://www.tiktok.com/@someone/video/1";
+        let from = |ua: &str| FromBrowser {
+            referer: Some("https://www.tiktok.com/".into()),
+            user_agent: Some(ua.into()),
+            cookies: Some("ttwid=abc".into()),
+            ..Default::default()
+        };
+        for phone in [WEBVIEW, CHROME_ANDROID, IPHONE, ANDROID_TABLET] {
+            assert!(is_mobile_agent(phone), "{phone}");
+            let (args, file) = from(phone).args(page).unwrap();
+            assert!(
+                !args.iter().any(|a| a == "--user-agent"),
+                "{phone}: {args:?}"
+            );
+            assert!(!args.iter().any(|a| a == phone), "{phone}: {args:?}");
+            assert_eq!(&args[..2], ["--referer", "https://www.tiktok.com/"]);
+            assert!(args.iter().any(|a| a == "--cookies") && file.is_some());
+        }
+        for computer in [WINDOWS, MAC_FIREFOX] {
+            assert!(!is_mobile_agent(computer), "{computer}");
+            let (args, _file) = from(computer).args(page).unwrap();
+            assert_eq!(
+                &args[..4],
+                [
+                    "--referer",
+                    "https://www.tiktok.com/",
+                    "--user-agent",
+                    computer
+                ]
+            );
+        }
+    }
+
     /// #900: the Origin a page's player sent with a stream goes to yt-dlp as a header of its
     /// own, which yt-dlp keeps in each format's headers (the engine's for every piece); one that
     /// would break the command line is refused, as a Referer is.
@@ -2042,6 +2263,70 @@ mod tests {
         };
         assert!(matches!(
             bad.args("https://x.test/"),
+            Err(ProcError::BadArgument)
+        ));
+    }
+
+    /// A YouTube page signed in as another of the browser's Google accounts than the first (or
+    /// a brand channel) is looked up as that account: its index and page id in the headers
+    /// yt-dlp's player requests send, its own watch page skipped (it would name the first
+    /// account). Only with the cookies that sign it in, and only on YouTube; the first
+    /// account's own channel adds nothing; a run made again without cookies drops it all.
+    #[test]
+    fn a_youtube_page_is_looked_up_as_the_google_account_it_used() {
+        let jar = vec![mdm_ipc::BrowserCookie {
+            name: "SID".into(),
+            value: "s".into(),
+            domain: ".youtube.com".into(),
+            path: "/".into(),
+            ..Default::default()
+        }];
+        let watch = "https://www.youtube.com/watch?v=2s8ryZpSkwc";
+        let as_account = |auth_user, page_id: Option<&str>| FromBrowser {
+            jar: jar.clone(),
+            google: Some(mdm_ipc::GoogleAccount {
+                auth_user,
+                page_id: page_id.map(str::to_owned),
+            }),
+            ..Default::default()
+        };
+        let (args, _file) = as_account(3, None).args(watch).unwrap();
+        assert_eq!(
+            &args[2..],
+            [
+                "--add-header",
+                "X-Goog-AuthUser:3",
+                "--extractor-args",
+                "youtube:player_skip=webpage"
+            ]
+        );
+        let (args, _file) = as_account(0, Some("113456789012345678901"))
+            .args(watch)
+            .unwrap();
+        assert_eq!(
+            &args[2..6],
+            [
+                "--add-header",
+                "X-Goog-AuthUser:0",
+                "--add-header",
+                "X-Goog-PageId:113456789012345678901"
+            ]
+        );
+        let without = without_cookies(&args);
+        assert_eq!(without, [NO_COOKIES], "nothing of the account left");
+        // The first account's own channel, another site, or no cookies: nothing.
+        let (args, _file) = as_account(0, None).args(watch).unwrap();
+        assert_eq!(args.len(), 2, "{args:?}");
+        let (args, _file) = as_account(3, None).args("https://vimeo.com/1").unwrap();
+        assert_eq!(args.len(), 2, "{args:?}");
+        let bare = FromBrowser {
+            google: as_account(3, None).google,
+            ..Default::default()
+        };
+        assert!(bare.args(watch).unwrap().0.is_empty());
+        // A page id that would break the command line is refused.
+        assert!(matches!(
+            as_account(1, Some("1\r\nX-Evil: 1")).args(watch),
             Err(ProcError::BadArgument)
         ));
     }

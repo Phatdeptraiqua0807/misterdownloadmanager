@@ -55,7 +55,7 @@ How MDM knows:
 Two more tabs:
 
 - **Speed Limiter** — a limit for this download only. See below.
-- **Options on completion** — shows where the file will be saved. Untick **Show download complete dialog** to skip the **Download complete** box for this file only.
+- **Options on completion** — shows where the file will be saved. Untick **Show download complete dialog** to skip the **Download complete** box for this file only. Then **Hang up modem when done**, **Exit Mister Download Manager when done** and **Turn off computer when done** can be ticked for this file. They wait for your other downloads too: when this file is done and others are still running or finishing (written, tested, extracted), MDM says **Waiting for 2 downloads to finish**, and the 30-second countdown to turning the computer off starts only after the last one. **Cancel** stops it. A download that fails or that you stop counts as done.
 
 **Hide tab** takes a tab off this download's window and goes back to **Download status**. To bring the tabs back, right-click the tab row and choose **Show hidden tabs**; closing the window and opening it again brings them back too.
 
@@ -70,8 +70,10 @@ Tick **Don't show this dialog again** to stop seeing it. It can be turned back o
 MDM splits a file into parts and downloads them over several connections at once:
 
 - It uses **8 connections** by default. You can set 1 to 32 in **Options → Connection → Default max. conn. number**, or up to 128 after ticking **Allow more than 32 connections** there. More connections help only when the server sends each one at a limited speed and allows that many from one address; most servers allow far fewer.
-- When a connection finishes its part, it takes over half of the largest part still left, so no connection sits idle while another one is still working.
-- A connection that is far slower than the others is dropped and opened again.
+- At the start, the file is cut into equal parts, one for each connection, so each one asks the server only for its own part. A stopped download whose number of connections was changed resumes with the new number: with more, what is left is cut again into equal parts; with fewer, each connection takes one of the old parts at a time.
+- When a connection finishes its part, it takes over half of the largest part still left, so no connection sits idle while another one is still working. A part that its connection will finish in a moment is left alone: a new request would bring nothing sooner.
+- A connection that is far slower than the others is dropped and opened again. So is one that goes quiet for about 2 seconds while the others still receive data (waiting for a busy disk doesn't count as quiet).
+- Near the end, a connection with nothing left to do waits and takes over the last part of a connection that has gone quiet, so the download doesn't sit at 99% until that one wakes up.
 - Some servers allow only a few connections. MDM notices this and stops asking that server for more. What it has learned shows in **Options → Connection** under **Exceptions**, marked **(auto)**.
 - You can set a number for a server yourself: **Options → Connection → New**, then type the server's name and the number of connections. `*` stands for any text: `*.example.com` is every subdomain of example.com (not example.com itself), `files*.example.net` every server whose name starts so. When several exceptions name a server, the first one in the list counts.
 
@@ -94,9 +96,20 @@ Which proxy a download goes through: its own (below) first, then the first rule 
 
 ### One download's settings
 
-A stopped download's **Properties → Connection...** changes how that download connects when it goes on: its **User-Agent**, **request headers**, **proxy** (as in **Options**, none, or one you type, `host:port` or `socks5://host:port`) and **number of connections**. They come before the site rules and **Options**, and are kept with the list. While the download runs, the button is greyed: pause it first.
+A stopped download's **Properties → Connection...** changes how that download connects when it goes on: its **User-Agent**, **request headers**, **proxy** (as in **Options**, none, or one you type, `host:port` or `socks5://host:port`), **number of connections** and **mirrors** (below). They come before the site rules and **Options**, and are kept with the list. While the download runs, the button is greyed: pause it first.
 
 When it resumes, MDM checks it is still the same file (its size, and the ETag and date the server gives) before it writes anything. If the new settings lead to another version of the file, the download stops with **the file changed on the server** and keeps what it had: start it again from the beginning only if you want the new one. Changed settings never mix two files.
+
+#### Mirrors
+
+When the same file is on other servers (a project's download mirrors, say), give their addresses in **Mirrors**, one a line, each a whole `https://` (or `http://`) address. As the download starts or resumes, MDM takes parts of the file from them too, beside its own address, so the bytes come from several servers at once.
+
+- **Only the same file.** Before any part comes from a mirror, MDM asks it and the download's own address for the same few pieces of the file (its start, its middle and its end): the mirror is used only if it takes ranges, its file is the same size, and those bytes are the very same. A whole-file checksum a server sends (a `Repr-Digest`, a storage service's hash) must match too. For full certainty, give the file's checksum when you add it: MDM checks the finished file against it.
+- **Nothing of the site goes to a mirror.** Its requests carry no cookie, login, **Referer** or request header of the download's own: only MDM's User-Agent and languages. (Cookies belong to a host name, as in a browser: a mirror on the very same host name, on another port, gets that host's cookies.) They go through the same proxy, network adapter and DNS as the download.
+- **A mirror that fails is dropped.** One that refuses, sends a web page or another file is dropped at once; one that keeps breaking off, after three failures in a row. The parts it had go back to the others, and the download goes on; a mirror never makes it fail.
+- The progress window's **Connections** table shows which mirror each connection takes its part from, and the download's log says when a mirror is checked, used or dropped, and at the end how much came from each.
+- Mirrors are for files MDM's engine downloads over HTTP or HTTPS with parts (ranges). An FTP download, a form's download, one that goes through the browser-like connection, or a server that can't send parts uses none.
+- The [command line](command-line.md)'s `get` takes them too: `--mirror <address>`, as many as you like.
 
 ## Resuming
 

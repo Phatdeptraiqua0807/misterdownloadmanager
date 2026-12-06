@@ -25,9 +25,18 @@ type Slot<T> = Arc<Mutex<Option<T>>>;
 /// The window's client width; its height follows its text.
 const W: f32 = 460.0;
 
-/// Windows' software renderer draws MDM now: Direct3D 12 on WARP.
+/// Windows' software renderer draws MDM now: Direct3D 12 on WARP. Never in a build without wgpu
+/// (Windows 7's, docs/windows-7.md: OpenGL only).
 pub fn warp_draws() -> bool {
-    crate::renderer::active() == Some(crate::renderer::Api::Direct3D) && crate::renderer::software()
+    #[cfg(gpu)]
+    {
+        crate::renderer::active() == Some(crate::renderer::Api::Direct3D)
+            && crate::renderer::software()
+    }
+    #[cfg(not(gpu))]
+    {
+        false
+    }
 }
 
 /// Is the start's offer worth making: WARP draws, llvmpipe isn't downloaded, the offer wasn't
@@ -358,6 +367,121 @@ impl Offer {
             (Some(_), State::Done) => Outcome::Done(true),
             (Some(_), _) => Outcome::Closed,
             (None, _) => Outcome::Open,
+        }
+    }
+}
+
+/// What came of [`offer_without_windows`].
+#[cfg(not(gpu))]
+#[derive(Debug, PartialEq, Eq)]
+pub enum NoWindows {
+    /// Installed: MDM starts again, and draws with it.
+    Installed,
+    /// Not offered (no list, no build for this computer, no data folder): why, for the log. The
+    /// "can't open its windows" message is shown as before.
+    NotOffered(String),
+    /// Declined, cancelled, or it failed (and said so): nothing more.
+    Done,
+}
+
+/// Windows 7's build (#2651: OpenGL is its only API, and this computer's can't draw MDM, a PC
+/// without its graphics card's driver, a virtual machine, Remote Desktop): Mesa's llvmpipe
+/// offered as Windows 10 and 11 offer it (#476), with the same signed list, checks and install,
+/// but in the system's own windows, MDM having none it can draw: a question with Yes and No
+/// (with `details`, why OpenGL didn't start), then the shell's progress window while it
+/// downloads (Cancel stops it; its part stays for the next try), then MDM starts again with it.
+/// Asked only on a click's answer: nothing downloads by itself.
+#[cfg(not(gpu))]
+pub fn offer_without_windows(rt: &tokio::runtime::Runtime, details: &str) -> NoWindows {
+    const TITLE: &str = "Mister Download Manager";
+    let Some(dir) = mdm_tools::tools_dir() else {
+        return NoWindows::NotOffered("no data folder".into());
+    };
+    let net = crate::settings::own_net();
+    // The list says the build and its size before anything is asked (two small files).
+    let looked = rt.block_on(async {
+        tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            mdm_tools::mesa::offer(&dir, &net),
+        )
+        .await
+    });
+    let offered = match looked {
+        Ok(Ok(b)) => b,
+        Ok(Err(e)) => return NoWindows::NotOffered(e.to_string()),
+        Err(_) => return NoWindows::NotOffered("the list took more than 30 s".into()),
+    };
+    let size = crate::model::size(offered.size);
+    let question = fmt(
+        // i18n: Windows 7: a system message box (Yes / No) when Mister Download Manager can't draw its windows because this computer's graphics driver has no OpenGL 2.1 (a PC without its graphics card's driver, a virtual machine, Remote Desktop); Mesa's software renderer (llvmpipe, keep the name) can draw them instead; {size} = its download's size (e.g. 66.3 MB); {details} = the system's error, in English
+        t(
+            "Mister Download Manager can't open its windows: on Windows 7 it needs a graphics driver with OpenGL 2.1 or later, and this computer's has none.\n\nMesa's software renderer (llvmpipe) can draw them without one. Download it now ({size}, from Mesa's builds on GitHub)? Mister Download Manager then starts again and draws with it.\n\nOr choose No, install your graphics card's driver (from its maker or Windows Update), and start Mister Download Manager again.\n\n{details}",
+        ),
+        &[("size", &size), ("details", details)],
+    );
+    if !crate::win32::ask_yes_no(TITLE, &question) {
+        tracing::info!("Mesa's software renderer: not now");
+        return NoWindows::Done;
+    }
+    tracing::info!(
+        "Mesa {} ({} bytes): downloading, as asked",
+        offered.version,
+        offered.size
+    );
+    let progress = Arc::new(mdm_tools::update::Progress::default());
+    let counted = progress.clone();
+    let task = rt.spawn(async move { mdm_tools::mesa::install(&dir, &net, Some(&*counted)).await });
+    // Its first line is a heading the shell draws large: the window's own title, short.
+    let first = t("Software renderer");
+    let window = crate::win32::ShellProgress::start(TITLE, first);
+    let got = loop {
+        if task.is_finished() {
+            break rt.block_on(task);
+        }
+        if let Some(w) = &window {
+            if w.cancelled() {
+                task.abort();
+                tracing::info!("Mesa's software renderer: the download was cancelled");
+                return NoWindows::Done;
+            }
+            let got = progress.got.load(Ordering::Relaxed);
+            let total = progress.total.load(Ordering::Relaxed).max(offered.size);
+            // The shell's lines don't wrap: the sizes alone under the heading (a long
+            // language's whole sentence was cut).
+            let line = if got >= total {
+                t("Checking and unpacking Mesa's software renderer...").to_owned()
+            } else {
+                fmt(
+                    t("{done} of {size}"),
+                    &[
+                        ("done", &crate::model::size(got)),
+                        ("size", &crate::model::size(total)),
+                    ],
+                )
+            };
+            w.set(&line, got, total);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    };
+    drop(window);
+    match got {
+        Ok(Ok(i)) => {
+            tracing::info!("Mesa {} installed: {}", i.version, i.exe.display());
+            crate::renderer::forget_llvmpipe_failure();
+            NoWindows::Installed
+        }
+        Ok(Err(e)) => {
+            tracing::warn!("Mesa's software renderer wasn't installed: {e}");
+            let text = fmt(
+                t("Mesa's software renderer couldn't be installed: {reason}"),
+                &[("reason", &crate::errors::tools(&e))],
+            );
+            crate::win32::message_box(TITLE, &text);
+            NoWindows::Done
+        }
+        Err(e) => {
+            tracing::warn!("Mesa's software renderer wasn't installed: {e}");
+            NoWindows::Done
         }
     }
 }

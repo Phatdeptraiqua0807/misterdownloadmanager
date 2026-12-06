@@ -1,10 +1,10 @@
 ---
 name: Debrid accounts
-title: Real-Debrid, AllDebrid, Premiumize and Mega-Debrid accounts
+title: Real-Debrid, AllDebrid, Premiumize, Mega-Debrid and TorBox accounts
 headline: Your debrid account, with every connection MDM has.
-line: File-host links unlocked through Real-Debrid, AllDebrid, Premiumize or Mega-Debrid, then downloaded with MDM's speed and resume.
+line: File-host links unlocked through Real-Debrid, AllDebrid, Premiumize, Mega-Debrid or TorBox, then downloaded with MDM's speed and resume.
 lede: A debrid service downloads files from file hosts on its own servers and hands back a plain link, without the host's waits, speed caps and captchas. With your account in MDM, that link is downloaded like any file.
-description: Use your Real-Debrid, AllDebrid, Premiumize or Mega-Debrid account in Mister Download Manager: file-host links unlocked, then downloaded with every connection.
+description: Use your Real-Debrid, AllDebrid, Premiumize, Mega-Debrid or TorBox account in Mister Download Manager: file-host links and torrents unlocked, then downloaded with every connection.
 group: downloading
 order: 60
 since: 0.5
@@ -28,7 +28,7 @@ Real-Debrid (your account)**. Untick it to download that one link directly. The 
 ## Sign in once
 
 **Options → Accounts → Add...** takes **Real-Debrid**, **AllDebrid**, **Premiumize** and
-**Mega-Debrid**. Real-Debrid and AllDebrid sign in with a code you confirm in the browser, or with
+**Mega-Debrid** and **TorBox**. Real-Debrid and AllDebrid sign in with a code you confirm in the browser, or with
 your API token; Premiumize with its API key; Mega-Debrid with your user name and password, or an
 application's API key. MDM shows the account's name and whether it is premium. With several accounts,
 a link goes through the first one whose service supports its host.
@@ -58,3 +58,13 @@ the macOS keychain. Without an unlocked one, it stays in MDM's own settings, and
 The direct link is never shown or copied, since the services forbid sharing it, and the token is
 never written to MDM's log, crash reports or the command line's output. MDM asks each service
 well under its request limit.
+
+<!--@coming 0.6.0-->
+
+## Mega-Debrid and TorBox
+
+Sign in to **Mega-Debrid** or **TorBox**, and their unlocked file-host links, torrents and
+magnets download through your account. Both are experimental: they were built from the
+services' public documentation. Mega-Debrid doesn't handle torrents yet.
+
+<!-- slot debrid/F77: shot accounts-debrid.webp, light and dark (Options → Accounts). Alt: "Options on its Accounts page: Debrid service accounts, none added yet, marked experimental" -->

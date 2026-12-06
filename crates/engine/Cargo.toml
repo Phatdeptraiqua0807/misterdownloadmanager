@@ -27,6 +27,7 @@ serde_json.workspace = true
 futures.workspace = true
 percent-encoding.workspace = true
 reqwest.workspace = true
+cookie_store.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
@@ -39,6 +40,10 @@ sha1.workspace = true
 crc32fast.workspace = true
 # Files taken out of a ZIP on its server (src/remotezip.rs, #1775): Deflate (already in the tree).
 flate2.workspace = true
+# Content codings (src/coding.rs, #2643): Brotli and Zstandard bodies decoded once they have
+# arrived (both already in the tree: the app's catalogs, the browser-like connection's wreq).
+brotli-decompressor = "6.4.0"
+zstd = { version = "0.14.3", default-features = false }
 base64.workspace = true
 hex.workspace = true
 # Proxy auto-config scripts (src/pac.rs): QuickJS, built from C (no bindgen: its bindings come
@@ -61,13 +66,18 @@ rustls.workspace = true
 rustls-platform-verifier.workspace = true
 tokio-rustls.workspace = true
 
+# The system's CA bundle on Linux and the BSDs, read once and kept (src/tls.rs `system_roots`,
+# #2640); already in the tree through rustls-platform-verifier there.
+[target.'cfg(all(unix, not(target_os = "android"), not(target_vendor = "apple")))'.dependencies]
+rustls-native-certs.workspace = true
+
 [target.'cfg(windows)'.dependencies]
 # Sparse part files (src/sparse.rs, D-008 amendment) and the free-space probe (src/disk.rs).
 windows-sys.workspace = true
 
-# 32-bit Windows: QuickJS's bindings don't come with it for that system, so they are made from
-# its C headers as it builds (libclang, as BoringSSL's are).
-[target.'cfg(all(windows, target_arch = "x86"))'.dependencies]
+# 32-bit Windows and Windows 7's builds (docs/windows-7.md): QuickJS's bindings don't come with it
+# for those targets, so they are made from its C headers as it builds (libclang, as BoringSSL's are).
+[target.'cfg(all(windows, any(target_arch = "x86", target_vendor = "win7")))'.dependencies]
 rquickjs = { version = "0.14.0", default-features = false, features = ["std", "bindgen"] }
 
 # rquickjs ships no pregenerated bindings for Android: they are generated at build time (libclang).
@@ -92,8 +102,11 @@ cap = { version = "0.1.2", features = ["stats"] }
 sysinfo.workspace = true
 mdm-labserver.workspace = true
 proptest.workspace = true
+rcgen.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
+# Brotli bodies for the content coding tests (src/coding.rs; already in the tree: the app's build).
+brotli = "9.1.1"
 # The limiter's tests run on Tokio's paused clock (src/limiter.rs, #621).
 tokio = { workspace = true, features = ["test-util"] }
 

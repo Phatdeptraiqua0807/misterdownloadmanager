@@ -43,7 +43,7 @@ MDM is made by Ahmed Nefzaoui, an independent developer, and is open to contribu
 
 ### Which systems does it run on? {#systems}
 
-Windows 10 and 11 is the main platform, on 64-bit PCs (x64); from version 0.6.0, on Windows on ARM PCs and 32-bit Windows 10 too, each with files of its own. Linux is supported too, with an AppImage, a .deb, an .rpm and a .tar.gz in every release: since version 0.5.0 it isn't experimental any more, and it is checked on GNOME, KDE Plasma, Xfce and Cinnamon, in Wayland sessions too, and its packages in clean Ubuntu, Debian and Fedora systems. Still to come there: the Flatpak Firefox isn't checked yet, and screen readers (Orca) don't read MDM's windows yet. macOS builds (.dmg) come with every release too, and stay experimental. See [Windows, Mac and Linux](/features/systems.html) and [Download](/download.html).
+Windows 10 and 11 is the main platform, on 64-bit PCs (x64); from version 0.6.0, on Windows on ARM PCs and 32-bit Windows 10 too, each with files of its own. Linux is supported too, with an AppImage, a .deb, an .rpm and a .tar.gz in every release: since version 0.5.0 it isn't experimental any more, and it is checked on GNOME, KDE Plasma, Xfce and Cinnamon, in Wayland sessions too, and its packages in clean Ubuntu, Debian and Fedora systems. Still to come there: the Flatpak Firefox isn't checked yet, and screen readers (Orca) don't read MDM's windows yet. macOS builds (.dmg) come with every release too, and stay experimental. For phones, an Android app comes with version 0.6.0: see "Is there an Android app?" below. See [Windows, Mac and Linux](/features/systems.html) and [Download](/download.html).
 
 ### Does it run on Windows 7 or 8? {#windows-7}
 
@@ -91,7 +91,7 @@ Eight per download by default, and up to 32 if you choose in **Options → Conne
 
 ### Can it resume broken downloads? {#resume}
 
-Yes. MDM writes its progress as it goes, so after a lost connection, a crash or a restart it carries on where it stopped. Before resuming it checks that the file on the server hasn't changed. When a download address has expired, **Refresh download address** lets you give it a fresh one and keep the data. See [Resume a broken download](/help/guide-resume-broken-download.html).
+Yes. MDM writes its progress as it goes, so after a lost connection, a crash or a restart it carries on where it stopped. Before resuming it checks that the file on the server hasn't changed. When a download address has expired, **Refresh download address** lets you give it a fresh one and keep the data: from version 0.6.0 it opens a small window that waits while you start the download again on the page, and the same download carries on. A file that lives on several servers can come from all of them at once ([Mirrors](/features/mirrors.html)). See [Resume a broken download](/help/guide-resume-broken-download.html).
 
 ### Can I limit the download speed? {#speed-limit}
 
@@ -107,13 +107,25 @@ Yes: `ftp://`, and FTP over TLS both ways (`ftpes://` and `ftps://`), with sever
 
 ### Does it support proxies? {#proxy}
 
-Yes: HTTP and SOCKS proxies, and proxy auto-config (PAC) scripts, in **Options → Proxy / Socks**. See [Options](/help/options.html). To keep every download on a VPN, see [Network adapter](/features/network-adapter.html).
+Yes: HTTP, HTTPS and SOCKS proxies (SOCKS5 and, from version 0.6.0, SOCKS4), and proxy auto-config (PAC) scripts, in **Options → Proxy / Socks**. See [Options](/help/options.html). From version 0.6.0, you can also give one site its own proxy, or none, and leave the rest alone: see "Can one site use a different proxy?" below. To keep every download on a VPN, see [Network adapter](/features/network-adapter.html).
+
+### Can I watch a video while it is still downloading? {#preview}
+
+From version 0.6.0, yes, for videos and songs. Right-click the unfinished download and choose **Preview**: your player opens the file from its start while MDM goes on downloading. It plays in order, so jumping far ahead may wait for that part. For other kinds of file, Preview stays greyed out. See [Preview while downloading](/features/preview-while-downloading.html).
+
+### Can one site use a different proxy? {#site-proxy}
+
+From version 0.6.0, yes. **Options → Connection → Site rules...** gives one site (or `*.example.com`) its own proxy, or none, its own User-Agent and headers, or its own number of connections, and every other download goes the way it did. See [Site rules](/features/site-rules.html).
+
+### Can I download only some of the files in a folder, a ZIP or a release? {#pick-files}
+
+From version 0.6.0, yes. Paste a folder's address, a shared Google Drive folder, a Hugging Face model or a GitHub release and MDM lists every file with its size. Tick the ones you want. For a ZIP on a web server, MDM can fetch just the files you tick, if the server can send parts of a file. See [Folders, Drive, GitHub and ZIPs](/features/pick-files.html).
 
 ## Video and torrents
 
 ### How do I download a video from YouTube or another site? {#download-video}
 
-Point at the video in your browser and click the **Download video** button that appears over it, or paste the page's address into **Tasks → Download video from a page**. MDM lists every quality the site offers, with sizes; pick one and it downloads like any file. It uses yt-dlp, which supports thousands of sites. Download only videos you have the right to. See [Download a video from a page](/help/guide-video-from-page.html).
+Point at the video in your browser and click the **Download video** button that appears over it, or paste the page's address into **Tasks → Download video from a page**. MDM lists every quality the site offers, with sizes; pick one and it downloads like any file. From version 0.6.0 the list also says each quality's file type, picture code and HDR, you can choose the sound language, and you can download just a part of a video. It uses yt-dlp, which supports thousands of sites. Download only videos you have the right to. See [Download a video from a page](/help/guide-video-from-page.html).
 
 ### Why does installing yt-dlp or another helper time out? {#helper-install-timeout}
 
@@ -134,13 +146,27 @@ No. MDM doesn't break copy protection (DRM), by design. Videos that are protecte
 
 ### Does it download torrents? {#torrents}
 
-Yes, built in: open a `.torrent` file or paste a magnet link, tick the files you want in the folder tree, and the torrent downloads in the same list as everything else, with its peers, trackers and pieces one tab away. See [Torrents](/help/torrents.html).
+Yes, built in: open a `.torrent` file or paste a magnet link, tick the files you want in the folder tree, and the torrent downloads in the same list as everything else, with its peers, trackers and pieces one tab away. From version 0.6.0 you can also watch a film while it is still downloading (see "Can I watch a video while it is still downloading?" below). See [Torrents](/help/torrents.html).
 
 ### Does it keep uploading after a torrent finishes? {#seeding}
 
-No, unless you want it to. While a torrent downloads it trades pieces with other people, as every torrent client does. When it finishes, it stops, like any other download. Turn on **Keep sharing torrents after they finish** in Options if you'd like to give back.
+<!--@coming 0.6.0-->
+
+Only if you say so. While a torrent downloads it trades pieces with other people, as every torrent client does. The first time one finishes, MDM asks once whether to keep sharing. Yes: it stops by itself at a share ratio of 1.00, uses at most half of your upload speed and pauses on mobile data and hotspots. No: a finished torrent stops, like any other download. **Tasks → Torrent settings...** changes it any time.
 
 ## Help and more
+
+### Is there an Android app? {#android}
+
+It comes with version 0.6.0 and isn't out yet. It will need Android 8.0 or later and come in two editions: on Google Play, which doesn't download from YouTube, and as an APK from GitHub, which does. It keeps downloading in the background, and has video, torrents, queues and a browser that blocks ads. See [Android](/android.html).
+
+### Can I send a download to my phone or another computer? {#send-to}
+
+From version 0.6.0, yes. Right-click a download, choose **Send to** and pick a paired device on your network: it downloads there, or the finished file is handed over. You pair once with a code, and nothing goes through the internet. See [Send to](/features/send-to.html). To add downloads from your phone's browser without installing anything, see [Remote control](/features/remote.html).
+
+### Does it run on an ARM computer or 32-bit Windows? {#arm}
+
+Files for Windows on ARM, 32-bit Windows 10 and Linux on ARM come with version 0.6.0. They are new files, not yet proven on every kind of computer, so please [tell us how they go](https://github.com/anefzaoui/misterdownloadmanager/issues/new/choose). See [Windows, Mac and Linux](/features/systems.html).
 
 ### Is MDM available in my language? {#languages}
 

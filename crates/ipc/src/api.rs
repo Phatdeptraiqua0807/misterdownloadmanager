@@ -420,6 +420,31 @@ pub struct PairAnswer {
     pub qr: String,
 }
 
+/// Send to device (#2141, `{"send_to": …}`): the paired MDMs and those found on the network.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
+pub struct DevicesAnswer {
+    pub paired: Vec<DeviceInfo>,
+    /// Found on the local network, not paired (discovery only lists them).
+    pub found: Vec<DeviceInfo>,
+    /// The last pairing asked: `"pairing"` while it goes on, `"paired"`, or why it failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pairing: Option<String>,
+    /// Downloads being sent now.
+    #[serde(default)]
+    pub sending: usize,
+}
+
+/// One MDM of [`DevicesAnswer`].
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
+pub struct DeviceInfo {
+    /// Its id here (paired) or its install's id (found).
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    /// `full` or `play`.
+    pub edition: String,
+}
+
 /// `{"api": true}` / `{"api": false}`: the API's new state.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct ApiAnswer {
@@ -469,6 +494,26 @@ pub struct VideoLookupAnswer {
     /// None from an app older than the field.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notice: Option<VideoNotice>,
+    /// `ready`: subtitle tracks offered for this video (uploader, browser-captured external,
+    /// and automatic captions).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subtitles: Vec<VideoSubtitle>,
+    /// `ready`: preselected subtitle code matching the user's previous choice, if present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_sub: Option<String>,
+}
+
+/// One subtitle track offered by the browser's quality menu.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct VideoSubtitle {
+    /// Language or synthetic external subtitle code (`en`, `tr`, `ext:0`).
+    pub code: String,
+    /// Human-readable label (`English`, `Türkçe (VTT)`).
+    pub label: String,
+    /// Site-generated automatic captions rather than uploader/external subtitles.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub automatic: bool,
 }
 
 /// A word in the browser's quality menu on what the look-up lacked (#852), in MDM's language.
@@ -624,6 +669,7 @@ pub fn schema() -> serde_json::Value {
     let _ = generator.subschema_for::<ApiAnswer>();
     let _ = generator.subschema_for::<AddAnswer>();
     let _ = generator.subschema_for::<PairAnswer>();
+    let _ = generator.subschema_for::<DevicesAnswer>();
     let _ = generator.subschema_for::<ErrorAnswer>();
     let _ = generator.subschema_for::<VideoLookupAnswer>();
     let _ = generator.subschema_for::<RecentAnswer>();

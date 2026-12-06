@@ -109,6 +109,15 @@ misterdownloadmanager --headless --data ~/mdm-server --downloads /srv/downloads
 | `--listen <address>` | `MDM_REMOTE_LISTEN` | where it listens: every local network address unless given |
 | `--hosts <names>` | `MDM_REMOTE_HOSTS` | names besides its addresses the page may be opened by |
 | | `MDM_REMOTE_URL` | the page's address as you open it, shown with the pairing code |
+| `--categories <list>` | `MDM_CATEGORIES` | comma-separated custom categories (`Name`, `Name:EXT1 EXT2`, or `Name:EXT1:/dir`) |
+| `--aria2 on` | `MDM_ARIA2` | aria2's RPC for AriaNg and aria2's other programs: `on` (off by default, [how](aria2-rpc.md)) |
+| `--aria2-port <number>` | `MDM_ARIA2_PORT` | its port (6800) |
+| | `MDM_ARIA2_SECRET` | its secret (at least 16 characters); without it, MDM makes one and keeps it in `aria2-secret` in the data folder, readable by that user only (never printed) |
+| `--aria2-network on` | `MDM_ARIA2_NETWORK` | it answers the local network too (in Docker: publish `-p 6800:6800` and set this) |
+| `--aria2-pages on` | `MDM_ARIA2_PAGES` | web pages of other sites may call it (AriaNg in a browser tab), with the secret |
+
+`Name::/dir` gives a folder with no file types. A category taken out of the list stays, because
+it is saved with the settings.
 
 The remote control is on in this mode (`MDM_REMOTE=off` turns it off). It stops cleanly, saving
 its list, when the system stops it (`docker stop`, systemd, Ctrl+C). It works on Windows and

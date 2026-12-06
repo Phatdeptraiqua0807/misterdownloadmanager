@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "최대 호환"
   },
+  "video_choice_expired": {
+    "message": "이 선택 항목이 만료되었습니다. 품질을 다시 선택하세요."
+  },
   "popup_video_hide_fullscreen": {
     "message": "전체 화면에서 다운로드 버튼 숨기기"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "서버에 연결할 수 없음"
+  },
+  "video_subs": {
+    "message": "자막"
+  },
+  "video_sub_none": {
+    "message": "없음"
   }
 }

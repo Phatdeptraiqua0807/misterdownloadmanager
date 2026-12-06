@@ -405,6 +405,9 @@
   "video_compatible": {
     "message": "ഏറ്റവും അനുയോജ്യം"
   },
+  "video_choice_expired": {
+    "message": "ഈ തിരഞ്ഞെടുപ്പ് കാലഹരണപ്പെട്ടു. വീണ്ടും ഒരു ഗുണമേന്മ തിരഞ്ഞെടുക്കുക."
+  },
   "popup_video_hide_fullscreen": {
     "message": "ഫുൾ സ്ക്രീനിൽ ഡൗൺലോഡ് ബട്ടൺ മറയ്ക്കുക"
   },
@@ -923,5 +926,11 @@
   },
   "status_unreachable": {
     "message": "സെർവറിൽ എത്തിച്ചേരാനായില്ല"
+  },
+  "video_subs": {
+    "message": "സബ്‌ടൈറ്റിലുകൾ"
+  },
+  "video_sub_none": {
+    "message": "ഒന്നുമില്ല"
   }
 }

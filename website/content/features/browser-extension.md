@@ -1,10 +1,10 @@
 ---
 name: Browser extension
-title: Browser extension that sends downloads to a download manager
+title: Browser extension for a download manager: Chrome, Edge, Brave, Opera, Vivaldi, Firefox
 headline: Click a download. MDM takes it from there.
 line: Downloads you click in Chrome, Edge, Brave, Opera, Vivaldi or Firefox go straight to MDM, sign-in included.
 lede: The free MDM extension hands each download you click over to MDM, with the page it came from and your sign-in for the site. A button over videos sends them to MDM too.
-description: The Mister Download Manager extension for Chrome, Edge, Brave, Opera, Vivaldi and Firefox: downloads you click go to MDM with their cookies.
+description: The Mister Download Manager extension for Chrome, Edge, Brave, Opera, Vivaldi and Firefox: downloads you click go to MDM with their cookies, a button over videos picks the quality, dead links come back.
 group: downloading
 order: 20
 since: 0.1.0
@@ -34,13 +34,15 @@ Right-click a link, a picture, a video or a sound and choose **Download with Mis
 Manager**: MDM downloads it whatever its type.
 
 ![The Download video button over a YouTube video in Chrome](images/help/video-button.webp)
-*The button over a video. Drag it along the edge; it stays where you put it.*
+*The button beside a video. Drag it anywhere along the player; it stays where you put it.*
 
-Point at a video and a small **Download video** button appears at its edge. It opens MDM's
+Point at a video and a small **Download video** button appears just above it (or under it,
+when the page has no room above), so it never covers the picture. It opens MDM's
 **Download video from a page** window with the qualities on offer (see
 [video downloads](/features/video.html)). On many pages it finds the video before it plays,
-from the stream address the page wrote for its player. You can hide it on one video or one
-site, or turn it off in **Options**.
+from the stream address the page wrote for its player. It wears the page's own look, dark on a
+dark site and light on a light one, and switches when the site does. You can hide it on one
+video or one site, or turn it off in **Options**.
 
 ## All the images on a page
 
@@ -84,3 +86,29 @@ outside its folder.
 - Browsers built on Firefox or Chromium, such as Zen, LibreWolf, Floorp, Waterfox and Helium,
   reach MDM. Flatpak browsers on Linux can't start MDM's helper.
 - **Test browser integration...** in **Options → General** checks MDM's side.
+
+<!--@coming 0.6.0-->
+
+## Pick a video's quality on the page
+
+The button over a video names its best quality. Click it and it downloads. Open its menu to pick
+another quality, with its size, and only a small progress window shows: MDM's main window stays
+where it is. On many sites it works before you press play, and it can be smaller, moved or
+switched off for chosen sites. See [The video button](/features/video-button.html).
+
+## A dead link, brought back
+
+When a download's link has expired, right-click it and choose **Refresh download address**. A
+small window waits while you start the download again on the page. The add-on hands MDM the new
+link, and the same download goes on from where it stopped.
+
+## Magnets, and the add-on's recent downloads
+
+A magnet link you click in a page reaches MDM and opens **Add torrent**. The add-on's popup lists
+MDM's newest downloads with their progress and a search, and remembers the servers you paired.
+
+## More browsers
+
+Cra, Dia and Helium are recognised, each with its own logo and set-up. Helium's delivery depends
+on that browser's own services. On the experimental macOS builds, say so where it matters:
+they haven't been tried on a real Mac by us yet.

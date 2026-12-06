@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+// Checks a release's files the way the stores and Android will read them:
+//
+//   node tools/android/verify-release.mjs <dir> [--unsigned] [--expect-cert <sha256>]
+//       [--abis arm64-v8a,armeabi-v7a,x86_64]   (the ABIs the release was built for; all three)
+//
+// <dir> is what `build-android.mjs release` wrote. For the Google Play edition's AAB:
+// bundletool validates it; its manifest (as bundletool reads it) targets API 36, asks for no
+// REQUEST_INSTALL_PACKAGES (nor INSTALL_PACKAGES) and locks no orientation nor resizing; its
+// code calls no package installer (no updater); every ABI carries libmdm.so and the frozen
+// yt-dlp. For the full edition's APKs: each ABI's carries its libraries only, the universal one
+// all of them, none a frozen yt-dlp; aapt2 reads API 36 and the same version as the AAB's.
+// Signed (the default), every file's signature verifies and all carry one certificate
+// (--expect-cert: that one). Exit 1 on any failure.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { ABIS, apksignerCommand, buildTools, resolveBundletool, resolveJdk, resolveSdk, run } from "./toolchain.mjs";
+
+const WIN = process.platform === "win32";
+const argv = process.argv.slice(2);
+const dir = argv[0] && !argv[0].startsWith("--") ? path.resolve(argv[0]) : null;
+if (!dir || !fs.existsSync(dir)) {
+  console.error("usage: node tools/android/verify-release.mjs <dir> [--unsigned] [--expect-cert <sha256>] [--abis a,b]");
+  process.exit(2);
+}
+const unsigned = argv.includes("--unsigned");
+const abiList = argv.includes("--abis") ? argv[argv.indexOf("--abis") + 1].split(",") : Object.keys(ABIS);
+const expectCert = argv.includes("--expect-cert") ? argv[argv.indexOf("--expect-cert") + 1].replaceAll(":", "").toLowerCase() : null;
+
+let failed = 0;
+const pass = (m) => console.log(`  ok    ${m}`);
+const fail = (m) => {
+  console.log(`  FAIL  ${m}`);
+  failed++;
+};
+const check = (cond, m) => (cond ? pass(m) : fail(m));
+
+const jdk = resolveJdk();
+const sdk = resolveSdk();
+if (!jdk || !sdk) {
+  console.error("no JDK or no Android SDK: run tools/android/preflight.mjs");
+  process.exit(1);
+}
+const jdkBin = (t) => path.join(jdk.home, "bin", `${t}${WIN ? ".exe" : ""}`);
+const bt = buildTools(sdk.dir);
+const apksigner = apksignerCommand(bt, jdk);
+const aapt2 = path.join(bt, `aapt2${WIN ? ".exe" : ""}`);
+const bundletool = await resolveBundletool();
+const java = jdkBin("java");
+
+const entriesOf = (file) => run(jdkBin("jar"), ["tf", file], { maxBuffer: 1 << 26 }).out.split(/\r?\n/);
+const files = fs.readdirSync(dir);
+const aabs = files.filter((f) => f.endsWith(".aab"));
+const apks = files.filter((f) => f.endsWith(".apk"));
+check(aabs.length === 1, `one AAB (${aabs.join(", ") || "none"})`);
+check(apks.length >= 1, `${apks.length} APKs`);
+const certs = new Set();
+let version = null;
+
+// The strings an updater or a package installer leaves in an app's code.
+const INSTALLER = ["android/content/pm/PackageInstaller", "application/vnd.android.package-archive", "REQUEST_INSTALL_PACKAGES", "ACTION_INSTALL_PACKAGE"];
+
+function dexStrings(archive, prefix) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mdm-verify-"));
+  try {
+    const dex = entriesOf(archive).filter((e) => e.startsWith(prefix) && e.endsWith(".dex"));
+    if (dex.length) run(jdkBin("jar"), ["xf", archive, ...dex], { cwd: tmp });
+    const found = new Set();
+    for (const e of dex) {
+      const text = fs.readFileSync(path.join(tmp, e)).toString("latin1");
+      for (const s of INSTALLER) if (text.includes(s)) found.add(s);
+    }
+    return { count: dex.length, found: [...found] };
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+for (const name of aabs) {
+  const aab = path.join(dir, name);
+  console.log(`\n${name}`);
+  const v = run(java, ["-jar", bundletool, "validate", `--bundle=${aab}`], { maxBuffer: 1 << 26 });
+  check(v.ok, `bundletool ${path.basename(bundletool)} validate${v.ok ? "" : `: ${v.out.slice(-800)}`}`);
+  const m = run(java, ["-jar", bundletool, "dump", "manifest", `--bundle=${aab}`], { maxBuffer: 1 << 26 });
+  const manifest = m.out;
+  check(m.ok && /<manifest/.test(manifest), "manifest read by bundletool");
+  const target = manifest.match(/targetSdkVersion="(\d+)"/)?.[1];
+  check(target === "36", `targetSdkVersion ${target}`);
+  check(!/REQUEST_INSTALL_PACKAGES|"android\.permission\.INSTALL_PACKAGES"/.test(manifest), "no REQUEST_INSTALL_PACKAGES or INSTALL_PACKAGES");
+  check(!/screenOrientation/.test(manifest), "no locked orientation (screenOrientation)");
+  check(!/resizeableActivity="false"/.test(manifest), 'no resizeableActivity="false"');
+  version = { code: manifest.match(/versionCode="(\d+)"/)?.[1], name: manifest.match(/versionName="([^"]+)"/)?.[1] };
+  pass(`version ${version.name} (${version.code}), package ${manifest.match(/package="([^"]+)"/)?.[1]}`);
+  const entries = entriesOf(aab);
+  for (const abi of abiList) {
+    check(entries.includes(`base/lib/${abi}/libmdm.so`), `${abi}: libmdm.so`);
+    check(entries.includes(`base/lib/${abi}/libytdlp.zip.so`), `${abi}: the frozen yt-dlp (libytdlp.zip.so)`);
+  }
+  const dex = dexStrings(aab, "base/dex/");
+  check(dex.count > 0 && dex.found.length === 0, `no updater in its code: ${dex.count} dex files, ${dex.found.length ? `found ${dex.found.join(", ")}` : "no package installer"}`);
+  if (!unsigned) {
+    const j = run(jdkBin("jarsigner"), ["-verify", aab], { maxBuffer: 1 << 26 });
+    const ok = j.ok && /jar verified/.test(j.out);
+    const cert = run(jdkBin("keytool"), ["-printcert", "-jarfile", aab]).out.match(/SHA256: ([0-9A-F:]+)/)?.[1]?.replaceAll(":", "").toLowerCase();
+    check(ok && cert, `jarsigner: verified, certificate SHA-256 ${cert}`);
+    if (cert) certs.add(cert);
+  }
+}
+
+for (const name of apks) {
+  const apk = path.join(dir, name);
+  console.log(`\n${name}`);
+  const abi = abiList.length > 1 ? abiList.find((a) => name.includes(`-${a}`)) : null;
+  const libs = new Set(entriesOf(apk).filter((e) => e.startsWith("lib/")).map((e) => e.split("/")[1]));
+  const want = abi ? [abi] : abiList;
+  check(want.every((a) => libs.has(a)) && libs.size === want.length, `libraries for ${[...libs].sort().join(", ")}`);
+  const entries = entriesOf(apk);
+  check(want.every((a) => entries.includes(`lib/${a}/libmdm.so`)), "libmdm.so");
+  check(!entries.some((e) => e.endsWith("/libytdlp.zip.so")), "no frozen yt-dlp (the full edition updates its own)");
+  const badging = run(aapt2, ["dump", "badging", apk], { maxBuffer: 1 << 26 }).out;
+  const target = badging.match(/targetSdkVersion:'(\d+)'/)?.[1];
+  check(target === "36", `targetSdkVersion ${target}`);
+  const code = badging.match(/versionCode='(\d+)'/)?.[1];
+  const vname = badging.match(/versionName='([^']+)'/)?.[1];
+  check(!version || (code === version.code && vname === version.name), `version ${vname} (${code})`);
+  if (!unsigned) {
+    const s = run(apksigner[0], [...apksigner[1], "verify", "--print-certs", "-v", apk], { maxBuffer: 1 << 26 });
+    const cert = s.out.match(/certificate SHA-256 digest: ([0-9a-f]+)/)?.[1];
+    const schemes = ["v2", "v3"].filter((v) => new RegExp(`Verified using ${v} scheme \\(APK Signature Scheme ${v}\\): true`).test(s.out));
+    check(s.ok && cert && schemes.length === 2, `apksigner: verified (${schemes.join(", ")}), certificate SHA-256 ${cert}`);
+    if (cert) certs.add(cert);
+  }
+}
+
+if (!unsigned) {
+  console.log("");
+  check(certs.size === 1, `one certificate for every file (${[...certs].join(", ")})`);
+  if (expectCert) check(certs.has(expectCert) && certs.size === 1, `it is the expected one (${expectCert})`);
+}
+console.log(failed ? `\n${failed} check(s) failed` : "\nAll checks passed");
+process.exit(failed ? 1 : 0);

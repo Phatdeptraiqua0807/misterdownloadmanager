@@ -1,14 +1,17 @@
 """MDM's list of the ffmpeg builds it installs (crates/tools/src/ffmpeg.rs), and of Mesa's
 software renderer it offers where no graphics card draws (crates/tools/src/mesa.rs, #476).
 
-MDM downloads ffmpeg from BtbN's builds (github.com/BtbN/FFmpeg-Builds) but installs one only
-when its SHA-256 is in this list, signed with MDM's release key. Nothing BtbN's release says is
-trusted on its own: the list is made from builds downloaded and hashed here. Mesa's llvmpipe the
+MDM installs its own ffmpeg build (#2316: tools/ffmpeg/build.sh, built by
+.github/workflows/ffmpeg.yml and published with each release of MDM, the list's `own` lines), and
+MDMs from before it BtbN's builds (github.com/BtbN/FFmpeg-Builds, the `build` lines), but only
+when the zip's SHA-256 is in this list, signed with MDM's release key. Nothing a release says is
+trusted on its own: the list is made from builds downloaded (or built) and hashed here. Mesa's llvmpipe the
 same way, from pal1000's builds (github.com/pal1000/mesa-dist-win, MIT): the archive's SHA-256
 and size, and the SHA-256 of each file MDM takes from it.
 
     python tools/release/ffmpeg_list.py make autobuild-2026-10-31-12-59
     python tools/release/ffmpeg_list.py mesa 26.3.1
+    python tools/release/ffmpeg_list.py own --dist <folder of mdm-ffmpeg-*.zip> --tag v0.6.0
     python tools/release/ffmpeg_list.py sign        # the maintainer, with MDM's release key
     python tools/release/ffmpeg_list.py verify
 
@@ -23,10 +26,16 @@ make TAG   Downloads, for each processor MDM installs ffmpeg on, the LGPL shared
            is kept as it is.
 mesa TAG   Downloads pal1000's release TAG (a Mesa version, 26.3.1), its MSVC archive
            (mesa3d-TAG-release-msvc.7z), checks it against GitHub's own digest of it (any
-           difference, or no digest, stops here), takes its x64 OpenGL files out with 7-Zip
+           difference, or no digest, stops here), takes its x64 and x86 OpenGL files out with 7-Zip
            (7z on PATH, or 7-Zip's own folder), hashes them, and writes the list's Mesa line with
            a new sequence number (its ffmpeg lines kept). MDM offers what this line names: a
            new Mesa is a new list, nothing in MDM itself.
+own        The list's `own` lines, for MDM's own builds: each mdm-ffmpeg-<ffmpeg version>-<MDM
+           build>-<win64|winarm64|win32>.zip in --dist, hashed, at its address in MDM's release
+           --tag, with a new sequence number (the `build` and Mesa lines kept). release.yml runs
+           it on the zips ffmpeg.yml built and tested, as it publishes them. Between releases (a
+           newer `make` or `mesa`), run it again on the latest release's zips
+           (gh release download <tag> -p "mdm-ffmpeg-*"), or the new list names none of them.
 sign       Signs the list with gpg as MDM's release key (--local-user, its fingerprint by
            default), from the keyring of whoever runs it, into ffmpeg-builds.txt.sig; then
            verify. This script never reads a key file.
@@ -66,17 +75,26 @@ REPO = "BtbN/FFmpeg-Builds"
 FORMAT = "mdm-ffmpeg-builds 1"
 # (system, processor) as Rust names them, and BtbN's name for that build.
 BUILDS = [("windows", "x86_64", "win64"), ("windows", "aarch64", "winarm64")]
+# (system, processor) as Rust names them, and the name of MDM's own build for it.
+OWN_BUILDS = [("windows", "x86_64", "win64"), ("windows", "aarch64", "winarm64"),
+              ("windows", "x86", "win32")]
+MDM_REPO = "anefzaoui/misterdownloadmanager"
 AGENT = "mdm-ffmpeg-list"
 MESA_REPO = "pal1000/mesa-dist-win"
 # (system, processor) as Rust names them, and the files MDM takes from pal1000's archive for it,
-# opengl32.dll first (the one MDM loads; the other sits beside it). pal1000 builds no ARM64, and
-# its 32-bit archive has no llvmpipe OpenGL files.
-MESA_BUILDS = [("windows", "x86_64", ["x64/opengl32.dll", "x64/libgallium_wgl.dll"])]
+# opengl32.dll first (the one MDM loads; the other sits beside it). pal1000 builds no ARM64. Its
+# 32-bit files (x86/, llvmpipe too since 26.x) are for the 32-bit builds, Windows 7's above all
+# (#2651: OpenGL is its only way to draw, so llvmpipe is its only way out).
+MESA_BUILDS = [
+    ("windows", "x86_64", ["x64/opengl32.dll", "x64/libgallium_wgl.dll"]),
+    ("windows", "x86", ["x86/opengl32.dll", "x86/libgallium_wgl.dll"]),
+]
 HEADER = (
-    "# The ffmpeg builds Mister Download Manager installs: BtbN's LGPL shared builds, each\n"
-    "# downloaded and hashed by tools/release/ffmpeg_list.py. MDM installs one only when this\n"
-    "# list carries MDM's release key's signature (ffmpeg-builds.txt.sig) and the zip's\n"
-    "# SHA-256 is the one below, and never takes a list older than one it has seen.\n"
+    "# The ffmpeg builds Mister Download Manager installs: its own (`own` lines, built by\n"
+    "# tools/ffmpeg/build.sh), else BtbN's LGPL shared builds (`build` lines, what MDMs from\n"
+    "# before its own take), each hashed by tools/release/ffmpeg_list.py. MDM installs one\n"
+    "# only when this list carries MDM's release key's signature (ffmpeg-builds.txt.sig) and\n"
+    "# the zip's SHA-256 is the one below, and never takes a list older than one it has seen.\n"
     "# The `mesa` lines: Mesa's software renderer (llvmpipe), which MDM offers where no graphics\n"
     "# card draws, checked the same way, archive and files (ffmpeg_list.py mesa).\n"
 )
@@ -84,7 +102,7 @@ HEADER = (
 
 def existing(path):
     """The list at `path`'s lines by kind (`build`, `mesa`) and its "From" notes, if it exists."""
-    kinds = {"build": [], "mesa": [], "from-ffmpeg": [], "from-mesa": []}
+    kinds = {"build": [], "own": [], "mesa": [], "from-ffmpeg": [], "from-own": [], "from-mesa": []}
     if not path.is_file():
         return kinds
     for line in path.read_text(encoding="ascii").splitlines():
@@ -93,7 +111,9 @@ def existing(path):
             kinds["from-ffmpeg"].append(line)
         elif line.startswith("# Mesa from "):
             kinds["from-mesa"].append(line)
-        elif line.split(" ", 1)[0] in ("build", "mesa"):
+        elif line.startswith("# MDM's own from "):
+            kinds["from-own"].append(line)
+        elif line.split(" ", 1)[0] in ("build", "own", "mesa"):
             kinds[line.split(" ", 1)[0]].append(line)
     return kinds
 
@@ -101,10 +121,10 @@ def existing(path):
 def write_list(out, kinds, sequence):
     text = (
         HEADER
-        + "".join(n + "\n" for n in kinds["from-ffmpeg"] + kinds["from-mesa"])
+        + "".join(n + "\n" for n in kinds["from-ffmpeg"] + kinds["from-own"] + kinds["from-mesa"])
         + f"{FORMAT}\n"
         + f"sequence {sequence}\n"
-        + "".join(line + "\n" for line in kinds["build"] + kinds["mesa"])
+        + "".join(line + "\n" for line in kinds["build"] + kinds["own"] + kinds["mesa"])
     )
     out.write_text(text, encoding="ascii", newline="\n")
 
@@ -200,6 +220,43 @@ def make(args):
     kinds = existing(out)
     kinds["build"] = lines
     kinds["from-ffmpeg"] = [f"# From {REPO}, release {tag}."]
+    write_list(out, kinds, sequence)
+    print(f"wrote {out} (sequence {sequence}); review it, then sign it: ffmpeg_list.py sign")
+
+
+def own_version(name, build):
+    """The version MDM gives its own build named `name` for `build`
+    (mdm-ffmpeg-9.1-20261203-win64.zip -> 9.1.20261203), or None: the rule
+    crates/tools/src/ffmpeg.rs applies."""
+    m = re.fullmatch(r"mdm-ffmpeg-(\d+)\.(\d+)(?:\.\d+)?-(\d{8})-" + re.escape(build) + r"\.zip", name)
+    return f"{m[1]}.{m[2]}.{m[3]}" if m else None
+
+
+def own(args):
+    dist = Path(args.dist)
+    lines = []
+    for os_name, arch, build in OWN_BUILDS:
+        found = [(own_version(p.name, build), p) for p in sorted(dist.glob(f"mdm-ffmpeg-*-{build}.zip"))]
+        found = [(v, p) for v, p in found if v]
+        if len(found) > 1:
+            sys.exit(f"{dist}: more than one build for {build}: {', '.join(p.name for _, p in found)}")
+        if not found:
+            print(f"warning: {dist} has no build for {build}", file=sys.stderr)
+            continue
+        version, path = found[0]
+        sha = hashlib.sha256(path.read_bytes()).hexdigest()
+        url = f"https://github.com/{args.repo}/releases/download/{args.tag}/{path.name}"
+        print(f"{os_name} {arch}: {path.name} ({path.stat().st_size / 1e6:.1f} MB)")
+        lines.append(f"own {os_name} {arch} {version} {sha} {url}")
+    if not lines:
+        sys.exit(f"{dist} has no mdm-ffmpeg-*.zip")
+    sequence = args.sequence or int(datetime.datetime.now(datetime.UTC).strftime("%Y%m%d%H%M"))
+    out = Path(args.list)
+    kinds = existing(out)
+    if not kinds["build"]:
+        sys.exit(f"{out} has no BtbN builds (what MDMs from before their own take): make it first")
+    kinds["own"] = lines
+    kinds["from-own"] = [f"# MDM's own from {args.repo}, release {args.tag}."]
     write_list(out, kinds, sequence)
     print(f"wrote {out} (sequence {sequence}); review it, then sign it: ffmpeg_list.py sign")
 
@@ -333,6 +390,13 @@ def main():
     me.add_argument("--out", help=f"the list to write it in (default: {LIST.relative_to(ROOT)})")
     me.add_argument("--work", help="keep the downloaded archive and files in this folder")
     me.set_defaults(run=mesa)
+    o = sub.add_parser("own", help="the list's lines for MDM's own builds (tools/ffmpeg)")
+    o.add_argument("--dist", required=True, help="the folder holding the mdm-ffmpeg-*.zip")
+    o.add_argument("--tag", required=True, help="MDM's release they are published with")
+    o.add_argument("--repo", default=MDM_REPO, help=f"its repository (default: {MDM_REPO})")
+    o.add_argument("--list", default=str(LIST), help="the list to write them in")
+    o.add_argument("--sequence", type=int, help="its sequence number (default: now, UTC)")
+    o.set_defaults(run=own)
     for name, run in (("sign", sign), ("verify", verify)):
         s = sub.add_parser(name)
         s.add_argument("--list", default=str(LIST))

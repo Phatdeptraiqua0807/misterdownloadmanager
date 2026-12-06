@@ -57,7 +57,9 @@ fill_list() {
            podcast-episode-42.mp3:38M rust-1.99.1-aarch64-apple-darwin.tar.xz:92M \
            open-data-2026.csv:12M "ubuntu-26.04-desktop-arm64.iso:6G:?rate=1M"; do
     IFS=: read -r name size q <<< "$f"
-    mdm /d "$BASE/gen/$size/$name${q:-}" /p "$WORK/Downloads" /n
+    # A demo .zip comes from /zipgen (a valid stored ZIP of that size), not /gen (random bytes): MDM tests every finished archive and would show the random one Damaged.
+    route=gen; case $name in *.zip) route=zipgen ;; esac
+    mdm /d "$BASE/$route/$size/$name${q:-}" /p "$WORK/Downloads" /n
     sleep 0.4
   done
 }

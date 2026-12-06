@@ -328,7 +328,7 @@ pub fn embed(file: &Path, picture: &[u8], ffmpeg: &Path) -> Result<(), String> {
 
 /// `from` renamed to `to` in its place, tried again for a few seconds (Windows: a player or an
 /// antivirus may hold the file a moment).
-fn replace(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(crate) fn replace(from: &Path, to: &Path) -> std::io::Result<()> {
     let end = std::time::Instant::now() + Duration::from_secs(10);
     loop {
         match std::fs::rename(from, to) {

@@ -11,6 +11,7 @@ How Mister Download Manager's pieces fit together.
 | `crates/cli` | `mdm-cli` | Headless downloads with progress (`get`, `resume`), videos, torrents and the automation API's commands: a library the app's program runs (`misterdownloadmanager --cli …`), and `misterdownloadmanager-cli`, a small launcher that starts it with the same arguments, terminal and exit code |
 | `crates/mcp` | `mdm-mcp` | The MCP server (`misterdownloadmanager-mcp`): AI assistants list, add and control the running app's downloads through the automation API |
 | `crates/remote` | `mdm-remote` | The remote control (#141): the HTTPS server a paired phone or computer on the local network uses (its page, pairing codes, device tokens, the self-signed certificate); every request becomes an automation API command the app answers |
+| `crates/aria2` | `mdm-aria2` | aria2's JSON-RPC (#2171): `/jsonrpc` over HTTP and WebSocket on 127.0.0.1 (and, when allowed, the remote control's local network addresses); each call checked (`token:` secret, `Host`, `Origin`) and asked of the app as an `mdm_ipc::aria2::Ask`; the notifications from what changed in the list |
 | `crates/nmhost` | `mdm-nmhost` | The browser's native messaging host: takes captured downloads from the extension and hands them to the app |
 | `crates/ipc` | `mdm-ipc` | The single-instance channel (a token-protected local socket), the data folder, the capture rules shared by the app and the host, and the site rules (#1778: a User-Agent, headers, connections, the browser-like connection and, #1960, a proxy by site pattern) shared by the app and the command line |
 | `crates/debrid` | `mdm-debrid` | Debrid accounts (#44): the services' official APIs (Real-Debrid, AllDebrid, Premiumize, TorBox, Mega-Debrid) turn a file host's link into a direct one the engine downloads |
@@ -34,10 +35,15 @@ snapshots, finished, failed).
 ```
 Download
  ├─ probe()              size, resumable?, validators (ETag / Last-Modified), file name
- ├─ Planner (pure)       segment table: when a connection is free, the largest remaining
- │                       part is split in half (planner.rs, tested by random simulation)
- ├─ Worker × N           one HTTP/1.1 connection each, reused across segments; slow ones
- │                       are dropped and their part re-split
+ ├─ Planner (pure)       segment table: equal parts for the first connections (a resume on
+ │                       more connections cuts what is left into equal parts too), then, when
+ │                       a connection is free, the largest remaining part is split in half
+ │                       (unless its connection finishes it within ~4 first-byte times), or,
+ │                       with nothing to split, a quiet connection's last part is taken over
+ │                       (planner.rs, tested by random simulation)
+ ├─ Worker × N           one HTTP/1.1 connection each, reused across segments; ones far
+ │                       slower than the others, and ones quiet for 2 s while others
+ │                       receive, reconnect; free ones wait for work until the file is complete
  │    └─ writes at its offset into <name>.mdm.part (created sparse)
  ├─ HostLimits           learns how many connections each server accepts
  ├─ Limiter (shared)     per-download and global token buckets
@@ -64,7 +70,9 @@ the overlap check, the digest; a file that changed on the server fails as `FileC
 A download's first request (`get`) follows redirects and the pages that lead on to a file by
 themselves (a waiting page's refresh). Sites whose links aren't the file's address have a module
 in `sites/` (Google Drive: `sites/gdrive.rs`, its shared folders' pages read there and listed by `hub.rs`; MediaFire: `sites/mediafire.rs`; Rapidgator:
-`sites/rapidgator.rs`; LuluStream: `sites/lulustream.rs`): it turns the link into the file's
+`sites/rapidgator.rs`; LuluStream: `sites/lulustream.rs`; WeTransfer: `sites/wetransfer.rs`, whose
+transfer pages and Download button addresses are turned into the file's signed address by its API,
+`download::wetransfer_file`): it turns the link into the file's
 address, reads the site's own pages (a confirmation form, a download button, an error page),
 names its refusals (`Error::Refused`) and,
 where the file's addresses expire, the page that gives a fresh one (`sites::origin`, asked again
@@ -77,7 +85,8 @@ answer as a page; a site that answers with its form again is posted again after 
 pause (`FORM_REPOST_PAUSE`), up to `MAX_FORM_POSTS`, and then refuses in the site's name
 (`sites::form_refused`). The lab server
 plays such a site on its real host names for the end-to-end tests (`labserver/src/drive.rs`,
-`labserver/src/mediafire.rs`, `labserver/src/rapidgator.rs`, `labserver/src/lulustream.rs`).
+`labserver/src/mediafire.rs`, `labserver/src/rapidgator.rs`, `labserver/src/lulustream.rs`,
+`labserver/src/wetransfer.rs`).
 
 FTP and FTPS (`ftp.rs`) go through the same planner, workers and state: a segment is `REST` +
 `RETR` on a control session instead of a ranged `GET`, `SIZE` and `MDTM` stand in for the
@@ -193,6 +202,10 @@ can't start within 10 minutes of a lost card isn't remembered: its driver may st
 a window eframe can't paint (its context can't be made current on it, its frame can't be shown)
 is skipped and painted again 100 ms later; one whose paints keep failing for seconds is a lost
 device too (MDM starts again; twice in 10 minutes, OpenGL is remembered as failing on Windows).
+wgpu-core unwraps some of the driver's results instead of calling the device-lost callback
+(#2128: `PendingWrites::activate` on Direct3D 12's DXGI_ERROR_DEVICE_REMOVED): the panic hook
+(`crash.rs`) hands such a panic, from wgpu's own code, to the same loss handling
+(`renderer::lost_panic`), so it starts MDM again rather than end it with a report.
 On Windows, a freeze or a crash whose report shows the window's or the crashed thread inside
 OpenGL's driver is remembered too, by the crash report's window (`crashui.rs`), from the stack's
 modules (#847, #1659).
@@ -287,6 +300,31 @@ no request line can set) and handed to the app through the same channel as the c
 the app answers it on its next frame, as it answers the automation API. Its page is built in
 (`crates/remote/web`) and its texts come from the app's catalogs (`remote.rs`).
 
+## aria2 RPC
+
+```
+AriaNg, an add-on, a script ──JSON-RPC (token:<secret>)──► mdm-aria2 ──ipc::Sink──► app (aria2.rs)
+```
+
+Programs made for aria2 (#2171) call `/jsonrpc` as they call aria2 (its manual's RPC interface,
+not its code). `rpc.rs` reads a request or a batch, checks the secret on every call (each one in
+`system.multicall` too), reads each method's parameters and aria2's options (`options.rs`), and
+asks the app through the command channel: `Ask::List` (every download as aria2 sees it, a
+`Snapshot`), `Ask::Add`, `Ask::Act` and `Ask::Change` by GID. The app answers from its own list
+(`crates/app/src/aria2.rs`, a child module of `app`): an add goes through `push_item` and `start`
+as the remote control's does, with the request's own settings in `Item::own`; a torrent through
+the same look-up as a paired device's. A download's GID is saved with it (`Item::aria2`), or made
+from its id. The removed downloads' results and the torrents being looked up are kept in memory,
+as aria2 keeps its results.
+
+`http.rs` checks each request before reading it: the generation (a restart, a new secret, closes
+what was open), `Host` (the remote control's `host_allowed`, against DNS rebinding), who sends it
+(no `Origin`, an extension's or the server's own; another site's page only when the user lets
+pages in, and then with CORS for it), and a caller's pace after a wrong secret. The WebSocket
+answers calls the same way and carries the notifications: while one is open, the server asks for
+the list every second (at once after a change) and `notify.rs` says what moved. It is held to
+127.0.0.1 in tests and test copies, as the remote control is (`mdm_remote::may_bind`).
+
 ## Translations
 
 Every text the UI shows goes through `crate::i18n` (craft-i18n catalogs, `i18n/<locale>.tsv`).
@@ -294,7 +332,9 @@ Every text the UI shows goes through `crate::i18n` (craft-i18n catalogs, `i18n/<
 each text (what it is, where it shows, its placeholders). `tools/i18n/translate.py` fills what
 the other catalogs lack (rows marked `#, machine`), following each language's style guide
 (`i18n/style/`) and the glossary; a row a person reviewed is never replaced, and CI
-(`reviewed_guard.py`) fails a change that drops one. The website has its own catalogs
+(`reviewed_guard.py`) fails a change that drops one. The catalogs are built into the program,
+each language compressed on its own (`crates/app/build.rs`); MDM unpacks only the interface
+language, and another when it is chosen (`i18n.rs`). The website has its own catalogs
 (`i18n/site/`, `tools/website/translate_site.py`).
 
 ## Pictures
