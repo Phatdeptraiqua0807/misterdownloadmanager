@@ -89,6 +89,17 @@ const DOUBLE_CLICK: &[(&str, &str)] = &[
     ("false", crate::i18n::mark("Properties")),
 ];
 
+const FILE_ICONS: &[(&str, &str)] = &[
+    ("true", crate::i18n::mark("Thumbnails and file icons")),
+    ("false", crate::i18n::mark("Simple icons")),
+];
+
+const STATUS_ICONS: &[(&str, &str)] = &[
+    ("0", crate::i18n::mark("No icons")),
+    ("1", crate::i18n::mark("Colored icons")),
+    ("2", crate::i18n::mark("Theme icons")),
+];
+
 const DATE_ORDERS: &[(&str, &str)] = &[
     ("dmy", crate::i18n::mark("Day, month, year")),
     ("mdy", crate::i18n::mark("Month, day, year")),
@@ -392,6 +403,16 @@ pub const NAMES: &[(&str, &str, How)] = &[
     ),
     // i18n: Import settings: View → Text: smooth text (On) or the classic sharp look (Off)
     ("smooth_text", crate::i18n::mark("Smooth text"), How::Plain),
+    (
+        "file_thumbnails",
+        crate::i18n::mark("File icons"),
+        How::Words(FILE_ICONS, false),
+    ),
+    (
+        "status_icons",
+        crate::i18n::mark("Status icons"),
+        How::Words(STATUS_ICONS, false),
+    ),
     (
         "limits_on",
         crate::i18n::mark("Download limits"),
