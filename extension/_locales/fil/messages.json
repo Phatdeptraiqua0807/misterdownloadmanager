@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Idagdag ito mula sa Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Hindi pa pinapayagan ng browser na ito ang Mister Download Manager na basahin ang mga website, kaya nananatili sa browser ang mga download ng mga ito."
+  },
+  "popup_access_allow": {
+    "message": "Payagan sa lahat ng site"
+  },
   "popup_store_firefox": {
     "message": "Idagdag ito mula sa addons.mozilla.org"
   },

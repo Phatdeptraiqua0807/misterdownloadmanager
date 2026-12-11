@@ -1,0 +1,3 @@
+### Fixed
+
+- Torrents: ticking another file on a finished torrent no longer checks every piece again ([#2079](https://github.com/anefzaoui/misterdownloadmanager/issues/2079); thanks to [@Vhierly](https://github.com/Vhierly) for the fix). With **Keep sharing after download** off (the default), a finished torrent leaves MDM's torrent session, and its record of the pieces already there went with it, so ticking a file later read and checked the whole torrent again before fetching that file. MDM now keeps that record when a finished torrent leaves the session, so only the new file's pieces are fetched and checked; it is dropped when you delete the torrent, run **Recheck**, or a file of it was replaced on the disk.

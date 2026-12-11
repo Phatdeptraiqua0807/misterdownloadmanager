@@ -26,7 +26,12 @@ const MAIN_RECT_PX: &str = "mdm-main-rect-px";
 /// measured at the old one then, scale::settled); and in screen pixels, which mean the same on
 /// every screen whatever its scale (#1311).
 pub fn publish_main_rect(ctx: &egui::Context) {
-    if let Some(rc) = ctx.input(|i| i.viewport().outer_rect) {
+    let outer = ctx.input(|i| i.viewport().outer_rect);
+    // Linux, X11: the outline the window shows, as MDM knows it (winit's frame around the
+    // window can lag a change of decorations, and a drawn frame's shadow isn't the window).
+    #[cfg(target_os = "linux")]
+    let outer = crate::unix::csd::main_outline(ctx).or(outer);
+    if let Some(rc) = outer {
         let zoom = ctx.zoom_factor();
         let px = rc * ctx.pixels_per_point();
         ctx.data_mut(|d| {
@@ -34,6 +39,20 @@ pub fn publish_main_rect(ctx: &egui::Context) {
             d.insert_temp(egui::Id::unique(MAIN_RECT_PX), px);
         });
     }
+}
+
+const STACKING: &str = "mdm-stack-download-windows";
+
+/// Options → Downloads → Customize "Download progress" dialog → "Stack download windows in a
+/// corner of the screen" (#3020), said each frame by the main window: off, download windows open
+/// as every other dialog does, over the main window. On until said otherwise.
+pub fn publish_stacking(ctx: &egui::Context, on: bool) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(STACKING), on));
+}
+
+fn stacking(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(egui::Id::unique(STACKING)))
+        .unwrap_or(true)
 }
 
 /// The main window's outer rect as last published, in screen pixels.
@@ -61,11 +80,25 @@ fn main_rect(ctx: &egui::Context) -> Option<egui::Rect> {
 /// where it belongs in screen pixels (`keep_placed`): winit reads the points at the scale of the
 /// screen a new window opens on (the primary), not the main window's, which put a dialog of a
 /// main window on a screen of another scale out of sight (#1311).
-pub fn place(ctx: &egui::Context, key: egui::Id, client: [f32; 2]) -> Option<Pos2> {
+///
+/// A download window (`stack`: a progress window, Download complete) opens instead in the stack
+/// of those open, in a corner of the main window's screen ([`Stack`]); `stack` is how much
+/// taller it may grow while open (a progress window's details), room kept for it. Unless the
+/// stack is turned off in Options ([`publish_stacking`]): then it opens as the others do.
+pub fn place(
+    ctx: &egui::Context,
+    key: egui::Id,
+    client: [f32; 2],
+    stack: Option<f32>,
+) -> Option<Pos2> {
+    let stack = stack.filter(|_| stacking(ctx));
     let zoom = ctx.zoom_factor();
     if let Some((p, z)) = ctx.data(|d| d.get_temp::<(Pos2, f32)>(key))
         && z == zoom
     {
+        if stack.is_some() {
+            Stack::seen(ctx, key);
+        }
         return Some(p);
     }
     // Where the main window is as the dialog opens, for keep_placed.
@@ -77,8 +110,12 @@ pub fn place(ctx: &egui::Context, key: egui::Id, client: [f32; 2]) -> Option<Pos
     let outer = vec2(client[0] + 6.0, client[1] + 29.0);
     // The second of a kind and the ones after it a step further each (#1741).
     let mut p = (main.center() + cascade_offset(ctx, key) - outer / 2.0).round();
-    if let Some(area) = crate::scale::work_area(ctx, main.center()) {
-        let whole = vec2(client[0], client[1]) + crate::scale::frame(ctx);
+    let area = crate::scale::work_area(ctx, main.center());
+    let whole = vec2(client[0], client[1]) + crate::scale::frame(ctx);
+    if let Some(grow) = stack {
+        ctx.data_mut(|d| d.insert_temp(key.with("stack-grow"), grow));
+        p = Stack::open(ctx, key, p, whole + vec2(0.0, grow), area);
+    } else if let Some(area) = area {
         p = crate::scale::keep_inside(p, whole, area).round();
     }
     ctx.data_mut(|d| d.insert_temp(key, (p, zoom)));
@@ -89,7 +126,223 @@ pub fn forget_place(ctx: &egui::Context, key: egui::Id) {
     ctx.data_mut(|d| {
         d.remove::<(Pos2, f32)>(key);
         d.remove::<egui::Rect>(key.with("main-px"));
+        d.remove::<f32>(key.with("stack-grow"));
+        d.remove::<egui::Vec2>(key.with("stack-estimate"));
     });
+    Stack::close(ctx, key);
+}
+
+/// Download window `id` (a dialog's id, as `notice` is given it) follows the window placed at
+/// `before` (a progress window's `place` key): it opens in that one's place in the stack when it
+/// is still held there (#3020). Said in every pass the window is drawn, before it (what a dialog
+/// keeps is forgotten as it opens); read only as it opens.
+pub(crate) fn stack_after(ctx: &egui::Context, id: &str, before: egui::Id) {
+    let key = egui::Id::unique(("dialog-pos", id));
+    ctx.data_mut(|d| d.insert_temp(key.with("stack-after"), before));
+}
+
+/// The download windows open, as one stack (#3020): several downloads started together each
+/// open their progress window (and later their Download complete), and these opened all at the
+/// same place over the main window, the last one hiding the others. Each now opens in the bottom
+/// corner of the main window's screen on the trailing side, above the taskbar, a gap from the
+/// others, one column up from the corner, then the next ([`crate::scale::stacked`]). A window the
+/// user moves stays where they put it; one that closes leaves its place to the next one to
+/// open, and the others don't move (a window sliding under the pointer gets the click meant for
+/// the one that was there). Each window's place is kept here in screen pixels, with the pass it
+/// was last drawn in: a window no longer drawn (gone without its closing pass) doesn't hold its
+/// place. Where the screen's work area isn't known (macOS, Wayland, an off-screen test run) they
+/// cascade from the main window's centre instead ([`crate::scale::cascaded`]), so that none
+/// opens exactly over another.
+#[derive(Clone, Default)]
+struct Stack(Vec<(egui::Id, egui::Rect, u64)>);
+
+/// The space between download windows in the stack, and from the work area's edges, in points.
+const STACK_GAP: f32 = 8.0;
+
+impl Stack {
+    fn id() -> egui::Id {
+        egui::Id::unique("mdm-download-stack")
+    }
+
+    /// How much smaller (screen pixels) download windows were found than the room their size
+    /// estimate gave them (its frame's estimate less the real frame, `settle`: Windows 10's is
+    /// smaller), by the estimate's width: each kind of window (progress, Download complete) has
+    /// its own frame.
+    fn excess_id() -> egui::Id {
+        egui::Id::unique("mdm-download-stack-excess")
+    }
+
+    fn excess(ctx: &egui::Context, estimate: egui::Vec2) -> egui::Vec2 {
+        ctx.data(|d| d.get_temp::<Vec<(i32, egui::Vec2)>>(Self::excess_id()))
+            .and_then(|found| {
+                found
+                    .into_iter()
+                    .find(|(w, _)| *w == estimate.x.round() as i32)
+            })
+            .map_or(egui::Vec2::ZERO, |(_, e)| e)
+    }
+
+    fn get(ctx: &egui::Context) -> Stack {
+        ctx.data(|d| d.get_temp::<Stack>(Self::id()).unwrap_or_default())
+    }
+
+    fn put(ctx: &egui::Context, stack: Stack) {
+        ctx.data_mut(|d| d.insert_temp(Self::id(), stack));
+    }
+
+    /// Where the other download windows are that are still drawn (screen pixels).
+    fn others(ctx: &egui::Context, key: egui::Id) -> Vec<egui::Rect> {
+        let pass = ctx.cumulative_pass_nr();
+        Self::get(ctx)
+            .0
+            .into_iter()
+            .filter(|(k, _, seen)| *k != key && pass.saturating_sub(*seen) <= 2)
+            .map(|(_, r, _)| r)
+            .collect()
+    }
+
+    /// Window `key` is at `r` (screen pixels), drawn in this pass.
+    fn hold(ctx: &egui::Context, key: egui::Id, r: egui::Rect) {
+        let pass = ctx.cumulative_pass_nr();
+        let mut stack = Self::get(ctx);
+        stack.0.retain(|(k, _, _)| *k != key);
+        stack.0.push((key, r, pass));
+        Self::put(ctx, stack);
+    }
+
+    /// Window `key` is drawn in this pass, where it was.
+    fn seen(ctx: &egui::Context, key: egui::Id) {
+        let pass = ctx.cumulative_pass_nr();
+        let mut stack = Self::get(ctx);
+        if let Some(e) = stack.0.iter_mut().find(|(k, _, _)| *k == key) {
+            e.2 = pass;
+            Self::put(ctx, stack);
+        }
+    }
+
+    fn close(ctx: &egui::Context, key: egui::Id) {
+        let mut stack = Self::get(ctx);
+        let before = stack.0.len();
+        stack.0.retain(|(k, _, _)| *k != key);
+        if stack.0.len() != before {
+            Self::put(ctx, stack);
+        }
+    }
+
+    /// Where window `key` was put (screen pixels), for [`Stack::settle`].
+    #[cfg(windows)]
+    fn held(ctx: &egui::Context, key: egui::Id) -> Option<egui::Rect> {
+        Self::get(ctx)
+            .0
+            .into_iter()
+            .find(|(k, _, _)| *k == key)
+            .map(|(_, r, _)| r)
+    }
+
+    /// Where download window `key`, of `whole` points with its frame (and the room it may grow
+    /// into), opens, in points: in the stack in the work `area` (points) when it is known, else
+    /// cascaded from `centred`, its place without the others.
+    fn open(
+        ctx: &egui::Context,
+        key: egui::Id,
+        centred: Pos2,
+        whole: egui::Vec2,
+        area: Option<egui::Rect>,
+    ) -> Pos2 {
+        let ppp = ctx.pixels_per_point();
+        let rtl = crate::i18n::rtl();
+        let taken = Self::others(ctx, key);
+        // Less what a window of its kind was found smaller than its estimate (Windows,
+        // `settle`): the columns and rows then line up with the windows already settled, the
+        // gaps as meant.
+        let estimate = whole * ppp;
+        ctx.data_mut(|d| d.insert_temp(key.with("stack-estimate"), estimate));
+        let size = (estimate - Self::excess(ctx, estimate)).max(estimate / 2.0);
+        // A download's Download complete in the place of its progress window, which closes as it
+        // opens ([`stack_after`]): not in a place of its own beside it, left empty a moment later.
+        let before = ctx
+            .data(|d| d.get_temp::<egui::Id>(key.with("stack-after")))
+            .and_then(|before| {
+                let r = Self::get(ctx)
+                    .0
+                    .into_iter()
+                    .find(|(k, _, _)| *k == before)?
+                    .1;
+                Some((before, r))
+            });
+        if let Some((before, r)) = before
+            && let Some(at) = crate::scale::in_place_of(r, size, rtl)
+        {
+            Self::close(ctx, before);
+            Self::hold(ctx, key, egui::Rect::from_min_size(at, size));
+            return at / ppp;
+        }
+        let at = match area {
+            Some(area) => crate::scale::stacked(
+                egui::Rect::from_min_max(area.min * ppp, area.max * ppp),
+                size,
+                &taken,
+                (STACK_GAP * ppp).round(),
+                (CASCADE_STEP * ppp).round(),
+                rtl,
+            ),
+            None => {
+                crate::scale::cascaded(centred * ppp, &taken, (CASCADE_STEP * ppp).round(), rtl)
+            }
+        };
+        Self::hold(ctx, key, egui::Rect::from_min_size(at, size));
+        at / ppp
+    }
+
+    /// Windows: download window `key` measured at `at` (screen pixels) once the system framed it
+    /// at its real size, on the screen with the work area `work`: where it belongs, in the corner
+    /// of the place `place` gave it when it still fits there at that size (with the room it may
+    /// grow into), else its place in the stack again at that size. None when it isn't a download
+    /// window.
+    #[cfg(windows)]
+    fn settle(
+        ctx: &egui::Context,
+        key: egui::Id,
+        at: egui::Rect,
+        work: egui::Rect,
+    ) -> Option<Pos2> {
+        let held = Self::held(ctx, key)?;
+        let grow = ctx
+            .data(|d| d.get_temp::<f32>(key.with("stack-grow")))
+            .unwrap_or(0.0)
+            * ctx.pixels_per_point();
+        let size = at.size() + vec2(0.0, grow);
+        let taken = Self::others(ctx, key);
+        let rtl = crate::i18n::rtl();
+        // In the bottom trailing corner of the place it was given: `place` gave it room for the
+        // size it would have with a frame as large as any, and Windows 10's is smaller. Kept at
+        // that place's top leading corner, it left larger gaps than meant to the windows beside
+        // and below it (22 px across instead of 8, measured), and a column of two didn't fit a
+        // 1080 px screen.
+        let corner = crate::scale::in_place_of(held, size, rtl).unwrap_or(held.min);
+        // How much smaller than its estimate it is, for the next ones of its kind.
+        if let Some(estimate) = ctx.data(|d| d.get_temp::<egui::Vec2>(key.with("stack-estimate"))) {
+            let excess = (estimate - size).max(egui::Vec2::ZERO);
+            if excess.x < 64.0 && excess.y < 64.0 {
+                ctx.data_mut(|d| {
+                    let found =
+                        d.get_temp_mut_or_default::<Vec<(i32, egui::Vec2)>>(Self::excess_id());
+                    found.retain(|(w, _)| *w != estimate.x.round() as i32);
+                    found.push((estimate.x.round() as i32, excess));
+                });
+            }
+        }
+        let there = egui::Rect::from_min_size(corner, size);
+        let ppp = ctx.pixels_per_point();
+        let gap = (STACK_GAP * ppp).round();
+        let p = if work.contains_rect(there) && crate::scale::apart(there, &taken, gap) {
+            corner
+        } else {
+            crate::scale::stacked(work, size, &taken, gap, (CASCADE_STEP * ppp).round(), rtl)
+        };
+        Self::hold(ctx, key, egui::Rect::from_min_size(p, size));
+        Some(p)
+    }
 }
 
 /// How far each window of a kind opens from the one numbered before it ([`Nth`]), in points: a
@@ -214,8 +467,14 @@ fn keep_placed(ctx: &egui::Context, key: egui::Id, title: &str, shown: bool) {
     let main = ctx.data(|d| d.get_temp::<egui::Rect>(key.with("main-px")));
     // Its cascade step (#1741), in pixels at the main window's scale.
     let step = cascade_offset(ctx, key) * ctx.pixels_per_point();
-    let want = main.map_or(at.min, |m| {
-        crate::scale::centred_on(m.translate(step), at.size(), &screens)
+    // A download window: its place in the stack, on the main window's screen (#3020).
+    let stacked = main
+        .and_then(|m| crate::scale::screen_of(m, &screens))
+        .and_then(|s| Stack::settle(ctx, key, at, s.work));
+    let want = stacked.unwrap_or_else(|| {
+        main.map_or(at.min, |m| {
+            crate::scale::centred_on(m.translate(step), at.size(), &screens)
+        })
     });
     let want =
         crate::scale::onto_screens(egui::Rect::from_min_size(want, at.size()), main, &screens)
@@ -239,9 +498,15 @@ fn keep_placed(ctx: &egui::Context, key: egui::Id, title: &str, shown: bool) {
 /// main window: no larger than the work area at the interface size (#262), [`scroll`]ed where
 /// it is smaller.
 pub fn shown_size(ctx: &egui::Context, size: [f32; 2]) -> [f32; 2] {
-    let at = main_rect(ctx).map_or(Pos2::ZERO, |m| m.center());
-    let fit = crate::scale::shown(vec2(size[0], size[1]), crate::scale::room(ctx, at));
+    let fit = crate::scale::shown(vec2(size[0], size[1]), screen_room(ctx));
     [fit.x, fit.y]
+}
+
+/// The largest client a window can have on the screen around the main window, in points
+/// (scale::room); None when unknown.
+fn screen_room(ctx: &egui::Context) -> Option<egui::Vec2> {
+    let at = main_rect(ctx).map_or(Pos2::ZERO, |m| m.center());
+    crate::scale::room(ctx, at)
 }
 
 /// A window's whole client, `size` points laid out from the origin `body` gets, drawn in what
@@ -514,6 +779,34 @@ pub(crate) fn sizable_window<T>(
     )
 }
 
+/// [`sizable_window`] that isn't the first of its kind (#1741): Download File Info (#2488).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sizable_window_nth<T>(
+    ctx: &egui::Context,
+    id: &str,
+    title: &str,
+    least: [f32; 2],
+    start: [f32; 2],
+    minimize: bool,
+    bg: egui::Color32,
+    nth: Nth,
+    body: impl FnMut(&mut Ui, Pos2, [f32; 2]) -> Outcome<T>,
+) -> Outcome<T> {
+    let start = [start[0].max(least[0]), start[1].max(least[1])];
+    dialog_window(
+        ctx,
+        id,
+        title,
+        start,
+        Some(least),
+        minimize,
+        bg,
+        Kind::Plain,
+        nth,
+        body,
+    )
+}
+
 /// A [`window`] that belongs to the main window, as a dialog to its program (the first start's
 /// setup, #1839): on Linux under X11 (XWayland too) it is the main window's transient
 /// (WM_TRANSIENT_FOR, a dialog's type), so the window manager keeps it over the main window,
@@ -626,7 +919,8 @@ pub(crate) fn question_nth<T>(
 
 /// News that must not go unseen (Download complete, as IDM shows it): a `window` shown above
 /// every other program's while `on_top`, without taking the keyboard focus from the one being
-/// typed in. The caller drops `on_top` once it has been clicked (`notice_seen`).
+/// typed in. The caller drops `on_top` once it has been clicked (`notice_seen`). `stacked`: a
+/// download's (Download complete, a batch's summary), in the stack of download windows (#3020).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn notice<T>(
     ctx: &egui::Context,
@@ -636,6 +930,7 @@ pub(crate) fn notice<T>(
     minimize: bool,
     bg: egui::Color32,
     on_top: bool,
+    stacked: bool,
     mut body: impl FnMut(&mut Ui, Pos2) -> Outcome<T>,
 ) -> Outcome<T> {
     dialog_window(
@@ -646,7 +941,7 @@ pub(crate) fn notice<T>(
         None,
         minimize,
         bg,
-        Kind::Notice { on_top },
+        Kind::Notice { on_top, stacked },
         Nth::FIRST,
         |ui, o, _| body(ui, o),
     )
@@ -668,6 +963,8 @@ enum Kind {
     /// Never takes the focus by itself; above every program's windows while `on_top` (`notice`).
     Notice {
         on_top: bool,
+        /// A download's (Download complete): in the stack of download windows (#3020).
+        stacked: bool,
     },
 }
 
@@ -757,12 +1054,53 @@ fn dialog_window<T>(
     };
     // Its size now (resized by the user), as the last pass drew it.
     let now_key = key.with("size-now");
-    let now = if sizable {
+    let mut now = if sizable {
         ctx.data(|d| d.get_temp::<[f32; 2]>(now_key))
             .unwrap_or(shown)
     } else {
         shown
     };
+    // Its least size changed while it is open (Download video's Sound row, which comes with a
+    // video dubbed in several languages and goes with the next, #2848; Split into chapters' row,
+    // which comes as the window is made narrower): its size changes by as much, as a fixed
+    // window's does, and what the user added to it stays. Not while maximized. Followed in the
+    // pass, from the size the window has there: the size the last pass drew is a step behind a
+    // window being resized (the pass that sees the new least is the one its next size starts),
+    // and framing it at that size pulled its edge back from under the pointer (#2888). Not while
+    // the user drags its frame either: the window's least stays as it was when the drag began,
+    // the layout scrolls meanwhile, and the window follows once the drag ends (a size changed
+    // under the drag was put back at the pointer's next move, the window jumping both ways).
+    let mut follow = None;
+    let mut held = least;
+    if let Some(least) = least {
+        // Windows' move and size loop; elsewhere the window manager sizes the window on its own
+        // and says nothing while it does, so the least is followed at once.
+        #[cfg(windows)]
+        let sizing = crate::win32::being_sized(title);
+        #[cfg(not(windows))]
+        let sizing = false;
+        let was_key = key.with("least-was");
+        let was = ctx.data(|d| d.get_temp::<[f32; 2]>(was_key));
+        let maximized = ctx.input_for(vid, |i| i.viewport().maximized) == Some(true);
+        if sizing {
+            held = was.or(held);
+            // A pass once the drag has ended, to follow then.
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        } else {
+            ctx.data_mut(|d| d.insert_temp(was_key, least));
+            if let Some(was) = was
+                && was != least
+                && !maximized
+            {
+                follow = Some(was);
+            }
+        }
+    }
+    // The least size a window the user resizes can be made, as the screen allows it (#2888): a
+    // screen smaller than its layout's least (1366 x 768 at 150 %) scrolls the rest, as it does
+    // a fixed window's, instead of holding the window larger than the screen.
+    let room = least.and_then(|_| screen_room(ctx));
+    let least_win = held.map(|l| least_window(l, caption_h, room));
     // Hidden until `keep_theme` has given it its theme (see there).
     let mut builder = crate::window_builder()
         .with_visible(false)
@@ -774,15 +1112,15 @@ fn dialog_window<T>(
         .with_minimize_button(minimize)
         // One the user resizes can fill the screen too.
         .with_maximize_button(sizable);
-    if let Some(least) = least {
-        builder = builder.with_min_inner_size([least[0], least[1] + caption_h]);
+    if let Some(least_win) = least_win {
+        builder = builder.with_min_inner_size(least_win);
     }
     // Every dialog carries the app icon: without one Windows draws its generic placeholder.
     builder = crate::quiet(builder.with_icon(crate::app_icon()));
     if modal {
         builder = builder.with_always_on_top();
     }
-    if let Kind::Notice { on_top } = kind {
+    if let Kind::Notice { on_top, .. } = kind {
         // Shown without activating it (winit: SW_SHOWNOACTIVATE), and the level always given,
         // so that dropping `on_top` turns topmost off (a missing level changes nothing).
         builder = builder.with_active(false).with_window_level(if on_top {
@@ -793,7 +1131,9 @@ fn dialog_window<T>(
     }
     // Its place in the cascade (#1741), for `place` and `keep_placed`.
     ctx.data_mut(|d| d.insert_temp(key.with("cascade"), nth.cascade()));
-    if let Some(p) = place(ctx, key, shown) {
+    // A download's notice opens in the stack of download windows (#3020).
+    let stack = matches!(kind, Kind::Notice { stacked: true, .. }).then_some(0.0);
+    if let Some(p) = place(ctx, key, shown, stack) {
         builder = builder.with_position(p);
     }
     crate::crash::window(id);
@@ -806,13 +1146,34 @@ fn dialog_window<T>(
             .frame(egui::Frame::new().fill(bg))
             .show(ui, |ui| {
                 let origin = ui.max_rect().min;
-                // A window the user resizes is laid out at the size it has, never under its least.
+                // A window the user resizes is laid out at the size it has, never under its least
+                // (scrolled where the screen keeps it smaller, #2888). Its size is kept as it is,
+                // for its frame and for `follow_least`.
                 let (shown, client) = match least {
                     Some(least) => {
                         let has = ui.max_rect().size();
-                        let shown = [has.x.max(least[0]), has.y.max(least[1] + caption_h)];
-                        ui.ctx().data_mut(|d| d.insert_temp(now_key, shown));
-                        (shown, [shown[0], shown[1] - caption_h])
+                        let mut size = [has.x, has.y];
+                        if let (Some(was), Some(floor)) = (follow, least_win) {
+                            size = follow_least(size, was, least, floor, room);
+                            // Windows: framed again below at that size, the frame measured as
+                            // when it opened (a title bar we draw has a frame of our own, which
+                            // the system's sizing would miss).
+                            #[cfg(windows)]
+                            ui.ctx()
+                                .data_mut(|d| d.remove::<[f32; 2]>(key.with("framed")));
+                            #[cfg(not(windows))]
+                            ui.ctx().send_viewport_cmd_to(
+                                vid,
+                                egui::ViewportCommand::InnerSize(vec2(size[0], size[1])),
+                            );
+                        }
+                        ui.ctx().data_mut(|d| d.insert_temp(now_key, size));
+                        let client = crate::scale::laid_out(
+                            vec2(least[0], least[1]),
+                            vec2(size[0], size[1] - caption_h),
+                            ui.ctx().pixels_per_point(),
+                        );
+                        (size, [client.x, client.y])
                     }
                     None => (shown, client),
                 };
@@ -857,6 +1218,10 @@ fn dialog_window<T>(
         crate::chrome::tell_screen_readers(ui.ctx());
         if close { Outcome::Closed } else { out }
     });
+    // The size it has now, as this pass drew it (followed its least, above).
+    if sizable {
+        now = ctx.data(|d| d.get_temp::<[f32; 2]>(now_key)).unwrap_or(now);
+    }
     // A new scale keeps the size the user gave it.
     let rescaled = follow_scale(ctx, vid, key, now);
     // Elsewhere follow_scale asked the window manager itself.
@@ -976,6 +1341,32 @@ fn dialog_window<T>(
     out
 }
 
+/// The least size of a window the user resizes (title bar included, `caption_h`) whose layout's
+/// least is `least`, on a screen with `room` (scale::room): as large as the screen allows, as a
+/// fixed window's ([`shown_size`]), the rest of its layout scrolled (#2888).
+fn least_window(least: [f32; 2], caption_h: f32, room: Option<egui::Vec2>) -> [f32; 2] {
+    let s = crate::scale::shown(vec2(least[0], least[1] + caption_h), room);
+    [s.x, s.y]
+}
+
+/// The size `now` (title bar included) of a window the user resizes whose least layout went from
+/// `was` to `least`: larger or smaller by as much, never under `floor` (its [`least_window`]),
+/// nor larger than the screen's `room`.
+fn follow_least(
+    now: [f32; 2],
+    was: [f32; 2],
+    least: [f32; 2],
+    floor: [f32; 2],
+    room: Option<egui::Vec2>,
+) -> [f32; 2] {
+    let s = vec2(
+        (now[0] + least[0] - was[0]).max(floor[0]),
+        (now[1] + least[1] - was[1]).max(floor[1]),
+    );
+    let s = crate::scale::fit(s, room).max(vec2(floor[0], floor[1]));
+    [s.x, s.y]
+}
+
 /// What a dialog's window keeps while it is open, forgotten: the next opening is a new one (its
 /// text boxes start afresh).
 fn forget_window(ctx: &egui::Context, vid: ViewportId, key: egui::Id) {
@@ -986,6 +1377,7 @@ fn forget_window(ctx: &egui::Context, vid: ViewportId, key: egui::Id) {
         d.remove::<bool>(key.with("focus-sent"));
         d.remove::<[f32; 2]>(key.with("start-size"));
         d.remove::<[f32; 2]>(key.with("size-now"));
+        d.remove::<[f32; 2]>(key.with("least-was"));
         d.remove::<bool>(key.with("of-main"));
         d.remove::<u32>(key.with("of-main-tries"));
     });
@@ -1047,6 +1439,28 @@ pub fn drawn_title(
         let m = crate::win32::max_button_state(h);
         crate::winui::caption::frame_maximize(m.hot, m.pressed);
     }
+    // The faces its buttons show at rest stay clear of the window's border.
+    #[cfg(windows)]
+    if let Some(h) = hwnd {
+        crate::winui::caption::frame_border(crate::win32::border_over_client(h));
+        // The theme's frame and corners, as far as the system can (crate::chromeapply): a
+        // dialog with Maximize is one the user sizes.
+        let window = crate::chromeapply::Window {
+            handle: h,
+            ctx: ui.ctx(),
+        };
+        let caps = crate::chromeapply::capabilities(window);
+        let frame = crate::chromeapply::FrameApply::new(
+            crate::chromespec::current(),
+            crate::theme::colors(),
+            &caps,
+            ui.ctx().pixels_per_point(),
+            true,
+            max_at.is_some(),
+        );
+        crate::chromeapply::apply(window, &frame);
+        crate::winui::caption::frame_capabilities(caps);
+    }
     let bar = crate::winui::caption::title_bar(ui, rect, title, buttons);
     #[cfg(windows)]
     if let Some(hwnd) = hwnd {
@@ -1088,13 +1502,149 @@ fn toggle_maximized(ctx: &egui::Context, hwnd: Option<isize>) {
     ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
 }
 
+/// What a press on a drawn window's frame (client-side decorations) leaves to its window:
+/// [`csd_input`]'s answer.
+#[cfg_attr(windows, allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FrameInput {
+    /// A right-click on the title bar: the window menu, at the pointer (`unix::csd` asks the
+    /// window manager for its own; else MDM shows one).
+    Menu(Pos2),
+}
+
+/// Whether the window is maximized or full screen: no frame, corners or shadow then.
+#[cfg_attr(windows, allow(dead_code))]
+pub fn window_filled(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.viewport().maximized == Some(true) || i.viewport().fullscreen == Some(true))
+}
+
+/// A window whose title bar and frame MDM draws where the window manager doesn't frame it
+/// (client-side decorations: Linux; theme API step 8). On Windows the frame's hit test does all
+/// of this (win32::set_caption_hits). Through egui's portable viewport commands, so the window
+/// manager moves and sizes the window (its snapping and tiling keep working):
+/// - a drag on the bar `bar` moves the window (`StartDrag`: `_NET_WM_MOVERESIZE` on X11,
+///   `xdg_toplevel.move` on Wayland);
+/// - a double-click does what the platform says (`double_click`, `chromeapply::Capabilities`:
+///   maximize or restore it on Linux, as GTK does; Wayland's setting for it can't be read);
+/// - a press on an edge or a corner of `window` (the window inside its shadow's margin, which
+///   the edges reach into) resizes it (`BeginResize`), each edge `edge` points wide but at least
+///   6 pixels, the corners along twice that, the pointer's shape saying which ([`edge_at`]);
+///   none while it is maximized, or when it isn't `resizable`;
+/// - a right-click on the bar asks for the window menu.
+///
+/// Call it before the bar's buttons are made: they lie over the bar and keep their clicks.
+#[cfg_attr(windows, allow(dead_code))]
+pub fn csd_input(
+    ui: &mut Ui,
+    window: egui::Rect,
+    bar: egui::Rect,
+    edge: f32,
+    resizable: bool,
+    double_click: crate::chromeapply::DoubleClick,
+) -> Option<FrameInput> {
+    use egui::{PointerButton, Sense, ViewportCommand};
+    let ctx = ui.ctx().clone();
+    let filled = window_filled(&ctx);
+    let mut out = None;
+    let moved = ui.interact(bar, ui.scope_id().with("csd-bar"), Sense::click_and_drag());
+    if moved.drag_started_by(PointerButton::Primary) {
+        ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+    }
+    if moved.double_clicked() {
+        use crate::chromeapply::DoubleClick;
+        match double_click {
+            DoubleClick::Maximize => ctx.send_viewport_cmd(ViewportCommand::Maximized(!filled)),
+            DoubleClick::Minimize => ctx.send_viewport_cmd(ViewportCommand::Minimized(true)),
+            DoubleClick::Nothing => {}
+        }
+    }
+    if moved.secondary_clicked() {
+        let at = moved.interact_pointer_pos().unwrap_or(bar.left_center());
+        out = Some(FrameInput::Menu(at));
+    }
+    if !resizable || filled {
+        return out;
+    }
+    let ppp = ctx.pixels_per_point().max(0.1);
+    let e = edge.max(6.0 / ppp);
+    let c = 2.0 * e;
+    // Where a shadow's margin is round the window (the area beyond `window`), the band in it
+    // sizes the window and inside only the frame does, as GTK's windows have it: the list,
+    // the panels and the status bar keep their presses up to the frame. Without one, the band
+    // lies inside the window.
+    let margin = (window.left() - ui.max_rect().left()).max(0.0);
+    let inside = if margin > 0.0 { edge.max(1.0 / ppp) } else { e };
+    let full = ui.max_rect().intersect(window.expand(e.min(margin)));
+    // Read from the pointer itself, before any widget: the window's panels, lists and the status
+    // bar's grip reach its edges, and egui's hit test gave them the press at some edges and not
+    // at others (a widget under the pointer that takes clicks wins over a thin drag area). A
+    // press on an edge sizes the window at once, as GTK's frames do; a menu or a popup open
+    // over the edge keeps its clicks.
+    let (hover, pressed) = ctx.input(|i| {
+        (
+            i.pointer.hover_pos(),
+            i.pointer.button_pressed(PointerButton::Primary),
+        )
+    });
+    let Some(at) = hover.filter(|p| full.contains(*p)) else {
+        return out;
+    };
+    if ctx
+        .layer_id_at(at)
+        .is_some_and(|l| l.order > egui::Order::Middle)
+    {
+        return out;
+    }
+    if let Some((dir, cursor)) = edge_at(window, at, inside, c) {
+        ctx.set_cursor_icon(cursor);
+        if pressed {
+            ctx.send_viewport_cmd(ViewportCommand::BeginResize(dir));
+        }
+    }
+    out
+}
+
+/// Which edge or corner of `window` sizes it from `at` ([`csd_input`]): within `e` of an edge
+/// (inside or out), a corner where that is within `c` of the next edge too, as GTK's frames
+/// and Windows' sizing borders do.
+#[cfg_attr(windows, allow(dead_code))]
+fn edge_at(
+    window: egui::Rect,
+    at: egui::Pos2,
+    e: f32,
+    c: f32,
+) -> Option<(egui::ResizeDirection, egui::CursorIcon)> {
+    use egui::{CursorIcon as C, ResizeDirection as D};
+    let (l, t, r, b) = (window.left(), window.top(), window.right(), window.bottom());
+    let (near_l, near_r) = (at.x < l + e, at.x > r - e);
+    let (near_t, near_b) = (at.y < t + e, at.y > b - e);
+    let (by_l, by_r) = (at.x < l + c, at.x > r - c);
+    let (by_t, by_b) = (at.y < t + c, at.y > b - c);
+    Some(match () {
+        _ if (near_t && by_l) || (near_l && by_t) => (D::NorthWest, C::ResizeNorthWest),
+        _ if (near_t && by_r) || (near_r && by_t) => (D::NorthEast, C::ResizeNorthEast),
+        _ if (near_b && by_l) || (near_l && by_b) => (D::SouthWest, C::ResizeSouthWest),
+        _ if (near_b && by_r) || (near_r && by_b) => (D::SouthEast, C::ResizeSouthEast),
+        _ if near_t => (D::North, C::ResizeNorth),
+        _ if near_b => (D::South, C::ResizeSouth),
+        _ if near_l => (D::West, C::ResizeWest),
+        _ if near_r => (D::East, C::ResizeEast),
+        _ => return None,
+    })
+}
+
 /// Whether the window manager asked this window to close (its title bar's ×, Alt+F4, a
 /// `WM_DELETE_WINDOW`). The window must still be painted in that pass, and the request honoured
 /// after it: egui clears a dialog's window to transparent black before each pass, so a pass that
 /// paints nothing leaves a black window on screen until the window is destroyed (#207: one to
 /// several seconds on Linux).
 pub(crate) fn close_requested(ui: &Ui) -> bool {
+    // macOS: Cmd+W closes it too (taken only when nothing else asked).
     ui.ctx().input(|i| i.viewport().close_requested())
+        || (cfg!(target_os = "macos")
+            && ui
+                .ctx()
+                .input_mut(|i| crate::app::consume_command_key(i, egui::Key::W)))
 }
 
 /// Bring dialog `id` to the front with the keyboard focus once it shows (a window that opens by
@@ -1126,6 +1676,17 @@ pub fn display_path(p: &Path) -> String {
     match dirs::home_dir().and_then(|h| p.strip_prefix(h).ok().map(Path::to_owned)) {
         Some(rel) => rel.display().to_string(),
         None => p.display().to_string(),
+    }
+}
+
+/// Formats `p` via `display_path` with a trailing platform separator (`/` on Unix, `\` on Windows)
+/// without doubling an existing separator on root paths.
+fn format_remembered_folder(p: &Path, sep: char) -> String {
+    let s = display_path(p);
+    if s.ends_with(sep) {
+        s
+    } else {
+        format!("{s}{sep}")
     }
 }
 
@@ -2074,6 +2635,8 @@ pub struct FileInfo {
     /// The "not enough free space" notice's text while it is up (Start Download pressed for a
     /// download that won't fit where it goes).
     space_ask: Option<String>,
+    /// Its client's width as the user left it (#2488), for the next one; None: its least.
+    pub width: Option<f32>,
 }
 
 /// How `FileInfo`'s background probe failed (#1964).
@@ -2200,6 +2763,7 @@ impl FileInfo {
             replace: None,
             picked_replaces: Default::default(),
             nth: Nth::FIRST,
+            width: None,
             zip_look: None,
             zip_preview: None,
             zip_pick: None,
@@ -2799,31 +3363,45 @@ impl FileInfo {
         // Preview has 92 px for its label in this language (#192), from 8 px after the group box
         // (it ends at 462) to the window's edge (562): where it needs more, the window grows by it
         // and the right column (icon, size, Preview) widens, its centre moving by half of it.
-        let preview_w = winui::button_fit_width(
-            &ctx.layer_painter(egui::LayerId::background()),
-            "Preview",
-            73.0,
-            f32::INFINITY,
-        );
-        let wide = (preview_w - 92.0).max(0.0);
+        let measure = ctx.layer_painter(egui::LayerId::background());
+        let preview_w = winui::button_fit_width(&measure, "Preview", 73.0, f32::INFINITY);
+        // The free space line under the size needs its whole width too (#2734: Arabic's was cut
+        // at the window's edge), measured with a free space of thousands of gigabytes so the
+        // window doesn't change as the disk answers, or with the real one when it is longer.
+        let free_w = [Some(9_999u64 << 30), self.free_space(ctx)]
+            .into_iter()
+            .flatten()
+            .map(|free| winui::text_width(&measure, &free_line(free)).ceil())
+            .fold(0.0, f32::max);
+        let wide = (preview_w.max(free_w) - 92.0).max(0.0);
         let cx = (wide / 2.0).floor();
         // Its own names for what opens from it (drop lists, the Save dialog): several may be
         // open at once (#1741), each with its own.
         let nth = self.nth;
         let own = |base: &str| nth.id(base);
-        let lay = FileInfoLayout::desktop(wide, cx, dy);
+        let lay = FileInfoLayout::desktop(wide, cx, dy, 0.0);
+        // As wide as the user last left it (#2488), never under its least.
+        let start = [self.width.unwrap_or(0.0).max(lay.client[0]), lay.client[1]];
         let out = if crate::app::phone::active(ctx) {
             self.phone_window(ctx, nth, &mut open_zip)
         } else {
-            window_nth(
+            sizable_window_nth(
                 ctx,
                 FILE_INFO,
                 "Download File Info",
                 lay.client,
+                start,
                 true,
                 winui::BG(),
                 nth,
-                |ui, o| {
+                |ui, o, size| {
+                    // Widened by the user (#2488): the boxes widen by what it gained, and the
+                    // right column (icon, size, Preview) moves with the edge, as wide as before.
+                    let g = (size[0] - lay.client[0]).max(0.0);
+                    self.width = Some(size[0]);
+                    let col_w = 92.0 + wide;
+                    let (wide, cx) = (wide + g, cx + g);
+                    let lay = FileInfoLayout::desktop(wide, cx, dy, g);
                     let p = ui.painter().clone();
                     let v = o.to_vec2();
                     lay.url_label.draw(&p, o, crate::i18n::t("URL"));
@@ -2861,6 +3439,8 @@ impl FileInfo {
                     lay.save_label.draw(&p, o, crate::i18n::t("Save As"));
                     let save_rc = lay.save.translate(v);
                     let save = winui::combo_edit(ui, save_rc, &mut self.save_as);
+                    // The whole path, the folder and the name, on hover (#2488).
+                    let save = save.on_hover_text(self.dest().display().to_string());
                     // Opened, the keys are in Save As (its name is what one changes here). Not on a
                     // phone, where its keyboard would cover the page and Start Download (a tap on the
                     // box brings it).
@@ -2955,9 +3535,9 @@ impl FileInfo {
                         winui::group_box(&p, group.translate(v), Some((o.x + 104.0, gap_end)));
                     }
                     winui::checkbox(ui, o + lay.remember, &mut self.remember, &caption, true);
-                    let folder = format!(
-                        "{}\\",
-                        display_path(&self.folder_of(self.category)).trim_end_matches('\\')
+                    let folder = format_remembered_folder(
+                        &self.folder_of(self.category),
+                        std::path::MAIN_SEPARATOR,
                     );
                     let folder_rc = lay.folder.translate(v);
                     // Greyed as IDM shows it, and still selected and copied (D2527).
@@ -3113,18 +3693,15 @@ impl FileInfo {
                     }
                     // The free space in Save As's folder, under the size, once the disk has
                     // answered: red when the download won't fit there.
+                    // The column is as wide as the line (above): it shows whole.
                     if let Some(free) = self.free_space(ui.ctx()) {
-                        let line = crate::i18n::fmt(
-                            // i18n: Download File Info, under the file's size: the free space in the folder it is saved to; {size} a size ("12.3 GB")
-                            crate::i18n::t("Free: {size}"),
-                            &[("size", &crate::i18n::ltr(&dialog_size(free)))],
-                        );
+                        let line = free_line(free);
                         let color = if self.wont_fit(ui.ctx()).is_some() {
                             winui::ERROR()
                         } else {
                             winui::TEXT()
                         };
-                        let w = winui::text_width(&p, &line).min(92.0 + wide);
+                        let w = winui::text_width(&p, &line).min(col_w);
                         winui::select_fit(
                             ui,
                             o.x + lay.size.x - w / 2.0,
@@ -3145,7 +3722,7 @@ impl FileInfo {
                                 "Preview",
                                 480.0 + cx,
                                 73.0,
-                                470.0,
+                                470.0 + g,
                                 562.0 + wide,
                             );
                             r(o, px, 128.0, pw, 21.0)
@@ -3186,13 +3763,8 @@ impl FileInfo {
                         let label = crate::i18n::mark("Send to");
                         // As wide as its label in this language, around the column's centre,
                         // as Preview is.
-                        let w = winui::menu_button_width(
-                            &p,
-                            label,
-                            preview_rc.width(),
-                            562.0 + wide - 470.0,
-                        );
-                        let x = (515.0 + cx - w / 2.0).clamp(470.0, 562.0 + wide - w);
+                        let w = winui::menu_button_width(&p, label, preview_rc.width(), col_w);
+                        let x = (515.0 + cx - w / 2.0).clamp(470.0 + g, 562.0 + wide - w);
                         send_pick = winui::menu_button(
                             ui,
                             r(o, x, 178.0, w, 21.0),
@@ -3205,7 +3777,7 @@ impl FileInfo {
                     // hover.
                     if let Some(c) = &self.zip_pick {
                         let n = crate::i18n::tn(c.files.len() as u64, "{n} file", "{n} files");
-                        let w = winui::text_width(&p, &n).min(92.0 + wide);
+                        let w = winui::text_width(&p, &n).min(col_w);
                         let (at, _) = winui::text_fit(
                             &p,
                             o.x + 515.0 + cx - w / 2.0,
@@ -3796,7 +4368,9 @@ struct FileInfoLayout {
 }
 
 impl FileInfoLayout {
-    fn desktop(wide: f32, cx: f32, dy: f32) -> Self {
+    /// `g`: what the user widened the window by (#2488): the boxes widen by it (`cx` and `wide`
+    /// already move the right column with the edge).
+    fn desktop(wide: f32, cx: f32, dy: f32, g: f32) -> Self {
         let o = Pos2::ZERO;
         // A label beside its box shares the box's text baseline (winui::label_beside).
         let label = |x, beside: egui::Rect| LabelAt {
@@ -3804,10 +4378,10 @@ impl FileInfoLayout {
             y: winui::label_beside(beside),
             right: true,
         };
-        let url = r(o, 96.0, 5.0, 366.0, 23.0);
+        let url = r(o, 96.0, 5.0, 366.0 + g, 23.0);
         let category = r(o, 96.0, 36.0, 174.0, 21.0);
-        let save = r(o, 96.0, 63.0, 335.0, 21.0);
-        let description = r(o, 96.0, 148.0, 366.0, 23.0);
+        let save = r(o, 96.0, 63.0, 335.0 + g, 21.0);
+        let description = r(o, 96.0, 148.0, 366.0 + g, 23.0);
         FileInfoLayout {
             client: [570.0 + wide, 234.0 + dy],
             url_label: label(88.0, url),
@@ -3817,10 +4391,10 @@ impl FileInfoLayout {
             new_category: r(o, 276.0, 35.0, 22.0, 21.0),
             save_label: label(88.0, save),
             save,
-            browse: r(o, 439.0, 64.0, 22.0, 21.0),
-            group: Some(r(o, 96.0, 97.0, 366.0, 45.0)),
+            browse: r(o, 439.0 + g, 64.0, 22.0, 21.0),
+            group: Some(r(o, 96.0, 97.0, 366.0 + g, 45.0)),
             remember: vec2(104.0, 90.0),
-            folder: r(o, 104.0, 112.0, 348.0, 23.0),
+            folder: r(o, 104.0, 112.0, 348.0 + g, 23.0),
             description_label: label(88.0, description),
             description,
             through: vec2(96.0, 186.0),
@@ -3831,7 +4405,7 @@ impl FileInfoLayout {
                 right: true,
             },
             server: egui::pos2(96.0, 193.0 + dy),
-            right: 462.0,
+            right: 462.0 + g,
             buttons: None,
             icon: vec2(500.0 + cx, 45.0),
             size: egui::pos2(515.0 + cx, 103.0),
@@ -3903,6 +4477,15 @@ fn cancel_waiting(ctx: &egui::Context, n: usize, nth: Nth) -> Outcome<bool> {
                 Outcome::Open
             }
         },
+    )
+}
+
+/// Download File Info's line under the file's size: the free space where it is saved.
+fn free_line(free: u64) -> String {
+    crate::i18n::fmt(
+        // i18n: Download File Info, under the file's size: the free space in the folder it is saved to; {size} a size ("12.3 GB")
+        crate::i18n::t("Free: {size}"),
+        &[("size", &crate::i18n::ltr(&dialog_size(free)))],
     )
 }
 
@@ -4368,6 +4951,8 @@ impl Complete {
         }
         let id = format!("complete-{}", self.id);
         self.seen |= notice_seen(ctx, &id);
+        // In its progress window's place in the stack, when that one is still there (#3020).
+        stack_after(ctx, &id, crate::progress::place_key(self.id));
         // A phone (phone.rs): the page's width, the buttons two by two and finger-sized.
         let phone = crate::app::phone::active(ctx);
         let wide = if phone {
@@ -4384,6 +4969,7 @@ impl Complete {
             true,
             winui::BG(),
             !self.seen,
+            true,
             |ui, o| {
                 let p = ui.painter().clone();
                 // The system's open folder (IDM shows one here): the shared file icons'.
@@ -4750,6 +5336,7 @@ impl GroupDone {
             true,
             winui::BG(),
             !self.seen,
+            true,
             |ui, o| {
                 let p = ui.painter().clone();
                 crate::fileicons::paint_at(
@@ -7426,6 +8013,7 @@ impl Choice {
             false,
             winui::BG(),
             !self.seen,
+            false,
             |ui, o| {
                 let p = ui.painter().clone();
                 let right = o.x + CHOICE_W - 20.0;
@@ -8745,12 +9333,183 @@ impl GroupDone {
 mod tests {
     use super::*;
 
+    /// A drawn frame's edges and corners (csd_input): within 6 points of an edge, inside or
+    /// out, a corner along twice that; the window's inside and the far outside size nothing.
+    #[test]
+    fn a_drawn_frame_sizes_from_its_edges_and_corners() {
+        use egui::{ResizeDirection as D, pos2};
+        let w = egui::Rect::from_min_max(pos2(100.0, 100.0), pos2(500.0, 400.0));
+        let at = |x: f32, y: f32| edge_at(w, pos2(x, y), 6.0, 12.0).map(|(d, _)| d);
+        assert_eq!(at(300.0, 98.0), Some(D::North));
+        assert_eq!(at(300.0, 103.0), Some(D::North));
+        assert_eq!(at(300.0, 397.0), Some(D::South));
+        assert_eq!(at(102.0, 250.0), Some(D::West));
+        assert_eq!(at(497.0, 250.0), Some(D::East));
+        assert_eq!(at(503.0, 250.0), Some(D::East));
+        assert_eq!(at(98.0, 98.0), Some(D::NorthWest));
+        assert_eq!(at(110.0, 102.0), Some(D::NorthWest));
+        assert_eq!(at(498.0, 108.0), Some(D::NorthEast));
+        assert_eq!(at(497.0, 397.0), Some(D::SouthEast));
+        assert_eq!(at(102.0, 390.0), Some(D::SouthWest));
+        // Inside the window, and an edge's corner beyond twice its width along it.
+        assert_eq!(at(300.0, 250.0), None);
+        assert_eq!(at(120.0, 120.0), None);
+        assert_eq!(at(300.0, 110.0), None);
+        // With a shadow's margin round the window, inside only its frame (1 px here) sizes it.
+        let framed = |x: f32, y: f32| edge_at(w, pos2(x, y), 1.0, 12.0).map(|(d, _)| d);
+        assert_eq!(framed(300.0, 100.5), Some(D::North));
+        assert_eq!(framed(300.0, 98.0), Some(D::North));
+        assert_eq!(framed(300.0, 103.0), None);
+        assert_eq!(framed(497.0, 250.0), None);
+    }
+
+    /// #3020: two download windows opened together each get a place of their own (the stack, or
+    /// where the screen isn't known a cascade step apart); with the stack turned off in Options,
+    /// both open as before, at the same place centred over the main window.
+    #[test]
+    fn download_windows_stack_unless_turned_off() {
+        let main = egui::Rect::from_min_size(egui::pos2(100.0, 100.0), vec2(800.0, 600.0));
+        let open_two = |on: Option<bool>| {
+            let ctx = egui::Context::default();
+            ctx.data_mut(|d| d.insert_temp(egui::Id::unique(MAIN_RECT), (main, 1.0_f32)));
+            if let Some(on) = on {
+                publish_stacking(&ctx, on);
+            }
+            let a = place(
+                &ctx,
+                egui::Id::unique("stack-test-a"),
+                [548.0, 412.0],
+                Some(0.0),
+            );
+            let b = place(
+                &ctx,
+                egui::Id::unique("stack-test-b"),
+                [548.0, 412.0],
+                Some(0.0),
+            );
+            (a.unwrap(), b.unwrap())
+        };
+        let (a, b) = open_two(None);
+        assert_ne!(a, b, "on until said otherwise");
+        let (a, b) = open_two(Some(true));
+        assert_ne!(a, b, "on");
+        let (a, b) = open_two(Some(false));
+        let centred = (main.center() - vec2(548.0 + 6.0, 412.0 + 29.0) / 2.0).round();
+        assert_eq!(
+            (a, b),
+            (centred, centred),
+            "off: over the main window, as before"
+        );
+    }
+
+    /// #2848: a window the user resized follows its least size both ways, what the user added
+    /// kept, and is never made smaller than it.
+    #[test]
+    fn a_resized_window_follows_its_least_size() {
+        // Made 100 px taller by the user; a row of 31 px comes, then goes.
+        let grown = follow_least(
+            [500.0, 622.0],
+            [500.0, 522.0],
+            [500.0, 553.0],
+            [500.0, 553.0],
+            None,
+        );
+        assert_eq!(grown, [500.0, 653.0]);
+        assert_eq!(
+            follow_least(grown, [500.0, 553.0], [500.0, 522.0], [500.0, 522.0], None),
+            [500.0, 622.0]
+        );
+        // At its least: it grows with it, the title bar drawn above the layout counted.
+        assert_eq!(
+            follow_least(
+                [500.0, 552.0],
+                [500.0, 522.0],
+                [500.0, 553.0],
+                least_window([500.0, 553.0], 30.0, None),
+                None
+            ),
+            [500.0, 583.0]
+        );
+        // Smaller than its least (a size from before): never under it.
+        assert_eq!(
+            follow_least(
+                [400.0, 300.0],
+                [500.0, 553.0],
+                [500.0, 522.0],
+                [500.0, 522.0],
+                None
+            ),
+            [500.0, 522.0]
+        );
+    }
+
+    /// #2888: on a screen smaller than a resizable window's least size (1366 x 768 at 150 %),
+    /// the window can still be made as small as the screen, as a fixed window is (#262): its
+    /// least size is the screen's, its least layout scrolls in it, and a row that comes (the
+    /// Sound row) doesn't make it larger than the screen. It had a least size larger than the
+    /// screen, its bottom rows out of reach.
+    #[test]
+    fn a_resizable_window_fits_a_small_screen() {
+        use crate::scrollbar::THICK;
+        // The room scale::room gives on 1366 x 768 at 150 % (the taskbar and the frame off).
+        let room = vec2(1366.0, 728.0) / 1.5 - vec2(16.0, 40.0) / 1.5;
+        // Download video's least layout with its Sound row, under Metro's drawn title bar.
+        let least = [500.0, 545.0];
+        let win = least_window(least, 30.0, Some(room));
+        assert!(
+            win[1] <= room.y,
+            "the least window {win:?} is taller than the screen's room {room:?}"
+        );
+        // Its width keeps the vertical scroll bar's room, as a fixed window's does.
+        assert_eq!(win[0], least[0] + THICK);
+        // Laid out there: the least layout as it is, scrolled up and down only.
+        let laid =
+            crate::scale::laid_out(vec2(least[0], least[1]), vec2(win[0], win[1] - 30.0), 1.5);
+        assert_eq!(laid, vec2(least[0], least[1]));
+        // A row of 31 points comes while it is at that size: it stays inside the screen.
+        let grown = follow_least(win, least, [least[0], least[1] + 31.0], win, Some(room));
+        assert!(
+            grown[1] <= room.y,
+            "{grown:?} is taller than the screen's room {room:?}"
+        );
+        // A screen with room for it: its least as it was, laid out at the size it has.
+        assert_eq!(
+            least_window(least, 30.0, Some(vec2(1904.0, 1000.0))),
+            [500.0, 575.0]
+        );
+        assert_eq!(
+            crate::scale::laid_out(vec2(500.0, 545.0), vec2(700.0, 800.0), 1.0),
+            vec2(700.0, 800.0)
+        );
+    }
+
+    /// #2488: widened by the user, Download File Info's boxes widen by as much and what sits on
+    /// their right moves with them; Category keeps its width.
+    #[test]
+    fn file_info_boxes_widen_with_its_window() {
+        let at = FileInfoLayout::desktop(0.0, 0.0, 0.0, 0.0);
+        let wider = FileInfoLayout::desktop(0.0, 0.0, 0.0, 120.0);
+        for (a, b) in [
+            (at.url, wider.url),
+            (at.save, wider.save),
+            (at.description, wider.description),
+            (at.folder, wider.folder),
+        ] {
+            assert_eq!(b.width(), a.width() + 120.0);
+            assert_eq!(b.left(), a.left());
+        }
+        assert_eq!(wider.browse.left(), at.browse.left() + 120.0);
+        assert_eq!(wider.right, at.right + 120.0);
+        assert_eq!(wider.category, at.category);
+        assert_eq!(wider.client, at.client, "its least size stays IDM's");
+    }
+
     /// Download File Info's labels sit on their boxes' text baselines (the owner saw Category
     /// 3 px above its drop-down's text), and end at one x, a gap before their boxes.
     #[test]
     fn file_info_labels_line_up_with_their_boxes() {
         for (wide, cx, dy) in [(0.0, 0.0, 0.0), (120.0, 60.0, 24.0)] {
-            let lay = FileInfoLayout::desktop(wide, cx, dy);
+            let lay = FileInfoLayout::desktop(wide, cx, dy, 0.0);
             for (label, rc) in [
                 (lay.url_label, lay.url),
                 (lay.category_label, lay.category),
@@ -10229,7 +10988,64 @@ mod tests {
     fn passive_notices_never_activate_on_open() {
         assert!(dialog_activates_on_open(Kind::Plain));
         assert!(dialog_activates_on_open(Kind::Question));
-        assert!(!dialog_activates_on_open(Kind::Notice { on_top: true }));
-        assert!(!dialog_activates_on_open(Kind::Notice { on_top: false }));
+        assert!(!dialog_activates_on_open(Kind::Notice {
+            on_top: true,
+            stacked: true
+        }));
+        assert!(!dialog_activates_on_open(Kind::Notice {
+            on_top: false,
+            stacked: false
+        }));
+    }
+
+    #[test]
+    fn remembered_folder_uses_given_separator_without_doubling_trailing() {
+        assert_eq!(
+            format_remembered_folder(Path::new("/Users/alice/Downloads"), '/'),
+            "/Users/alice/Downloads/"
+        );
+        assert_eq!(format_remembered_folder(Path::new("/"), '/'), "/");
+        assert_eq!(
+            format_remembered_folder(Path::new("Downloads/"), '/'),
+            "Downloads/"
+        );
+        assert_eq!(
+            format_remembered_folder(Path::new("Downloads"), '\\'),
+            "Downloads\\"
+        );
+        assert_eq!(
+            format_remembered_folder(Path::new("C:\\Downloads\\"), '\\'),
+            "C:\\Downloads\\"
+        );
+        let d = tempfile::tempdir().unwrap();
+        let shown = format_remembered_folder(d.path(), std::path::MAIN_SEPARATOR);
+        assert!(shown.ends_with(std::path::MAIN_SEPARATOR));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn cmd_w_triggers_dialog_close_on_macos() {
+        let ctx = egui::Context::default();
+        let modifiers = egui::Modifiers {
+            mac_cmd: true,
+            command: true,
+            ..egui::Modifiers::NONE
+        };
+        let raw = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::W,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            }],
+            ..Default::default()
+        };
+        let mut closed = false;
+        let mut out = ctx.run_ui(raw, |ui| {
+            closed = close_requested(ui);
+        });
+        out.textures_delta.clear();
+        assert!(closed, "Cmd+W should close a dialog on macOS");
     }
 }

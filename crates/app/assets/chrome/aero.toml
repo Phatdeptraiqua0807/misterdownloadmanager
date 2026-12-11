@@ -1,0 +1,73 @@
+# Windows 7: the icon and the title, the buttons one strip 20 points high hung from the bar's top,
+# Close wider. Each face is shaded toward the theme's gloss in two halves, under a one-pixel edge
+# shared with the next button; the glyphs are white, outlined in dark all round. While the window
+# isn't the active one, or a button is greyed, its face is faded into the bar.
+
+[caption]
+align = "start"
+icon = true
+bold = false
+
+[buttons]
+place = "hung"
+shape = "strip"
+width = 27
+close-width = 46
+end = 6
+face-width = 0
+face-height = 20
+glyph-width = 2
+
+[buttons.rest]
+face = "caption.button"
+glyph = "caption.close.text"
+edge = "shade(caption, -0.35)"
+outline = "#00000078"
+[buttons.hover]
+face = "mix(caption.button, gloss, 0.3)"
+[buttons.pressed]
+face = "shade(caption.button, -0.1)"
+[buttons.disabled]
+face = "mix(caption.button, caption, 0.55)"
+glyph = "fade(caption.close.text, 0.7)"
+edge = "shade(caption, -0.35)"
+outline = "#00000078"
+[buttons.inactive.rest]
+face = "mix(caption.button, caption.inactive, 0.55)"
+glyph = "fade(caption.close.text, 0.7)"
+edge = "shade(caption.inactive, -0.35)"
+[buttons.inactive.hover]
+face = "mix(mix(caption.button, gloss, 0.3), caption.inactive, 0.55)"
+[buttons.inactive.pressed]
+face = "mix(shade(caption.button, -0.1), caption.inactive, 0.55)"
+[buttons.close.rest]
+face = "caption.close"
+[buttons.close.hover]
+face = "mix(caption.close, gloss, 0.3)"
+[buttons.close.pressed]
+face = "shade(caption.close, -0.1)"
+[buttons.close.disabled]
+face = "mix(caption.close, caption, 0.55)"
+[buttons.close.inactive.rest]
+face = "mix(caption.close, caption.inactive, 0.55)"
+[buttons.close.inactive.hover]
+face = "mix(mix(caption.close, gloss, 0.3), caption.inactive, 0.55)"
+[buttons.close.inactive.pressed]
+face = "mix(shade(caption.close, -0.1), caption.inactive, 0.55)"
+
+[frame]
+# Outlined, hung buttons: under Windows 11's border their top edge showed as a second line, so
+# they keep the bar's top edge.
+clear-system-border = false
+# Windows 7 Basic's frame where MDM draws it (no composition): a pale band between dark lines.
+# With composition the system's glass frame is kept.
+width = 4
+[frame.rings]
+active = ["shade(caption, -0.45)", "mix(caption, #ffffff, 0.6)", "mix(caption, #ffffff, 0.6)", "shade(caption, -0.3)"]
+inactive = ["shade(caption.inactive, -0.35)", "mix(caption.inactive, #ffffff, 0.65)", "mix(caption.inactive, #ffffff, 0.65)", "shade(caption.inactive, -0.2)"]
+
+# Windows 7's small rounded top corners, its bottom ones square.
+[corners]
+top = 6
+bottom = 0
+fallback = "square"

@@ -1,0 +1,3 @@
+### Fixed
+
+- **Android browser: the lock shows the connection** ([#2460](https://github.com/anefzaoui/misterdownloadmanager/issues/2460)): tapping the lock beside the address opens a sheet, as in other browsers, instead of a line at the bottom: whether the connection is secure, then the site's certificate (who it was issued to and by, the dates it is valid between, its SHA-256 fingerprint), the connection's protocol, and **Certificate chain**, every certificate from the site's to its authority's. A page stopped by its certificate says what is wrong with it (expired, for another site, from an authority the phone doesn't trust...).

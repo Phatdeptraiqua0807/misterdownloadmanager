@@ -143,6 +143,9 @@
   function videoPage(v) {
     const watch = (id) =>
       /^[\w-]+$/.test(id || "") ? `https://www.youtube.com/watch?v=${id}` : null;
+    // A YouTube player embedded in this page, under a layer of the page's own (#1965).
+    const embedded = embeddedYouTube(v);
+    if (embedded) return embedded;
     try {
       const url = new URL(location.href);
       const name = url.hostname.replace(/^(www|m|music)\./, "");
@@ -428,6 +431,26 @@
       if (u && /^https?:$/.test(u.protocol)) found.push({ u, raw, time: Boolean(a.querySelector && a.querySelector("time")) });
     }
     return found;
+  }
+
+  // #1965: a YouTube player embedded in this page (its frame, …/embed/<id>) that the page covers
+  // with a layer of its own: a webinar room keeps its viewers off the player's controls. The
+  // pointer never reaches the frame, whose own copy of the add-on shows the button for a player
+  // it can reach, so this page's copy shows it over the frame (siteVideos, videoAt). The frame's
+  // address names the video: its watch address, as the frame's own copy names it. Null for
+  // anything else, and for an embed that names no one video (a list's: videoseries, a channel's
+  // live_stream).
+  function embeddedYouTube(v) {
+    if (!v || v.localName !== "iframe") return null;
+    try {
+      const u = new URL(v.getAttribute("src") || "", location.href);
+      if (!/^(?:www\.)?youtube(?:-nocookie)?\.com$/.test(u.hostname)) return null;
+      const [, kind, id] = u.pathname.split("/");
+      if (kind !== "embed" || !/^[\w-]{6,32}$/.test(id || "") || id === "videoseries" || id === "live_stream") return null;
+      return `https://www.youtube.com/watch?v=${id}`;
+    } catch {
+      return null;
+    }
   }
 
   // The page's site without its www. or mobile host (old.reddit.com is reddit.com).
@@ -1273,6 +1296,9 @@
   let lastRect = null; // the video's rectangle when the button was last placed over it
   let entered = null; // what download would send, taken as the pointer reached the button: { v, d, t }
   let lastMove = 0;
+  // When a key was last pressed (a key on the video's player counts as the pointer moving over
+  // it, #3015).
+  let lastKey = 0;
   let pointer = { x: -1, y: -1 };
   let menuOpen = false;
   let dragging = null;
@@ -1280,9 +1306,12 @@
   let raf = 0;
   let scan = 0;
   // Kept on screen while the keyboard is on it (not after a mouse click: that leaves focus too),
-  // or on the video's player (its own controls).
+  // or for IDLE_MS after a key on the video's player (its own controls), as after the pointer's
+  // move: a player keeping the keyboard's focus kept it for good (#3015: YouTube's player, given
+  // that focus as F is pressed, its controls faded in full screen and the button stayed whole).
   const keyboardOn = () =>
-    Boolean(shadow.activeElement && shadow.activeElement.matches(":focus-visible")) || playerFocused();
+    Boolean(shadow.activeElement && shadow.activeElement.matches(":focus-visible")) ||
+    (playerFocused() && Date.now() - lastKey < IDLE_MS);
   let focusedPlayer = null;
   const playerFocused = () =>
     Boolean(video && focusedPlayer && document.activeElement === focusedPlayer &&
@@ -1310,6 +1339,9 @@
   /* The outer edge: 3:1 or more against the light page it sits on (white 3.9, #e8e8e8 3.2). */
   --edge: #78818f;
   --sh: 0 1px 2px rgba(17, 19, 24, .18), 0 6px 14px rgba(17, 19, 24, .18);
+  /* The scrollbar's thumb: --tx2 at 55 % and 85 %, worked out (Chrome 109 and 110 have no
+     color-mix(); tools/extension/test.mjs checks they follow --tx2). */
+  --thumb-rest: rgba(95, 102, 118, .55); --thumb-hover: rgba(95, 102, 118, .85);
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", sans-serif;
 }
 /* A dark page (or a dark system, when the page doesn't say: wearScheme): MDM's navy board; the
@@ -1319,6 +1351,7 @@
   --bg: #0c1a33; --bg2: #081226; --bd: #2a3d63; --tx: #f2f5fb; --tx2: #b7c3da; --hov: rgba(87, 204, 90, .18);
   --edge: #6b7fa8;
   --sh: 0 2px 4px rgba(0, 0, 0, .45), 0 8px 16px rgba(0, 0, 0, .45);
+  --thumb-rest: rgba(183, 195, 218, .55); --thumb-hover: rgba(183, 195, 218, .85);
 }
 [dir="rtl"] { --font: "Segoe UI", "Segoe UI Variable Text", system-ui, -apple-system, Roboto, "Noto Sans Arabic", "Noto Sans", sans-serif; }
 /* The tab: a light raised frame at the video's edge; the Download part in green, the arrow and
@@ -1344,7 +1377,7 @@ button {
   all: unset; box-sizing: border-box; display: inline-flex; align-items: center;
   color: inherit; cursor: pointer; font: inherit;
 }
-.go { gap: calc(6px * var(--s)); padding-inline: calc(5px * var(--s)) calc(9px * var(--s)); border-radius: calc(3px * var(--s)); cursor: grab; }
+.go { gap: calc(6px * var(--s)); padding-inline: calc(5px * var(--s)) calc(9px * var(--s)); border-radius: calc(3px * var(--s)); }
 .pill:not(.bare) .go { background: var(--go); color: var(--go-ink); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .14); }
 .pill:not(.bare) .go:hover { background: var(--go-hi); }
 .pill:not(.bare) .go .label { font-weight: 700; }
@@ -1356,13 +1389,18 @@ button {
 /* The keyboard's ring: a dark one, outside the frame. */
 .pill:has(button:focus-visible) { outline: 2px solid var(--tx); outline-offset: 2px; }
 button:focus-visible { outline: none; }
+/* Without :has() (Firefox before 121): the ring on the Download part itself. */
+@supports not selector(:has(a)) {
+  .go:focus-visible { outline: 2px solid var(--tx); outline-offset: 2px; }
+}
 .more:focus-visible, .x:focus-visible, .act:focus-visible { box-shadow: 0 0 0 1px var(--tx) inset; }
-/* Its grip: there all along (the tab keeps its width: the arrow and ✕ never move from under the
-   pointer), seen while the pointer is on it. */
-.grip { display: grid; visibility: hidden; grid-template-columns: repeat(2, calc(2px * var(--s))); gap: calc(2px * var(--s)); align-content: center; padding-inline-start: 1px; }
+/* Its grip (#2635): six dots at its start, on the frame, always there, and the one part that
+   moves it; the logo and the words only download. */
+.grip { display: grid; flex: 0 0 calc(15px * var(--s)); place-content: center; grid-template-columns: repeat(2, calc(2px * var(--s)));
+  gap: calc(2px * var(--s)); border-radius: calc(3px * var(--s)); cursor: grab; touch-action: none; }
 .grip i { display: block; width: calc(2px * var(--s)); height: calc(2px * var(--s)); border-radius: 1px; background: currentColor; opacity: .55; }
-.pill:not(.bare):hover .grip, .pill.dragging .grip { visibility: visible; }
-.pill.bare .grip { display: none; }
+.grip:hover, .pill.dragging .grip { background: var(--hov); }
+.grip:hover i, .pill.dragging .grip i { opacity: .9; }
 .icon { display: flex; align-items: center; justify-content: center; width: calc(18px * var(--s)); height: calc(18px * var(--s)); flex: none; }
 .icon > * { display: none; }
 .icon img { width: calc(18px * var(--s)); height: calc(18px * var(--s)); }
@@ -1375,8 +1413,11 @@ button:focus-visible { outline: none; }
   animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-.chip { font: 700 calc(10.5px * var(--s))/calc(15px * var(--s)) var(--font); color: var(--go-ink); background: rgba(255, 255, 255, .55); border-radius: 3px; padding: 0 calc(4px * var(--s)); }
-.chip.skel { width: calc(30px * var(--s)); height: calc(15px * var(--s)); padding: 0; background-size: 200% 100%;
+/* Its room kept from the skeleton on, as wide as the widest quality ("1080p"; "4K" sits in the
+   middle of it): the quality arriving leaves the button's width, and its grip, where they were. */
+.chip { font: 700 calc(10.5px * var(--s))/calc(15px * var(--s)) var(--font); color: var(--go-ink); background: rgba(255, 255, 255, .55); border-radius: 3px; padding: 0 calc(4px * var(--s));
+  min-width: calc(5ch + 9px * var(--s)); text-align: center; }
+.chip.skel { width: calc(5ch + 9px * var(--s)); height: calc(15px * var(--s)); padding: 0; background-size: 200% 100%;
   background-image: linear-gradient(90deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, .8), rgba(255, 255, 255, .3));
   animation: shimmer 1.4s linear infinite; }
 .chip:empty:not(.skel), .sub:empty, .label:empty, .acts:empty { display: none; }
@@ -1404,7 +1445,7 @@ button:focus-visible { outline: none; }
 .pill.compact:not(.bare) .go { padding-inline: calc(4px * var(--s)); }
 .pill.dragging { cursor: grabbing; transition: none; transform: translateY(-1px);
   box-shadow: 0 4px 8px rgba(0, 0, 0, .25), 0 16px 32px rgba(0, 0, 0, .3); }
-.pill.dragging .go { cursor: grabbing; }
+.pill.dragging .grip, .pill.dragging button { cursor: grabbing; }
 /* The hover tip: exactly what one click gets, and how to move it. */
 .tip { position: absolute; top: 36px; left: 0; max-width: 320px; width: max-content; padding: 6px 9px; border-radius: 6px;
   pointer-events: none; background: var(--bg); color: var(--tx); border: 1px solid var(--edge); box-shadow: var(--sh);
@@ -1441,11 +1482,11 @@ button:focus-visible { outline: none; }
 .note.warn { color: var(--warn); }
 .note a { display: inline-block; margin-top: 3px; color: var(--accent); text-decoration: underline; }
 /* Its scrollbar in the menu's own ink (the browser's grey one read as a foreign part on the navy
-   board): thin, no track, a muted thumb that firms up while the pointer is on the list. Chrome 116
+   board): thin, no track, a muted thumb that firms up while the pointer is on the list. Chrome 109
    to 120 (the oldest this add-on takes) have no scrollbar-color: the same from its own parts. */
 .rows { max-height: min(300px, 45vh); overflow: auto; overscroll-behavior: contain;
-  --thumb: color-mix(in srgb, var(--tx2) 55%, transparent); scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
-.rows:hover { --thumb: color-mix(in srgb, var(--tx2) 85%, transparent); }
+  --thumb: var(--thumb-rest); scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
+.rows:hover { --thumb: var(--thumb-hover); }
 @supports not (scrollbar-color: auto) {
   .rows::-webkit-scrollbar { width: 8px; background: transparent; }
   .rows::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background: var(--thumb) padding-box; }
@@ -1504,8 +1545,8 @@ button:focus-visible { outline: none; }
   shadow.innerHTML += `
 <div class="guide"></div>
 <div class="pill" part="pill" data-state="ready">
+  <span class="grip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
   <button class="go" type="button">
-    <span class="grip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
     <span class="icon">
       <img class="logo" alt="" draggable="false">
       <span class="spin"></span>
@@ -1547,6 +1588,7 @@ button:focus-visible { outline: none; }
 </div>`;
   const $ = (sel) => shadow.querySelector(sel);
   const pill = $(".pill");
+  const grip = $(".grip");
   const go = $(".go");
   const label = $(".label");
   const sub = $(".sub");
@@ -1812,6 +1854,7 @@ button:focus-visible { outline: none; }
       title: (og || document.title || "").trim(),
       url: c.d.url,
       at: c.d.at,
+      ...(c.d.embed ? { embed: true } : {}),
       ...(domSubs.length ? { subs: domSubs } : {}),
     };
     const l = { state: "pending", at: Date.now(), href: location.href, asked };
@@ -1847,7 +1890,8 @@ button:focus-visible { outline: none; }
       let s = found;
       // #1092: the page found nothing (a feed, a post yt-dlp can't read, a site it doesn't
       // know): what the tab played for this video, when something fits it.
-      if (!sound && playedWanted(s) && alive()) {
+      // Not for an embedded YouTube player (#1965): what its page played is the page's own.
+      if (!sound && !c.d.embed && playedWanted(s) && alive()) {
         // Nothing played yet: the stream its page wrote for it, within the same minute (the
         // look-up ends then, whatever it found).
         const p =
@@ -1935,6 +1979,8 @@ button:focus-visible { outline: none; }
     lookTimer = setTimeout(() => {
       lookingFor = null;
       if (video === v && v.isConnected && pill.classList.contains("shown")) startLook(describeNow(v));
+      // Its skeleton goes when there was nothing to look up after all.
+      if (video === v) render();
     }, LOOK_DELAY_MS);
   }
 
@@ -2020,7 +2066,11 @@ button:focus-visible { outline: none; }
     }
     label.textContent = text;
     sub.textContent = small;
-    const quality = state === "ready" || state === "looking" ? chipFor(look, t) : null;
+    // Its skeleton from the moment its look-up is set to start (LOOK_DELAY_MS on): the button
+    // has its width as it appears, rather than growing under a pointer on its way to the grip.
+    const quality = state === "ready" || state === "looking"
+      ? chipFor(look, t) || (!look && video && lookingFor === video ? { skeleton: true } : null)
+      : null;
     chip.className = `chip${quality && quality.skeleton ? " skel" : ""}${quality && quality.hd ? " hd" : ""}`;
     chip.textContent = quality && quality.text ? quality.text : "";
     acts.replaceChildren(
@@ -2304,8 +2354,12 @@ button:focus-visible { outline: none; }
       const r = v && v.getBoundingClientRect();
       const apart = !r || r.bottom <= p.top || r.top >= p.bottom || r.right <= p.left || r.left >= p.right;
       if (player && apart) return [player];
+      return [];
     }
-    return [];
+    // A YouTube player embedded in this page (#1965, embeddedYouTube): taken only where the page
+    // covers it (videoAt).
+    const frames = document.querySelectorAll?.("iframe[src*='youtube.com/embed/'], iframe[src*='youtube-nocookie.com/embed/']") || [];
+    return [...frames].filter((f) => embeddedYouTube(f));
   }
 
   // The topmost eligible video under (x, y): players lay their controls over the video, so the
@@ -2315,6 +2369,9 @@ button:focus-visible { outline: none; }
     for (const v of [...videos, ...audios, ...shadowVideos(), ...siteVideos(), ...soundPlayers()]) {
       const r = v.getBoundingClientRect();
       if (x < r.left || x > r.right || y < r.top || y > r.bottom || !eligible(v)) continue;
+      // An embedded YouTube player the pointer reaches is its frame's own copy's to show (#1965):
+      // two buttons otherwise, as the pointer enters it.
+      if (v.localName === "iframe" && embeddedYouTube(v) && document.elementFromPoint(x, y) === v) continue;
       if (!best || r.width * r.height < best.r.width * best.r.height) best = { v, r };
     }
     return best && best.v;
@@ -2445,10 +2502,12 @@ button:focus-visible { outline: none; }
     // The pointer on it (or its menu open): it stays where it is, whatever the video does
     // meanwhile. A preview that grows while the pointer is over it and shrinks back when the
     // pointer goes (#560) would otherwise take the button from under the pointer. Grown or
-    // shrunk itself meanwhile (its grip shown, its words changed), it keeps its end at the
-    // video's edge it was put against.
+    // shrunk itself meanwhile (its words changed), it keeps its end at the video's edge it was
+    // put against; its start instead while the pointer is on its grip or its main part (#2635:
+    // a press on the grip just as its quality arrived missed it).
     if (!dragging && pinned && pinned.v === video && (menuOpen || root.matches(":hover"))) {
-      if (w !== pinned.w && pinned.end) {
+      const keepRight = grip.matches(":hover") || go.matches(":hover") ? rtl : pinned.end;
+      if (w !== pinned.w && keepRight) {
         pinned.left -= w - pinned.w;
         root.style.setProperty("transform", `translate(${Math.round(pinned.left)}px, ${Math.round(pinned.top)}px)`, "important");
       }
@@ -2730,8 +2789,9 @@ button:focus-visible { outline: none; }
     root.style.setProperty("display", "block", "important");
     if (appearing) wearScheme(v);
     const c = describeNow(v);
+    const scheduled = lookingFor;
     if (!PRIVATE && !usable(looks.get(c.key))) scheduleLook(v);
-    if (pill.dataset.key !== String(c.key) || !fullWidth) {
+    if (pill.dataset.key !== String(c.key) || !fullWidth || lookingFor !== scheduled) {
       pill.dataset.key = String(c.key);
       render();
     }
@@ -2776,6 +2836,9 @@ button:focus-visible { outline: none; }
     // reader knows (#689): the app would take the file over the post, its title and qualities.
     const file = /^https?:/i.test(m.currentSrc || "") ? m.currentSrc : "";
     const post = Boolean(url) && url !== location.href && SITES.some((s) => s.hosts.test(siteName(host)));
+    // A YouTube player embedded under the page's layer (#1965): its video is another site's, and
+    // nothing the page itself plays or wrote is it.
+    const embed = Boolean(embeddedYouTube(v));
     return {
       drm: Boolean(m.mediaKeys),
       src: post ? "" : file,
@@ -2783,7 +2846,8 @@ button:focus-visible { outline: none; }
       blob: /^blob:/i.test(m.currentSrc || "") ? m.currentSrc : "",
       // Before it plays (no file, no blob:): the stream its page wrote for it is looked for as
       // its look-up starts (pageStream), not here: this runs as the button follows the pointer.
-      page: !file && !/^blob:/i.test(m.currentSrc || ""),
+      page: !embed && !file && !/^blob:/i.test(m.currentSrc || ""),
+      ...(embed ? { embed: true } : {}),
       url,
       // The middle of the video: where the background asks the page's own player what it plays.
       at: { x: r.left + r.width / 2, y: r.top + r.height / 2 },
@@ -2833,8 +2897,13 @@ button:focus-visible { outline: none; }
     if (!over && !wanted && lookingFor) {
       clearTimeout(lookTimer);
       lookingFor = null;
+      render();
     }
-    const fade = fadeState(wanted, over, now - lastMove, now - lastOver, IDLE_MS, LEAVE_MS, FAINT_MS);
+    // A key on the player with the keyboard's focus counts as the pointer moving over the video
+    // (#3015): faint IDLE_MS after the last one, then gone, the pointer resting or away.
+    const keyed = playerFocused();
+    const sinceMove = now - Math.max(over ? lastMove : 0, keyed ? lastKey : 0);
+    const fade = fadeState(wanted, over || keyed, sinceMove, now - lastOver, IDLE_MS, LEAVE_MS, FAINT_MS);
     if (fade === "gone") return hide();
     pill.classList.toggle("faint", fade === "faint");
     position();
@@ -2970,7 +3039,7 @@ button:focus-visible { outline: none; }
       const og = location.href === landedAt ? document.querySelector('meta[property="og:title"]')?.content : "";
       const title = (og || document.title || "").trim();
       const domSubs = domSubtitles(video);
-      const asked = { src: d.src, title, url: d.url, at: d.at, ...(part === null ? {} : { part }), ...(domSubs.length ? { subs: domSubs } : {}) };
+      const asked = { src: d.src, title, url: d.url, at: d.at, ...(d.embed ? { embed: true } : {}), ...(part === null ? {} : { part }), ...(domSubs.length ? { subs: domSubs } : {}) };
       const j = { video, src: mediaOf(video).currentSrc || "", href: location.href, asked, row, toWindow };
       const c = { v: video, d, key: lookKey(d) };
       let l = lookOf(c);
@@ -3494,10 +3563,10 @@ button:focus-visible { outline: none; }
     }
   });
 
-  // The main part: a click downloads, a drag moves it (and is not a click).
-  // Only the user's own clicks and keys (never events a page script makes up).
-  go.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || !video || !e.isTrusted) return;
+  // Its grip moves it (#2635); its main part only downloads (a click, a tap, Enter or Space).
+  // Only the user's own presses, clicks and keys (never events a page script makes up).
+  grip.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !video || dragging || !e.isTrusted) return;
     tipOff();
     // Where in the button it was taken (wherever it is: over the player, outside it, or moved up
     // into the part of the video on screen).
@@ -3511,7 +3580,7 @@ button:focus-visible { outline: none; }
       at: chosen ? place : auto.at || place,
       moved: false,
     };
-    go.setPointerCapture(e.pointerId);
+    grip.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
   // The button under the pointer at `e` (where the pointer is, less where in the button it was
@@ -3524,7 +3593,7 @@ button:focus-visible { outline: none; }
   // At most one move per frame, the pointer's last: a pointer sends more moves than frames, and
   // each one measured the page again (slow on a page as big as YouTube's), so the button fell
   // behind the pointer.
-  go.addEventListener("pointermove", (e) => {
+  grip.addEventListener("pointermove", (e) => {
     if (!dragging || e.pointerId !== dragging.id) return;
     if (!dragging.moved && Math.hypot(e.clientX - dragging.startX, e.clientY - dragging.startY) < DRAG_PX) return;
     if (!dragging.moved) {
@@ -3550,11 +3619,8 @@ button:focus-visible { outline: none; }
     dragging = null;
     pill.classList.remove("dragging");
     guide.classList.remove("on");
-    if (!d.moved) {
-      // A click: the quality one click gets (a status's own buttons do the rest).
-      if (e.type === "pointerup" && !pill.classList.contains("bare")) download();
-      return;
-    }
+    // Taken and let go without moving: nothing (the grip is no button).
+    if (!d.moved) return;
     const { roomX, roomY } = rects();
     place = snap(d.at, roomX, roomY);
     chosen = true;
@@ -3587,11 +3653,13 @@ button:focus-visible { outline: none; }
       teardown();
     }
   }
-  go.addEventListener("pointerup", endDrag);
-  go.addEventListener("pointercancel", endDrag);
-  // Keyboard: Enter / Space (a real button's click without a pointer).
+  grip.addEventListener("pointerup", endDrag);
+  grip.addEventListener("pointercancel", endDrag);
+  grip.addEventListener("lostpointercapture", endDrag);
+  // The quality one click gets (a status's own buttons do the rest): a mouse's click, a tap, or
+  // Enter / Space on the keyboard.
   go.addEventListener("click", (e) => {
-    if (e.detail === 0 && e.isTrusted && !pill.classList.contains("bare")) download();
+    if (e.isTrusted && !pill.classList.contains("bare")) download();
   });
 
   // ---- wiring -----------------------------------------------------------------------------------
@@ -3675,7 +3743,7 @@ button:focus-visible { outline: none; }
     for (const ev of FULLSCREEN_EVENTS) document.removeEventListener(ev, onFullscreenChange);
     removeEventListener("pointerdown", onPointerDown, true);
     removeEventListener("focusin", onFocusIn, true);
-    removeEventListener("keydown", onTab, true);
+    removeEventListener("keydown", onKey, true);
     removeEventListener("loadstart", onLoadStart, true);
     removeEventListener("blur", onBlur);
     root.remove();
@@ -3694,8 +3762,9 @@ button:focus-visible { outline: none; }
     if (menuOpen && !e.composedPath().includes(root)) closeMenu();
   }
   // A video with the keyboard's focus, or a player around one (its controls), gets the button
-  // too, kept while the focus stays there; Tab goes from there to the button. Not the focus a
-  // click gives (#741): a click that plays or pauses the video shows nothing.
+  // too, as the pointer's move over it does (each key there brings it back, #3015); Tab goes from
+  // there to the button. Not the focus a click gives (#741): a click that plays or pauses the
+  // video shows nothing.
   function onFocusIn(e) {
     if (!(e.target instanceof Element) || e.composedPath().includes(root)) return;
     const t = e.target;
@@ -3708,21 +3777,26 @@ button:focus-visible { outline: none; }
     focusedPlayer = t;
     ask().then(() => {
       if (!allowed) return;
-      lastMove = Date.now();
+      lastMove = lastKey = Date.now();
       show(v);
     });
   }
-  // Tab on the focused player moves into the button first; Tab from the button goes back to
-  // the player and on from there (its own controls next), as if the button sat at its start.
+  // A key on the focused player brings the button back once it faded or went (#3015), as the
+  // pointer's move does. Tab there moves into the button first (shown again if it went); Tab
+  // from the button goes back to the player and on from there (its own controls next), as if the
+  // button sat at its start.
   let tabOn = 0;
-  function onTab(e) {
-    if (e.key !== "Tab" || e.shiftKey) return;
+  function onKey(e) {
+    lastKey = Date.now();
+    const tab = e.key === "Tab" && !e.shiftKey;
     // The Tab that just left the button: on from the player, as the browser goes.
-    if (Date.now() - tabOn < 100) {
+    if (tab && Date.now() - tabOn < 100) {
       tabOn = 0;
       return;
     }
-    if (video && playerFocused() && root.style.getPropertyValue("display") === "block") {
+    if (!video || !playerFocused()) return;
+    if (allowed && !pill.classList.contains("shown")) show(video);
+    if (tab && root.style.getPropertyValue("display") === "block") {
       go.focus();
       e.preventDefault();
     }
@@ -3746,7 +3820,7 @@ button:focus-visible { outline: none; }
     if (isDriveFrame) addEventListener("pointermove", onFrameMove, { capture: true, passive: true });
     addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
     addEventListener("focusin", onFocusIn, true);
-    addEventListener("keydown", onTab, true);
+    addEventListener("keydown", onKey, true);
     addEventListener("loadstart", onLoadStart, true);
     addEventListener("blur", onBlur);
     for (const ev of FULLSCREEN_EVENTS) document.addEventListener(ev, onFullscreenChange);

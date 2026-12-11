@@ -1,0 +1,3 @@
+### Fixed
+
+- **Android browser: an "open in the app" page that can't open the app takes you back** ([#2621](https://github.com/anefzaoui/misterdownloadmanager/issues/2621)): a site's own "open in our app" page, reached by a redirect, tried to open the app by itself with no web page to fall back to; the browser rightly opens an app only for a tap, so you were left on that page. As in Chrome, when a page reached by a redirect a moment ago tries to open an app by itself and has nowhere on the web to go, the tab now goes back to the page you were on, once (a page that keeps trying stays). A page that tries the app as soon as you open it stays where it is, and a link to an app that you tap works as before.

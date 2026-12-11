@@ -13,6 +13,7 @@ command takes them all again, light and dark:
     python tools/shots/make.py check           # the list, the pages and the files agree
     python tools/shots/make.py snippet add-url # the Markdown for one picture
     python tools/shots/make.py docs <run>      # docs/images/*.webp from a Docs screenshots run
+    python tools/shots/make.py matrix          # every theme's window chrome, sheets and diffs (matrix.py)
 
 `shoot` runs tools/lab/docs-shots.ps1 twice (light, then dark) with the list's windows: the
 app's own instance with its own data folder and download folder (MDM_DATA_DIR), off the screens
@@ -420,7 +421,8 @@ def check(shots: list[dict]) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("step", nargs="?", default="all", choices=["all", "shoot", "build", "check", "snippet", "docs"])
+    ap.add_argument("step", nargs="?", default="all",
+                    choices=["all", "shoot", "build", "check", "snippet", "docs", "matrix"])
     ap.add_argument("id", nargs="?", help="snippet: the shot's id; docs: a Docs screenshots run's folder")
     ap.add_argument("--png", type=Path, action="append", default=[],
                     help="docs: a single PNG to put in docs/images as <its name>.webp (again for more)")
@@ -433,7 +435,31 @@ def main() -> int:
     ap.add_argument("--at", default="", help='docs-shots -At "x,y": on the screen at x,y (a runner\'s software OpenGL)')
     ap.add_argument("--url-host", default="", help="docs-shots -UrlHost: the lab server's name in the addresses")
     ap.add_argument("--port", type=int, default=0, help="docs-shots -Port: the lab server's port")
+    # matrix (tools/shots/matrix.py): every theme's window chrome in each system and renderer.
+    m = ap.add_argument_group("matrix")
+    m.add_argument("--themes", default="", help="matrix: these themes (commas); every theme when empty")
+    m.add_argument("--modes", default="light,dark", help="matrix: light, dark or both")
+    m.add_argument("--renderer", default="default", help="matrix: MDM_RENDERER values (commas); default: MDM's own choice")
+    m.add_argument("--zoom", default="1,1.25", help="matrix: display scales (commas)")
+    m.add_argument("--states", default="rest", help="matrix: rest, hover:<button>, pressed:<button> (close, maximize, minimize, tray), comma-separated")
+    m.add_argument("--lang", default="en", help="matrix: languages, comma-separated (de: long, ar: right to left)")
+    m.add_argument("--out", default="", help="matrix: the run's folder (default target/shots/matrix)")
+    m.add_argument("--import", dest="import_", action="append", default=[],
+                   help="matrix: another system's pictures, name=folder (<mode>/m-<theme>.png, d-<theme>.png)")
+    m.add_argument("--base", default="", help="matrix: an earlier run's folder to compare with")
+    m.add_argument("--base-bin", type=Path, default=None, help="matrix: a build to shoot and compare with (origin/main's)")
+    m.add_argument("--no-shoot", action="store_true", help="matrix: the sheets again from the raw pictures")
+    m.add_argument("--no-host", action="store_true", help="matrix: only the imported systems")
+    m.add_argument("--compare-renderers", action="store_true",
+                   help="matrix: each --renderer's pictures against the first one's (the same build)")
+    m.add_argument("--mesa", default="", help="matrix: the folder of Mesa's opengl32.dll, for --renderer llvmpipe")
     a = ap.parse_args()
+    if a.step == "matrix":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import matrix
+        a.port = a.port or 8140
+        a.work = a.work or ""
+        return matrix.run(a)
     shots = load()
     if a.step == "check":
         return check(shots)

@@ -1,0 +1,3 @@
+### Fixed
+
+- **Windows: bringing a window forward no longer sends a fake Alt key press** that programs with Alt hotkeys, such as Discord's push-to-talk, picked up. It happened when the browser add-on opened **Download video** or **Options**, and whenever MDM brought one of its windows to the front from the background (a second launch, the tray icon's panel, a question). The window comes forward with the permission the browser or the second launch passes to MDM; where Windows still keeps it behind, its taskbar button flashes instead ([#1645](https://github.com/anefzaoui/misterdownloadmanager/issues/1645)).

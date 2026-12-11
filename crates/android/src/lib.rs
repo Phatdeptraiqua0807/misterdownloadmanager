@@ -25,23 +25,165 @@ fn android_main(app: AndroidApp) {
             .with_max_level(log::LevelFilter::Info)
             .with_tag("mdm"),
     );
+    // The activity hears how the start-up goes (android/…/Startup.kt): a stage, the first frame,
+    // or why it stopped. Set before anything can fail, and independent of the Host, which
+    // MainActivity gives only after this thread has started (a fast start drew its first frames
+    // before it, and the old `ready` call through the Host found none and was lost: the launch
+    // screen stayed, the blue window).
+    install_reporter(&app);
+    mdm_app::android::set_startup_reporter(Box::new(report));
+    if let Some(reporter) = REPORTER.get() {
+        reporter.stage("engine-starting");
+    }
+    // A panic must not leave the activity with a launch screen and no engine: it is caught here
+    // (this frame is Rust's, so nothing unwinds into GameActivity's C++), logged, and reported.
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| start(app)));
+    if let Err(payload) = outcome {
+        let why = panic_text(payload.as_ref());
+        log::error!("the app's start-up panicked: {why}");
+        if let Some(reporter) = REPORTER.get() {
+            reporter.failed("engine-starting", &why);
+        }
+    }
+}
+
+/// The app until the activity ends, as [`android_main`] runs it: every way it can stop is
+/// reported to the activity, so none of them leaves an empty window.
+fn start(app: AndroidApp) {
     let folders = match folders(&app) {
         Ok(f) => f,
         Err(e) => {
             log::error!("the activity's folders: {e}");
+            // The stage names are StartupMachine's (Startup.kt shows them in the phone's
+            // language): the folders are part of starting the engine.
+            report(mdm_app::android::StartupReport::Failed {
+                stage: "engine-starting",
+                why: &e,
+            });
             return;
         }
     };
-    // The list, settings and logs: the app's private files.
-    mdm_ipc::set_data_dir(folders.data.clone());
-    // Downloads: the phone's Download folder, MDM's own folder in it.
-    if let Some(public) = &folders.downloads {
-        mdm_app::android::set_downloads_dir(public.join("MisterDownloadManager"));
-    }
-    // yt-dlp's Python, ffmpeg, QuickJS and 7-Zip from the APK, unpacked on a thread of their own.
-    mdm_tools::android::init(&folders.native_lib, &folders.data, &folders.cache);
+    // The list, settings and logs: the app's private files; downloads: the phone's Download
+    // folder; yt-dlp's Python, ffmpeg, QuickJS and 7-Zip from the APK, unpacked.
+    use_folders(&folders);
+    report(mdm_app::android::StartupReport::Stage("ui-initializing"));
     if let Err(e) = mdm_app::android::run(app) {
         log::error!("the app stopped: {e}");
+        if !mdm_app::android::ending() {
+            report(mdm_app::android::StartupReport::Failed {
+                stage: "ui-initializing",
+                why: &e.to_string(),
+            });
+        }
+    } else if !mdm_app::android::ending() {
+        // The window loop ended without the activity asking it to: the interface would stay as
+        // it was drawn, with nothing behind it.
+        log::warn!("the engine stopped before the window closed");
+        report(mdm_app::android::StartupReport::Failed {
+            stage: "ui-initializing",
+            why: "the engine stopped before the window closed",
+        });
+    }
+}
+
+/// A panic's message, for the activity's error screen and the log.
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+    if let Some(s) = payload.downcast_ref::<&'static str>() {
+        (*s).to_owned()
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "a panic with no message".to_owned()
+    }
+}
+
+/// The activity's start-up reports (android/…/Startup.kt): `MainActivity.startupStage`,
+/// `startupReady` and `startupFailed`. Held as the activity's global reference and the VM, so a
+/// report can be made from any thread (the app's, a panicking one), before or after the Host.
+struct Reporter {
+    vm: JavaVM,
+    activity: jni::refs::Global<JObject<'static>>,
+}
+
+static REPORTER: std::sync::OnceLock<Reporter> = std::sync::OnceLock::new();
+
+/// Gives the start-up reports a way to the activity, once per process.
+fn install_reporter(app: &AndroidApp) {
+    if REPORTER.get().is_some() {
+        return;
+    }
+    // SAFETY: android-activity's JavaVM and its activity, a global reference that outlives this.
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
+    let attached = vm.attach_current_thread(|env| -> jni::errors::Result<_> {
+        let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        env.new_global_ref(&activity)
+    });
+    match attached {
+        Ok(activity) => {
+            let _ = REPORTER.set(Reporter { vm, activity });
+        }
+        Err(e) => log::warn!("the activity can't be told of the start-up: {e}"),
+    }
+}
+
+impl Reporter {
+    /// One call into the activity. A failure is logged, never raised: a report must not break
+    /// the start-up it reports on.
+    fn call<F>(&self, what: &str, f: F)
+    where
+        F: FnOnce(&mut Env, &JObject<'_>) -> jni::errors::Result<()>,
+    {
+        let done = self.vm.attach_current_thread(|env| f(env, &self.activity));
+        if let Err(e) = done {
+            log::warn!("the activity's {what} report: {e}");
+        }
+    }
+
+    fn stage(&self, stage: &str) {
+        self.call("stage", |env, activity| {
+            let stage = env.new_string(stage)?;
+            env.call_method(
+                activity,
+                jni_str!("startupStage"),
+                jni_sig!("(Ljava/lang/String;)V"),
+                &[JValue::Object(&stage)],
+            )?;
+            Ok(())
+        });
+    }
+
+    fn first_frame(&self) {
+        self.call("first frame", |env, activity| {
+            env.call_method(activity, jni_str!("startupReady"), jni_sig!("()V"), &[])?;
+            Ok(())
+        });
+    }
+
+    fn failed(&self, stage: &str, why: &str) {
+        self.call("failure", |env, activity| {
+            let stage = env.new_string(stage)?;
+            let why = env.new_string(why)?;
+            env.call_method(
+                activity,
+                jni_str!("startupFailed"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;)V"),
+                &[JValue::Object(&stage), JValue::Object(&why)],
+            )?;
+            Ok(())
+        });
+    }
+}
+
+/// mdm_app's start-up reports, made into the activity's calls.
+fn report(report: mdm_app::android::StartupReport<'_>) {
+    use mdm_app::android::StartupReport;
+    let Some(reporter) = REPORTER.get() else {
+        return;
+    };
+    match report {
+        StartupReport::Stage(stage) => reporter.stage(stage),
+        StartupReport::FirstFrame => reporter.first_frame(),
+        StartupReport::Failed { stage, why } => reporter.failed(stage, why),
     }
 }
 
@@ -69,20 +211,148 @@ fn folders(app: &AndroidApp) -> Result<Folders, String> {
     vm.attach_current_thread(|env| -> jni::errors::Result<Result<Folders, String>> {
         // SAFETY: the activity's global reference, valid while the activity lives; not deleted.
         let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
-        let native_lib = native_library_dir(env, &activity)?;
-        let cache = cache_dir(env, &activity)?;
-        let downloads = public_downloads(env).ok();
-        if let Err(e) = rustls_platform_verifier::android::init_with_env(env, activity) {
-            return Ok(Err(format!("certificate checks: {e}")));
-        }
-        Ok(Ok(Folders {
-            data,
-            cache,
-            native_lib,
-            downloads,
-        }))
+        context_folders(env, activity, data)
     })
     .map_err(|e| e.to_string())?
+}
+
+/// A context's folders (the activity's, or the application's for a start without a screen,
+/// [`Java_com_misterdownloadmanager_android_Headless_nativeStart`]), `data` the app's own, and
+/// HTTPS given Android's own certificate checks (and the user's CAs).
+fn context_folders<'local>(
+    env: &mut Env<'local>,
+    context: JObject<'local>,
+    data: PathBuf,
+) -> jni::errors::Result<Result<Folders, String>> {
+    let native_lib = native_library_dir(env, &context)?;
+    let cache = cache_dir(env, &context)?;
+    let downloads = public_downloads(env).ok();
+    if let Err(e) = rustls_platform_verifier::android::init_with_env(env, context) {
+        return Ok(Err(format!("certificate checks: {e}")));
+    }
+    Ok(Ok(Folders {
+        data,
+        cache,
+        native_lib,
+        downloads,
+    }))
+}
+
+/// Where the app keeps its files once its folders are known: the list, settings and logs in its
+/// private files, downloads in the phone's Download folder (MDM's own folder in it), and the
+/// helpers the APK carries unpacked on a thread of their own.
+fn use_folders(folders: &Folders) {
+    mdm_ipc::set_data_dir(folders.data.clone());
+    if let Some(public) = &folders.downloads {
+        mdm_app::android::set_downloads_dir(public.join("MisterDownloadManager"));
+    }
+    mdm_tools::android::init(&folders.native_lib, &folders.data, &folders.cache);
+}
+
+/// `context.getFilesDir().getAbsolutePath()`: android-activity's `internal_data_path`.
+fn files_dir(env: &mut Env, context: &JObject) -> jni::errors::Result<PathBuf> {
+    let dir = env
+        .call_method(
+            context,
+            jni_str!("getFilesDir"),
+            jni_sig!("()Ljava/io/File;"),
+            &[],
+        )?
+        .l()?;
+    let path = env
+        .call_method(
+            &dir,
+            jni_str!("getAbsolutePath"),
+            jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
+        .l()?;
+    let path = env.cast_local::<JString>(path)?;
+    Ok(PathBuf::from(path.try_to_string(env)?))
+}
+
+/// `Headless.nativeStart(context, platform, at, start)`: the Scheduler's alarm went off with no
+/// app running in this process (#2515, android/…/Alarms.kt): the app starts without a screen,
+/// for the queue that starts at `start` (its alarm set for `at`; seconds since 1970, UTC), in
+/// MDM's foreground download service, on a thread of its own
+/// ([`mdm_app::android::run_headless`]). 1 once it is on its way, 0 when it couldn't start.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_misterdownloadmanager_android_Headless_nativeStart<'local>(
+    mut env: jni::EnvUnowned<'local>,
+    _this: JObject<'local>,
+    context: JObject<'local>,
+    platform: JObject<'local>,
+    at: jni::sys::jlong,
+    start: jni::sys::jlong,
+) -> jni::sys::jint {
+    android_logger::init_once(
+        android_logger::Config::default()
+            .with_max_level(log::LevelFilter::Info)
+            .with_tag("mdm"),
+    );
+    env.with_env(|env| -> jni::errors::Result<jni::sys::jint> {
+        let host = JavaHost {
+            vm: env.get_java_vm()?,
+            platform: env.new_global_ref(&platform)?,
+        };
+        mdm_app::android::set_host(std::sync::Arc::new(host));
+        let data = files_dir(env, &context)?.join("mdm");
+        let folders = match context_folders(env, context, data)? {
+            Ok(f) => f,
+            Err(e) => {
+                log::error!("the app's folders, for the Scheduler's alarm: {e}");
+                return Ok(0);
+            }
+        };
+        use_folders(&folders);
+        let spawned = std::thread::Builder::new()
+            .name("headless".into())
+            .spawn(move || {
+                let outcome =
+                    std::panic::catch_unwind(|| mdm_app::android::run_headless(at, start));
+                match outcome {
+                    Ok(Ok(())) => {}
+                    Ok(Err(e)) => log::error!("the app didn't start for the queue: {e}"),
+                    Err(p) => log::error!(
+                        "the app's start for the queue panicked: {}",
+                        panic_text(p.as_ref())
+                    ),
+                }
+            });
+        Ok(jni::sys::jint::from(spawned.is_ok()))
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `Headless.nativeAlarm(at, start)`: the Scheduler's alarm went off while the app runs in this
+/// process (its screen open or in the background): it is ticked through the start
+/// ([`mdm_app::android::alarm`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_misterdownloadmanager_android_Headless_nativeAlarm(
+    _env: *mut jni::sys::JNIEnv,
+    _this: jni::sys::jobject,
+    at: jni::sys::jlong,
+    start: jni::sys::jlong,
+) {
+    mdm_app::android::alarm(at, start);
+}
+
+/// `MainActivity.nativeStartQueue(name)`: a queue's due notice tapped
+/// ([`mdm_app::android::start_queue_asked`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_misterdownloadmanager_android_MainActivity_nativeStartQueue<
+    'local,
+>(
+    mut env: jni::EnvUnowned<'local>,
+    _this: JObject<'local>,
+    name: JString<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let name = name.try_to_string(env)?;
+        mdm_app::android::start_queue_asked(&name);
+        Ok(())
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 
 /// `context.getApplicationInfo().nativeLibraryDir`.
@@ -266,12 +536,24 @@ impl mdm_app::android::Host for JavaHost {
         self.call("keychain", [Some(op), Some(service), Some(account), secret])
     }
 
-    fn wake_at(&self, at: Option<i64>) -> Result<(), String> {
-        let at = at.map(|t| t.to_string());
-        let kind = self.call("wakeAt", [at.as_deref(), None, None, None])?;
+    fn wake_at(&self, alarm: Option<&mdm_app::android::Alarm>) -> Result<(), String> {
+        // `at,start` (seconds since 1970, UTC), the queue, and its notices' words (JSON).
+        let times = alarm.map(|a| format!("{},{}", a.at, a.start));
+        let kind = self.call(
+            "wakeAt",
+            [
+                times.as_deref(),
+                alarm.map(|a| a.queue.as_str()),
+                alarm.map(|a| a.words.as_str()),
+                None,
+            ],
+        )?;
         // Settings → Alarms & reminders doesn't allow MDM's exact alarms (#2476).
         if kind.as_deref() == Some("inexact") {
-            log::info!("the start time's alarm is inexact: Alarms & reminders is off for MDM");
+            log::info!(
+                "the start time's alarm is inexact (Alarms & reminders is off for MDM): \
+                 with MDM closed it offers a notice"
+            );
         }
         Ok(())
     }

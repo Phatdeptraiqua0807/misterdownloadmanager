@@ -4099,7 +4099,8 @@ mod tests {
     /// Green by law (#2466): MDM's green fills only what starts or restarts a download, at
     /// most one a screen. Each `Style::Go` in the app's code is one of those (Start download,
     /// Download now, a look-up's Try again, Redownload, a queue page's Start now, a grabber's
-    /// Start, a download's or a torrent's Resume, a batch's Add, the video sheet's Download);
+    /// Start, a download's or a torrent's Resume, a batch's Add, the video sheet's Download, the
+    /// Home page's Add link);
     /// a new one means checking the rule, then this list.
     #[test]
     fn green_only_starts_downloads() {
@@ -4111,6 +4112,8 @@ mod tests {
             ("grabberphone.rs", 1),
             // The button's own match arm, and the parts page's Start download.
             ("phonekit.rs", 2),
+            // The Home page's Add link, drawn once nothing is left to download.
+            ("phone.rs", 1),
             ("phonesystem.rs", 1),
             ("phonetorrent.rs", 1),
             ("progress.rs", 1),

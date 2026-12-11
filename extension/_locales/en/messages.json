@@ -159,6 +159,14 @@
     "message": "Add it from the Chrome Web Store",
     "description": "link after popup_by_hand in the toolbar button's popup: opens the extension's page in the Chrome Web Store, whose copy the browser keeps up to date; keep the name Chrome Web Store as it is"
   },
+  "popup_access": {
+    "message": "This browser doesn't let Mister Download Manager read web sites yet, so their downloads stay with the browser.",
+    "description": "one line at the top of the toolbar button's popup when the extension isn't allowed to read all web sites (older Firefox asks for it after the install; or the user limited the extension's site access); followed by the button popup_access_allow; keep the name Mister Download Manager as it is"
+  },
+  "popup_access_allow": {
+    "message": "Allow on all sites",
+    "description": "button after popup_access in the toolbar button's popup: the browser then asks the user to let the extension read every web site (its access to their pages, cookies and downloads)"
+  },
   "popup_store_firefox": {
     "message": "Add it from addons.mozilla.org",
     "description": "link after popup_by_hand_firefox in the toolbar button's popup: opens the add-on's page on addons.mozilla.org (Firefox's add-ons store), whose copy Firefox keeps and updates; keep addons.mozilla.org as it is"

@@ -4,7 +4,8 @@ Fluent UI System Icons 1.1.345, Microsoft Corporation, MIT (LICENSE, beside this
 https://github.com/microsoft/fluentui-system-icons, commit 9eb184e96268d3293462f9d9d19225b4c7b07774.
 Each file is one of its "regular" icons at 16 or 24 pixels, renamed to the need MDM uses it for
 (crates/app/src/themeicons.rs lists them) and recoloured from #212121 to #ffffff, so the theme can
-tint it with its text colour. st-checking (a download being checked or joined) is its "Arrow Sync
+tint it with its text colour; the 16-pixel ui-minimize also moved half a pixel down, so its 1-pixel
+dash covers a row of pixels instead of two at half strength (soft beside Maximize and Close). st-checking (a download being checked or joined) is its "Arrow Sync
 Circle".
 
 MDM's own, drawn for MDM at Fluent's regular weight (GPL-3.0-or-later, as MDM): tb-add-torrent,

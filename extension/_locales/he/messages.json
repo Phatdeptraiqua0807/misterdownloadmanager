@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "הוסף אותו מחנות האינטרנט של Chrome"
   },
+  "popup_access": {
+    "message": "הדפדפן הזה עדיין לא מאפשר ל-Mister Download Manager לקרוא אתרי אינטרנט, ולכן ההורדות שלהם נשארות בדפדפן."
+  },
+  "popup_access_allow": {
+    "message": "לאפשר בכל האתרים"
+  },
   "popup_store_firefox": {
     "message": "הוסף אותו מ־addons.mozilla.org"
   },

@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Afegeix-la des de la Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Aquest navegador encara no deixa que Mister Download Manager llegeixi els llocs web, així que les seves baixades es queden al navegador."
+  },
+  "popup_access_allow": {
+    "message": "Permet-ho a tots els llocs"
+  },
   "popup_store_firefox": {
     "message": "Afegeix-la des d'addons.mozilla.org"
   },

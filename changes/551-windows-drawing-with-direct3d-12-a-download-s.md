@@ -1,0 +1,3 @@
+### Fixed
+
+- Windows, drawing with Direct3D 12: a download's progress window no longer flashes a stretched picture of itself when **Show details >>** or **<< Hide details** changes its size. The window took its new size with a frame drawn at the old one, and Windows stretched that frame to fit until the next one came, which, with the mouse still, could take a second. The window is now drawn at its new size in the same frame, and Windows no longer stretches a frame that doesn't fit ([#471](https://github.com/anefzaoui/misterdownloadmanager/issues/471); thanks to [@aniyow07](https://github.com/aniyow07) for finding the cause and the fix).

@@ -1,0 +1,186 @@
+# Windows 7's toolchain, weekly (docs/windows-7.md): the Windows 7 build takes a pinned Rust nightly
+# (tools/win7/toolchain.txt, read by tools/win7/cargo.ps1), moved on on purpose, as a nightly has
+# broken Rust's win7 targets before. Once a week this tries the newest nightly:
+#
+# 1. newest: Rust's newest nightly (tools/win7/nightly.py: the nightly channel's manifest, with
+#    rust-src and a Windows compiler), against the pin; nothing more when it isn't newer;
+# 2. build: with that nightly, x64 and x86, what CI's windows-7 job does on main: the build, the
+#    check that Windows 7 has every function the programs import (tools/win7/imports.py), the
+#    check's own tests, and the tests;
+# 3. propose (both passed): the pin moved to that nightly on a `win7-toolchain/<nightly>` branch,
+#    and a pull request for it. This repository doesn't let Actions open pull requests (Settings ->
+#    Actions -> General); while it doesn't, the branch's compare link goes to one tracking issue
+#    (label `win7-toolchain`) instead, and a maintainer opens the pull request, which runs CI.
+#    A pull request the workflow opens itself starts no CI (GitHub's rule for its own token): the
+#    workflow then starts CI on the branch by hand (workflow_dispatch), whose checks show on it.
+#    Nothing here pushes to main: main changes only through a reviewed, verified pull request,
+#    checked on the Windows 7 test machines before it is merged.
+# A failed build opens nothing; the run's failure is the news, and the pin stays.
+name: Windows 7 toolchain
+
+on:
+  schedule:
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: win7-toolchain
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  newest:
+    name: newest nightly
+    # The owner's repository only (a fork's copy would open issues in the fork for nothing).
+    if: github.repository == 'anefzaoui/misterdownloadmanager'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      toolchain: ${{ steps.newest.outputs.toolchain }}
+      current: ${{ steps.newest.outputs.current }}
+      newer: ${{ steps.newest.outputs.newer }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: The helper's own tests
+        run: python3 -I tools/win7/test_nightly.py
+      - id: newest
+        name: The newest nightly, against the pin
+        run: python3 -I tools/win7/nightly.py --github-output
+
+  build:
+    name: windows-7-${{ matrix.arch }} on the newest nightly
+    needs: newest
+    if: needs.newest.outputs.newer == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+    runs-on: windows-latest
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    env:
+      TOOLCHAIN: ${{ needs.newest.outputs.toolchain }}
+      TARGET: ${{ matrix.arch == 'x86' && 'i686-win7-windows-msvc' || 'x86_64-win7-windows-msvc' }}
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_RELEASE_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Toolchain (the newest nightly and its rust-src, as the pin for this run)
+        shell: pwsh
+        run: |
+          if ($env:TOOLCHAIN -notmatch '^nightly-\d{4}-\d{2}-\d{2}$') { throw "not a nightly: $env:TOOLCHAIN" }
+          [IO.File]::WriteAllText("tools/win7/toolchain.txt", "$env:TOOLCHAIN`n")
+          rustup toolchain install $env:TOOLCHAIN --profile minimal --component rust-src
+          if ($LASTEXITCODE) { throw "rustup failed" }
+
+      # CI's crates (read only: this run never saves a cache).
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cargo/registry
+          key: ${{ runner.os }}-win7-cargo-registry-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-win7-cargo-registry-
+
+      - name: NASM
+        uses: ./.github/actions/nasm
+
+      - name: Build
+        shell: pwsh
+        run: ./tools/win7/cargo.ps1 -Arch ${{ matrix.arch }} build --release --no-default-features -p mdm-app -p mdm-nmhost -p mdm-cli -p mdm-mcp
+
+      - name: Windows 7 has every function the programs import
+        shell: pwsh
+        run: |
+          $programs = "misterdownloadmanager", "misterdownloadmanager-nmhost", "misterdownloadmanager-cli", "misterdownloadmanager-mcp" |
+            ForEach-Object { "target/$env:TARGET/release/$_.exe" }
+          python tools/win7/imports.py check @programs
+          if ($LASTEXITCODE) { throw "a program imports a function Windows 7 doesn't have" }
+
+      - name: The import check's own tests
+        run: python tools/win7/test_imports.py
+
+      - name: Tests
+        shell: pwsh
+        run: ./tools/win7/cargo.ps1 -Arch ${{ matrix.arch }} test --workspace --no-default-features --features mdm-crash/native-symbols
+
+  propose:
+    name: propose the new pin
+    needs: [newest, build]
+    if: github.ref == 'refs/heads/main' && needs.newest.outputs.newer == 'true' && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the bump's branch (never main: the push names its own branch)
+      pull-requests: write # open its pull request, where Actions may
+      issues: write # the tracking issue, where Actions may not
+      actions: write # start CI on the branch for a pull request the workflow opened
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Push the new pin, open its pull request (or tell the tracking issue)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TOOLCHAIN: ${{ needs.newest.outputs.toolchain }}
+          CURRENT: ${{ needs.newest.outputs.current }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          echo "$TOOLCHAIN" | grep -Eq '^nightly-[0-9]{4}-[0-9]{2}-[0-9]{2}$' || { echo "not a nightly: $TOOLCHAIN"; exit 1; }
+          branch="win7-toolchain/$TOOLCHAIN"
+          title="Windows 7: Rust $TOOLCHAIN for the Windows 7 build"
+          # An open pull request for this very nightly (an earlier run by hand): nothing new to say.
+          if [ -n "$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')" ]; then
+            echo "$branch already has an open pull request"
+            exit 0
+          fi
+          printf '%s\n' "$TOOLCHAIN" > tools/win7/toolchain.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add tools/win7/toolchain.txt
+          git commit -m "$title" -m "The weekly Windows 7 toolchain run built x64 and x86 with $TOOLCHAIN (was $CURRENT), passed the import check and the tests: $RUN_URL"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/$branch"
+          body="$RUNNER_TEMP/body.md"
+          {
+            echo "The Windows 7 build's pinned nightly, \`tools/win7/toolchain.txt\`: $CURRENT → **$TOOLCHAIN**."
+            echo
+            echo "The weekly run built x64 and x86 with it, as CI's windows-7 job does on main: the build, the check that Windows 7 has every function the programs import, the check's own tests, and the tests. Run: $RUN_URL"
+            echo
+            echo "Before merging: the Windows 7 test machines (64-bit and 32-bit), as docs/windows-7.md and the verify skill say."
+          } > "$body"
+          if gh pr create --repo "$REPO" --base main --head "$branch" --title "$title" --body-file "$body"; then
+            # Opened with the workflow's own token, so no CI started: start it on the branch.
+            gh workflow run ci.yml --repo "$REPO" --ref "$branch"
+            exit 0
+          fi
+          echo "Actions can't open the pull request here: telling the tracking issue instead"
+          {
+            echo
+            echo "Open its pull request after checking it: https://github.com/$REPO/compare/main...$branch?expand=1 (branch \`$branch\`)."
+          } >> "$body"
+          gh label create win7-toolchain --repo "$REPO" --color c5def5 --force \
+            --description "The weekly Windows 7 toolchain run (tools/win7/toolchain.txt)"
+          issue=$(gh issue list --repo "$REPO" --state open --label win7-toolchain \
+            --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --repo "$REPO" --body-file "$body"
+          else
+            gh issue create --repo "$REPO" --label win7-toolchain \
+              --title "Windows 7 toolchain: a newer nightly passed" --body-file "$body"
+          fi

@@ -26,3 +26,7 @@ tempfile.workspace = true
 
 [lints]
 workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+# Embeds MDM's icon and version info in the program (build.rs).
+mdm-version = { workspace = true, features = ["winres"] }

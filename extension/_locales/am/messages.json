@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "ከChrome Web Store ያክሉት"
   },
+  "popup_access": {
+    "message": "ይህ አሳሽ Mister Download Manager ድረ-ገጾችን እንዲያነብ ገና አልፈቀደም፣ ስለዚህ የእነሱ ውርዶች ከአሳሹ ጋር ይቆያሉ።"
+  },
+  "popup_access_allow": {
+    "message": "በሁሉም ድረ-ገጾች ላይ ፍቀድ"
+  },
   "popup_store_firefox": {
     "message": "ከaddons.mozilla.org ያክሉት"
   },

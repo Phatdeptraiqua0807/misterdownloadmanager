@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Додати з Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Цей браузер ще не дозволяє Mister Download Manager читати вебсайти, тому їхні завантаження залишаються в браузері."
+  },
+  "popup_access_allow": {
+    "message": "Дозволити на всіх сайтах"
+  },
   "popup_store_firefox": {
     "message": "Додати з addons.mozilla.org"
   },

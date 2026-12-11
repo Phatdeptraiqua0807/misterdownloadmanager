@@ -1,0 +1,3 @@
+### Fixed
+
+- No freeze when a torrent is deleted while MDM's own data folder is slow to answer (an antivirus checking it, a busy or sleeping disk, a profile on the network): the copy of the `.torrent` file MDM keeps for it and the record of its file's new name (**Rename** in Add torrent) were deleted by the window, which waited for the disk. They now go beside the window, one change after the other, and a torrent added again meanwhile has its own written after them, so a Delete never takes away the files of the same torrent added back; the torrent waits for them before it starts (found with [#1170](https://github.com/anefzaoui/misterdownloadmanager/issues/1170)).

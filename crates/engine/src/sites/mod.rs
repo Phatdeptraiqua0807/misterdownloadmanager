@@ -9,6 +9,7 @@ mod gofile;
 mod lulustream;
 mod mediafire;
 mod rapidgator;
+mod samefile;
 pub(crate) mod wetransfer;
 
 use url::Url;
@@ -154,6 +155,23 @@ pub(crate) fn origin(url: &Url, pages: &[Url]) -> Option<Url> {
     mediafire::origin(url)
         .or_else(|| rapidgator::origin(url, pages))
         .or_else(|| lulustream::origin(url, pages))
+}
+
+/// The link on `page` (answered at `at`) to the same file as `old`, a download's expired address
+/// that no site's own rules know (#2739, `samefile`): `old` under a new key, else a link naming
+/// the same file. Only a candidate: its answer must be the same file before it is used.
+pub(crate) fn same_file_link(page: &str, at: &Url, old: &Url) -> Option<Url> {
+    samefile::same_file_link(page, at, old)
+}
+
+/// [`same_file_link`] among the links `accept` takes only (`samefile::same_file_link_where`).
+pub(crate) fn same_file_link_where(
+    page: &str,
+    at: &Url,
+    old: &Url,
+    accept: impl Fn(&Url) -> bool,
+) -> Option<Url> {
+    samefile::same_file_link_where(page, at, old, accept)
 }
 
 /// `url` is a site's address for a file that expires (a signed link: Rapidgator's file hosts'):

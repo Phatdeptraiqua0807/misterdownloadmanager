@@ -320,6 +320,14 @@ To quit, choose **Tasks → Exit**, press **Cmd+Q** on macOS, or choose **Exit**
 
 The download list and settings are in `%APPDATA%\misterdownloadmanager` (`downloads.json`); on Linux in `~/.local/share/misterdownloadmanager`, on a Mac in `~/Library/Application Support/misterdownloadmanager`. A portable copy keeps them in its `data` folder instead. Downloaded files go to your **Downloads** folder, sorted into a folder per category; you can change that in **Options → Save to**.
 
+The installed desktop app prepares missing category folders on its first start and when you add
+a category, without waiting for a download. It follows the folders configured in **Options → Save
+to**, including custom categories, and skips deleted categories. Existing files are kept. If a
+folder cannot be created, MDM reports the error once (a drive that isn't connected, say) and not again at every start; other
+categories are still prepared, and a download makes its folder when it saves there. Updating from
+an earlier version creates nothing: only a first start does. Portable copies, headless runs and Android keep creating folders when their
+downloads need them.
+
 ## Next steps
 
 - [Download your first file →](guide-first-download.md)

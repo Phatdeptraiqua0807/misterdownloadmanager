@@ -1,0 +1,3 @@
+### Added
+
+- **Fewer Download complete windows:** downloads added together (a playlist, **Add batch download**, a list from the clipboard, the links you add from **Link grabber**, the browser's page links among them) no longer open **Download complete** one by one. Once all of them are done, one **Downloads complete** window sums them up: **12 downloads finished · 1 failed**, their size together and their folder, the failed ones named with why, **Open folder** and **Show in list**, which selects them in the list. A download added alone keeps its own window, and so does a group of which only one finished ([#766](https://github.com/anefzaoui/misterdownloadmanager/issues/766)).

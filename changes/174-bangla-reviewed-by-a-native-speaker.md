@@ -1,0 +1,3 @@
+### Changed
+
+- **Bangla, reviewed by a native speaker** for the main window, the download list, the progress window, the dialogs, the tray and the language picker: one word for each thing (Stop, Close and Turn off no longer share a word; nor do Remove and Move), Status and Invalid in the words Bangladesh uses, its spelling as written there, and the menus' keyboard letters on English letters in brackets, as in Hindi and Japanese: the Bangla letters they were on can't be pressed as shortcuts ([#927](https://github.com/anefzaoui/misterdownloadmanager/pull/927); thanks to [@geniusmonir](https://github.com/geniusmonir)).

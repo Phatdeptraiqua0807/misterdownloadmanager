@@ -293,17 +293,30 @@ impl Batch {
                 }
             }
             DialogOut::Text(text) => {
-                let text = text.trim().to_owned();
-                match edit {
-                    Edit::From => self.from = text,
-                    Edit::To => self.to = text,
-                    Edit::Size => self.size = text,
-                    Edit::Folder => self.folder = text,
-                    Edit::Kind => {}
-                }
+                self.phone_typed(edit, &text);
                 self.phone.dialog = None;
             }
             _ => self.phone.dialog = None,
+        }
+    }
+
+    /// What a text dialog over the page gave, into its field (its own step, so a test can take
+    /// the phone's path).
+    pub(super) fn phone_typed(&mut self, edit: Edit, text: &str) {
+        let text = text.trim().to_owned();
+        match edit {
+            // #2977: a number typed with its zeros sets Wildcard size, as the desktop's.
+            Edit::From => {
+                self.keep_zeros(&text);
+                self.from = text;
+            }
+            Edit::To => {
+                self.keep_zeros(&text);
+                self.to = text;
+            }
+            Edit::Size => self.size = text,
+            Edit::Folder => self.folder = text,
+            Edit::Kind => {}
         }
     }
 }

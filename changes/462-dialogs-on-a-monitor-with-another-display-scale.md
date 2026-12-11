@@ -1,0 +1,3 @@
+### Fixed
+
+- **Dialogs on a monitor with another display scale:** with the laptop's screen at 125 % and a second monitor at 100 %, **Options**, **Scheduler** and the other windows opened from the main window on the 100 % monitor showed nowhere: the window was there (its button in the taskbar) but out of sight, as its place was read at the laptop's scale. Windows now open centred on the main window, on its monitor, at that monitor's scale, whatever the scales of the others; and a window that would open on no screen at all is brought onto the main window's ([#1311](https://github.com/anefzaoui/misterdownloadmanager/issues/1311)).

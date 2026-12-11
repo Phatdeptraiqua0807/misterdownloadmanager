@@ -1,0 +1,49 @@
+# GNOME's header bar (libadwaita): no icon, the title centred in bold, 24-point round buttons
+# 6 apart, tinted at rest; a stronger tint under the pointer and pressed (Close's too).
+
+[caption]
+align = "centre"
+icon = false
+bold = true
+
+[buttons]
+place = "centred"
+shape = "circle"
+width = 30
+close-width = 30
+end = 4
+face-width = 24
+face-height = 24
+glyph-width = 1
+
+[buttons.rest]
+face = "caption.button"
+glyph = "caption.text"
+[buttons.hover]
+face = "caption.hot"
+[buttons.pressed]
+face = "caption.pressed"
+[buttons.disabled]
+face = "none"
+glyph = "caption.text.inactive"
+[buttons.inactive.rest]
+glyph = "caption.text.inactive"
+[buttons.inactive.hover]
+glyph = "caption.text.inactive"
+[buttons.inactive.pressed]
+glyph = "caption.text.inactive"
+[buttons.close.hover]
+face = "caption.close"
+glyph = "caption.close.text"
+[buttons.close.pressed]
+face = "fade(caption.close, 0.9)"
+glyph = "fade(caption.close.text, 0.7)"
+
+[frame]
+clear-system-border = false
+
+# GNOME's windows: every corner rounded.
+[corners]
+top = 8
+bottom = 8
+fallback = "square"

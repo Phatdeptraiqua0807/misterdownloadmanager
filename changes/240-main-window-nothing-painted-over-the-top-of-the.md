@@ -1,0 +1,3 @@
+### Fixed
+
+- **Main window: nothing painted over the top of the title bar** ([#2624](https://github.com/anefzaoui/misterdownloadmanager/issues/2624)): since the title bar reaches the window's top edge, Windows could paint the top of the window's sizing frame over it, a light strip 6 to 9 pixels high in Windows' own frame colour, left there until the window was next drawn. It showed where MDM draws with OpenGL (a graphics card without Direct3D 12, or software OpenGL): the top of the bar looked cut off, most of all in Metro, whose Minimize, Maximize and Close hang from the bar's top, so the red Close looked half its height. Windows now paints only the frame around the window, never the title bar.

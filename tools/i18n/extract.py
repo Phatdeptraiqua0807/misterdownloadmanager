@@ -24,7 +24,8 @@ hold, and any note written in the code as a `// i18n: …` comment on the line a
 at the end of its line (part of speech, what it refers to). The translation tool sends the
 notes with the text.
 `--check` fails when en.tsv is out of date (CI), or when the helper detection stops finding the
-labels of its self-test.
+labels of its self-test. After writing en.tsv, Weblate's PO files (i18n/po/, tools/i18n/po.py)
+are written again, so a new text reaches Weblate as an untranslated string.
 """
 
 import json
@@ -33,6 +34,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+import po  # noqa: E402
 from wrap import split_args  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -53,7 +55,7 @@ SINKS = {
     # Several windows of a kind open at once (dialogs.rs, #1741): the title as window and question.
     "window_nth": (2, ""), "question_nth": (2, ""),
     # A window the user resizes (Link grabber, #714): its title as a window's.
-    "sizable_window": (2, ""),
+    "sizable_window": (2, ""), "sizable_window_nth": (2, ""),
     "tn": (1, "@plural"), "mark": (0, ""), "branch": (0, ""),
     "Item": (0, "menu"), "I": (0, "menu"), "Radio": (0, "menu"), "Sub": (0, "menu"),
     "off": (0, "menu"), "by": (0, "menu"), "link": (4, ""),
@@ -96,7 +98,7 @@ ROLES = {
     "radio_light": "option (radio button)", "radio_light_until": "option (radio button)",
     "window": "window title", "question": "window title", "notice": "window title", "row": "item in the Categories tree",
     "window_nth": "window title", "question_nth": "window title",
-    "sizable_window": "window title",
+    "sizable_window": "window title", "sizable_window_nth": "window title",
     "branch": "item in the Categories tree", "Item": "menu command", "I": "menu command",
     "Radio": "menu choice", "Sub": "submenu", "off": "menu command", "by": "menu choice",
     "tn": "count", "link": "link (opens a web page)", "header": "page title",
@@ -359,13 +361,16 @@ def all_sinks(sources):
 
 def collect():
     out = Rows()
-    files = [f for f in sorted(SRC.glob("*.rs")) if f.name != "i18n.rs"]
-    sources = {f.name: f.read_text(encoding="utf-8") for f in files}
+    # Every source file, those in folders too (android/, tray/: their texts were never in the
+    # catalogs, #2516), named by their path under src/ ("app.rs", "android/notices.rs").
+    files = {f.relative_to(SRC).as_posix(): f for f in sorted(SRC.rglob("*.rs"))
+             if f.name != "i18n.rs"}
+    sources = {fname: f.read_text(encoding="utf-8") for fname, f in files.items()}
     sinks_of = all_sinks(sources)
-    for f in files:
-        s = sources[f.name]
+    for fname in files:
+        s = sources[fname]
         lines = s.split("\n")
-        sinks = sinks_of[f.name]
+        sinks = sinks_of[fname]
         sink_call = call_pattern(sinks)
 
         def line_of(pos):
@@ -390,31 +395,31 @@ def collect():
             if ctx == "@plural":
                 other = literal(s, spans[2]) if len(spans) > 2 else None
                 if other:
-                    out.add((text, other), "count", f.name, notes, out.plurals)
+                    out.add((text, other), "count", fname, notes, out.plurals)
                 continue
             if ctx is None:
                 ctx = literal(s, spans[0])
                 if ctx is None:
                     continue
             role = CONTEXT_ROLES.get(ctx) or sink_role
-            out.add((ctx, text), role, f.name, notes)
+            out.add((ctx, text), role, fname, notes)
         for rx, ctx, role in OTHER:
             for m in rx.finditer(s):
                 text = unesc_rust(m.group(1))
                 if any(ch.isalpha() for ch in text) and not in_comment(s, m.start()):
-                    out.add((ctx, text), role, f.name, code_note(lines, line_of(m.start())))
+                    out.add((ctx, text), role, fname, code_note(lines, line_of(m.start())))
         for rx, ctx, role in CONST_ARRAYS:
             for m in rx.finditer(s):
                 base = m.start(1)
                 for lm in re.finditer(LIT, m.group(1)):
                     taken.add(line_of(base + lm.start()))
-                    out.add((ctx, unesc_rust(lm.group(1))), role, f.name,
+                    out.add((ctx, unesc_rust(lm.group(1))), role, fname,
                             code_note(lines, line_of(base + lm.start())))
         for m in PAIRS.finditer(s):
             for pm in PAIR.finditer(m.group(1)):
-                out.add(("key", unesc_rust(pm.group(1))), "key name or combination", f.name,
+                out.add(("key", unesc_rust(pm.group(1))), "key name or combination", fname,
                         ["translate key names as the keyboard shows them (e.g. Strg for Ctrl)"])
-                out.add(("", unesc_rust(pm.group(2))), "what a keyboard shortcut does", f.name)
+                out.add(("", unesc_rust(pm.group(2))), "what a keyboard shortcut does", fname)
         for k, line in enumerate(lines):
             nm = NOTED.match(line)
             if not nm or k in taken:
@@ -422,7 +427,7 @@ def collect():
             notes = code_note(lines, k)
             text = unesc_rust(nm.group(1))
             if notes and any(ch.isalpha() for ch in text):
-                out.add(("", text), "text", f.name, notes)
+                out.add(("", text), "text", fname, notes)
     for u in UNITS:
         out.add(("unit", u), "unit after a number", "model.rs")
     for m in json.loads(EXTENSION.read_text(encoding="utf-8")).values():
@@ -562,6 +567,9 @@ def main():
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(text, encoding="utf-8", newline="")
     print(f"{len(rows)} texts, {len(plurals)} plural(s) -> {OUT}")
+    # Weblate's copy (i18n/po/): the template and every language's file follow en.tsv's rows
+    # (a new language's first file needs babel: po.py export writes it, and CI asks for it).
+    po.export(new_files=False)
     return 0
 
 

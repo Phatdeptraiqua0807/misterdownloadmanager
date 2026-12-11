@@ -277,17 +277,120 @@ pub fn fmt(template: &str, args: &[(&str, &str)]) -> String {
 }
 
 /// Data that reads left to right in every language (a path, an address, a size, a date, a
-/// speed): a left-to-right isolate, inside a translated sentence or alone.
+/// speed): a left-to-right isolate, inside a translated sentence or alone. A value written in
+/// the interface's right-to-left words, with no left-to-right letter (a size or a speed with its
+/// unit in Arabic, "38.52 غيغابايت"; a date with an Arabic month), is a first-strong isolate
+/// instead ([`isolate`]): it reads right to left, its number at its start, where a left-to-right
+/// one would put the number on the unit's wrong side (#2734).
 pub fn ltr(value: &str) -> String {
-    craft_i18n::ltr(value)
+    let (mut rtl_letter, mut ltr_letter) = (false, false);
+    for c in value.chars() {
+        match strong(c) {
+            Some(true) => rtl_letter = true,
+            Some(false) => ltr_letter = true,
+            None => {}
+        }
+    }
+    if rtl_letter && !ltr_letter {
+        craft_i18n::isolate(value)
+    } else {
+        craft_i18n::ltr(value)
+    }
 }
 
 /// Data with a direction of its own (a file name, a description) shown alone where interface
 /// text goes: a first-strong isolate, so an Arabic name reads right to left in an English window
-/// and a Latin one left to right in an Arabic window (interface text is laid out in the
-/// interface's direction).
+/// and a Latin one left to right in an Arabic window (interface text with a right-to-left letter
+/// is laid out in the interface's direction, [`reads_rtl`]).
 pub fn isolate(value: &str) -> String {
     craft_i18n::isolate(value)
+}
+
+/// Whether text `s` is laid out right to left where interface text goes (MDM's own drawing,
+/// [`crate::winui`]): in a right-to-left interface, unless every letter it has outside its
+/// isolates is a left-to-right one (#2731). That is text MDM doesn't translate, shown alone: a
+/// site's English error, an address, a Latin name, an English text with no translation yet. It
+/// reads in its own direction, as it does inside a translated sentence (where [`fmt`] isolates
+/// it), so its brackets and full stop stay at its end. Text with a right-to-left letter is
+/// translated text, right to left even when a Latin word starts it; text with no letter (a
+/// number, a time) takes the interface's direction.
+pub fn reads_rtl(s: &str) -> bool {
+    reads_rtl_in(s, rtl())
+}
+
+fn reads_rtl_in(s: &str, rtl: bool) -> bool {
+    if !rtl {
+        return false;
+    }
+    let (mut depth, mut ltr_letter) = (0usize, false);
+    for c in s.chars() {
+        match c {
+            '\u{2066}'..='\u{2068}' => depth += 1,
+            '\u{2069}' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => match strong(c) {
+                Some(true) => return true,
+                Some(false) => ltr_letter = true,
+                None => {}
+            },
+            _ => {}
+        }
+    }
+    !ltr_letter
+}
+
+/// The lines a paragraph `lines` was broken into for drawing one by one, each laid out as it is
+/// in its paragraph: a value isolated in it ([`ltr`], [`isolate`], [`fmt`]) that a break cuts is
+/// closed at the line's end and opened again at the next line's start, in the direction it took
+/// (a first-strong one's, from its first letter in the whole value); and in a right-to-left
+/// interface, a line whose own letters would give it another direction than its paragraph's
+/// ([`reads_rtl`]: a line of an English address in an Arabic sentence) starts with the
+/// paragraph's mark (RLM or LRM, drawn as nothing).
+pub fn lines_of_paragraph(lines: Vec<String>) -> Vec<String> {
+    lines_of_paragraph_in(lines, rtl())
+}
+
+fn lines_of_paragraph_in(lines: Vec<String>, rtl: bool) -> Vec<String> {
+    const LRI: char = '\u{2066}';
+    const RLI: char = '\u{2067}';
+    const FSI: char = '\u{2068}';
+    const PDI: char = '\u{2069}';
+    let whole: Vec<char> = lines.iter().flat_map(|l| l.chars()).collect();
+    let paragraph_rtl = reads_rtl_in(&whole.iter().collect::<String>(), rtl);
+    // The isolates open at each point, as the initiator that opens them again.
+    let mut open: Vec<char> = Vec::new();
+    let mut at = 0usize;
+    let mut out = Vec::with_capacity(lines.len());
+    for line in lines {
+        let mut s: String = open.iter().collect();
+        for c in line.chars() {
+            at += 1;
+            match c {
+                LRI | RLI => open.push(c),
+                FSI => open.push(match first_strong(&whole[at..]) {
+                    Some(true) => RLI,
+                    _ => LRI,
+                }),
+                PDI => {
+                    open.pop();
+                }
+                _ => {}
+            }
+        }
+        s.push_str(&line);
+        s.extend(std::iter::repeat_n(PDI, open.len()));
+        if rtl && reads_rtl_in(&s, rtl) != paragraph_rtl {
+            s.insert(
+                0,
+                if paragraph_rtl {
+                    '\u{200F}'
+                } else {
+                    '\u{200E}'
+                },
+            );
+        }
+        out.push(s);
+    }
+    out
 }
 
 /// Text MDM hands to the system to draw (#919): a window's title (the taskbar, its preview and
@@ -664,6 +767,97 @@ mod tests {
             fmt("Delete \"{name}\"?", &[("name", "ملف.zip")]),
             format!("Delete \"{FSI}ملف.zip{PDI}\"?")
         );
+    }
+
+    /// #2734: a size in Arabic has its unit in Arabic ("38.52 غيغابايت"). Given as data that reads
+    /// left to right, its number went to the unit's left, the wrong side ("Free:" line of
+    /// Download File Info); it reads right to left, the number at the unit's right.
+    #[test]
+    fn a_size_in_right_to_left_words_keeps_its_number_at_its_start() {
+        let ar = i18n().from_code("ar").unwrap();
+        let catalog = i18n_with(ar);
+        let size = catalog.measure(ar, 38.52, 2, "{n} GB");
+        assert!(size.chars().any(|c| strong(c) == Some(true)), "{size}");
+        let line = fmt(catalog.t(ar, "Free: {size}"), &[("size", &ltr(&size))]);
+        // As the screen shows it, from its left: the unit, the number, then the label (read from
+        // the right: the label, the number, the unit).
+        let seen = shown(&line, Some(true));
+        let number = seen.find("38.52").expect("the number");
+        let label = seen.find(':').expect("the label's colon");
+        let unit = seen.find(|c| strong(c) == Some(true)).expect("a letter");
+        assert!(
+            unit < number && number < label,
+            "{seen:?}: the unit at the number's left, the label at its right"
+        );
+        // Data that has a left-to-right letter still reads left to right whole: a path whose
+        // folders are Arabic, an address, a size with a Latin unit (Urdu's "GB").
+        let path = r"C:\تنزيلات\فيديو\a.mp4";
+        assert_eq!(ltr(path), format!("{LRI}{path}{PDI}"));
+        assert_eq!(ltr("38.52 GB"), format!("{LRI}38.52 GB{PDI}"));
+        assert_eq!(ltr("12:30"), format!("{LRI}12:30{PDI}"));
+    }
+
+    /// #2731: text MDM doesn't translate, drawn alone where interface text goes (a site's English
+    /// error, an address, a Latin name), reads in its own direction in a right-to-left
+    /// interface: its brackets and its full stop stay at its end. Interface text with a
+    /// right-to-left word keeps the interface's direction, even when it starts with a Latin one.
+    #[test]
+    fn text_that_is_not_translated_reads_in_its_own_direction() {
+        let error = "HTTP Error 404: Not Found (caused by <HTTPError 404: Not Found>)";
+        assert!(!reads_rtl_in(error, true));
+        assert_eq!(shown(error, Some(reads_rtl_in(error, true))), error);
+        assert!(!reads_rtl_in("https://example.com/a?b=1.", true));
+        // An English sentence with an Arabic value (a missing translation): left to right.
+        let fallback = format!("Free: {FSI}38.52 غيغابايت{PDI}");
+        assert!(!reads_rtl_in(&fallback, true));
+        // Translated text: right to left, whatever comes first.
+        assert!(reads_rtl_in("yt-dlp لم يتمكن من قراءة الصفحة.", true));
+        assert!(reads_rtl_in("المساحة المتوفرة: 38.52 GB", true));
+        // Nothing with a direction of its own (a number, a time) keeps the interface's.
+        assert!(reads_rtl_in("38.52", true));
+        assert!(reads_rtl_in("", true));
+        // A left-to-right interface is left to right throughout, as before.
+        assert!(!reads_rtl_in("حذف", false));
+        assert!(!reads_rtl_in(error, false));
+    }
+
+    /// #2731: a paragraph's lines, drawn one by one, read as the paragraph does: a value cut by
+    /// a break is isolated again on the next line in the direction it took, and a line of Latin
+    /// letters in an Arabic sentence stays right to left (its full stop at its left).
+    #[test]
+    fn a_paragraph_s_lines_keep_its_direction_and_its_values() {
+        const RLI: char = '\u{2067}';
+        let lines = |l: &[&str]| l.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        // A first-strong value that starts with Latin letters stays left to right on its second
+        // line, though that line's own first letter is Arabic.
+        let out = lines_of_paragraph_in(
+            lines(&[
+                &format!("حذف {FSI}report"),
+                &format!("ملف.zip{PDI} نهائيا؟"),
+            ]),
+            true,
+        );
+        assert_eq!(out[0], format!("حذف {FSI}report{PDI}"));
+        assert_eq!(out[1], format!("{LRI}ملف.zip{PDI} نهائيا؟"));
+        // An Arabic value starting a line: right to left.
+        let out = lines_of_paragraph_in(
+            lines(&[&format!("Delete {FSI}ملف"), &format!("report.zip{PDI}?")]),
+            true,
+        );
+        assert_eq!(out[1], format!("\u{200E}{RLI}report.zip{PDI}?"));
+        // A line with only Latin letters in an Arabic paragraph: the paragraph's mark first.
+        let out = lines_of_paragraph_in(lines(&["تعذر الوصول إلى", "example.com."]), true);
+        assert_eq!(out[1], "\u{200F}example.com.");
+        assert!(reads_rtl_in(&out[1], true));
+        // An English paragraph in an Arabic window, and any paragraph in an English one: as they
+        // were.
+        let english = lines(&[
+            "HTTP Error 404: Not Found (caused by",
+            "<HTTPError 404: Not Found>)",
+        ]);
+        assert_eq!(lines_of_paragraph_in(english.clone(), true), english);
+        let arabic = lines(&["تعذر الوصول إلى", "example.com."]);
+        assert_eq!(lines_of_paragraph_in(arabic.clone(), false), arabic);
     }
 
     /// The order a shell shows `text` in, without the invisible marks: the Unicode Bidi

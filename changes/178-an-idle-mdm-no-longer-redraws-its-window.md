@@ -1,0 +1,3 @@
+### Changed
+
+- An idle MDM no longer redraws its window twice a second to watch the clipboard for copied links (**Options → General → Offer to download links copied to the clipboard**, on by default): the clipboard is looked at from a thread of its own, on Windows only when it changed, and the window is woken only when a new text was copied. A graphics card hardly noticed those frames, but Windows' software renderer (WARP, which draws where a card can't) spent most of a processor core on them: idle, MDM drawing with WARP now uses about a sixth of what it did ([#847](https://github.com/anefzaoui/misterdownloadmanager/issues/847)).

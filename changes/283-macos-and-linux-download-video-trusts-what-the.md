@@ -1,0 +1,3 @@
+### Fixed
+
+- **macOS and Linux: Download video trusts what the computer trusts** ([#2330](https://github.com/anefzaoui/misterdownloadmanager/issues/2330); thanks to [@SimZhou](https://github.com/SimZhou)). A site whose certificate comes from an authority the system trusts (a company's own, or one an antivirus or a proxy that reads secure connections adds) still failed with `CERTIFICATE_VERIFY_FAILED` after MDM asked yt-dlp again with the system's certificates: on macOS yt-dlp never reads the Keychain, and on Linux its own copy of OpenSSL can look in a folder the system doesn't use. MDM now writes the certificates the system trusts to a file in its data folder (`system-certificates.pem`, written again each hour while it is needed) and gives yt-dlp that file.

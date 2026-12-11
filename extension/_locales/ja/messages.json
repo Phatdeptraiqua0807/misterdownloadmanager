@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Chrome Web Store から追加"
   },
+  "popup_access": {
+    "message": "このブラウザーはまだ Mister Download Manager に Web サイトの読み取りを許可していないため、それらのダウンロードはブラウザーに残ります。"
+  },
+  "popup_access_allow": {
+    "message": "すべてのサイトで許可"
+  },
   "popup_store_firefox": {
     "message": "addons.mozilla.org から追加"
   },

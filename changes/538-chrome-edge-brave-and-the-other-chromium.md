@@ -1,0 +1,3 @@
+### Fixed
+
+- Chrome, Edge, Brave and the other Chromium browsers: a video (or another file the browser would play or show itself: an MP4, MKV, PDF, MP3…) that MDM takes from the browser is saved under the name its server gives it, not its address's (`main.mkv`, `main (1).mkv`). To take such a file, the extension makes it a download by rewriting its answer's `Content-Disposition`, and the server's name went with it. Now a file the server already sends as a download is left as it is, and for one sent to be played MDM reads the name from the server's answer itself, as it does in Firefox ([#948](https://github.com/anefzaoui/misterdownloadmanager/issues/948)).

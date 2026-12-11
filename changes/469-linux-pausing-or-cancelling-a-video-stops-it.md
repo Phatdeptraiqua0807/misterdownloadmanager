@@ -1,0 +1,3 @@
+### Fixed
+
+- **Linux: pausing or cancelling a video stops it downloading.** yt-dlp's program for Linux (`yt_dlp_linux`) starts a second process that does the downloading, and MDM ended only the first: the video went on downloading in the background while its row said **Paused**. Pausing, cancelling or deleting a video, a gallery (gallery-dl's program is built the same way) or a look-up now ends everything the helper started, ffmpeg too, and so does MDM's exit. On the command line, `video-get`, `playlist-get`, `gallery-get` and the other commands that run yt-dlp or gallery-dl end them when stopped with Ctrl+C. Windows already did this ([#1301](https://github.com/anefzaoui/misterdownloadmanager/issues/1301)).

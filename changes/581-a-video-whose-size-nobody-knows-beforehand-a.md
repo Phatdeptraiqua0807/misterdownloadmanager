@@ -1,0 +1,3 @@
+### Fixed
+
+- A video whose size nobody knows beforehand (a Dropbox video, many sites' streams in pieces) no longer reads 99.9 % with 0 seconds left from its first second while it still downloads, its size growing with what came, when yt-dlp downloads it itself: yt-dlp's first figure for such a stream is an estimate as big as what came so far, and the progress bar held on to it. Such a figure now leaves no percentage, and the bar follows yt-dlp's estimates as they come. A video named after its page's title no longer gets its extension twice when that title is the file's name (Dropbox's: `Episode 31.mp4.mp4`) ([#622](https://github.com/anefzaoui/misterdownloadmanager/issues/622)).

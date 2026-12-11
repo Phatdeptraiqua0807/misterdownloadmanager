@@ -352,11 +352,12 @@ fn prepare(job: &Job, shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
         };
         // The certificates MDM's own connections trust (the system's, Mozilla's where it lacks a
         // root: mdm_engine::tls, #1546).
-        let Ok(http) = mdm_engine::tls::configure(reqwest::Client::builder())
-            .user_agent(concat!("MisterDownloadManager/", env!("CARGO_PKG_VERSION")))
-            .timeout(Duration::from_secs(120))
-            .build()
-        else {
+        let Ok(http) = mdm_engine::tls::configure(mdm_engine::net::with_system_proxy(
+            reqwest::Client::builder(),
+        ))
+        .user_agent(concat!("MisterDownloadManager/", env!("CARGO_PKG_VERSION")))
+        .timeout(Duration::from_secs(120))
+        .build() else {
             return;
         };
         // A pre-release (main's builds between releases) has no release, so no symbols to fetch.
@@ -437,9 +438,30 @@ fn note_gl_failure(made: &Made) -> bool {
             crate::renderer::remember_gl_froze(&module, seconds, llvmpipe)
         }
         Some(GlFailure::Crashed(module)) => crate::renderer::remember_gl_crashed(&module, llvmpipe),
-        None => return false,
+        None => match d3d_froze(made) {
+            // The same for Direct3D 12 on a graphics card (#847): OpenGL draws from the next start.
+            Some((module, seconds)) => crate::renderer::remember_d3d_froze(&module, seconds),
+            None => return false,
+        },
     }
     true
+}
+
+/// A freeze while Direct3D 12 drew on a graphics card (not WARP, `[software]`), its window
+/// thread stuck inside Direct3D 12's driver (renderer.rs `d3d_driver_frame`, #847): the module
+/// and the freeze's seconds.
+fn d3d_froze(made: &Made) -> Option<(String, u64)> {
+    let on_card = made.notes.session.as_ref().is_some_and(|s| {
+        s.renderer.starts_with("Direct3D 12") && !s.renderer.contains("[software]")
+    });
+    if !on_card {
+        return None;
+    }
+    let thread = made.frozen_window_thread()?;
+    let module =
+        crate::renderer::d3d_driver_frame(thread.frames.iter().map(|f| f.module.as_deref()))?;
+    let seconds = made.notes.freeze.as_ref().map_or(0, |f| f.seconds);
+    Some((module, seconds))
 }
 
 /// What a report says about OpenGL's driver ([`note_gl_failure`]).
@@ -1191,7 +1213,7 @@ fn fields(notes: &Notes, kind: Kind, signature: &str, what: &str) -> github::Fie
 
 #[cfg(test)]
 mod tests {
-    use super::{GlFailure, gl_failure};
+    use super::{GlFailure, d3d_froze, gl_failure};
     use mdm_crash::analyze::{Analysis, Frame, Thread};
     use mdm_crash::protocol::{Freeze, Kind, Notes, Session};
     use mdm_crash::report::Made;
@@ -1243,6 +1265,30 @@ mod tests {
 
     const NVIDIA_GL: &str =
         "OpenGL on NVIDIA GeForce RTX 5060 Laptop GPU/PCIe/SSE2 (3.3.0 NVIDIA 621.24)";
+
+    /// #847: a freeze inside Direct3D 12's driver counts when the session drew with Direct3D 12
+    /// on a card (#807's Intel stack), never on WARP, never a crash, never OpenGL's session.
+    #[test]
+    fn a_freeze_inside_a_direct3d_12_driver_is_noted() {
+        let mdm = "misterdownloadmanager.exe";
+        let card = "Direct3D 12 on Intel(R) Iris(R) Xe Graphics (driver 32.0.101.6881)";
+        let stack = [
+            "ntdll.dll",
+            "D3D12Core.dll",
+            "igd12um64xel.dll",
+            "D3D12Core.dll",
+            "D3D12.dll",
+            mdm,
+        ];
+        let froze = report(Kind::Freeze, card, &stack);
+        assert_eq!(d3d_froze(&froze), Some(("D3D12Core.dll".to_owned(), 9)));
+        let warp = "Direct3D 12 on Microsoft Basic Render Driver (driver 10.0.26100.1) [software]";
+        assert_eq!(d3d_froze(&report(Kind::Freeze, warp, &stack)), None);
+        assert_eq!(d3d_froze(&report(Kind::Crash, card, &stack)), None);
+        assert_eq!(d3d_froze(&report(Kind::Freeze, NVIDIA_GL, &stack)), None);
+        let own = report(Kind::Freeze, card, &["ntdll.dll", mdm, "D3D12.dll"]);
+        assert_eq!(d3d_froze(&own), None);
+    }
 
     /// #1659: a crash inside OpenGL's driver counts when the session drew with OpenGL, and only
     /// then; MDM's own crash doesn't, unless a test copy's crash stands for the driver's.

@@ -1,0 +1,3 @@
+### Fixed
+
+- **Downloads use far less processor without a graphics card** ([#2637](https://github.com/anefzaoui/misterdownloadmanager/issues/2637), [#2553](https://github.com/anefzaoui/misterdownloadmanager/issues/2553); thanks to [@laggis](https://github.com/laggis) and [@DrSaeedHub](https://github.com/DrSaeedHub)): where MDM draws on the processor (Windows' WARP or Mesa's llvmpipe: a server, a virtual machine, a PC without its graphics driver), the list redrew four times a second while downloads ran, and each frame costs a good part of a core there: a download kept about two cores busy. There, the list's figures now move once a second, and a download takes about a third of the processor it did. With a graphics card nothing changes.

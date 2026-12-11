@@ -116,7 +116,7 @@ the browser, so the add-on leaves it there.
 
 ## Download File Info
 
-MDM asks the server for the file's name and size, and shows them in **Download File Info**:
+MDM asks the server for the file's name and size, and shows them in **Download File Info**. Drag its edge to make it wider: **URL**, **Save As** and **Description** widen with it, and the next one opens as wide as you left it. Hold the pointer over **Save As** to see the whole path.
 
 - **URL** — the address.
 - **Category** — chosen from the file's type (Compressed, Documents, Music, Programs, Video or General). Each category has its own folder. **+** beside it makes a new category.
@@ -178,7 +178,7 @@ Copied several links at once, a list or a whole forum post? Choose **Tasks → A
 1. Choose **Tasks → Show drop target**. A small box with the MDM icon appears and stays on top of other windows.
 2. Drag a link from your browser onto it. MDM adds it as if you had used **Add URL**.
 
-You can also drop magnet links and `.torrent` files on it. Drag the box to move it, and double-click it to bring the main window back. Right-click it for **Show Mister Download Manager**, **Add new download** and **Hide drop target**.
+You can also drop magnet links, `.torrent` files and Windows Internet Shortcut (`.url`) files on it. Drag the box to move it, and double-click it to bring the main window back. Right-click it for **Show Mister Download Manager**, **Add new download** and **Hide drop target**.
 
 ## Batch download: many numbered files
 
@@ -208,11 +208,11 @@ To add every link in a text file:
 ![Link grabber listing the links of a page in packages, with their names, sizes and whether they are online](images/help/link-grabber.webp)
 *Link grabber: untick what you don't want, then Add to queue.*
 
-The downloads join the **Main download queue**, ready to start (**Start** starts it too). **Tasks → Import → From IDM export file** reads an `.ef2` file, with each download's referrer and cookies, and the file name a list gives it in a `filename:` line.
+The downloads join the **Main download queue**, ready to start (**Start** starts it too). **Tasks → Import → From IDM export file** reads an `.ef2` file, with each download's referrer and cookies, and the file name a list gives it in a `filename:` line. **Tasks → Import → From clipboard** reads links or `.ef2` blocks straight from the clipboard into **Link grabber**, without saving a file first.
 
 **Tasks → Link grabber...** opens the same window empty: paste text with links in it (**Ctrl+V**). See [Link grabber and archives](link-grabber.md) for the packages, the archive password and extracting archives when they are downloaded.
 
-To save your own list, use **Tasks → Export → To text file** (one address per line) or **To IDM export file**.
+To save your own list, use **Tasks → Export → To text file** (one address per line), **To IDM export file**, or **To clipboard** (copies every download address, one per line).
 
 ## When the address is already in the list
 

@@ -63,7 +63,7 @@ impl VideoDialog {
         if let Some(d) = winui::picked(ctx, "video-folder") {
             self.folder = d.display().to_string();
         }
-        let (dir, ytdlp, ffmpeg) = self.tools.get_or_insert_with(tools).clone();
+        let (dir, ytdlp, ffmpeg, _) = self.tools.clone().unwrap_or_default();
         let busy = self.lookup.is_some() || self.install.is_some();
         let page_ok =
             url::Url::parse(self.page.trim()).is_ok_and(|u| matches!(u.scheme(), "http" | "https"));
@@ -348,6 +348,8 @@ impl VideoDialog {
                 Tool::JsRuntime => {
                     crate::i18n::t("Downloading and verifying Node.js (40 to 60 MB)...")
                 }
+                // Windows 7's only, never on a phone.
+                Tool::WindowsUpdate => "",
             };
             // How far it has come: "4.2 MB of 23.1 MB", and a bar, once the size is known.
             let got = self

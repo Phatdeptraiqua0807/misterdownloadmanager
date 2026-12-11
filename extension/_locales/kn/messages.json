@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Chrome Web Store ನಿಂದ ಸೇರಿಸಿ"
   },
+  "popup_access": {
+    "message": "ಈ ಬ್ರೌಸರ್ ಇನ್ನೂ Mister Download Manager ಗೆ ವೆಬ್‌ಸೈಟ್‌ಗಳನ್ನು ಓದಲು ಬಿಡುವುದಿಲ್ಲ, ಆದ್ದರಿಂದ ಅವುಗಳ ಡೌನ್‌ಲೋಡ್‌ಗಳು ಬ್ರೌಸರ್‌ನಲ್ಲೇ ಉಳಿಯುತ್ತವೆ."
+  },
+  "popup_access_allow": {
+    "message": "ಎಲ್ಲಾ ಸೈಟ್‌ಗಳಲ್ಲಿ ಅನುಮತಿಸಿ"
+  },
   "popup_store_firefox": {
     "message": "addons.mozilla.org ನಿಂದ ಸೇರಿಸಿ"
   },

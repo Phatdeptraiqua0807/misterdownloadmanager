@@ -89,8 +89,11 @@ pub fn install_fonts(defs: &mut egui::FontDefinitions, font_dir: Option<&std::pa
 // - Text helpers take an English pen x: the *start* of the text. In RTL the text box is placed
 //   with its start at the mirrored edge — right-aligned there; a right-aligned text
 //   (`text_right`) ends left-aligned; a centred one stays centred. Text itself is never
-//   mirrored, and is laid out in the interface's direction (`direction`), so a mixed line reads in
-//   order; data goes in as isolates (`i18n::ltr`, `i18n::isolate`).
+//   mirrored, and is laid out in the interface's direction (`direction_of`), so a mixed line reads
+//   in order; data goes in as isolates (`i18n::ltr`, `i18n::isolate`). Text with only
+//   left-to-right letters (a site's English error, an address shown alone) is laid out left to
+//   right, still placed at the start (#2731); a wrapped paragraph's lines keep its direction
+//   and its isolates (`i18n::lines_of_paragraph`).
 // - Points given to widgets (a check box's glyph) are English points.
 // - The pixel painters (`fill`, `px`, `solid`) paint where they are told; `fill_l` takes English
 //   pixels.
@@ -217,20 +220,20 @@ pub fn r(origin: Pos2, x: f32, y: f32, w: f32, h: f32) -> Rect {
     rect(Rect::from_min_size(origin + vec2(x, y), vec2(w, h)))
 }
 
-/// The paragraph direction of interface text: the interface's.
-pub fn direction() -> egui::epaint::text::TextDirection {
+/// The paragraph direction `s` is laid out in ([`crate::i18n::reads_rtl`]).
+pub fn direction_of(s: &str) -> egui::epaint::text::TextDirection {
     use egui::epaint::text::TextDirection;
-    if crate::i18n::rtl() {
+    if crate::i18n::reads_rtl(s) {
         TextDirection::RightToLeft
     } else {
         TextDirection::LeftToRight
     }
 }
 
-/// `s` laid out on one line in the interface's direction.
+/// `s` laid out on one line in its direction ([`direction_of`]).
 pub fn galley(p: &Painter, font: FontId, s: &str, color: Color32) -> std::sync::Arc<egui::Galley> {
     let mut job = egui::text::LayoutJob::simple(s.to_owned(), font, color, f32::INFINITY);
-    job.direction = direction();
+    job.direction = direction_of(s);
     p.layout_job(job)
 }
 
@@ -969,14 +972,45 @@ pub fn scroll_text(
     line_h: f32,
     keys: bool,
 ) {
+    scroll_lines(ui, id, area, s, line_h, keys, |p, x, baseline, right| {
+        data_paragraph(p, x, baseline, s, color, right, line_h)
+    });
+}
+
+/// [`scroll_text`] for words in the interface's language (an error that names what went wrong):
+/// drawn as [`paragraph`] draws them, so they read right to left in a right-to-left language.
+/// Without keys: the box is not the window's only one.
+pub fn scroll_paragraph(
+    ui: &mut Ui,
+    id: egui::Id,
+    area: Rect,
+    s: &str,
+    color: Color32,
+    line_h: f32,
+) {
+    scroll_lines(ui, id, area, s, line_h, false, |p, x, baseline, right| {
+        paragraph(p, x, baseline, s, color, right, line_h)
+    });
+}
+
+/// What [`scroll_text`] and [`scroll_paragraph`] share: `lay` draws `s`'s lines from `x` to
+/// `right` with the first baseline at `baseline` and says how many there were.
+fn scroll_lines(
+    ui: &mut Ui,
+    id: egui::Id,
+    area: Rect,
+    s: &str,
+    line_h: f32,
+    keys: bool,
+    lay: impl Fn(&Painter, f32, f32, f32) -> usize,
+) {
     use crate::scrollbar;
     const PAD: f32 = 6.0;
     let p = ui.painter().clone();
     let visible = ((area.height() - 6.0) / line_h).floor().max(1.0);
     // Laid out first where nothing shows: the bar takes room only when the text needs it.
     let measure = p.with_clip_rect(Rect::NOTHING);
-    let lines =
-        |right: f32| data_paragraph(&measure, area.left() + PAD, 0.0, s, color, right, line_h);
+    let lines = |right: f32| lay(&measure, area.left() + PAD, 0.0, right);
     let mut total = lines(area.right() - PAD) as f32;
     let bar = total > visible;
     let text_right = if bar {
@@ -1021,14 +1055,11 @@ pub fn scroll_text(
         ui.ctx().request_repaint();
     }
     let clip = p.with_clip_rect(rect(area.shrink(2.0)));
-    data_paragraph(
+    lay(
         &clip,
         area.left() + PAD,
         area.top() + 16.0 - top * line_h,
-        s,
-        color,
         text_right,
-        line_h,
     );
     if bar {
         let track = rect(Rect::from_min_max(
@@ -1188,10 +1219,13 @@ fn wrap_lines(p: &Painter, s: &str, room: f32) -> Vec<String> {
 /// [`wrap_lines`] in any font (a bold name on several lines: the preview pane's).
 pub fn wrap_lines_font(p: &Painter, font: FontId, s: &str, room: f32) -> Vec<String> {
     let text_width = |p: &Painter, t: &str| text_width_font(p, font.clone(), t);
-    let mut lines: Vec<String> = Vec::new();
+    let mut all: Vec<String> = Vec::new();
     for given in s.split('\n') {
         // A Windows line end (a report written there) breaks the line too.
         let given = given.strip_suffix('\r').unwrap_or(given);
+        // Each line drawn alone keeps its paragraph's direction and the values isolated in it
+        // (#2731).
+        let mut lines: Vec<String> = Vec::new();
         let mut line = String::new();
         for word in given.split_inclusive(' ') {
             let candidate = format!("{line}{word}");
@@ -1241,8 +1275,9 @@ pub fn wrap_lines_font(p: &Painter, font: FontId, s: &str, room: f32) -> Vec<Str
             }
         }
         lines.push(line.trim_end().to_owned());
+        all.extend(crate::i18n::lines_of_paragraph(lines));
     }
-    lines
+    all
 }
 
 /// A file's name on up to `max` lines of `room` px (`width` measures a text): broken at its own
@@ -1706,6 +1741,51 @@ pub struct RowList {
     pending: bool,
     /// Wheel travel not yet a whole row.
     wheel: f32,
+    /// `Some(right)`: rows can also be picked with a box ([`RowEvents::boxed`]), dragged from
+    /// where no row's grip is ([`RowLook::grips`]): below the rows, right of them or the empty
+    /// part of a row, as in Explorer's details view. `right` is where the rows' columns end
+    /// (English): a box wholly right of it touches no row. A drag on a grip still moves the
+    /// row ([`Self::reorderable`]).
+    pub box_select: Option<f32>,
+    /// Where the primary button went down in the list (screen), whether on a row's grip, and
+    /// whether Ctrl was held (kept while it is down, with [`Self::box_select`] only).
+    press: Option<(Pos2, bool, bool)>,
+    /// The selection box being dragged.
+    boxing: Option<RowBox>,
+}
+
+/// A selection box in a [`row_list`]: where it started (screen x; y in the list's own rows, 0
+/// at the first row's top, so it stays put as the list scrolls), whether it adds to the rows
+/// picked before (Ctrl), and when holding it past an edge may next scroll a row.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct RowBox {
+    x: f32,
+    y: f32,
+    add: bool,
+    scroll_at: f64,
+}
+
+/// A selection box's rows this frame ([`RowList::box_select`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoxPick {
+    /// The rows the box touches.
+    pub rows: std::ops::Range<usize>,
+    /// Ctrl was held as it started: the rows add to those picked before it.
+    pub add: bool,
+    /// It started this frame (the owner keeps what was picked before it).
+    pub started: bool,
+}
+
+/// The rows a box from `y0` to `y1` touches, in a list's own y (0 at its first row's top) of
+/// `n` rows `row_h` high.
+fn rows_in_box(y0: f32, y1: f32, n: usize, row_h: f32) -> std::ops::Range<usize> {
+    let (y0, y1) = (y0.min(y1).max(0.0), y0.max(y1));
+    if n == 0 || y1 < 0.0 {
+        return 0..0;
+    }
+    let first = (y0 / row_h).floor() as usize;
+    let last = ((y1 / row_h).floor() as usize).min(n - 1);
+    first.min(last + 1)..last + 1
 }
 
 impl RowList {
@@ -1760,6 +1840,8 @@ pub struct RowEvents {
     pub context: Option<(usize, Pos2)>,
     /// The list has the keys (a tree adds Left / Right).
     pub focused: bool,
+    /// A selection box is being dragged ([`RowList::box_select`]).
+    pub boxed: Option<BoxPick>,
 }
 
 /// How [`row_list`] drew a row's background: the row's text goes in `ink`.
@@ -1769,6 +1851,10 @@ pub struct RowLook {
     /// What a screen reader says for the row: the row's painter sets it (its text, e.g. a
     /// file's name and size). Left empty, the row is read without a name.
     pub name: String,
+    /// In a list with [`RowList::box_select`], the parts of the row (English rects) a drag
+    /// takes the row by (a file's name); a drag from elsewhere in it draws a selection box.
+    /// None given: the whole row.
+    pub grips: Vec<Rect>,
 }
 
 /// Rows of a virtual list a screen reader reaches (#111): every row of a list up to
@@ -1876,7 +1962,9 @@ pub fn take_keys_with(ctx: &egui::Context) -> Option<egui::Id> {
 /// Up, Down, Home, End, Page Up, Page Down move the selection; Enter, Space and Delete are
 /// reported. `rc` is where the box is on screen ([`r`]); `paint` draws row `i`'s contents in
 /// its English rect, after its background, and may put controls in it (they take their own
-/// clicks).
+/// clicks). With [`RowList::box_select`], a drag from where no row's grip is draws a selection
+/// box: the rows it touches are reported, the list takes the keys, and held past the top or
+/// bottom it scrolls.
 pub fn row_list(
     ui: &mut Ui,
     id: impl std::hash::Hash + std::fmt::Debug,
@@ -1893,7 +1981,9 @@ pub fn row_list(
     p.rect_filled(rc.shrink(1.0), 0.0, FIELD());
     // Laid out in English, made where it is on screen.
     let inner = rect(rc).shrink(1.0);
-    let page = (((inner.height() - 2.0) / row_h).floor() as usize).max(1);
+    // The rows start a pixel into the inside and may end at its bottom edge: a list that holds
+    // all its rows shows no scroll bar.
+    let page = (((inner.height() - 1.0) / row_h).floor() as usize).max(1);
     let max_first = n.saturating_sub(page);
     let bar = n > page;
     let right = inner.right() - if bar { crate::scrollbar::THICK } else { 0.0 };
@@ -1912,6 +2002,54 @@ pub fn row_list(
         st.wheel -= whole;
         st.first = (st.first as f32 + whole).max(0.0) as usize;
     }
+    // A selection box held past the top or bottom scrolls a row at a time.
+    if let Some(b) = &mut st.boxing
+        && let Some(pp) = ui.input(|i| i.pointer.interact_pos())
+    {
+        let step = if pp.y < inner.top() {
+            -1
+        } else if pp.y > inner.bottom() {
+            1
+        } else {
+            0
+        };
+        if step != 0 {
+            let now = ui.input(|i| i.time);
+            if now >= b.scroll_at {
+                st.first = st.first.saturating_add_signed(step).min(max_first);
+                b.scroll_at = now + 0.05;
+            }
+            ui.ctx().request_repaint();
+        }
+    }
+    // A press in the list, for a box: where, and with Ctrl or not (the press's own, as a quick
+    // Ctrl-click's key may be up by the next frame).
+    let pressed = if st.box_select.is_some() {
+        ui.input(|i| {
+            let at = i
+                .pointer
+                .press_origin()
+                .filter(|_| i.pointer.primary_pressed())?;
+            let ctrl = i
+                .events
+                .iter()
+                .find_map(|e| match e {
+                    egui::Event::PointerButton {
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => Some(modifiers.command),
+                    _ => None,
+                })
+                .unwrap_or(i.modifiers.command);
+            Some((at, ctrl))
+        })
+    } else {
+        None
+    };
+    let mut pressed_here = None;
+    let mut row_dragged = None;
     if focused && n > 0 {
         let at = st.selected.map_or(-1, |s| s as isize);
         let last = n as isize - 1;
@@ -2017,11 +2155,6 @@ pub fn row_list(
             pointer_only()
         };
         let r = rows_ui.interact(rect(row), id.with(i), sense);
-        if r.drag_started_by(egui::PointerButton::Primary) {
-            ev.drag_started = Some(i);
-            st.drag_scroll_at = Some(ui.input(|i| i.time) + 0.2);
-            resp.request_focus();
-        }
         let selected = st.selected == Some(i);
         let fill = if !in_view {
             None
@@ -2029,6 +2162,9 @@ pub fn row_list(
             Some(ROW_SELECTED())
         } else if selected {
             Some(SELECTED_INACTIVE())
+        } else if st.boxing.is_some() {
+            // No row is hot or pressed under a box.
+            None
         } else {
             // Hot, and pressed lighter still on a dark field (subtle_fill's pressed grey was the
             // dark field's own).
@@ -2075,6 +2211,7 @@ pub fn row_list(
                 TEXT()
             },
             name: String::new(),
+            grips: Vec::new(),
         };
         // What the painter puts in the row (a tree's check box) belongs to the row: the row's
         // node made first (named below, once its painter has said what it shows), so those
@@ -2086,6 +2223,17 @@ pub fn row_list(
                 .accessibility_parent(r.id),
         );
         paint(&mut row_ui, &clip, i, row, &mut look);
+        // Pressed on this row: on a grip (the whole row when its painter named none), or where
+        // a drag draws a box.
+        if let Some((at, ctrl)) = pressed
+            && r.is_pointer_button_down_on()
+        {
+            let grip = look.grips.is_empty() || look.grips.iter().any(|g| rect(*g).contains(at));
+            pressed_here = Some((at, grip, ctrl));
+        }
+        if r.drag_started_by(egui::PointerButton::Primary) {
+            row_dragged = Some(i);
+        }
         // Named by what its painter drew (#95: rows were read as blank items, and alike rows
         // couldn't be told apart by UI Automation).
         expose(&r, egui::Role::ListBoxOption, &look.name, true, None);
@@ -2102,6 +2250,90 @@ pub fn row_list(
         if selected && focused && in_view {
             focus_ring(&clip, rect(row));
         }
+    }
+    if let Some((at, ctrl)) = pressed {
+        // Below or beside the rows is no grip.
+        st.press = pressed_here.or_else(|| {
+            (resp.is_pointer_button_down_on() && rect(area).contains(at))
+                .then_some((at, false, ctrl))
+        });
+    }
+    let (down, decided, now) = ui.input(|i| {
+        (
+            i.pointer.primary_down(),
+            i.pointer.is_decidedly_dragging(),
+            i.time,
+        )
+    });
+    let on_grip = st.press.is_none_or(|(_, grip, _)| grip);
+    if let Some(i) = row_dragged
+        && (st.box_select.is_none() || on_grip)
+    {
+        ev.drag_started = Some(i);
+        st.drag_scroll_at = Some(now + 0.2);
+        resp.request_focus();
+    }
+    // A drag from where no grip is: a selection box, and the list takes the keys (Shift and
+    // the arrows go on from it).
+    let mut box_started = false;
+    if let Some((at, false, ctrl)) = st.press
+        && st.boxing.is_none()
+        && st.drag_scroll_at.is_none()
+        && down
+        && (decided || row_dragged.is_some())
+    {
+        st.boxing = Some(RowBox {
+            x: at.x,
+            y: at.y - (inner.top() + 1.0) + st.first as f32 * row_h,
+            add: ctrl,
+            scroll_at: now,
+        });
+        box_started = true;
+        resp.request_focus();
+    }
+    if let Some(b) = st.boxing {
+        if let Some(pp) = ui.input(|i| i.pointer.interact_pos()) {
+            let top = inner.top() + 1.0;
+            let scroll = st.first as f32 * row_h;
+            let end = pp.y - top + scroll;
+            let (x0, x1) = (b.x.min(pp.x), b.x.max(pp.x));
+            // Its English span (the screen's, mirrored back in RTL) against the columns'.
+            let span = rect(Rect::from_x_y_ranges(x0..=x1, 0.0..=0.0));
+            let columns_right = st.box_select.unwrap_or(f32::INFINITY);
+            let rows = if span.left() <= columns_right && span.right() >= inner.left() {
+                rows_in_box(b.y, end, n, row_h)
+            } else {
+                0..0
+            };
+            if !rows.is_empty() {
+                st.selected = Some(rows.start);
+            } else if !b.add {
+                st.selected = None;
+            }
+            ev.boxed = Some(BoxPick {
+                rows,
+                add: b.add,
+                started: box_started,
+            });
+            let shown = Rect::from_min_max(
+                pos2(x0, b.y.min(end) + top - scroll),
+                pos2(x1, b.y.max(end) + top - scroll),
+            );
+            let colors = crate::theme::colors();
+            clip.rect_filled(shown, 0.0, colors.marquee);
+            clip.rect_stroke(
+                shown,
+                0.0,
+                Stroke::new(1.0, colors.marquee_border),
+                egui::StrokeKind::Inside,
+            );
+        }
+        if !down {
+            st.boxing = None;
+        }
+    }
+    if !down {
+        st.press = None;
     }
     if let Some(next_scroll) = st.drag_scroll_at {
         let (down, released, pos, now) = ui.input(|i| {
@@ -2430,6 +2662,36 @@ pub fn fill_shaded_sides(
         }
     }
     p.add(egui::Shape::mesh(mesh));
+}
+
+/// The colour [`fill_shaded`] gives at `t` of the height (0 at the top, 1 at the bottom) through
+/// `stops`, as a renderer interpolates its bands' corners there: for a canvas row
+/// (`crate::pixels::Canvas::rows`), worked out on the processor. Where two stops share a
+/// place (a sharp change), a row past it takes the lower band's colour.
+pub fn shaded_at(stops: &[(f32, Color32)], t: f32) -> Color32 {
+    let (Some(first), Some(last)) = (stops.first(), stops.last()) else {
+        return Color32::TRANSPARENT;
+    };
+    let lerp = |a: Color32, b: Color32, t: f32| {
+        let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+        Color32::from_rgba_premultiplied(
+            m(a.r(), b.r()),
+            m(a.g(), b.g()),
+            m(a.b(), b.b()),
+            m(a.a(), b.a()),
+        )
+    };
+    let mut all = Vec::with_capacity(stops.len() + 2);
+    all.push((0.0, first.1));
+    all.extend(stops.iter().map(|&(t, c)| (t.clamp(0.0, 1.0), c)));
+    all.push((1.0, last.1));
+    for w in all.windows(2) {
+        let ((t0, c0), (t1, c1)) = (w[0], w[1]);
+        if t1 > t0 && t >= t0 && t < t1 {
+            return lerp(c0, c1, (t - t0) / (t1 - t0));
+        }
+    }
+    last.1
 }
 
 /// How an era theme's glossy parts shade (#45): Windows XP's soft fall from white, Windows 7's
@@ -3411,7 +3673,7 @@ fn select_line(ui: &mut Ui, line: &SelectLine<'_>) -> (Response, Rect, bool) {
     let dir = if line.ltr {
         TextDirection::LeftToRight
     } else {
-        direction()
+        direction_of(value)
     };
     let p = ui.painter().clone();
     // A line break shows as a space (as in [`text_fit`]); the value keeps it.
@@ -8279,15 +8541,9 @@ pub mod caption {
     fn caption_ink_inactive() -> Color32 {
         crate::theme::colors().caption_text_inactive
     }
-    /// Close's hover red with a white glyph; pressed, the red at 0.9 and the glyph at 0.7
-    /// (WinUI's, both themes).
-    fn close_pressed() -> Color32 {
-        CLOSE_HOVER().gamma_multiply(0.9)
-    }
-
-    /// A drawn title bar's height and one caption button's width, in points (Windows 11's).
+    /// A drawn title bar's height, in points (Windows 11's); its buttons' widths are the
+    /// theme's chrome (`crate::chromespec`).
     pub const CAPTION_H: f32 = 32.0;
-    pub const CAPTION_BUTTON_W: f32 = 46.0;
     /// Where the window's icon ends: the system menu's place in the title bar.
     pub const CAPTION_ICON_W: f32 = 32.0;
 
@@ -8299,112 +8555,64 @@ pub mod caption {
         button_w: f32,
         close_w: f32,
         end: f32,
-        /// GNOME's round buttons (a circle this wide, tinted at rest), else Windows' tiles the
-        /// bar's height.
+        /// GNOME's and KDE's round buttons (a circle this wide), else Windows' tiles the bar's
+        /// height.
         circle: Option<f32>,
         /// The window's icon at the start (the system menu's place).
         icon: bool,
         /// The title centred in the bar (else after the icon), and in bold.
         centred: bool,
         bold: bool,
-        /// A button under the pointer or pressed draws its glyph in the bar's colour (KDE).
-        invert: bool,
         /// The era themes (#45): the bar and its buttons shaded in the era's way, each button
         /// a tile of this size (a zero width: its place's) with a face of its own at rest, hung
         /// from the bar's top (`hang`, Windows 7) or centred in it.
         era: Option<Shine>,
         tile: egui::Vec2,
         hang: bool,
-        /// Windows 8: the buttons are tiles this high hung from the bar's top, Close red at
-        /// rest on the active window, the glyphs heavier.
+        /// Windows 8: the buttons are flat tiles this high hung from the bar's top, their
+        /// colours the theme's (`crate::chromespec`: Close red at rest on the active window).
         metro: Option<f32>,
+        /// Keep the faces inside a system border over the window's edge ([`border_room`]).
+        clear_border: bool,
     }
 
+    /// The active theme's layout, from its chrome (`crate::chromespec`).
     fn style() -> Style {
-        style_of(crate::theme::current().controls.caption)
+        style_from(crate::chromespec::current())
     }
 
-    /// How a title bar of `look` is laid out.
+    /// How a title bar of `look`'s preset is laid out.
+    #[cfg(test)]
     fn style_of(look: crate::palette::CaptionLook) -> Style {
+        style_from(crate::chromespec::Chrome::preset(look))
+    }
+
+    /// How a title bar of chrome `c` is laid out: its sizes and places are data; the looks whose
+    /// colours are still code take their painter from `c.base`.
+    fn style_from(c: &crate::chromespec::Chrome) -> Style {
+        use crate::chromespec::{Align, Place, Shape};
         use crate::palette::CaptionLook;
-        let windows = Style {
-            button_w: CAPTION_BUTTON_W,
-            close_w: CAPTION_BUTTON_W,
-            end: 0.0,
-            circle: None,
-            icon: true,
-            centred: false,
-            bold: false,
-            invert: false,
-            era: None,
-            tile: egui::Vec2::ZERO,
-            hang: false,
-            metro: None,
+        let b = &c.buttons;
+        let era = match c.base {
+            CaptionLook::Luna => Some(Shine::Luna),
+            CaptionLook::Aero => Some(Shine::Aero),
+            CaptionLook::Aqua => Some(Shine::Aqua),
+            _ => None,
         };
-        match look {
-            CaptionLook::System => windows,
-            // Windows 8: the title centred, the buttons 21 points high from the bar's top,
-            // Close a red tile even at rest. Only in Metro itself: Emerald (MDM's own look)
-            // takes Metro's title bar but not Windows 8's red.
-            CaptionLook::Metro => Style {
-                centred: true,
-                metro: (crate::theme::current().id == "metro").then_some(21.0),
-                ..windows
-            },
-            // libadwaita's header bar: 24-point round buttons 6 apart, no icon, a bold title.
-            CaptionLook::Adwaita => Style {
-                button_w: 30.0,
-                close_w: 30.0,
-                end: 4.0,
-                circle: Some(24.0),
-                icon: false,
-                centred: true,
-                bold: true,
-                ..windows
-            },
-            // KDE's Breeze: the icon, the title centred, 18-point round buttons shown only
-            // under the pointer, in the title's colour with the glyph in the bar's.
-            CaptionLook::Breeze => Style {
-                button_w: 26.0,
-                close_w: 26.0,
-                end: 4.0,
-                circle: Some(18.0),
-                centred: true,
-                invert: true,
-                ..windows
-            },
-            // Windows XP: the icon and a bold title, 21-point square buttons with a light edge.
-            CaptionLook::Luna => Style {
-                button_w: 23.0,
-                close_w: 23.0,
-                end: 5.0,
-                bold: true,
-                era: Some(Shine::Luna),
-                tile: vec2(21.0, 21.0),
-                ..windows
-            },
-            // Windows 7: the icon and the title, buttons 20 points high hung from the bar's
-            // top, side by side, Close wider.
-            CaptionLook::Aero => Style {
-                button_w: 27.0,
-                close_w: 46.0,
-                end: 6.0,
-                era: Some(Shine::Aero),
-                tile: vec2(0.0, 20.0),
-                hang: true,
-                ..windows
-            },
-            // Mac OS X: no icon, the title centred, round 15-point buttons.
-            CaptionLook::Aqua => Style {
-                button_w: 23.0,
-                close_w: 23.0,
-                end: 8.0,
-                icon: false,
-                centred: true,
-                era: Some(Shine::Aqua),
-                tile: vec2(15.0, 15.0),
-                ..windows
-            },
+        Style {
+            button_w: b.width,
+            close_w: b.close_width,
+            end: b.end,
+            // GNOME's and KDE's round buttons (Mac OS X's are the era painter's).
+            circle: (b.shape == Shape::Circle && era.is_none()).then_some(b.face_width),
+            icon: c.caption.icon,
+            centred: c.caption.align == Align::Centre,
+            bold: c.caption.bold,
+            era,
+            tile: vec2(b.face_width, b.face_height),
+            hang: b.place == Place::Hung && era.is_some(),
+            metro: (b.place == Place::Hung && b.shape == Shape::Flat).then_some(b.face_height),
+            clear_border: c.frame.clear_system_border,
         }
     }
 
@@ -8419,53 +8627,14 @@ pub mod caption {
         }
     }
 
-    /// An era's bar, shaded from its top: XP's light edge on a deep colour, Windows 7's glassy
-    /// halves, Mac OS X's light grey falling to the bar's colour.
-    fn bar_stops(era: Shine, bar: Color32, g: Color32, active: bool) -> Vec<(f32, Color32)> {
-        use crate::derive::{mix, shade, shade_chroma};
+    /// An era's bar, shaded from its top, where its chrome has no `[bar]` of its own: Windows
+    /// 7's glassy halves (Windows XP's and Mac OS X's are their chrome's: one colour here).
+    fn bar_stops(era: Shine, bar: Color32, g: Color32) -> Vec<(f32, Color32)> {
+        use crate::derive::{mix, shade};
         match era {
-            // Windows XP's active bar, row by row (#1612; measured from XP's own screens, in
-            // the bar's 32 rows at 100 %): a light band under the window's top edge, falling
-            // back to the bar's colour by the seventh row, then lighter and more vivid again
-            // toward the bottom and a dark bottom edge. Each row's colour comes from the bar's
-            // own (on Luna's #0054e3: band #3d95ff, lighter to #0069ff, bottom #0041ce), so dark
-            // Luna's bar is shaded the same way. XP's top row, a rim of about the bar's colour,
-            // is the window's edge: Windows 11 draws its own one-pixel border over that row of
-            // a window, so the band is first, as XP's light top edge.
-            Shine::Luna if active => {
-                let top = |row: f32| (row + 0.5) / CAPTION_H;
-                let end = |row: f32| 1.0 - (row + 0.5) / CAPTION_H;
-                let v = |dl: f32, k: f32| shade_chroma(bar, dl, k);
-                vec![
-                    (top(1.0), v(0.204, 1.11)),
-                    (top(2.0), v(0.204, 1.24)),
-                    (top(3.0), v(0.12, 1.23)),
-                    (top(4.0), v(0.031, 1.04)),
-                    (top(5.0), v(0.014, 1.02)),
-                    (top(7.0), bar),
-                    (end(18.0), bar),
-                    (end(12.0), v(0.017, 1.04)),
-                    (end(8.0), v(0.041, 1.07)),
-                    (end(6.0), v(0.084, 1.17)),
-                    (end(4.0), v(0.084, 1.17)),
-                    (end(3.0), v(0.069, 1.14)),
-                    (end(2.0), v(0.043, 1.08)),
-                    (end(1.0), v(-0.015, 1.04)),
-                    (end(0.0), v(-0.057, 0.99)),
-                ]
-            }
-            // A bright rim along the top, the bar's colour, lighter again toward the bottom,
-            // then a dark bottom edge (the inactive bar, as #1628 set it).
-            Shine::Luna => vec![
-                (0.0, shade(bar, 0.1)),
-                (0.06, shade(bar, 0.13)),
-                (0.12, shade(bar, 0.05)),
-                (0.2, bar),
-                (0.55, bar),
-                (0.88, shade(bar, 0.05)),
-                (0.94, shade(bar, 0.02)),
-                (1.0, shade(bar, -0.1)),
-            ],
+            // Windows XP's rows are its chrome's (`[bar]`, assets/chrome/luna.toml), which every
+            // theme on it inherits.
+            Shine::Luna => vec![(0.0, bar)],
             // Windows 7's glass caption: one smooth fall from a lighter top to the bar's colour,
             // darkening a little faster toward the bottom (as measured on Windows 7's own caption
             // over a plain backdrop), then the glass frame's inner edge: a light row over a dark
@@ -8485,7 +8654,9 @@ pub mod caption {
                     (1.0, dark),
                 ]
             }
-            Shine::Aqua => vec![(0.0, mix(bar, g, 0.6)), (1.0, bar)],
+            // Mac OS X's light grey falling to the bar's colour is its chrome's (`[bar]`,
+            // assets/chrome/aqua.toml), which every theme on it inherits.
+            Shine::Aqua => vec![(0.0, bar)],
         }
     }
 
@@ -8512,6 +8683,18 @@ pub mod caption {
                 CaptionButton::Minimize => crate::i18n::mark("Minimize"),
                 // i18n: tooltip of a button in a download's progress window: hides the window to the notification area (system tray); the download goes on
                 CaptionButton::ToTray => crate::i18n::mark("Hide to the notification area"),
+            }
+        }
+
+        /// Its own colour tables in the theme's chrome (`minimize`, `maximize`, `tray`); Close
+        /// has Close's.
+        fn own(self) -> Option<crate::chromespec::Own> {
+            use crate::chromespec::Own;
+            match self {
+                CaptionButton::Minimize => Some(Own::Minimize),
+                CaptionButton::Maximize => Some(Own::Maximize),
+                CaptionButton::ToTray => Some(Own::Tray),
+                CaptionButton::Close => None,
             }
         }
 
@@ -8544,7 +8727,12 @@ pub mod caption {
             if let Some((src, tint)) =
                 crate::themeicons::source(self.need(maximized), px, ink, true)
             {
-                let rc = Rect::from_center_size(c, vec2(16.0, 16.0) * size);
+                // On whole pixels: the picture drawn pixel for pixel, not resampled half a
+                // pixel off (soft at 125 %).
+                let rc = super::snap(
+                    ui.ctx().pixels_per_point(),
+                    Rect::from_center_size(c, vec2(16.0, 16.0) * size),
+                );
                 let img = egui::Image::new(src);
                 if let Ok(egui::load::TexturePoll::Ready { texture }) =
                     img.load_for_size(ui.ctx(), rc.size())
@@ -8599,14 +8787,122 @@ pub mod caption {
             }
         }
 
-        /// Windows XP's own glyph (Luna, #1612) on a 21-pixel tile whose edge's top-left pixel
-        /// is `at`, as XP's pixels sit on it: Minimize a short thick bar low and to the left,
-        /// Maximize a box with a thick top, Restore two of them, Close a thick X; all whole
-        /// pixels, so crisp (rounded to the screen's at other scales). False for our own button,
-        /// which keeps [`Self::glyph`].
-        fn xp_glyph(self, ui: &Ui, p: &Painter, at: Pos2, ink: Color32, maximized: bool) -> bool {
-            use egui::emath::GuiRounding;
-            // (left, top, right, bottom) in the tile's pixels, right and bottom excluded.
+        /// [`Self::glyph`] composed into a canvas (`crate::pixels`): the theme's icon as its
+        /// texture would hold it (a picture of the box's pixel size), else our own shapes as a
+        /// small SVG drawn white and tinted with the ink, laid over the face or the bar there.
+        /// Centred on `c` (on a whole pixel: [`glyph_centre`]).
+        #[allow(clippy::too_many_arguments)]
+        fn glyph_px(
+            self,
+            ui: &Ui,
+            cv: &mut crate::pixels::Canvas,
+            c: Pos2,
+            ink: Color32,
+            maximized: bool,
+            size: f32,
+            width: f32,
+        ) {
+            let ppp = cv.ppp();
+            let rc = super::snap(ppp, Rect::from_center_size(c, vec2(16.0, 16.0) * size));
+            let at = cv.to_px(rc);
+            let px = [at.width().max(0) as u32, at.height().max(0) as u32];
+            if let Some((src, tint)) =
+                crate::themeicons::source(self.need(maximized), 16.0 * size * ppp, ink, true)
+                && let Some(img) = crate::pixels::load(ui.ctx(), &src, px, true)
+            {
+                cv.picture(at, &img, tint);
+                return;
+            }
+            let src = self.shapes_svg(maximized, size, width, rtl());
+            if let Some(img) = crate::pixels::load(ui.ctx(), &src, px, true) {
+                cv.picture(at, &img, ink);
+            }
+        }
+
+        /// Our own glyph's shapes ([`Self::glyph`]'s) as an SVG, white on nothing, 16 units
+        /// across times `size` around its centre, the strokes `width` points wide: drawn by the
+        /// same SVG renderer as the theme's icons, so on the processor.
+        fn shapes_svg(
+            self,
+            maximized: bool,
+            size: f32,
+            width: f32,
+            rtl: bool,
+        ) -> egui::ImageSource<'static> {
+            use std::cell::RefCell;
+            use std::collections::HashMap;
+            type Key = (&'static str, bool, u32, u32);
+            thread_local! {
+                static MADE: RefCell<HashMap<Key, egui::ImageSource<'static>>> = RefCell::default();
+            }
+            // Only Hide is mirrored right to left.
+            let rtl = rtl && self == CaptionButton::ToTray;
+            let key = (
+                self.need(maximized),
+                rtl,
+                (size * 1000.0).round() as u32,
+                (width * 1000.0).round() as u32,
+            );
+            MADE.with(|made| {
+                made.borrow_mut()
+                    .entry(key)
+                    .or_insert_with(|| {
+                        // In the glyph's own units (a stroke `width` points is width / size).
+                        let sw = width / size.max(0.01);
+                        let h = sw / 2.0;
+                        let s = if rtl { -1.0 } else { 1.0 };
+                        let d = match self {
+                            CaptionButton::Maximize if maximized => format!(
+                                "M{} {}H{}V{}H{}Z M-1.5 -3.5V-4.5H4.5V1.5H3.5",
+                                -5.0 + h,
+                                -3.0 + h,
+                                3.0 - h,
+                                5.0 - h,
+                                -5.0 + h
+                            ),
+                            CaptionButton::Maximize => {
+                                let e = 4.5 - h;
+                                format!("M{} {}H{}V{}H{}Z", -e, -e, e, e, -e)
+                            }
+                            CaptionButton::Minimize => "M-5 0.5H5".to_owned(),
+                            CaptionButton::Close => "M-5 -5L5 5M-5 5L5 -5".to_owned(),
+                            CaptionButton::ToTray => format!(
+                                "M{} 0.5H{}L{} 4M{} 1.5V4.5H{}",
+                                -5.0 * s,
+                                s,
+                                4.5 * s,
+                                4.5 * s,
+                                1.5 * s
+                            ),
+                        };
+                        let svg = format!(
+                            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" \
+                             viewBox=\"-8 -8 16 16\"><path d=\"{d}\" fill=\"none\" \
+                             stroke=\"#ffffff\" stroke-width=\"{sw}\"/></svg>"
+                        );
+                        let uri: &'static str = Box::leak(
+                            format!(
+                                "bytes://mdm/caption-glyph/{}-{}-{}-{}.svg",
+                                key.0, key.1, key.2, key.3
+                            )
+                            .into_boxed_str(),
+                        );
+                        egui::ImageSource::Bytes {
+                            uri: uri.into(),
+                            bytes: egui::load::Bytes::Shared(svg.into_bytes().into()),
+                        }
+                    })
+                    .clone()
+            })
+        }
+
+        /// Windows XP's own glyph (Luna, #1612) on a 21-pixel tile, as XP's pixels sit on it:
+        /// Minimize a short thick bar low and to the left, Maximize a box with a thick top,
+        /// Restore two of them, Close a thick X. Boxes (left, top, right, bottom; right and bottom
+        /// excluded) in points from the tile's top-left corner, each drawn on whole pixels, so
+        /// crisp (rounded to the screen's at other scales). None for our own button, which keeps
+        /// [`Self::glyph`].
+        fn xp_spans(self, maximized: bool) -> Option<&'static [(u8, u8, u8, u8)]> {
             type Spans = &'static [(u8, u8, u8, u8)];
             const MINIMIZE: Spans = &[(5, 13, 12, 16)];
             const MAXIMIZE: Spans = &[
@@ -8646,12 +8942,21 @@ pub mod caption {
                 (6, 15, 7, 16),
                 (14, 15, 15, 16),
             ];
-            let spans = match self {
+            Some(match self {
                 CaptionButton::Minimize => MINIMIZE,
                 CaptionButton::Maximize if maximized => RESTORE,
                 CaptionButton::Maximize => MAXIMIZE,
                 CaptionButton::Close => CLOSE,
-                CaptionButton::ToTray => return false,
+                CaptionButton::ToTray => return None,
+            })
+        }
+
+        /// [`Self::xp_spans`] painted by egui on the tile whose edge's top-left pixel is `at`.
+        /// False for our own button.
+        fn xp_glyph(self, ui: &Ui, p: &Painter, at: Pos2, ink: Color32, maximized: bool) -> bool {
+            use egui::emath::GuiRounding;
+            let Some(spans) = self.xp_spans(maximized) else {
+                return false;
             };
             // One mesh of whole-pixel quads: no feathering, so no soft or doubled edges, and a
             // single pixel (the X's tips) is drawn too.
@@ -8684,10 +8989,56 @@ pub mod caption {
         static FRAME_MAX: std::cell::Cell<(bool, bool)> = const { std::cell::Cell::new((false, false)) };
     }
 
+    /// Whether a picture (MDM_TEST_CAPTION_STATE, [`crate::test_caption_state`]) wants `b` drawn
+    /// under the pointer, pressed.
+    fn test_state(b: CaptionButton) -> (bool, bool) {
+        let name = match b {
+            CaptionButton::Close => "close",
+            CaptionButton::Maximize => "maximize",
+            CaptionButton::Minimize => "minimize",
+            CaptionButton::ToTray => "tray",
+        };
+        let set = crate::test_caption_state();
+        let has = |state: &str| set.iter().any(|(s, n)| s == state && n == name);
+        (has("hover"), has("pressed"))
+    }
+
     /// Tell the next [`title_bar`] how its window's frame sees Maximize: under the pointer,
     /// pressed.
     pub fn frame_maximize(hot: bool, pressed: bool) {
         FRAME_MAX.with(|c| c.set((hot, pressed)));
+    }
+
+    thread_local! {
+        /// The next title bar's window edges (left, top, right, bottom) that the system's
+        /// one-pixel border lies over (win32::border_over_client).
+        static FRAME_BORDER: std::cell::Cell<[bool; 4]> = const { std::cell::Cell::new([false; 4]) };
+    }
+
+    /// Tell the next [`title_bar`] which of its window's edges the system's border lies over
+    /// (left, top, right, bottom): Windows 11 draws it over a dialog's four edges and a resizable
+    /// window's top. Flat tiles whose face shows at rest (Windows 8's, hung from the bar's top,
+    /// Close at the window's end; the theme's `frame.clear-system-border`) keep that pixel clear,
+    /// as Windows' own caption buttons sit inside the window's border: under it, Metro's Close lost
+    /// its top row and its last column to the border and looked a pixel higher and farther out
+    /// than Minimize and Maximize.
+    pub fn frame_border(edges: [bool; 4]) {
+        FRAME_BORDER.with(|c| c.set(edges));
+    }
+
+    /// The room (top, end) in points a bar of `st` keeps clear for a border over `edges` at
+    /// `ppp` pixels per point: one pixel where the border lies, where the theme's chrome says so
+    /// (`frame.clear-system-border`: Windows 8's flat tiles, whose face shows at rest); none for
+    /// the others: a hover tint reaches the window's edge, as Windows 11's, and an outlined, hung
+    /// tile (Windows 7's) keeps the bar's top edge, its own top edge under the border (moved below
+    /// it, the edge showed as a second line, #2787).
+    fn border_room(st: &Style, edges: [bool; 4], rtl: bool, ppp: f32) -> (f32, f32) {
+        if !st.clear_border {
+            return (0.0, 0.0);
+        }
+        let px = 1.0 / ppp.max(0.1);
+        let end = if rtl { edges[0] } else { edges[2] };
+        (if edges[1] { px } else { 0.0 }, if end { px } else { 0.0 })
     }
 
     /// Keep `resp`'s node out of the accessibility tree (screen readers hear the system's).
@@ -8695,15 +9046,20 @@ pub mod caption {
         ui.ctx().accesskit_node_builder(resp.id, |n| n.set_hidden());
     }
 
-    /// One caption button: Windows 11's 46 × 32, a hover and a pressed tint (Close turns red, its
-    /// glyph white), greyed when `enabled` is false, its glyph grey while the window is inactive.
-    /// Exposed as a button with its name; a tooltip only for ours (the system's have none).
+    /// One caption button in its place `rc`: its face (a tile or, for GNOME and KDE, a circle)
+    /// and glyph in the theme's colours for its state (`crate::chromespec`: hover and pressed,
+    /// greyed when `enabled` is false, the window inactive), or the era looks' own
+    /// ([`era_button`]). Exposed as a button with its name; a tooltip only for ours (the
+    /// system's have none).
+    #[allow(clippy::too_many_arguments)]
     fn caption_button(
         ui: &mut Ui,
         rc: Rect,
         b: CaptionButton,
         enabled: bool,
         active: bool,
+        top: f32,
+        canvas: Option<&mut crate::pixels::Canvas>,
     ) -> bool {
         let sense = if enabled {
             Sense::click()
@@ -8717,27 +9073,63 @@ pub mod caption {
         } else {
             unspoken(ui, &resp);
         }
-        let p = ui.painter();
         let (frame_hot, frame_pressed) = if b == CaptionButton::Maximize {
             FRAME_MAX.with(|c| c.get())
         } else {
             (false, false)
         };
-        let hover = enabled && (resp.hovered() || frame_hot);
-        let pressed = enabled && (resp.is_pointer_button_down_on() || frame_pressed);
+        let (test_hover, test_pressed) = test_state(b);
+        let hover = enabled && (resp.hovered() || frame_hot || test_hover);
+        let pressed =
+            enabled && (resp.is_pointer_button_down_on() || frame_pressed || test_pressed);
         let close = b == CaptionButton::Close;
         let st = style();
         let maximized = ui.ctx().input(|i| i.viewport().maximized) == Some(true);
         if let Some(era) = st.era {
-            era_button(
-                ui,
-                &resp,
-                rc,
-                b,
-                era,
-                (hover, pressed, enabled, active),
-                maximized,
-            );
+            match canvas {
+                // Windows 7's strip: its colours are the theme's chrome, composed on the
+                // processor (`crate::pixels`).
+                Some(cv) if era == Shine::Aero => strip_button(
+                    ui,
+                    &resp,
+                    cv,
+                    rc,
+                    b,
+                    (hover, pressed, enabled, active),
+                    (maximized, top),
+                ),
+                // Windows XP's tiles: their colours are the theme's chrome, composed on the
+                // processor (`crate::pixels`).
+                Some(cv) if era == Shine::Luna => rounded_button(
+                    ui,
+                    &resp,
+                    cv,
+                    rc,
+                    b,
+                    (hover, pressed, enabled, active),
+                    (maximized, top),
+                ),
+                // Mac OS X's gels: their colours are the theme's chrome, composed on the
+                // processor (`crate::pixels`).
+                Some(cv) if era == Shine::Aqua => gel_button(
+                    ui,
+                    &resp,
+                    cv,
+                    rc,
+                    b,
+                    (hover, pressed, enabled, active),
+                    (maximized, top),
+                ),
+                _ => era_button(
+                    ui,
+                    &resp,
+                    rc,
+                    b,
+                    era,
+                    (hover, pressed, enabled, active),
+                    (maximized, top),
+                ),
+            }
             let clicked = resp.clicked();
             if b == CaptionButton::ToTray {
                 resp.on_hover_text(name);
@@ -8745,56 +9137,76 @@ pub mod caption {
             return clicked;
         }
         let circle = st.circle;
-        // Windows 8's buttons are tiles hung from the bar's top, not its whole height.
+        // Windows 8's buttons are tiles hung from the bar's top, not its whole height; where the
+        // window's border lies over the bar's top, the tile starts under it (`top`), its bottom
+        // where it was, as a system button's face is inside the window's border.
+        let ppp = ui.ctx().pixels_per_point();
         let face = match st.metro {
-            Some(h) => Rect::from_min_size(rc.min, vec2(rc.width(), h.min(rc.height()))),
+            Some(h) => super::snap(
+                ppp,
+                Rect::from_min_max(
+                    rc.min + vec2(0.0, top),
+                    pos2(rc.max.x, rc.top() + h.min(rc.height())),
+                ),
+            ),
             None => rc,
         };
-        // Windows 8's Close: red at rest on the active window (#c75050, #e04343 under the
-        // pointer, #993d3d pressed), its glyph white.
-        let red_close = st.metro.is_some() && close && enabled && active;
-        let fill = match (pressed, hover, close) {
-            (true, _, true) if red_close => Some(Color32::from_rgb(0x99, 0x3d, 0x3d)),
-            (false, true, true) if red_close => Some(Color32::from_rgb(0xe0, 0x43, 0x43)),
-            (false, false, true) if red_close => Some(Color32::from_rgb(0xc7, 0x50, 0x50)),
-            (true, _, true) => Some(close_pressed()),
-            (false, true, true) => Some(CLOSE_HOVER()),
-            (true, _, false) => Some(CAPTION_PRESSED()),
-            (false, true, false) => Some(CAPTION_HOVER()),
-            // GNOME's round buttons show at rest too.
-            _ if circle.is_some() && enabled => Some(CAPTION_BUTTON()),
-            _ => None,
+        // Every look but the era ones (Windows 8 to 11's flat buttons, GNOME's and KDE's round
+        // ones): each state's colours are the theme's chrome (`crate::chromespec`).
+        let (fill, ink, width) = {
+            use crate::chromespec::{Part, State};
+            let state = if !enabled {
+                State::Disabled
+            } else if pressed {
+                State::Pressed
+            } else if hover {
+                State::Hover
+            } else {
+                State::Rest
+            };
+            let (ch, pal) = (crate::chromespec::current(), crate::theme::colors());
+            let ink = ch.colour_of(pal, b.own(), close, !active, state, Part::Glyph);
+            (
+                ch.colour_of(pal, b.own(), close, !active, state, Part::Face),
+                ink.unwrap_or(Color32::TRANSPARENT),
+                ch.buttons.glyph_width,
+            )
         };
-        if let Some(f) = fill {
-            match circle {
-                Some(d) => {
-                    p.circle_filled(rc.center(), d / 2.0, f);
+        let centre = glyph_centre(face, ppp);
+        // A round face is centred on the glyph's whole pixel, an even number of pixels across,
+        // so it is as wide on each side of the glyph at every scale.
+        let disc = circle.map(|d| {
+            let px = 2.0 * (d * ppp / 2.0).round().max(1.0);
+            Rect::from_center_size(centre, vec2(px, px) / ppp)
+        });
+        // The faces and glyphs are composed on the processor, into the bar's canvas
+        // (`crate::pixels`): the same pixels from every renderer.
+        match canvas {
+            Some(cv) => {
+                if let Some(f) = fill {
+                    match disc {
+                        Some(d) => cv.disc(cv.to_px(d), f),
+                        None => cv.fill(face, f),
+                    }
                 }
-                None => {
-                    p.rect_filled(face, 0.0, f);
+                b.glyph_px(ui, cv, centre, ink, maximized, 1.0, width);
+            }
+            None => {
+                let p = ui.painter();
+                if let Some(f) = fill {
+                    match disc {
+                        Some(d) => {
+                            p.circle_filled(d.center(), d.width() / 2.0, f);
+                        }
+                        None => {
+                            p.rect_filled(face, 0.0, f);
+                        }
+                    }
                 }
+                b.glyph(ui, p, centre, ink, maximized, 1.0, width);
             }
         }
-        let ink = if st.invert && (hover || pressed) {
-            CAPTION_BG()
-        } else if red_close {
-            Color32::WHITE
-        } else if close && pressed {
-            CLOSE_INK().gamma_multiply(0.7)
-        } else if close && hover {
-            CLOSE_INK()
-        } else if !enabled || !active {
-            caption_ink_inactive()
-        } else {
-            CAPTION_INK()
-        };
-        let width = if st.metro.is_some() { 1.6 } else { 1.0 };
-        b.glyph(ui, p, face.center().round(), ink, maximized, 1.0, width);
-        let ring = match circle {
-            Some(d) => Rect::from_center_size(rc.center(), vec2(d, d)),
-            None => face.shrink(3.0),
-        };
-        show_focus(ui, &resp, ring);
+        show_focus(ui, &resp, disc.unwrap_or(face.shrink(3.0)));
         let clicked = resp.clicked();
         if b == CaptionButton::ToTray {
             resp.on_hover_text(name);
@@ -8802,46 +9214,17 @@ pub mod caption {
         clicked
     }
 
-    /// An era theme's caption button (#45) in its place `rc`: a shaded tile with an edge, its
-    /// own face at rest (Close red; Mac OS X's red, amber and green on the active window), lighter
-    /// under the pointer and darker pressed, faded while greyed or the window inactive (or the
-    /// theme's own inactive face, edge and glyph: `caption.button.inactive` and the others); the
-    /// glyph light on it (Windows 7's outlined), or Mac OS X's dark one shown only under
-    /// the pointer. There, our Hide button is a plain picture in the bar, as a toolbar's.
-    fn era_button(
-        ui: &Ui,
-        resp: &Response,
+    /// An era theme's button tile in its place `rc` (`top`: the room above a hung tile for the
+    /// window's border): the tile on whole pixels, which of its sides (west, east) are rounded,
+    /// and its glyph's centre.
+    fn era_tile(
+        st: &Style,
         rc: Rect,
         b: CaptionButton,
         era: Shine,
-        (hover, pressed, enabled, active): (bool, bool, bool, bool),
-        maximized: bool,
-    ) {
-        use crate::derive::{mix, shade};
-        let p = ui.painter();
-        let c = crate::theme::colors();
-        let st = style();
-        let close = b == CaptionButton::Close;
-        let bar = bar_colour(active);
-        let at = rc.center().round();
-        if era == Shine::Aqua && b == CaptionButton::ToTray {
-            if hover || pressed {
-                let tint = if pressed {
-                    CAPTION_PRESSED()
-                } else {
-                    CAPTION_HOVER()
-                };
-                p.rect_filled(Rect::from_center_size(at, vec2(22.0, 22.0)), 4.0, tint);
-            }
-            let ink = if enabled && active {
-                CAPTION_INK()
-            } else {
-                caption_ink_inactive()
-            };
-            b.glyph(ui, p, at, ink, maximized, 1.0, 1.0);
-            show_focus(ui, resp, Rect::from_center_size(at, vec2(22.0, 22.0)));
-            return;
-        }
+        top: f32,
+        ppp: f32,
+    ) -> (Rect, (bool, bool), Pos2) {
         let size = vec2(
             if st.tile.x > 0.0 {
                 st.tile.x
@@ -8850,7 +9233,7 @@ pub mod caption {
             },
             st.tile.y,
         );
-        let tile = tile_in(rc, size, st.hang);
+        let tile = tile_in(rc, size, st.hang, top);
         // Windows 7's Minimize, Maximize and Close are one strip: each shares its edge with the
         // next (one line between them, not two side by side), only the strip's outer bottom
         // corners rounded. Ours (to the tray) stays a button of its own.
@@ -8877,13 +9260,335 @@ pub mod caption {
             tile
         };
         // The glyph's place, from the tile as laid out (unchanged by the snap below).
-        let glyph_at = tile.center().round();
+        let glyph_at = glyph_centre(tile, ppp);
         // The tile on whole pixels, once, and both its face and its edge drawn from it: an odd
         // size centred on a whole point (Luna's 21, Windows 7's 27) has half-pixel sides, where
         // the face (a mesh, filling every pixel whose centre it covers) began a pixel before
         // the edge (rounded to whole pixels when drawn), a sliver of the face outside the
         // button's top and left edge (#1612).
-        let tile = super::snap(ui.ctx().pixels_per_point(), tile);
+        (super::snap(ppp, tile), sides, glyph_at)
+    }
+
+    /// Windows XP's caption button (the theme's `shape = "rounded"`, its colours the theme's
+    /// chrome: `crate::chromespec`) composed into the bar's canvas `cv`: the tile shaded from
+    /// its face toward the theme's gloss ([`xp_tile_stops`]), its four corners rounded by 3
+    /// points, under its one-pixel edge; XP's own glyph in whole pixels ([`CaptionButton::
+    /// xp_spans`]; ours, Hide, the shared glyph). Every edge on whole pixels and every corner a
+    /// fixed coverage, so every renderer draws the same pixels.
+    fn rounded_button(
+        ui: &Ui,
+        resp: &Response,
+        cv: &mut crate::pixels::Canvas,
+        rc: Rect,
+        b: CaptionButton,
+        (hover, pressed, enabled, active): (bool, bool, bool, bool),
+        (maximized, top): (bool, f32),
+    ) {
+        use crate::chromespec::{Part, State};
+        let st = style();
+        let ppp = cv.ppp();
+        let (tile, _, glyph_at) = era_tile(&st, rc, b, Shine::Luna, top, ppp);
+        let state = if !enabled {
+            State::Disabled
+        } else if pressed {
+            State::Pressed
+        } else if hover {
+            State::Hover
+        } else {
+            State::Rest
+        };
+        let (ch, pal) = (crate::chromespec::current(), crate::theme::colors());
+        let close = b == CaptionButton::Close;
+        let colour = |part| ch.colour_of(pal, b.own(), close, !active, state, part);
+        let at = cv.to_px(tile);
+        let r = (3.0 * ppp).round();
+        let radii = [r; 4];
+        if let Some(face) = colour(Part::Face) {
+            // The bar shows through a translucent face, worked out here: the shading starts
+            // from the colour seen.
+            let face = crate::pixels::over(bar_colour(active), face);
+            let stops = xp_tile_stops(face, pal.gloss);
+            cv.rounded_rows(at, radii, |t| super::shaded_at(&stops, t));
+        }
+        if let Some(edge) = colour(Part::Edge) {
+            cv.ring(at, radii, ppp.round().max(1.0) as i32, edge);
+        }
+        if let Some(ink) = colour(Part::Glyph) {
+            match b.xp_spans(maximized) {
+                Some(spans) => {
+                    for &(l, t, r, bt) in spans {
+                        let span = Rect::from_min_max(
+                            tile.min + vec2(l.into(), t.into()),
+                            tile.min + vec2(r.into(), bt.into()),
+                        );
+                        cv.fill(span, ink);
+                    }
+                }
+                None => {
+                    let width = ch.buttons.glyph_width;
+                    b.glyph_px(ui, cv, glyph_at, ink, maximized, 0.8, width);
+                }
+            }
+        }
+        show_focus(ui, resp, tile);
+    }
+
+    /// Windows XP's caption tile, top to bottom, from its face `f` toward the gloss `g`: a light
+    /// corner at the top, the face deep below it.
+    fn xp_tile_stops(f: Color32, g: Color32) -> Vec<(f32, Color32)> {
+        use crate::derive::{mix, shade};
+        vec![
+            (0.0, mix(f, g, 0.4)),
+            (0.3, mix(f, g, 0.1)),
+            (0.8, f),
+            (1.0, shade(f, -0.04)),
+        ]
+    }
+
+    /// Windows 7's caption button (the theme's `shape = "strip"`, its colours the theme's
+    /// chrome: `crate::chromespec`) composed into the bar's canvas `cv`: the tile, shaded toward
+    /// the theme's gloss in two halves, its outer bottom corners rounded, under its one-pixel
+    /// edge (shared with the next button's); the glyph outlined, then drawn. Every edge on whole
+    /// pixels and every corner a fixed coverage, so every renderer draws the same pixels.
+    fn strip_button(
+        ui: &Ui,
+        resp: &Response,
+        cv: &mut crate::pixels::Canvas,
+        rc: Rect,
+        b: CaptionButton,
+        (hover, pressed, enabled, active): (bool, bool, bool, bool),
+        (maximized, top): (bool, f32),
+    ) {
+        use crate::chromespec::{Part, State};
+        let st = style();
+        let ppp = cv.ppp();
+        let (tile, (west, east), glyph_at) = era_tile(&st, rc, b, Shine::Aero, top, ppp);
+        let state = if !enabled {
+            State::Disabled
+        } else if pressed {
+            State::Pressed
+        } else if hover {
+            State::Hover
+        } else {
+            State::Rest
+        };
+        let (ch, pal) = (crate::chromespec::current(), crate::theme::colors());
+        let close = b == CaptionButton::Close;
+        let colour = |part| ch.colour_of(pal, b.own(), close, !active, state, part);
+        // The bar shows through a translucent face, worked out here: the shading starts from
+        // the colour seen.
+        let bar = bar_colour(active);
+        let at = cv.to_px(tile);
+        // Windows 7's tile: square at the top (hung from the bar's edge), its outer bottom
+        // corners rounded by 4 points.
+        let r = (4.0 * ppp).round();
+        let radii = [
+            0.0,
+            0.0,
+            if west { r } else { 0.0 },
+            if east { r } else { 0.0 },
+        ];
+        if let Some(face) = colour(Part::Face) {
+            let stops = Shine::Aero.stops(crate::pixels::over(bar, face), pal.gloss);
+            cv.rounded_rows(at, radii, |t| super::shaded_at(&stops, t));
+        }
+        if let Some(edge) = colour(Part::Edge) {
+            cv.ring(at, radii, ppp.round().max(1.0) as i32, edge);
+        }
+        // Windows 7's glyphs: white, outlined all round (not a shadow below).
+        let (size, width) = (0.9, 2.0);
+        // Minimize's dash and Maximize's box, where the theme has no picture for them: whole
+        // pixels around the glyph's centre, as a 2-point line is drawn crisp there (a picture
+        // drawn at 0.9 of its size lands between pixels: soft, and thinner at 125 %).
+        let spans =
+            (crate::themeicons::source(b.need(maximized), 16.0 * size * ppp, Color32::WHITE, true)
+                .is_none())
+            .then(|| {
+                let c = cv.to_px(Rect::from_min_size(glyph_at, egui::Vec2::ZERO));
+                let (cx, cy) = (c.x0, c.y0);
+                let thick = (width * ppp).round().max(1.0) as i32;
+                let px = |x0, y0, x1, y1| crate::pixels::Px { x0, y0, x1, y1 };
+                match b {
+                    CaptionButton::Minimize => {
+                        let half = (4.5 * ppp).round() as i32;
+                        let y0 = cy - thick / 2;
+                        Some(vec![px(cx - half, y0, cx + half, y0 + thick)])
+                    }
+                    CaptionButton::Maximize if !maximized => {
+                        // A frame `thick` wide round a box 8 points across, its sides apart (each
+                        // pixel in one of them, so an outline's copy lays over it once).
+                        let side = (8.0 * ppp).round() as i32;
+                        let (x0, y0) = (cx - side / 2, cy - side / 2);
+                        let (x1, y1) = (x0 + side, y0 + side);
+                        Some(vec![
+                            px(x0, y0, x1, y0 + thick),
+                            px(x0, y1 - thick, x1, y1),
+                            px(x0, y0 + thick, x0 + thick, y1 - thick),
+                            px(x1 - thick, y0 + thick, x1, y1 - thick),
+                        ])
+                    }
+                    _ => None,
+                }
+            })
+            .flatten();
+        let step = ppp.round().max(1.0) as i32;
+        if let Some(outline) = colour(Part::Outline) {
+            for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                match &spans {
+                    Some(spans) => {
+                        for d in spans {
+                            let moved = crate::pixels::Px {
+                                x0: d.x0 + dx * step,
+                                y0: d.y0 + dy * step,
+                                x1: d.x1 + dx * step,
+                                y1: d.y1 + dy * step,
+                            };
+                            cv.fill_px(moved, outline);
+                        }
+                    }
+                    None => {
+                        let d = vec2(dx as f32, dy as f32);
+                        b.glyph_px(ui, cv, glyph_at + d, outline, maximized, size, width);
+                    }
+                }
+            }
+        }
+        if let Some(ink) = colour(Part::Glyph) {
+            match &spans {
+                Some(spans) => {
+                    for d in spans {
+                        cv.fill_px(*d, ink);
+                    }
+                }
+                None => b.glyph_px(ui, cv, glyph_at, ink, maximized, size, width),
+            }
+        }
+        show_focus(ui, resp, tile);
+    }
+
+    /// Mac OS X's caption button (the `aqua` look's `shape = "circle"`, its colours the theme's
+    /// chrome: `crate::chromespec`) composed into the bar's canvas `cv`: a gel, its face shaded
+    /// toward the theme's gloss (a bright top, a darker middle, light coming back at the bottom),
+    /// round, under its one-pixel edge; its glyph where the theme gives one (under the pointer).
+    /// Minimize, Maximize and our Hide button read their own colours first (`minimize`,
+    /// `maximize`, `tray`); Hide is a toolbar's picture there, a rounded tint under the pointer
+    /// with no edge. Every edge on whole pixels and every curve a fixed coverage, so every
+    /// renderer draws the same pixels.
+    fn gel_button(
+        ui: &Ui,
+        resp: &Response,
+        cv: &mut crate::pixels::Canvas,
+        rc: Rect,
+        b: CaptionButton,
+        (hover, pressed, enabled, active): (bool, bool, bool, bool),
+        (maximized, top): (bool, f32),
+    ) {
+        use crate::chromespec::{Part, State};
+        let st = style();
+        let ppp = cv.ppp();
+        let state = if !enabled {
+            State::Disabled
+        } else if pressed {
+            State::Pressed
+        } else if hover {
+            State::Hover
+        } else {
+            State::Rest
+        };
+        let (ch, pal) = (crate::chromespec::current(), crate::theme::colors());
+        let close = b == CaptionButton::Close;
+        let colour = |part| ch.colour_of(pal, b.own(), close, !active, state, part);
+        if b == CaptionButton::ToTray {
+            // A 22-point tint, its corners rounded by 4, and the glyph at its full size.
+            let face = super::snap(
+                ppp,
+                Rect::from_center_size(rc.center().round(), vec2(22.0, 22.0)),
+            );
+            if let Some(tint) = colour(Part::Face) {
+                let r = (4.0 * ppp).round();
+                cv.rounded_rows(cv.to_px(face), [r; 4], |_| tint);
+            }
+            if let Some(ink) = colour(Part::Glyph) {
+                b.glyph_px(ui, cv, glyph_centre(face, ppp), ink, maximized, 1.0, 1.0);
+            }
+            show_focus(ui, resp, face);
+            return;
+        }
+        let (tile, _, glyph_at) = era_tile(&st, rc, b, Shine::Aqua, top, ppp);
+        let at = cv.to_px(tile);
+        // Round: every corner's radius half the tile's shorter side.
+        let r = at.width().min(at.height()).max(0) as f32 / 2.0;
+        let radii = [r; 4];
+        if let Some(face) = colour(Part::Face) {
+            // The bar shows through a translucent face, worked out here: the shading starts
+            // from the colour seen.
+            let face = crate::pixels::over(bar_colour(active), face);
+            let stops = Shine::Aqua.stops(face, pal.gloss);
+            cv.rounded_rows(at, radii, |t| super::shaded_at(&stops, t));
+        }
+        if let Some(edge) = colour(Part::Edge) {
+            cv.ring(at, radii, ppp.round().max(1.0) as i32, edge);
+        }
+        if let Some(ink) = colour(Part::Glyph) {
+            let size = ch.buttons.glyph_size_of(close, b.own());
+            b.glyph_px(
+                ui,
+                cv,
+                glyph_at,
+                ink,
+                maximized,
+                size,
+                ch.buttons.glyph_width,
+            );
+        }
+        show_focus(ui, resp, tile);
+    }
+
+    /// An era theme's caption button (#45) in its place `rc`: a shaded tile with an edge, its
+    /// own face at rest (Close red; Mac OS X's red, amber and green on the active window), lighter
+    /// under the pointer and darker pressed, faded while greyed or the window inactive (or the
+    /// theme's own inactive face, edge and glyph: `caption.button.inactive` and the others); the
+    /// glyph light on it (Windows 7's outlined), or Mac OS X's dark one shown only under
+    /// the pointer. There, our Hide button is a plain picture in the bar, as a toolbar's. While
+    /// `maximized`, Maximize shows Restore; `top`: the room above a hung tile for the window's
+    /// border ([`border_room`]).
+    fn era_button(
+        ui: &Ui,
+        resp: &Response,
+        rc: Rect,
+        b: CaptionButton,
+        era: Shine,
+        (hover, pressed, enabled, active): (bool, bool, bool, bool),
+        (maximized, top): (bool, f32),
+    ) {
+        use crate::derive::{mix, shade};
+        let p = ui.painter();
+        let c = crate::theme::colors();
+        let st = style();
+        let close = b == CaptionButton::Close;
+        let bar = bar_colour(active);
+        let at = rc.center().round();
+        if era == Shine::Aqua && b == CaptionButton::ToTray {
+            if hover || pressed {
+                let tint = if pressed {
+                    CAPTION_PRESSED()
+                } else {
+                    CAPTION_HOVER()
+                };
+                p.rect_filled(Rect::from_center_size(at, vec2(22.0, 22.0)), 4.0, tint);
+            }
+            let ink = if enabled && active {
+                CAPTION_INK()
+            } else {
+                caption_ink_inactive()
+            };
+            b.glyph(ui, p, at, ink, maximized, 1.0, 1.0);
+            show_focus(ui, resp, Rect::from_center_size(at, vec2(22.0, 22.0)));
+            return;
+        }
+        let (tile, sides, glyph_at) = era_tile(&st, rc, b, era, top, ui.ctx().pixels_per_point());
+        // The tile's height as laid out (Mac OS X's corners are half of it).
+        let tile_h = st.tile.y;
         // While the window isn't the active one, the theme's own faces for it where it has them
         // (Windows XP: the buttons and Close half-faded into the bar, their edge and glyph
         // still crisp), else the button's own faded into the bar, as a greyed one's.
@@ -8924,16 +9629,10 @@ pub mod caption {
         let (top, bottom) = match era {
             Shine::Luna => (3.0, 3.0),
             Shine::Aero => (0.0, 4.0),
-            Shine::Aqua => (size.y / 2.0, size.y / 2.0),
+            Shine::Aqua => (tile_h / 2.0, tile_h / 2.0),
         };
         let stops = match era {
-            // Windows XP: a light corner at the top, the face deep below it.
-            Shine::Luna => vec![
-                (0.0, mix(base, c.gloss, 0.4)),
-                (0.3, mix(base, c.gloss, 0.1)),
-                (0.8, base),
-                (1.0, shade(base, -0.04)),
-            ],
+            Shine::Luna => xp_tile_stops(base, c.gloss),
             _ => era.stops(base, c.gloss).to_vec(),
         };
         fill_shaded_sides(p, tile, (top, bottom), sides, &stops);
@@ -8995,44 +9694,72 @@ pub mod caption {
 
     /// The places of a title bar's `buttons` in the bar `rect`, from the window's end inwards
     /// (its start, right to left), each as wide as its kind is in `st` and as tall as the bar,
-    /// from its top edge; and the width they take with the room after the last one.
+    /// from its top edge; and the width they take with the room after the last one (`end`
+    /// points more: a border over the window's end, [`border_room`]). On whole pixels at `ppp`,
+    /// each button of a kind as many pixels wide as the others: at 125 % Windows 11's 46 points
+    /// are 57.5 pixels, and Close and Minimize took 58 where Maximize took 57, their glyphs half
+    /// a pixel apart.
     fn button_places(
         rect: Rect,
         st: &Style,
         buttons: &[CaptionButton],
         rtl: bool,
+        ppp: f32,
+        end: f32,
     ) -> (Vec<Rect>, f32) {
-        let mut from_end = st.end;
+        let ppp = ppp.max(0.1);
+        let px = |pt: f32| (pt * ppp).round();
+        // In pixels from the bar's end, which is on a whole pixel.
+        let mut from_end = px(st.end) + px(end);
+        let edge = if rtl {
+            px(rect.left())
+        } else {
+            px(rect.right())
+        };
         let places = buttons
             .iter()
             .map(|b| {
-                let bw = if *b == CaptionButton::Close {
+                let bw = px(if *b == CaptionButton::Close {
                     st.close_w
                 } else {
                     st.button_w
-                };
+                });
                 let x0 = if rtl {
-                    rect.left() + from_end
+                    edge + from_end
                 } else {
-                    rect.right() - from_end - bw
+                    edge - from_end - bw
                 };
                 from_end += bw;
-                Rect::from_min_size(pos2(x0, rect.top()), vec2(bw, rect.height()))
+                Rect::from_min_size(pos2(x0 / ppp, rect.top()), vec2(bw / ppp, rect.height()))
             })
             .collect();
-        (places, from_end)
+        (places, from_end / ppp)
     }
 
     /// An era theme's button tile of `size` in its place `rc` (a zero width: the place's), on
-    /// whole points across: hung from the bar's top edge (`hang`, Windows 7), else centred in
-    /// the bar.
-    fn tile_in(rc: Rect, size: egui::Vec2, hang: bool) -> Rect {
+    /// whole points across: hung from the bar's top edge (`hang`, Windows 7; starting `top`
+    /// points below it, under a border there, its bottom where it was), else centred in the bar.
+    fn tile_in(rc: Rect, size: egui::Vec2, hang: bool, top: f32) -> Rect {
         let at = rc.center().round();
         if hang {
-            Rect::from_min_size(pos2(at.x - size.x / 2.0, rc.top()), size)
+            Rect::from_min_max(
+                pos2(at.x - size.x / 2.0, rc.top() + top),
+                pos2(at.x + size.x / 2.0, rc.top() + size.y),
+            )
         } else {
             Rect::from_center_size(at, size)
         }
+    }
+
+    /// Where a caption glyph is centred in its face `face`: its centre on whole points as the
+    /// glyphs are drawn (a 1-pixel line through pixel centres at 100 %), then on a whole pixel at
+    /// `ppp`, so a glyph's picture lands on the screen's pixels at 125 % and 175 % too (it was
+    /// drawn up to three quarters of a pixel off them, soft, and the 46-point buttons' glyphs
+    /// were not all equally off).
+    fn glyph_centre(face: Rect, ppp: f32) -> Pos2 {
+        let c = face.center().round();
+        let ppp = ppp.max(0.1);
+        pos2((c.x * ppp).round() / ppp, (c.y * ppp).round() / ppp)
     }
 
     /// The window's 16-point icon in the bar `rect`: centred on the system menu's place at its
@@ -9044,6 +9771,88 @@ pub mod caption {
             rect.left() + CAPTION_ICON_W / 2.0
         };
         Rect::from_center_size(pos2(x, rect.center().y).round(), vec2(16.0, 16.0))
+    }
+
+    /// The bar `rect`'s shading `stops` in the canvas `cv`, one colour per row of pixels; with
+    /// `corners` (their radius in points, and the colour outside them), its top corners rounded,
+    /// each pixel there its share of the bar over that colour.
+    fn paint_bar(
+        cv: &mut crate::pixels::Canvas,
+        rect: Rect,
+        stops: &[(f32, Color32)],
+        corners: Option<(f32, Color32)>,
+    ) {
+        let at = cv.to_px(rect);
+        let shade = |t| super::shaded_at(stops, t);
+        let Some((radius, outside)) = corners else {
+            cv.rows(at, shade);
+            return;
+        };
+        let r = (radius * cv.ppp())
+            .round()
+            .min(at.width() as f32 / 2.0)
+            .max(0.0);
+        let n = r as i32;
+        // Opaque: nothing behind the window shows there. A transparent outside stays so (a
+        // transparent window, chromeapply's Shape::Alpha: what is behind the window shows).
+        if outside != Color32::TRANSPARENT {
+            let outside = crate::pixels::over(shade(0.0), outside);
+            for x0 in [at.x0, at.x1 - n] {
+                let corner = crate::pixels::Px {
+                    x0,
+                    y0: at.y0,
+                    x1: x0 + n,
+                    y1: at.y0 + n,
+                };
+                cv.fill_px(corner, outside);
+            }
+        }
+        cv.rounded_rows(at, [r, r, 0.0, 0.0], shade);
+    }
+
+    /// The window's top corners as its bar paints them ([`crate::chromeapply::bar_paints_corners`]
+    /// over the window's capabilities, [`frame_capabilities`]): None (square, nothing painted
+    /// outside the window) where the system shapes them itself (Windows 11's preference, Windows
+    /// 7's region), where the theme's are square, or where its `corners.fallback` says `square`;
+    /// with `paint`, their radius and the frame's outer ring, painted outside them (none without
+    /// a ring).
+    fn bar_corners(
+        ch: &crate::chromespec::Chrome,
+        pal: &crate::palette::Palette,
+        active: bool,
+    ) -> Option<(f32, Color32)> {
+        let caps = FRAME_CAPS.with(|c| c.get());
+        if !crate::chromeapply::bar_paints_corners(&caps, ch) {
+            return None;
+        }
+        ch.rings(pal, active)
+            .first()
+            .map(|ring| (ch.corners.top, *ring))
+    }
+
+    thread_local! {
+        /// The next title bar's window's capabilities ([`frame_capabilities`]).
+        static FRAME_CAPS: std::cell::Cell<crate::chromeapply::Capabilities> =
+            const { std::cell::Cell::new(DEFAULT_CAPS) };
+    }
+
+    /// Until a window says otherwise: the system rounds the corners where it can (Windows 11),
+    /// else they follow the theme's `corners.fallback`.
+    const DEFAULT_CAPS: crate::chromeapply::Capabilities = crate::chromeapply::Capabilities {
+        shape: if cfg!(windows) {
+            crate::chromeapply::Shape::Preference
+        } else {
+            crate::chromeapply::Shape::None
+        },
+        ..crate::chromeapply::Capabilities::NATIVE
+    };
+
+    /// Tell the next [`title_bar`] what its window's system can do with its frame
+    /// (`crate::chromeapply::capabilities`): which of its corners the bar paints. Each system's
+    /// window calls it from its own step of the theme API (7 Windows, 8 Linux, 9 macOS).
+    #[allow(dead_code)]
+    pub fn frame_capabilities(caps: crate::chromeapply::Capabilities) {
+        FRAME_CAPS.with(|c| c.set(caps));
     }
 
     /// What a drawn title bar did: the button pressed, and where its buttons and its icon are (in
@@ -9077,13 +9886,32 @@ pub mod caption {
         let p = ui.painter().clone();
         let st = style();
         let bar = bar_colour(active);
-        let top = match st.era {
-            Some(era) => {
-                let stops = bar_stops(era, bar, crate::theme::colors().gloss, active);
+        let ppp = ui.ctx().pixels_per_point();
+        // The flat looks (Windows 8 to 11), the round ones (GNOME, KDE), Windows 7's, Windows
+        // XP's and Mac OS X's: the bar, its buttons and the icon composed on the processor
+        // (`crate::pixels`), handed to egui as opaque whole-pixel quads in the bar's place below
+        // the title.
+        let mut canvas = (st.era.is_none()
+            || matches!(st.era, Some(Shine::Aero | Shine::Luna | Shine::Aqua)))
+        .then(|| crate::pixels::Canvas::new(rect, ppp));
+        let slot = p.add(egui::Shape::Noop);
+        let (ch, pal) = (crate::chromespec::current(), crate::theme::colors());
+        // The bar's shading: its chrome's where it has one (Windows XP's rows, Mac OS X's), else
+        // its era's, still code (Windows 7's glass); else the bar's one colour.
+        let stops = ch
+            .bar(pal, active)
+            .or_else(|| st.era.map(|era| bar_stops(era, bar, pal.gloss)));
+        let top = match (stops, canvas.as_mut()) {
+            (stops, Some(cv)) => {
+                let stops = stops.unwrap_or_else(|| vec![(0.0, bar)]);
+                paint_bar(cv, rect, &stops, bar_corners(ch, pal, active));
+                stops.first().map_or(bar, |s| s.1)
+            }
+            (Some(stops), None) => {
                 fill_shaded(&p, rect, 0.0, &stops);
                 stops.first().map_or(bar, |s| s.1)
             }
-            None => {
+            (None, None) => {
                 p.rect_filled(rect, 0.0, bar);
                 bar
             }
@@ -9091,20 +9919,34 @@ pub mod caption {
         let mut pressed = None;
         let mut rects = Vec::with_capacity(buttons.len());
         let kinds: Vec<CaptionButton> = buttons.iter().map(|(b, _)| *b).collect();
-        let (places, buttons_w) = button_places(rect, &st, &kinds, rtl);
+        let (top_room, end_room) = border_room(&st, FRAME_BORDER.with(|c| c.get()), rtl, ppp);
+        let (places, buttons_w) = button_places(rect, &st, &kinds, rtl, ppp, end_room);
         for ((b, enabled), rc) in buttons.iter().zip(places) {
-            if caption_button(ui, rc, *b, *enabled, active) {
+            if caption_button(ui, rc, *b, *enabled, active, top_room, canvas.as_mut()) {
                 pressed = Some(*b);
             }
             rects.push(rc);
         }
-        // The frame's word on Maximize holds for this bar only.
+        // The frame's word on Maximize and its border hold for this bar only.
         FRAME_MAX.with(|c| c.set((false, false)));
+        FRAME_BORDER.with(|c| c.set([false; 4]));
         // Without an icon, the title keeps a little room from the bar's start.
         let icon_w = if st.icon { CAPTION_ICON_W } else { 12.0 };
         if st.icon {
-            egui::Image::new(egui::include_image!("../assets/icons/app/mdm-32.png"))
-                .paint_at(ui, icon_rect(rect, rtl));
+            let src = egui::include_image!("../assets/icons/app/mdm-32.png");
+            match canvas.as_mut() {
+                // As egui's Image::paint_at would draw it: the picture in the icon's box on
+                // whole pixels, resampled here rather than by each renderer's filter.
+                Some(cv) => {
+                    use egui::emath::GuiRounding;
+                    let at = cv.to_px(icon_rect(rect, rtl).round_to_pixels(ppp));
+                    let px = [at.width().max(0) as u32, at.height().max(0) as u32];
+                    if let Some(img) = crate::pixels::load(ui.ctx(), &src, px, false) {
+                        cv.picture(at, &img, Color32::WHITE);
+                    }
+                }
+                None => egui::Image::new(src).paint_at(ui, icon_rect(rect, rtl)),
+            }
         }
         let font = if st.era == Some(Shine::Luna) {
             // Windows XP's title: bold and larger than its menus.
@@ -9153,27 +9995,50 @@ pub mod caption {
             Some(Shine::Luna) => {
                 let shadow = crate::derive::shade(bar, -0.25);
                 let g = p.layout_no_wrap(shown.clone(), font.clone(), shadow);
-                p.galley(drawn.min + vec2(1.0, 1.0), g, shadow);
+                // Windows XP's bar is always composed.
+                if let Some(cv) = canvas.as_mut() {
+                    cv.text(ui.ctx(), &g, drawn.min + vec2(1.0, 1.0), shadow);
+                }
             }
-            // Windows 7: the title on a soft glow (the light variant's dark title).
+            // Windows 7: the title on a soft glow (the light variant's dark title), as egui's
+            // shadow drew it: 1 point wider all round, its corners 8 points round, fading to
+            // nothing across 14 points.
             Some(Shine::Aero) if !c.dark => {
-                let glow = egui::epaint::Shadow {
-                    offset: [0, 0],
-                    blur: 14,
-                    spread: 1,
-                    color: c.gloss.gamma_multiply(0.75),
-                };
-                p.add(glow.as_shape(drawn.expand2(vec2(6.0, 0.0)), 8));
+                let (spread, radius, blur) = (1.0, 8.0, 14.0);
+                let glow = c.gloss.gamma_multiply(0.75);
+                let around = drawn.expand2(vec2(6.0, 0.0)).expand(spread);
+                // Windows 7's bar is always composed.
+                if let Some(cv) = canvas.as_mut() {
+                    cv.glow(around, radius + spread, blur, glow);
+                }
             }
             // Mac OS X: a light line under the title, as if pressed into the bar.
             Some(Shine::Aqua) if !c.dark => {
                 let light = c.gloss.gamma_multiply(0.7);
                 let g = p.layout_no_wrap(shown.clone(), font.clone(), light);
-                p.galley(drawn.min + vec2(0.0, 1.0), g, light);
+                // Mac OS X's bar is always composed.
+                if let Some(cv) = canvas.as_mut() {
+                    cv.text(ui.ctx(), &g, drawn.min + vec2(0.0, 1.0), light);
+                }
             }
             _ => {}
         }
-        p.galley(drawn.min, galley, ink);
+        // The flat and round looks' title too is composed into the bar's canvas, from egui's own font
+        // atlas and placed as egui places it; then the canvas goes in the bar's place, worked
+        // out into pixels only when it differs from this window's bar on the last frame.
+        match canvas.as_mut() {
+            Some(cv) => cv.text(ui.ctx(), &galley, drawn.min, ink),
+            None => p.galley(drawn.min, galley, ink),
+        }
+        if let Some(mut cv) = canvas {
+            // A transparent window's rounded corners cut the bar too ([`frame_clip`]).
+            if let Some((window, radii)) = FRAME_CLIP.with(|c| c.take()) {
+                cv.clip(cv.to_px(window), radii.map(|r| r * ppp));
+            }
+            let id = widget_id(ui, "caption-canvas");
+            p.set(slot, cv.shape(ui.ctx(), id));
+        }
+        FRAME_CLIP.with(|c| c.set(None));
         let label = ui.interact(drawn, widget_id(ui, "caption-title"), Sense::hover());
         // The window's own name says the title to screen readers (where the system speaks for
         // the title bar); elsewhere the label does.
@@ -9199,6 +10064,116 @@ pub mod caption {
             buttons: rects,
             icon,
             top,
+        }
+    }
+
+    thread_local! {
+        /// The next title bar's window outline on a transparent window: the window's box (points)
+        /// and its corners' radii (nw, ne, sw, se, points), outside which nothing is painted.
+        static FRAME_CLIP: std::cell::Cell<Option<(Rect, [f32; 4])>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// Tell the next [`title_bar`] that its window is transparent with its corners rounded
+    /// (client-side decorations where a compositor runs, `chromeapply::Shape::Alpha`): `window`
+    /// the window's box inside its shadow's margin, `radii` its corners (top, bottom) in points.
+    /// The bar is cut along the window's outline, as [`window_frame`] cuts the frame, the way a
+    /// window region cuts both on Windows 7.
+    #[cfg_attr(windows, allow(dead_code))]
+    pub fn frame_clip(window: Rect, radii: [f32; 2]) {
+        let [t, b] = radii;
+        FRAME_CLIP.with(|c| c.set(Some((window, [t, t, b, b]))));
+    }
+
+    /// The frame MDM draws round a window where no system frame is (client-side decorations,
+    /// theme API step 8; docs/themes.md): `f`'s rings round `window` (points, the window inside
+    /// its shadow's margin) from the frame's own boxes (`FrameApply::strips`, as every system
+    /// paints them), and its painted shadow in the margin between `window` and `outer` (the whole
+    /// window). With `alpha` (a transparent window) the frame is cut along the window's rounded
+    /// corners. Composed on the processor in four bands, so a window's size changes only the
+    /// bands' pixels.
+    #[cfg_attr(windows, allow(dead_code))]
+    pub fn window_frame(
+        ui: &Ui,
+        outer: Rect,
+        window: Rect,
+        f: &crate::chromeapply::FrameApply,
+        active: bool,
+        alpha: bool,
+    ) {
+        use egui::emath::GuiRounding;
+        let p = ui.painter();
+        let ppp = ui.ctx().pixels_per_point();
+        let window = window.round_to_pixels(ppp);
+        let [l, t, r, b] = f.widths.map(|w| f32::from(w) / ppp);
+        let [rt, rb] = if alpha { f.corners } else { [0.0; 2] };
+        // The shadow: a soft dark glow under the window, a little lower than it, in the margin
+        // only (the window covers the rest; its margin takes no input: unix::csd).
+        if f.shadow_margin > 0 && window != outer {
+            let shade = Color32::from_black_alpha(if active { 70 } else { 40 });
+            let blur = f32::from(f.shadow_margin) / ppp * 1.5;
+            let under = window.translate(vec2(0.0, 2.0));
+            let bands = [
+                Rect::from_min_max(outer.min, pos2(outer.max.x, window.min.y)),
+                Rect::from_min_max(pos2(outer.min.x, window.max.y), outer.max),
+                Rect::from_min_max(
+                    pos2(outer.min.x, window.min.y),
+                    pos2(window.min.x, window.max.y),
+                ),
+                Rect::from_min_max(
+                    pos2(window.max.x, window.min.y),
+                    pos2(outer.max.x, window.max.y),
+                ),
+            ];
+            for (i, band) in bands.into_iter().enumerate() {
+                if band.width() <= 0.0 || band.height() <= 0.0 {
+                    continue;
+                }
+                let mut cv = crate::pixels::Canvas::new(band, ppp);
+                cv.glow(under, rt, blur, shade);
+                p.add(cv.shape(ui.ctx(), widget_id(ui, ("frame-shadow", i))));
+            }
+        }
+        if l + t + r + b <= 0.0 {
+            return;
+        }
+        let whole = crate::pixels::Canvas::new(window, ppp);
+        let at = whole.to_px(window);
+        let strips = f.strips(at.width(), at.height(), active);
+        // The bands as tall as the corners reach, so their cut is in them.
+        let (top, bottom) = (t.max(rt), b.max(rb));
+        let bands = [
+            Rect::from_min_max(window.min, pos2(window.max.x, window.min.y + top)),
+            Rect::from_min_max(pos2(window.min.x, window.max.y - bottom), window.max),
+            Rect::from_min_max(
+                pos2(window.min.x, window.min.y + top),
+                pos2(window.min.x + l, window.max.y - bottom),
+            ),
+            Rect::from_min_max(
+                pos2(window.max.x - r, window.min.y + top),
+                pos2(window.max.x, window.max.y - bottom),
+            ),
+        ];
+        for (i, band) in bands.into_iter().enumerate() {
+            if band.width() <= 0.0 || band.height() <= 0.0 {
+                continue;
+            }
+            let mut cv = crate::pixels::Canvas::new(band, ppp);
+            let o = cv.to_px(window);
+            for ([x0, y0, x1, y1], colour) in &strips {
+                cv.fill_px(
+                    crate::pixels::Px {
+                        x0: o.x0 + x0,
+                        y0: o.y0 + y0,
+                        x1: o.x0 + x1,
+                        y1: o.y0 + y1,
+                    },
+                    *colour,
+                );
+            }
+            if alpha && (rt > 0.0 || rb > 0.0) {
+                cv.clip(o, [rt, rt, rb, rb].map(|v| v * ppp));
+            }
+            p.add(cv.shape(ui.ctx(), widget_id(ui, ("frame-band", i))));
         }
     }
 
@@ -9229,20 +10204,23 @@ pub mod caption {
                 CaptionLook::Aqua,
             ] {
                 let st = style_of(look);
-                for rtl in [false, true] {
-                    let (places, w) = button_places(bar, &st, &kinds, rtl);
+                for (rtl, ppp) in [(false, 1.0), (true, 1.0), (false, 1.5), (true, 1.5)] {
+                    let (places, w) = button_places(bar, &st, &kinds, rtl, ppp, 0.0);
                     for rc in &places {
                         assert_eq!(rc.top(), bar.top(), "{look:?}");
                         assert_eq!(rc.height(), CAPTION_H, "{look:?}");
                     }
-                    // Close at the window's end, the room the style leaves after it.
+                    // Close at the window's end, the room the style leaves after it (to the
+                    // nearest pixel at 150 %).
                     let close = places[0];
+                    let near = |a: f32, b: f32, n: f32| (a - b).abs() * ppp <= 0.5 * n + 1e-3;
                     if rtl {
-                        assert_eq!(close.left(), bar.left() + st.end, "{look:?}");
+                        assert!(near(close.left(), bar.left() + st.end, 1.0), "{look:?}");
                     } else {
-                        assert_eq!(close.right(), bar.right() - st.end, "{look:?}");
+                        assert!(near(close.right(), bar.right() - st.end, 1.0), "{look:?}");
                     }
-                    assert_eq!(w, st.end + st.close_w + 2.0 * st.button_w, "{look:?}");
+                    let want = st.end + st.close_w + 2.0 * st.button_w;
+                    assert!(near(w, want, 4.0), "{look:?} {ppp}");
                     let icon = icon_rect(bar, rtl);
                     assert_eq!(icon.center().y, bar.center().y, "{look:?}");
                     if st.era.is_some() {
@@ -9255,7 +10233,7 @@ pub mod caption {
                                 },
                                 st.tile.y,
                             );
-                            let tile = tile_in(*rc, size, st.hang);
+                            let tile = tile_in(*rc, size, st.hang, 0.0);
                             if st.hang {
                                 assert_eq!(tile.top(), bar.top(), "{look:?}");
                             } else {
@@ -9270,8 +10248,13 @@ pub mod caption {
             }
             // Windows 7's: hung, 20 points high, Close 46 wide and the others 27, 6 from the end.
             let aero = style_of(CaptionLook::Aero);
-            let (places, _) = button_places(bar, &aero, &kinds, false);
-            let tile = tile_in(places[0], vec2(places[0].width(), aero.tile.y), aero.hang);
+            let (places, _) = button_places(bar, &aero, &kinds, false, 1.0, 0.0);
+            let tile = tile_in(
+                places[0],
+                vec2(places[0].width(), aero.tile.y),
+                aero.hang,
+                0.0,
+            );
             assert_eq!(
                 tile,
                 Rect::from_min_size(pos2(930.0 - 6.0 - 46.0, 0.0), vec2(46.0, 20.0))
@@ -9279,9 +10262,320 @@ pub mod caption {
             assert_eq!(places[1].width(), 27.0);
         }
 
+        /// Every button of a kind is as many pixels wide as the others, on whole pixels, at
+        /// every scale (125 %: Windows 11's 46 points are 57.5 pixels; Close took 58, Maximize
+        /// 57). Both directions.
+        #[test]
+        fn caption_buttons_are_whole_and_equal_pixels() {
+            use crate::palette::CaptionLook;
+            let kinds = [
+                CaptionButton::Close,
+                CaptionButton::Maximize,
+                CaptionButton::Minimize,
+                CaptionButton::ToTray,
+            ];
+            for look in [CaptionLook::System, CaptionLook::Metro, CaptionLook::Aero] {
+                let st = style_of(look);
+                for ppp in [1.0, 1.25, 1.5, 1.75, 2.0] {
+                    let bar = Rect::from_min_size(pos2(0.0, 0.0), vec2(746.0 / ppp, CAPTION_H));
+                    for rtl in [false, true] {
+                        let (places, _) = button_places(bar, &st, &kinds, rtl, ppp, 0.0);
+                        let px: Vec<(f32, f32)> = places
+                            .iter()
+                            .map(|r| (r.left() * ppp, r.width() * ppp))
+                            .collect();
+                        for (x, w) in &px {
+                            assert!((x - x.round()).abs() < 1e-3, "{look:?} {ppp} {x}");
+                            assert!((w - w.round()).abs() < 1e-3, "{look:?} {ppp} {w}");
+                        }
+                        // Maximize, Minimize and ours: one width.
+                        assert!(
+                            (px[1].1 - px[2].1).abs() < 1e-3 && (px[2].1 - px[3].1).abs() < 1e-3
+                        );
+                        if look != CaptionLook::Aero {
+                            assert!((px[0].1 - px[1].1).abs() < 1e-3, "{look:?} {ppp}");
+                        }
+                    }
+                }
+            }
+        }
+
+        /// A border over the window's top and end (Windows 11's dialogs) moves the faces that show
+        /// at rest one pixel clear of it, at every scale: Windows 8's tiles (Close off the window's
+        /// end too); the others' places, Windows 7's outlined tiles too, keep the bar's edges.
+        #[test]
+        fn faced_buttons_keep_clear_of_the_window_border() {
+            use crate::palette::CaptionLook;
+            let metro = Style {
+                metro: Some(21.0),
+                ..style_of(CaptionLook::Metro)
+            };
+            let all = [true; 4];
+            for ppp in [1.0, 1.25, 1.5, 2.0] {
+                let (top, end) = border_room(&metro, all, false, ppp);
+                assert_eq!((top * ppp, end * ppp), (1.0, 1.0));
+                let bar = Rect::from_min_size(pos2(0.0, 0.0), vec2(600.0, CAPTION_H));
+                let (places, _) =
+                    button_places(bar, &metro, &[CaptionButton::Close], false, ppp, end);
+                assert!(((bar.right() - places[0].right()) * ppp - 1.0).abs() < 1e-3);
+                // Right to left, Close at the window's start: its left edge's border counts.
+                assert_eq!(
+                    border_room(&metro, [true, false, false, false], true, ppp).1,
+                    end
+                );
+                assert_eq!(
+                    border_room(&metro, [false, false, true, false], true, ppp).1,
+                    0.0
+                );
+            }
+            // Windows 7's outlined tiles keep the bar's top edge (#2787: moved under the border,
+            // their own top edge showed as a second line below it).
+            let aero = style_of(CaptionLook::Aero);
+            let (top, _) = border_room(&aero, all, false, 1.0);
+            let tile = tile_in(
+                Rect::from_min_size(pos2(0.0, 0.0), vec2(46.0, CAPTION_H)),
+                vec2(46.0, 20.0),
+                true,
+                top,
+            );
+            assert_eq!((tile.top(), tile.bottom()), (0.0, 20.0));
+            // No border, no room; and none for every look but Windows 8's flat tiles.
+            assert_eq!(border_room(&metro, [false; 4], false, 1.0), (0.0, 0.0));
+            for look in [
+                CaptionLook::System,
+                CaptionLook::Luna,
+                CaptionLook::Aero,
+                CaptionLook::Adwaita,
+                CaptionLook::Breeze,
+                CaptionLook::Aqua,
+            ] {
+                assert_eq!(border_room(&style_of(look), all, false, 1.0), (0.0, 0.0));
+            }
+        }
+
+        /// #2787: the presets (data) lay every look out as its code did: button sizes, the room at
+        /// the end, the faces' sizes and places, the title's place and weight, the icon.
+        #[test]
+        fn presets_keep_every_looks_layout() {
+            use crate::palette::CaptionLook::*;
+            // (look, button, close, end, circle, icon, centred, bold, tile, hang, metro)
+            #[allow(clippy::type_complexity)]
+            let want: [(
+                _,
+                f32,
+                f32,
+                f32,
+                Option<f32>,
+                bool,
+                bool,
+                bool,
+                (f32, f32),
+                bool,
+                Option<f32>,
+            ); 7] = [
+                (
+                    System,
+                    46.0,
+                    46.0,
+                    0.0,
+                    None,
+                    true,
+                    false,
+                    false,
+                    (0.0, 0.0),
+                    false,
+                    None,
+                ),
+                (
+                    Metro,
+                    46.0,
+                    46.0,
+                    0.0,
+                    None,
+                    true,
+                    true,
+                    false,
+                    (0.0, 21.0),
+                    false,
+                    Some(21.0),
+                ),
+                (
+                    Adwaita,
+                    30.0,
+                    30.0,
+                    4.0,
+                    Some(24.0),
+                    false,
+                    true,
+                    true,
+                    (24.0, 24.0),
+                    false,
+                    None,
+                ),
+                (
+                    Breeze,
+                    26.0,
+                    26.0,
+                    4.0,
+                    Some(18.0),
+                    true,
+                    true,
+                    false,
+                    (18.0, 18.0),
+                    false,
+                    None,
+                ),
+                (
+                    Luna,
+                    23.0,
+                    23.0,
+                    5.0,
+                    None,
+                    true,
+                    false,
+                    true,
+                    (21.0, 21.0),
+                    false,
+                    None,
+                ),
+                (
+                    Aero,
+                    27.0,
+                    46.0,
+                    6.0,
+                    None,
+                    true,
+                    false,
+                    false,
+                    (0.0, 20.0),
+                    true,
+                    None,
+                ),
+                (
+                    Aqua,
+                    23.0,
+                    23.0,
+                    8.0,
+                    None,
+                    false,
+                    true,
+                    false,
+                    (15.0, 15.0),
+                    false,
+                    None,
+                ),
+            ];
+            for (look, bw, cw, end, circle, icon, centred, bold, tile, hang, metro) in want {
+                let st = style_of(look);
+                assert_eq!(
+                    (
+                        st.button_w,
+                        st.close_w,
+                        st.end,
+                        st.circle,
+                        st.icon,
+                        st.centred,
+                        st.bold
+                    ),
+                    (bw, cw, end, circle, icon, centred, bold),
+                    "{look:?}"
+                );
+                assert_eq!((st.hang, st.metro), (hang, metro), "{look:?}");
+                // Only the era looks read the tile's size.
+                if st.era.is_some() {
+                    assert_eq!((st.tile.x, st.tile.y), tile, "{look:?}");
+                }
+            }
+            // Emerald: Windows 11's buttons (no red Close, the bar's height), the title centred.
+            let emerald = crate::palette::builtins()
+                .into_iter()
+                .find(|t| t.id == "emerald")
+                .unwrap();
+            let st = style_from(emerald.chrome.as_deref().unwrap());
+            assert!(st.centred && st.metro.is_none() && st.circle.is_none() && st.era.is_none());
+            assert_eq!(st.button_w, 46.0);
+        }
+
+        /// A glyph's centre lands on a whole pixel at every scale.
+        #[test]
+        fn caption_glyphs_centre_on_whole_pixels() {
+            for ppp in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
+                for x0 in [0.0f32, 46.0, 57.6, 115.2] {
+                    let face = Rect::from_min_size(pos2(x0, 0.8), vec2(46.0, 21.0));
+                    let c = glyph_centre(face, ppp);
+                    for v in [c.x * ppp, c.y * ppp] {
+                        assert!((v - v.round()).abs() < 1e-3, "{ppp} {v}");
+                    }
+                }
+            }
+        }
+
+        /// Mac OS X's gels draw their glyphs crisp (`glyph_px`) on the earlier painter's
+        /// footprint (#3002): the cross and the bar as large as its feathered ones, Maximize's
+        /// box smaller than both (its own `maximize-glyph-size`). Each glyph's box at 100 % and
+        /// 125 %, in pixels across and down: the pixels it covers by two fifths or more (on the
+        /// screenshots, the ones more than 80 levels from the gel without its glyph).
+        #[test]
+        fn aqua_glyphs_keep_their_earlier_footprint() {
+            let ctx = egui::Context::default();
+            egui_extras::install_image_loaders(&ctx);
+            let buttons =
+                &crate::chromespec::Chrome::preset(crate::palette::CaptionLook::Aqua).buttons;
+            let want = [
+                (CaptionButton::Close, 1.0, [8, 8]),
+                (CaptionButton::Minimize, 1.0, [6, 2]),
+                (CaptionButton::Maximize, 1.0, [4, 4]),
+                (CaptionButton::Close, 1.25, [8, 8]),
+                (CaptionButton::Minimize, 1.25, [8, 3]),
+                (CaptionButton::Maximize, 1.25, [6, 6]),
+            ];
+            for (b, ppp, size) in want {
+                let close = b == CaptionButton::Close;
+                let s = buttons.glyph_size_of(close, b.own());
+                // As `glyph_px` places it, around a whole pixel (`glyph_centre`).
+                let c = pos2(96.0, 12.0);
+                let at = super::super::snap(ppp, Rect::from_center_size(c, vec2(16.0, 16.0) * s));
+                let px = [
+                    (at.width() * ppp).round() as u32,
+                    (at.height() * ppp).round() as u32,
+                ];
+                let src = b.shapes_svg(false, s, buttons.glyph_width, false);
+                let egui::ImageSource::Bytes { uri, bytes } = src else {
+                    panic!("not bytes")
+                };
+                ctx.include_bytes(uri.clone(), bytes);
+                let hint = egui::load::SizeHint::Size {
+                    width: px[0],
+                    height: px[1],
+                    maintain_aspect_ratio: true,
+                };
+                let Ok(egui::load::ImagePoll::Ready { image }) = ctx.try_load_image(&uri, hint)
+                else {
+                    panic!("{b:?} at {ppp}: not drawn");
+                };
+                let [w, _] = image.size;
+                let inked: Vec<(usize, usize)> = image
+                    .pixels
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, p)| p.a() >= 102)
+                    .map(|(i, _)| (i % w, i / w))
+                    .collect();
+                let span = |f: fn(&(usize, usize)) -> usize| {
+                    let v = inked.iter().map(f);
+                    v.clone().max().unwrap() - v.min().unwrap() + 1
+                };
+                assert_eq!(
+                    [span(|p| p.0), span(|p| p.1)],
+                    size,
+                    "{b:?} at {ppp}: size {s}, drawn {px:?}"
+                );
+            }
+        }
+
         /// #1612: Luna's active bar has Windows XP's rows on Luna's own colour (each stop sits on
         /// a row's centre at 100 %, so it is that row's colour), its light band first, and the
-        /// inactive bar keeps its stops.
+        /// inactive bar keeps its stops. Its chrome's data (`[bar]`).
         #[test]
         fn luna_active_bar_has_xp_rows() {
             let near = |c: Color32, xp: u32| {
@@ -9292,8 +10586,12 @@ pub mod caption {
                     "{c:?} vs #{xp:06x}"
                 );
             };
-            let bar = Color32::from_rgb(0x00, 0x54, 0xe3);
-            let stops = bar_stops(Shine::Luna, bar, Color32::WHITE, true);
+            let theme =
+                crate::themefile::builtin("luna", include_str!("../assets/themes/luna.toml"));
+            let pal = &theme.light;
+            assert_eq!(pal.caption, Color32::from_rgb(0x00, 0x54, 0xe3));
+            let chrome = crate::chromespec::Chrome::preset(crate::palette::CaptionLook::Luna);
+            let stops = chrome.bar(pal, true).unwrap();
             let at = |row: f32| {
                 let t = (row + 0.5) / CAPTION_H;
                 stops.iter().find(|s| (s.0 - t).abs() < 1e-4).unwrap().1
@@ -9304,10 +10602,36 @@ pub mod caption {
             near(at(7.0), 0x0054e3); // the bar's own colour
             near(at(CAPTION_H - 7.0), 0x0069ff); // lighter toward the bottom
             near(at(CAPTION_H - 1.0), 0x0041ce); // the dark bottom edge
-            let inactive = Color32::from_rgb(0x7a, 0x96, 0xdf);
-            let old = bar_stops(Shine::Luna, inactive, Color32::WHITE, false);
+            let inactive = pal.caption_inactive;
+            assert_eq!(inactive, Color32::from_rgb(0x7a, 0x96, 0xdf));
+            let old = chrome.bar(pal, false).unwrap();
             assert_eq!(old[0], (0.0, crate::derive::shade(inactive, 0.1)));
             assert_eq!(old.len(), 8);
+        }
+
+        /// The fallback `paint`: the bar's top corners rounded, the frame's outer ring outside
+        /// them (the corner pixel itself), each pixel on the curve part of each, the same at
+        /// both corners; nothing below the radius. Without corners, square.
+        #[test]
+        fn painted_corners_round_the_bar_s_top() {
+            let (bar, ring) = (Color32::from_rgb(0, 84, 227), Color32::from_rgb(0, 30, 120));
+            for ppp in [1.0, 1.25] {
+                let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, CAPTION_H));
+                let mut cv = crate::pixels::Canvas::new(rect, ppp);
+                paint_bar(&mut cv, rect, &[(0.0, bar)], Some((8.0, ring)));
+                let (w, _) = cv.size();
+                assert_eq!(cv.get(0, 0), ring, "{ppp}");
+                assert_eq!(cv.get(w - 1, 0), ring, "{ppp}");
+                let r = (8.0 * ppp).round() as i32;
+                assert_eq!(cv.get(r, 0), bar, "{ppp}");
+                assert_eq!(cv.get(0, r), bar, "{ppp}");
+                let curve = cv.get(2, 2);
+                assert!(curve != bar && curve != ring && curve.a() == 255, "{ppp}");
+                assert_eq!(curve, cv.get(w - 3, 2), "{ppp}");
+                let mut square = crate::pixels::Canvas::new(rect, ppp);
+                paint_bar(&mut square, rect, &[(0.0, bar)], None);
+                assert_eq!(square.get(0, 0), bar, "{ppp}");
+            }
         }
     }
 }
@@ -9494,6 +10818,50 @@ mod tests {
             }
         });
         out.textures_delta.clear();
+    }
+
+    /// #2731: a paragraph broken inside a value it holds (a path, an address in an error) keeps
+    /// the value apart on each line: every line closes what it opens, and the next one opens it
+    /// again, so the value's rest can't take the sentence's direction on its own line.
+    #[test]
+    fn a_value_broken_across_lines_stays_isolated_on_each() {
+        const LRI: char = '\u{2066}';
+        const PDI: char = '\u{2069}';
+        with_painter(|p| {
+            let path = r"C:\Users\someone\Downloads\Video\A long video name.mp4";
+            let s = format!("تعذر حفظ الملف في {LRI}{path}{PDI} لأن القرص ممتلئ.");
+            let room = text_width(p, "تعذر حفظ الملف في C:\\Users\\someone");
+            let lines = wrap_lines(p, &s, room);
+            assert!(lines.len() > 2, "{lines:?}");
+            for line in &lines {
+                let opened = line
+                    .chars()
+                    .filter(|c| ('\u{2066}'..='\u{2068}').contains(c))
+                    .count();
+                let closed = line.chars().filter(|c| *c == PDI).count();
+                assert_eq!(opened, closed, "{line:?} in {lines:?}");
+            }
+            // The path's continuation lines open it again, left to right.
+            let start = format!("{LRI}C:");
+            for line in lines
+                .iter()
+                .filter(|l| l.contains('\\') && !l.contains(&start))
+            {
+                assert!(line.starts_with(LRI), "{line:?} in {lines:?}");
+            }
+            // Nothing is lost or added but the marks.
+            let plain: String = lines
+                .concat()
+                .chars()
+                .filter(|c| !('\u{2066}'..='\u{2069}').contains(c) && *c != ' ')
+                .collect();
+            assert_eq!(
+                plain,
+                s.chars()
+                    .filter(|c| !('\u{2066}'..='\u{2069}').contains(c) && *c != ' ')
+                    .collect::<String>()
+            );
+        });
     }
 
     #[test]
@@ -9972,6 +11340,132 @@ mod tests {
             assert_eq!(drop.events.dropped_before, expected);
             assert!(drop.st.drag_scroll_at.is_none());
         }
+    }
+
+    /// A selection box picks the rows it touches, either way it is dragged; one from below the
+    /// last row up picks from the last row up.
+    #[test]
+    fn a_selection_box_picks_the_rows_it_touches() {
+        assert_eq!(rows_in_box(5.0, 40.0, 10, 17.0), 0..3);
+        assert_eq!(rows_in_box(40.0, 5.0, 10, 17.0), 0..3);
+        assert_eq!(rows_in_box(300.0, 40.0, 5, 17.0), 2..5);
+        assert_eq!(rows_in_box(-20.0, 10.0, 5, 17.0), 0..1);
+        assert!(
+            rows_in_box(100.0, 300.0, 5, 17.0).is_empty(),
+            "below the rows"
+        );
+        assert!(rows_in_box(-30.0, -5.0, 5, 17.0).is_empty(), "above them");
+        assert!(rows_in_box(0.0, 50.0, 0, 17.0).is_empty(), "no rows");
+    }
+
+    /// A list with a box (columns ending at x 150), whose rows are taken by their left part only
+    /// (a file's name, x up to 60), drawn headless: each frame's events and state, after an idle
+    /// first frame.
+    fn box_frames(boxes: bool, frames: Vec<Vec<egui::Event>>) -> Vec<(RowEvents, RowList)> {
+        let ctx = egui::Context::default();
+        let mut st = RowList {
+            reorderable: true,
+            box_select: boxes.then_some(150.0),
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        for events in std::iter::once(vec![]).chain(frames) {
+            let mut ev = RowEvents::default();
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 300.0))),
+                events,
+                ..Default::default()
+            };
+            let mut drawn = ctx.run_ui(input, |ui| {
+                let rc = Rect::from_min_size(pos2(10.0, 10.0), egui::vec2(200.0, 102.0));
+                ev = row_list(
+                    ui,
+                    "box-rows",
+                    rc,
+                    8,
+                    20.0,
+                    &mut st,
+                    |_, _, _, row, look| {
+                        look.grips
+                            .push(Rect::from_x_y_ranges(row.left()..=60.0, row.y_range()));
+                    },
+                );
+            });
+            drawn.textures_delta.clear();
+            out.push((ev, st));
+        }
+        out.remove(0);
+        out
+    }
+
+    /// A press and a drag to `to` (in two steps), then the release, with `mods` held.
+    fn box_drag(from: Pos2, to: Pos2, mods: egui::Modifiers) -> Vec<Vec<egui::Event>> {
+        let btn = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: mods,
+        };
+        vec![
+            vec![egui::Event::PointerMoved(from), btn(from, true)],
+            vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
+            vec![egui::Event::PointerMoved(to)],
+            vec![btn(to, false)],
+        ]
+    }
+
+    /// As in Explorer's details view: a drag on a row's grip moves the row; one from the rest of
+    /// a row, or from beside the rows, draws a box that picks the rows it touches (with Ctrl, as
+    /// an addition) and gives the list the keys; a list without boxes moves the row from anywhere.
+    #[test]
+    fn a_box_starts_where_no_row_is_gripped_and_picks_the_rows_it_touches() {
+        let none = egui::Modifiers::NONE;
+        // Rows are 20 high from y 12: row 0 is 12..32, row 2 is 52..72.
+        let on_grip = box_frames(true, box_drag(pos2(40.0, 22.0), pos2(40.0, 62.0), none));
+        assert_eq!(on_grip[1].0.drag_started, Some(0), "the grip moves the row");
+        assert!(on_grip.iter().all(|(e, _)| e.boxed.is_none()));
+
+        let in_row = box_frames(true, box_drag(pos2(100.0, 22.0), pos2(100.0, 62.0), none));
+        assert!(in_row.iter().all(|(e, _)| e.drag_started.is_none()));
+        let (started, st) = &in_row[1];
+        let b = started
+            .boxed
+            .as_ref()
+            .expect("a box from the row's empty part");
+        assert!(b.started && !b.add);
+        assert_eq!(b.rows, 0..2);
+        assert_eq!(st.selected, Some(0));
+        let (moved, _) = &in_row[2];
+        assert_eq!(
+            moved.boxed.as_ref().map(|b| (b.rows.clone(), b.started)),
+            Some((0..3, false))
+        );
+        assert!(moved.focused, "a box gives the list the keys");
+        assert!(in_row[3].1.boxing.is_none() && in_row[3].1.press.is_none());
+
+        // From right of the columns, with Ctrl: it picks rows once it reaches the columns.
+        let ctrl = egui::Modifiers::COMMAND;
+        let beside = box_frames(true, box_drag(pos2(170.0, 62.0), pos2(100.0, 22.0), ctrl));
+        let b = beside[2]
+            .0
+            .boxed
+            .as_ref()
+            .expect("a box from beside the rows");
+        assert!(b.add);
+        assert_eq!(b.rows, 0..3);
+        let right_only = box_frames(true, box_drag(pos2(170.0, 22.0), pos2(180.0, 62.0), none));
+        let b = right_only[2]
+            .0
+            .boxed
+            .as_ref()
+            .expect("a box right of the columns");
+        assert!(b.rows.is_empty());
+        assert_eq!(right_only[2].1.selected, None);
+
+        // Without boxes, the same drag moves the row.
+        let plain = box_frames(false, box_drag(pos2(100.0, 22.0), pos2(100.0, 62.0), none));
+        assert_eq!(plain[1].0.drag_started, Some(0));
+        assert!(plain.iter().all(|(e, _)| e.boxed.is_none()));
     }
 
     fn draw_list(ctx: &egui::Context, n: usize, st: RowList, events: Vec<egui::Event>) -> Drawn {

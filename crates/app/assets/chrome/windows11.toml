@@ -1,0 +1,55 @@
+# Windows 11's title bar, as MDM draws it (the base of the drawn looks; `[chrome] base =
+# "windows11"` in a theme file). Every preset sets every key: a theme names only what it changes.
+# Sizes are points at 100 %. Colours are expressions over the theme's roles (crate::chromespec).
+
+[caption]
+align = "start"
+icon = true
+bold = false
+
+[buttons]
+place = "full"
+shape = "flat"
+width = 46
+close-width = 46
+end = 0
+face-width = 0
+face-height = 0
+glyph-width = 1
+
+# WinUI's caption tints over the bar; Close red under the pointer, its glyph white, both at 0.9
+# and 0.7 pressed.
+[buttons.rest]
+face = "none"
+glyph = "caption.text"
+[buttons.hover]
+face = "caption.hot"
+[buttons.pressed]
+face = "caption.pressed"
+[buttons.disabled]
+face = "none"
+glyph = "caption.text.inactive"
+[buttons.inactive.rest]
+glyph = "caption.text.inactive"
+[buttons.inactive.hover]
+glyph = "caption.text.inactive"
+[buttons.inactive.pressed]
+glyph = "caption.text.inactive"
+[buttons.close.hover]
+face = "caption.close"
+glyph = "caption.close.text"
+[buttons.close.pressed]
+face = "fade(caption.close, 0.9)"
+glyph = "fade(caption.close.text, 0.7)"
+
+[frame]
+# Flat buttons that show nothing at rest: their hover tint reaches the window's edge, as Windows
+# 11's own.
+clear-system-border = false
+
+# Windows 11 rounds its windows by 8 points: asked for by its corner preference there, cut by a
+# window region where MDM draws the frame (Windows 7 without composition); square elsewhere.
+[corners]
+top = 8
+bottom = 8
+fallback = "square"

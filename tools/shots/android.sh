@@ -8,6 +8,10 @@
 #
 #   tools/shots/android.sh <full debug apk> <out folder>
 #
+# SHOT_LANGS picks the languages (default `en de ar`), so emulators can share them
+# (android.yml's shots job): English brings its font size 2.0, the tablet's screen and what
+# TalkBack reads.
+#
 # Needs adb with one emulator, and the lab server (mdm-labserver's `labserver`) listening on the
 # host's 127.0.0.1:8090 (the emulator's 10.0.2.2). The app's data is its own and is cleared
 # before each language.
@@ -15,6 +19,10 @@ set -euo pipefail
 
 APK=$1
 OUT=$2
+LANGS=${SHOT_LANGS:-en de ar}
+for lang in $LANGS; do
+  case "$lang" in en|de|ar) ;; *) echo "SHOT_LANGS: unknown language $lang (en, de, ar)" >&2; exit 2 ;; esac
+done
 mkdir -p "$OUT"
 
 PKG=com.misterdownloadmanager.android.debug
@@ -115,6 +123,9 @@ start_in() {
 # Every screen in the mode the phone is in now, named `<lang>-<mode>-<screen>`.
 screens() {
   local tag=$1
+  # Home, the dashboard, with the downloads start_in added already counted.
+  show phone-tab:home 3
+  shot "$tag-home"
   show phone-tab:downloads 4
   shot "$tag-main"
   share "$LAB/gen/352M/blender-5.0-linux-x64-copy.tar.xz"
@@ -140,7 +151,7 @@ adb shell settings put system font_scale 1.0
 adb shell wm size > "$OUT/screen.txt"
 adb shell wm density >> "$OUT/screen.txt"
 
-for lang in en de ar; do
+for lang in $LANGS; do
   echo "== $lang"
   start_in "$lang"
   # The download at 512K paused, as its own Pause does (it ran first: its bar is partly there).
@@ -175,6 +186,8 @@ for lang in en de ar; do
     for mode in no yes; do
       night "$mode"
       [ "$mode" = yes ] && m=dark || m=light
+      show phone-tab:home 3
+      shot "tablet-$m-home"
       show phone-tab:downloads 3
       shot "tablet-$m-main"
       share "$LAB/gen/352M/blender-5.0-linux-x64-copy.tar.xz"
@@ -191,7 +204,7 @@ done
 # What TalkBack reads (#2492): the app fresh on its empty Downloads screen and on Settings, with
 # TalkBack on, their accessibility trees as uiautomator reads them (the tree TalkBack reads),
 # kept as `talkback-<screen>.xml`, Settings after a trip to the home screen and back. The
-# navigation bar's four tabs and the Add link button must be named there: the app's screen once
+# navigation bar's five tabs and the Add link button must be named there: the app's screen once
 # read as one unlabelled view. On an empty list nothing moves, so the tree settles for
 # uiautomator. Skipped (said so) where the image has no TalkBack.
 TALKBACK=com.google.android.marvin.talkback
@@ -226,7 +239,7 @@ talkback() {
     adb shell cat /sdcard/mdm-a11y.xml > "$OUT/talkback-$screen.xml"
     adb shell rm /sdcard/mdm-a11y.xml
     shot "talkback-$screen"
-    for name in Downloads Browser Queues Settings "Add link"; do
+    for name in Home Downloads Browser Queues Settings "Add link"; do
       [ "$screen" = settings ] && [ "$name" = "Add link" ] && continue
       grep -qE "(text|content-desc)=\"$name\"" "$OUT/talkback-$screen.xml" || missing="$missing $screen:'$name'"
     done
@@ -239,7 +252,8 @@ talkback() {
   fi
   echo "TalkBack reads the Downloads and Settings screens"
 }
-talkback
+# In the emulator that takes English (it reads the app in English).
+case " $LANGS " in *" en "*) talkback ;; esac
 
 adb logcat -d > "$OUT/shots-logcat.txt" || true
 adb uninstall "$PKG" > /dev/null || true

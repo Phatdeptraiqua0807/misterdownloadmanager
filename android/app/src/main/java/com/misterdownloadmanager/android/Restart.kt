@@ -62,13 +62,14 @@ class Restart : Activity() {
         /**
          * The app's process ends, and the app starts again in a new one with `intent` (null: as
          * its icon starts it); it only closes when it was started again less than 10 s ago, or
-         * the start is refused.
+         * the start is refused. `force` is the person's own "Try again" on the start-up error
+         * screen ([Startup]): an explicit retry, which the 10 s guard must not swallow.
          */
-        fun now(context: Context, intent: Intent?) {
+        fun now(context: Context, intent: Intent?, force: Boolean = false) {
             val prefs = context.getSharedPreferences("restart", Context.MODE_PRIVATE)
             val now = System.currentTimeMillis()
             val last = prefs.getLong("at", 0L)
-            if (now - last in 0 until AGAIN_AFTER_MS) {
+            if (!force && now - last in 0 until AGAIN_AFTER_MS) {
                 Log.w("mdm", "started again ${now - last} ms ago: closing instead")
             } else {
                 // Written before the process ends (commit, not apply).

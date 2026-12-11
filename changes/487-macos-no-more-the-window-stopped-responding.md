@@ -1,0 +1,3 @@
+### Fixed
+
+- macOS: no more **The window stopped responding** report while a file dialog is open. macOS runs its Open and Save dialogs (and the folder ones) on the thread that draws MDM's windows, which waits there until you answer: 9 seconds spent choosing a file were taken for a frozen window. The time a system dialog is open is no longer counted, and the log says when one opens and closes; a window still stuck once the dialog is closed is reported as before. Windows and Linux show their dialogs beside the window, which goes on drawing, so nothing changes there ([#1192](https://github.com/anefzaoui/misterdownloadmanager/issues/1192)).

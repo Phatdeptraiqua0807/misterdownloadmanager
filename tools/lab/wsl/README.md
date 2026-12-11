@@ -109,7 +109,7 @@ tools\lab\wsl\deploy.ps1 pr-167 mdm-kde -DryRun     # what it would copy (no VBo
 
 The programs are read from `\\wsl$\mdm-lab\...` and copied with `VBoxManage guestcontrol copyto`
 into a folder beside `~/lab/bin/<label>/`, then swapped in whole. The VM must be running. Its
-account comes from `MDM_VM_USER` / `MDM_VM_PASSWORD` or the git-ignored `k\vm-ubuntu.txt`. The VM's
+account comes from `MDM_VM_USER` / `MDM_VM_PASSWORD` or a git-ignored account file. The VM's
 own harnesses (`win.sh`, `shots.sh`, `streams.mjs`, ...) then run that build as one of theirs.
 
 ## What mdm-lab can't replace

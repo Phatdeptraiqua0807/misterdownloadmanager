@@ -58,7 +58,7 @@ class GoldenCases(unittest.TestCase):
         d = run("crates/mcp/src/lib.rs")
         self.assertEqual(d.mode, "scoped")
         self.assertEqual(d.cargo_args(), "-p mdm-mcp")
-        self.assertEqual(d.legs(), [{"os": "ubuntu-latest"}])
+        self.assertEqual(d.legs(), [{"os": "ubuntu-24.04"}])
         o = d.outputs()
         self.assertEqual((o["android"], o["fuzz"], o["extension"]), ("false", "false", "false"))
         self.assertEqual(d.codeql_languages(), ["rust"])
@@ -66,7 +66,7 @@ class GoldenCases(unittest.TestCase):
     def test_app_ui_change_runs_app_on_linux_and_windows(self):
         d = run("crates/app/src/dialogs.rs")
         self.assertIn("mdm-app", d.affected)
-        self.assertEqual(sorted(leg["os"] for leg in d.legs()), ["ubuntu-latest", "windows-latest"])
+        self.assertEqual(sorted(leg["os"] for leg in d.legs()), ["ubuntu-24.04", "windows-latest"])
         self.assertNotIn("mdm-engine", d.affected)
         self.assertEqual(d.outputs()["android"], "true")  # the phone app embeds the app
 
@@ -84,6 +84,28 @@ class GoldenCases(unittest.TestCase):
         o = d.outputs()
         self.assertEqual((o["android"], o["fuzz"], o["extension"], o["translations"]),
                          ("true", "true", "true", "true"))
+        self.assertEqual(d.codeql_languages(), affected.CODEQL_LANGUAGES)
+
+    def test_codeql_rust_only_for_rust_sources(self):
+        # Rust's sources, manifests and toolchain, CodeQL's configuration and workflow: Rust.
+        for f in ("crates/engine/src/lib.rs", "crates/app/build.rs", "crates/mcp/Cargo.toml",
+                  "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml",
+                  ".github/codeql/codeql-config.yml", ".github/workflows/codeql.yml"):
+            self.assertIn("rust", run(f).codeql_languages(), f)
+        # A crate reached only through a file it reads, a crate's asset, another workflow or root
+        # file (everything else runs): no Rust; JavaScript and the workflows as before.
+        for f in ("i18n/de.tsv", "docs/index.md", "crates/app/assets/icons/app/mdm-256.png",
+                  "android/app/build.gradle.kts", "tools/ci/affected.py"):
+            self.assertNotIn("rust", run(f).codeql_languages(), f)
+        self.assertEqual(run(".github/workflows/android.yml").codeql_languages(),
+                         ["javascript-typescript", "actions"])
+        self.assertEqual(run("crates/engine/src/lib.rs", "extension/popup.js").codeql_languages(),
+                         ["rust", "javascript-typescript"])
+        # Main, the weekly run and manual runs: every language; nothing judged: every language.
+        for event in ("push", "schedule", "workflow_dispatch"):
+            self.assertEqual(run(event=event).codeql_languages(), affected.CODEQL_LANGUAGES, event)
+        d = affected.Decision()
+        d.full("analyzer error: boom")
         self.assertEqual(d.codeql_languages(), affected.CODEQL_LANGUAGES)
 
     def test_a_catalog_runs_the_app(self):
@@ -137,12 +159,12 @@ class Systems(unittest.TestCase):
     def test_windows_gated_lines(self):
         diff = {"crates/engine/src/net.rs": [" fn a() {}", "+#[cfg(windows)]", "+fn b() {}"]}
         d = run("crates/engine/src/net.rs", diff=diff)
-        self.assertEqual([leg["os"] for leg in d.legs()], ["windows-latest", "ubuntu-latest"])
+        self.assertEqual([leg["os"] for leg in d.legs()], ["windows-latest", "ubuntu-24.04"])
 
     def test_macos_gated_lines(self):
         diff = {"crates/tools/src/x.rs": ['+#[cfg(target_os = "macos")]', "+fn b() {}"]}
         d = run("crates/tools/src/x.rs", diff=diff)
-        self.assertEqual([leg["os"] for leg in d.legs()], ["ubuntu-latest", "macos-latest"])
+        self.assertEqual([leg["os"] for leg in d.legs()], ["ubuntu-24.04", "macos-latest"])
 
     def test_a_negated_gate_runs_both(self):
         diff = {"crates/tools/src/x.rs": ["+#[cfg(not(target_os = \"linux\"))]"]}
@@ -151,13 +173,13 @@ class Systems(unittest.TestCase):
     def test_desktop_only_code_stays_on_linux(self):
         diff = {"crates/app/src/x.rs": ['+#[cfg(not(target_os = "android"))]']}
         self.assertEqual(run("crates/engine/src/x.rs", diff={"crates/engine/src/x.rs": diff["crates/app/src/x.rs"]})
-                         .legs(), [{"os": "ubuntu-latest"}])
+                         .legs(), [{"os": "ubuntu-24.04"}])
         diff = {"crates/engine/src/x.rs": ['+#[cfg(not(target_os = "linux"))]']}
         self.assertEqual(len(run("crates/engine/src/x.rs", diff=diff).legs()), 3)
 
     def test_portable_lines_stay_on_linux(self):
         diff = {"crates/engine/src/net.rs": ["+fn b() {}", '+#[cfg(test)]']}
-        self.assertEqual(run("crates/engine/src/net.rs", diff=diff).legs(), [{"os": "ubuntu-latest"}])
+        self.assertEqual(run("crates/engine/src/net.rs", diff=diff).legs(), [{"os": "ubuntu-24.04"}])
 
     def test_win32_and_installer_and_nmhost(self):
         self.assertIn("windows", run("crates/nmhost/src/win32.rs").flags)
@@ -191,6 +213,43 @@ class OtherJobs(unittest.TestCase):
                   "tools/ffmpeg/build.sh", "tools/ffmpeg/components.txt"):
             self.assertEqual(run(f).outputs()["android"], "true", f)
         self.assertEqual(run("crates/nmhost/src/main.rs").outputs()["android"], "false")
+
+    def test_phone_shots(self):
+        # What the phone's screens show: the app, the Android project, the catalogs, the script.
+        for f in ("crates/app/src/phonekit.rs", "crates/app/src/theme.rs", "crates/android/src/lib.rs",
+                  "android/app/src/main/res/values/colors.xml", "i18n/de.tsv",
+                  "tools/shots/android.sh", "tools/android/device.sh", "Cargo.lock"):
+            o = run(f).outputs()
+            self.assertEqual((o["android"], o["phone_shots"]), ("true", "true"), f)
+        # Android runs, its screens don't: the engine, the build and smoke tools, Windows-only code.
+        for f in ("crates/engine/src/lib.rs", "tools/android/smoke.sh", "tools/android/build-android.mjs",
+                  "tools/ffmpeg/build.sh", "crates/app/src/win32.rs"):
+            o = run(f).outputs()
+            self.assertEqual((o["android"], o["phone_shots"]), ("true", "false"), f)
+        # No Android, no screens; main and manual runs take them.
+        self.assertEqual(run("crates/nmhost/src/main.rs").outputs()["phone_shots"], "false")
+        self.assertEqual(run("README.md", event="push").outputs()["phone_shots"], "true")
+
+    def test_store_compliance(self):
+        # What the merged release manifests are made of, and the job itself.
+        for f in ("android/app/src/main/AndroidManifest.xml", "android/app/build.gradle.kts",
+                  "android/build.gradle.kts", "android/gradle/verification-metadata.xml",
+                  "android/app/src/main/res/xml/network_security_config.xml",
+                  ".github/workflows/android.yml"):
+            self.assertEqual(run(f).outputs()["store"], "true", f)
+        # Android runs, the audit doesn't: Kotlin, the app's Rust, the build tools; nor a full run
+        # for something else (a Cargo.lock bump, another workflow).
+        for f in ("android/app/src/main/java/com/misterdownloadmanager/android/MainActivity.kt",
+                  "android/app/src/main/res/values/colors.xml", "crates/app/src/phonekit.rs",
+                  "tools/android/build-android.mjs", "Cargo.lock", ".github/workflows/ci.yml"):
+            o = run(f).outputs()
+            self.assertEqual((o["android"], o["store"]), ("true", "false"), f)
+        self.assertEqual(run("README.md").outputs()["store"], "false")
+        # Main and manual runs always; nothing judged (no base, an error) runs it.
+        self.assertEqual(run("README.md", event="push").outputs()["store"], "true")
+        d = affected.Decision()
+        d.full("no base commit to compare with")
+        self.assertEqual(d.outputs()["store"], "true")
 
 
 class Content(unittest.TestCase):
@@ -233,11 +292,11 @@ class FailsSafe(unittest.TestCase):
             self.assertEqual(json.loads(r.stdout)["cargo_args"], "-p mdm-mcp")
             lines = dict(ln.split("=", 1) for ln in out.read_text(encoding="utf-8").splitlines())
             self.assertEqual(lines["cargo_args"], "-p mdm-mcp")
-            self.assertEqual(json.loads(lines["matrix"]), [{"os": "ubuntu-latest"}])
+            self.assertEqual(json.loads(lines["matrix"]), [{"os": "ubuntu-24.04"}])
             self.assertEqual(lines["rust"], "true")
             text = summ.read_text(encoding="utf-8")
             self.assertIn("mdm-mcp", text)
-            self.assertIn("ubuntu-latest", text)
+            self.assertIn("ubuntu-24.04", text)
 
     def test_outputs_are_single_lines(self):
         d = run("bad\nname=x")
@@ -404,7 +463,9 @@ class Workflows(unittest.TestCase):
                 if job in ("plan", "ci-ok", "nightly-issue", "checks"):
                     continue
                 block = text.split(f"\n  {job}:\n", 1)[1].split("\n\n  ", 1)[0]
-                self.assertRegex(block, r"needs: plan\n\s+if: .*needs\.plan\.outputs\.", f"{wf}: {job}")
+                # `needs: plan`, or a list that starts with it.
+                self.assertRegex(block, r"needs: (?:plan|\[plan(?:, [\w-]+)*\])\n\s+(?:#.*\n\s+)*if: "
+                                 r".*needs\.plan\.outputs\.", f"{wf}: {job}")
 
     def test_no_other_pull_request_workflow_builds_the_code(self):
         for wf in sorted(self.WF.glob("*.yml")):

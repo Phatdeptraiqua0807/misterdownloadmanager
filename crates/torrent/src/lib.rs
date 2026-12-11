@@ -430,6 +430,48 @@ pub struct FileEntry {
     pub padding: bool,
 }
 
+/// A file's priority (#2738): Skip leaves it out (it isn't one of the chosen files); of the
+/// others, a higher one's pieces are asked for first (each peer for the highest it has), so
+/// Maximum files come before High ones, High before Normal.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum FilePriority {
+    Skip,
+    #[default]
+    Normal,
+    High,
+    Maximum,
+}
+
+impl FilePriority {
+    /// From the highest down, as menus list them.
+    pub const ALL: [FilePriority; 4] = [
+        FilePriority::Maximum,
+        FilePriority::High,
+        FilePriority::Normal,
+        FilePriority::Skip,
+    ];
+
+    /// A chosen file's level as saved and as the engine takes it: Normal 0, High 1, Maximum 2
+    /// (Skip has none: the file isn't chosen).
+    pub fn level(self) -> u8 {
+        match self {
+            FilePriority::Skip | FilePriority::Normal => 0,
+            FilePriority::High => 1,
+            FilePriority::Maximum => 2,
+        }
+    }
+
+    /// A chosen file's priority from its saved level (an unknown one reads as Maximum, the
+    /// highest there is).
+    pub fn of_level(level: u8) -> FilePriority {
+        match level {
+            0 => FilePriority::Normal,
+            1 => FilePriority::High,
+            _ => FilePriority::Maximum,
+        }
+    }
+}
+
 /// What a torrent holds, before anything is downloaded.
 #[derive(Clone, Debug)]
 pub struct Meta {
@@ -757,6 +799,10 @@ pub struct Torrents {
     /// Serializes lifecycle operations per info hash so background releases and user actions
     /// cannot race on `<hash>.bitv`.
     ops: std::sync::Mutex<std::collections::HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// Each torrent's file priorities ([`Torrents::set_priorities`]) by info hash (lowercase):
+    /// every add of it (a start, a re-add, an attach) hands them to the engine, so they hold
+    /// from its first piece.
+    priorities: std::sync::Mutex<std::collections::HashMap<String, Vec<u8>>>,
 }
 
 pub(crate) type Handle = Arc<librqbit::ManagedTorrent>;
@@ -1316,6 +1362,7 @@ impl Torrents {
             readding,
             budget,
             ops: Default::default(),
+            priorities: Default::default(),
         })
     }
 
@@ -1443,6 +1490,7 @@ impl Torrents {
         let opts = AddTorrentOptions {
             paused,
             only_files: files,
+            file_priorities: self.priorities_of(&wanted),
             output_folder: Some(folder.to_string_lossy().into_owned()),
             // Resuming after a restart finds our own partial files there.
             overwrite: true,
@@ -1631,6 +1679,42 @@ impl Torrents {
         Ok(())
     }
 
+    /// Each file's priority level ([`FilePriority::level`] by its index in the torrent; a file
+    /// past the end is Normal), kept for every later add of it and applied now if the session
+    /// has it: the next piece each peer is asked for follows them. Which files are downloaded
+    /// at all is [`Self::choose`]'s. Never waits, as [`Self::seen`].
+    pub fn set_priorities(&self, hash: &str, levels: Vec<u8>) {
+        let mut levels = levels;
+        while levels.last() == Some(&0) {
+            levels.pop();
+        }
+        if let Some(h) = self.handle(hash) {
+            h.set_file_priorities(levels.clone());
+        }
+        let mut all = self.priorities.lock().unwrap();
+        if levels.is_empty() {
+            all.remove(&hash.to_ascii_lowercase());
+        } else {
+            all.insert(hash.to_ascii_lowercase(), levels);
+        }
+    }
+
+    /// Each file's priority level as the engine has them (empty: all Normal).
+    pub fn priorities(&self, hash: &str) -> Vec<u8> {
+        match self.handle(hash) {
+            Some(h) => h.file_priorities(),
+            None => self.priorities_of(hash).unwrap_or_default(),
+        }
+    }
+
+    fn priorities_of(&self, hash: &str) -> Option<Vec<u8>> {
+        self.priorities
+            .lock()
+            .unwrap()
+            .get(&hash.to_ascii_lowercase())
+            .cloned()
+    }
+
     /// Change which files are downloaded.
     pub async fn choose(&self, hash: &str, files: &HashSet<usize>) -> Result<(), TorrentError> {
         let h = self.session.get(id(hash)?).ok_or(TorrentError::Unknown)?;
@@ -1755,6 +1839,10 @@ impl Torrents {
         let lock = self.op_lock(hash);
         let _guard = lock.lock().await;
         self.readding
+            .lock()
+            .unwrap()
+            .remove(&hash.to_ascii_lowercase());
+        self.priorities
             .lock()
             .unwrap()
             .remove(&hash.to_ascii_lowercase());
@@ -5562,6 +5650,212 @@ mod tests {
                 .is_err()
         );
         t.stop().await;
+    }
+
+    /// #2738: a torrent's file priorities hold from its add, are changed while it runs, and are
+    /// kept when it is added again (Add trackers, Recheck); trailing Normal ones are dropped.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn file_priorities_are_set_and_kept() {
+        let tmp = tempfile::tempdir().unwrap();
+        let t = Torrents::start(offline(&tmp.path().join("state")))
+            .await
+            .unwrap();
+        let bytes = torrent_naming("fine.bin");
+        let hash = torrent_hash(&bytes).unwrap();
+        t.set_priorities(&hash, vec![2, 0, 0]);
+        let hash = t
+            .add(&bytes, &tmp.path().join("out"), None, Vec::new(), true)
+            .await
+            .unwrap();
+        assert_eq!(t.priorities(&hash), [2], "from the add on");
+        t.set_priorities(&hash.to_ascii_uppercase(), vec![1]);
+        assert_eq!(t.priorities(&hash), [1]);
+        t.readd(&hash, &bytes, false).await.unwrap();
+        assert_eq!(t.priorities(&hash), [1], "kept");
+        t.set_priorities(&hash, vec![0]);
+        assert!(t.priorities(&hash).is_empty());
+        t.readd(&hash, &bytes, true).await.unwrap();
+        assert!(t.priorities(&hash).is_empty(), "all Normal again");
+        t.stop().await;
+        assert_eq!(
+            FilePriority::of_level(FilePriority::High.level()),
+            FilePriority::High
+        );
+        assert_eq!(
+            FilePriority::of_level(FilePriority::Maximum.level()),
+            FilePriority::Maximum
+        );
+        assert_eq!(FilePriority::Skip.level(), FilePriority::Normal.level());
+    }
+
+    /// #2738: on a swarm on this computer (one seeder sending 256 KiB/s), three files of the
+    /// same size arrive in their priorities' order, Maximum, then High, then Normal, whatever
+    /// their names say; given before the add (as the app does at Start, in order), set while
+    /// it is paused (rarest first), or changed while its pieces arrive (the next piece asked
+    /// for follows the new ones).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn higher_priority_files_arrive_first() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("seed").join("set");
+        std::fs::create_dir_all(&src).unwrap();
+        for (name, fill) in [("a.bin", 1u8), ("b.bin", 2), ("c.bin", 3)] {
+            std::fs::write(src.join(name), vec![fill; 256 * 1024]).unwrap();
+        }
+        let torrent = make_torrent(&src).await;
+        let seeder = Torrents::start(offline(&tmp.path().join("s1")))
+            .await
+            .unwrap();
+        let meta = seeder
+            .metadata(
+                &Source::File(torrent.clone()),
+                Duration::from_secs(10),
+                None,
+            )
+            .await
+            .unwrap();
+        let hash = seeder
+            .add(&torrent, &src, None, Vec::new(), false)
+            .await
+            .unwrap();
+        wait_for(&seeder, &hash, "checked", 20, |s| {
+            s.phase == Phase::Finished
+        })
+        .await;
+        seeder.set_upload_limit(Some(256 * 1024));
+        let addr = seeder.listen_addr().expect("seeder listens");
+        // The files' indexes (the torrent lists them in the folder's order, which differs by
+        // system).
+        let at = |name: &str| {
+            meta.files
+                .iter()
+                .position(|f| f.path.ends_with(name))
+                .unwrap()
+        };
+        let (a, b, c) = (at("a.bin"), at("b.bin"), at("c.bin"));
+        let levels = |want: [(usize, FilePriority); 3]| {
+            let mut v = vec![0u8; 3];
+            for (i, p) in want {
+                v[i] = p.level();
+            }
+            v
+        };
+        // The order each file finished in, by its index.
+        async fn finish_order(t: &Torrents, hash: &str, total: u64) -> Vec<usize> {
+            let mut done: Vec<usize> = Vec::new();
+            let deadline = std::time::Instant::now() + Duration::from_secs(60);
+            while done.len() < 3 {
+                let s = t.stats(hash).unwrap();
+                for (i, d) in s.file_done.iter().enumerate() {
+                    if *d == total && !done.contains(&i) {
+                        done.push(i);
+                    }
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "never finished: {s:?}"
+                );
+                // sleep-ok: a pause between polls of the stats, under the deadline above.
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            done
+        }
+        for (round, (want, before_add)) in [
+            (
+                [
+                    (b, FilePriority::Maximum),
+                    (c, FilePriority::High),
+                    (a, FilePriority::Normal),
+                ],
+                true,
+            ),
+            (
+                [
+                    (c, FilePriority::Maximum),
+                    (a, FilePriority::High),
+                    (b, FilePriority::Normal),
+                ],
+                false,
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let leecher = Torrents::start(offline(&tmp.path().join(format!("l{round}"))))
+                .await
+                .unwrap();
+            let out = tmp.path().join(format!("got{round}"));
+            if before_add {
+                leecher.set_priorities(&meta.info_hash, levels(want));
+            }
+            let h = leecher
+                .add(&torrent, &out, None, vec![addr], !before_add)
+                .await
+                .unwrap();
+            if !before_add {
+                // Rarest first (the app's default) keeps to the priorities too.
+                leecher.set_order(&h, PieceOrder::RarestFirst).unwrap();
+                leecher.set_priorities(&h, levels(want));
+                leecher.resume(&h).await.unwrap();
+            }
+            let order = finish_order(&leecher, &h, 256 * 1024).await;
+            assert_eq!(
+                order,
+                want.map(|(i, _)| i),
+                "round {round}: files finished in priority order"
+            );
+            leecher.remove(&h, false).await.unwrap();
+            leecher.stop().await;
+        }
+        // Changed while its pieces arrive: started Maximum a, High b, Normal c, then once a's
+        // first pieces are there, Maximum c and Normal a. The leecher takes 64 KiB/s: it asks
+        // for each piece as its limit lets it (else it asks for every piece at once, the peer's
+        // window being larger than this torrent), and a takes four seconds, so the change is
+        // made well before a is whole.
+        let leecher = Torrents::start(offline(&tmp.path().join("l2")))
+            .await
+            .unwrap();
+        leecher.set_download_limit(Some(64 * 1024));
+        leecher.set_priorities(
+            &meta.info_hash,
+            levels([
+                (a, FilePriority::Maximum),
+                (b, FilePriority::High),
+                (c, FilePriority::Normal),
+            ]),
+        );
+        let h = leecher
+            .add(&torrent, &tmp.path().join("got2"), None, vec![addr], false)
+            .await
+            .unwrap();
+        let total = 256 * 1024;
+        let first = wait_for(&leecher, &h, "a's first piece", 30, |s| {
+            s.file_done.get(a).is_some_and(|d| *d > 0)
+        })
+        .await;
+        assert_eq!(
+            (first.file_done[b], first.file_done[c]),
+            (0, 0),
+            "a first, as set at the add"
+        );
+        let want = [
+            (c, FilePriority::Maximum),
+            (b, FilePriority::High),
+            (a, FilePriority::Normal),
+        ];
+        leecher.set_priorities(&h, levels(want));
+        let changed = leecher.stats(&h).unwrap();
+        assert!(
+            changed.file_done[a] <= total / 2,
+            "the change came while a's pieces arrived: {changed:?}"
+        );
+        assert_eq!(
+            finish_order(&leecher, &h, total).await,
+            want.map(|(i, _)| i),
+            "changed while downloading: the new priorities' order"
+        );
+        leecher.remove(&h, false).await.unwrap();
+        leecher.stop().await;
+        seeder.stop().await;
     }
 
     /// #39, more torrent actions: adding again with trackers added keeps the pieces and the

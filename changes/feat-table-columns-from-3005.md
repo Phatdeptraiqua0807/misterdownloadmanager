@@ -1,0 +1,3 @@
+### Fixed
+
+- **Tables: column titles sit where the download list's do, and long ones aren't cut** ([#3000](https://github.com/anefzaoui/misterdownloadmanager/issues/3000)): the shared tables (the Scheduler's files, Options' lists, the progress window's tables, Link grabber, Add torrent's files) drew their column titles 1 to 2 pixels lower than the download list; they are back on its line. The progress window's connection number column widens for a long title again (Thai's showed "..."), and a column dragged or fitted very wide keeps that width after a restart. Thanks to [@zahef](https://github.com/zahef), whose pull request [#3005](https://github.com/anefzaoui/misterdownloadmanager/pull/3005) showed what to keep.

@@ -1,0 +1,3 @@
+### Fixed
+
+- Linux on Wayland with NVIDIA's own driver (GNOME, KDE and others, where MDM's windows go through XWayland): typing and clicking no longer lag by a second or two. Each frame waited for the screen's refresh on every window XWayland wasn't showing at that moment (the main window behind a dialog, for one), and MDM draws all its windows in one pass, so a letter typed in **Download video**'s **File name** showed 1 to 2 seconds later and every other window answered as slowly. With NVIDIA's driver there, MDM's windows no longer wait for the refresh and MDM spaces its frames itself, 60 a second at most (the log says so): a letter now shows in about 45 ms, and an idle window still draws nothing. Other drivers there no longer wait either (see the next line).

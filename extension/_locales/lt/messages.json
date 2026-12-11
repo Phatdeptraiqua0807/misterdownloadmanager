@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Pridėti iš „Chrome“ internetinės parduotuvės"
   },
+  "popup_access": {
+    "message": "Ši naršyklė dar neleidžia Mister Download Manager skaityti svetainių, todėl jų atsisiuntimai lieka naršyklėje."
+  },
+  "popup_access_allow": {
+    "message": "Leisti visose svetainėse"
+  },
   "popup_store_firefox": {
     "message": "Pridėti iš addons.mozilla.org"
   },

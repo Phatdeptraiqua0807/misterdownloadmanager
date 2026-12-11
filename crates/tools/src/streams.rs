@@ -161,6 +161,29 @@ fn text<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key).and_then(Value::as_str).filter(|s| !s.is_empty())
 }
 
+/// A page's length in seconds, when yt-dlp says (none for a live stream).
+fn seconds(v: &Value) -> Option<f64> {
+    v.get("duration")
+        .and_then(Value::as_f64)
+        .filter(|d| d.is_finite() && *d > 0.0)
+}
+
+/// A stream's size from its bitrate (yt-dlp's `tbr`; `abr` only for a stream that is sound
+/// alone, whose `vcodec` is `none`: a picture's stream saying only its sound's rate would be
+/// reckoned a tenth of its size) and the page's length, when yt-dlp gives no size: an HLS
+/// stream's BANDWIDTH is often all a site says (#2980). As the Download video window's estimate
+/// (`resolve::estimate`), so the progress has a total from the start instead of only once every
+/// stream has begun.
+fn by_bitrate(f: &Value, duration: Option<f64>) -> Option<u64> {
+    let sound_only = text(f, "vcodec") == Some("none");
+    let rate = f
+        .get("tbr")
+        .and_then(Value::as_f64)
+        .or_else(|| f.get("abr").and_then(Value::as_f64).filter(|_| sound_only))
+        .filter(|r| r.is_finite() && *r > 0.0)?;
+    Some(crate::resolve::estimate(duration?, rate)).filter(|n| *n > 0)
+}
+
 fn number(v: &Value, key: &str) -> Option<u64> {
     let n = v.get(key)?;
     n.as_u64()
@@ -306,7 +329,7 @@ fn protocol_of(f: &Value) -> String {
 }
 
 /// Format `f` as the engine downloads it into `path`, or why yt-dlp downloads it.
-fn stream(f: &Value, path: PathBuf) -> Result<Stream, Helper> {
+fn stream(f: &Value, path: PathBuf, duration: Option<f64>) -> Result<Stream, Helper> {
     if f.get("has_drm").and_then(Value::as_bool) == Some(true) {
         return Err(Helper::Protected);
     }
@@ -350,7 +373,9 @@ fn stream(f: &Value, path: PathBuf) -> Result<Stream, Helper> {
     Ok(Stream {
         format_id: text(f, "format_id").unwrap_or("0").to_owned(),
         path,
-        size: exact.or_else(|| number(f, "filesize_approx")),
+        size: exact
+            .or_else(|| number(f, "filesize_approx"))
+            .or_else(|| by_bitrate(f, duration)),
         exact: exact.is_some(),
         url,
         headers: headers_of(f),
@@ -376,16 +401,17 @@ pub fn plan(selected: &Value) -> Result<Plan, Helper> {
         .map(PathBuf::from)
         .ok_or(Helper::NoAddress)?;
     let merged = text(selected, "ext").unwrap_or("");
+    let duration = seconds(selected);
     let streams = match selected.get("requested_formats").and_then(Value::as_array) {
         Some(formats) if !formats.is_empty() => formats
             .iter()
             .map(|f| {
                 let id = text(f, "format_id").unwrap_or("0");
                 let ext = text(f, "ext").unwrap_or(merged);
-                stream(f, stream_path(&output, merged, id, ext))
+                stream(f, stream_path(&output, merged, id, ext), duration)
             })
             .collect::<Result<Vec<_>, _>>()?,
-        _ => vec![stream(selected, output.clone())?],
+        _ => vec![stream(selected, output.clone(), duration)?],
     };
     Ok(Plan { output, streams })
 }
@@ -404,7 +430,9 @@ pub fn format_of<'a>(selected: &'a Value, id: &str) -> Option<&'a Value> {
 
 /// A format as yt-dlp gives it (a look-up's, again): its stream (no file of its own).
 pub fn stream_of(format: &Value) -> Option<Stream> {
-    stream(format, PathBuf::new()).ok()
+    // Its callers take its address and headers; a size estimated here would only change the
+    // part server's read-ahead hint (#2980's review), so none.
+    stream(format, PathBuf::new(), None).ok()
 }
 
 fn header_map(headers: &[(String, String)]) -> HeaderMap {
@@ -637,28 +665,42 @@ fn segments(sizes: &[Option<u64>], at: usize, now: &[SegmentView]) -> Vec<Segmen
     let mut offset = 0u64;
     for (i, size) in sizes.iter().enumerate() {
         let len = size.unwrap_or(0);
+        let end = offset.saturating_add(len);
         if i < at {
             out.push(SegmentView {
                 start: offset,
-                cursor: offset + len,
-                end: offset + len,
+                cursor: end,
+                end,
             });
         } else if i == at {
             out.extend(now.iter().map(|s| SegmentView {
-                start: offset + s.start,
-                cursor: offset + s.cursor,
-                end: offset + s.end,
+                start: offset.saturating_add(s.start),
+                cursor: offset.saturating_add(s.cursor),
+                end: offset.saturating_add(s.end),
             }));
         } else if len > 0 {
             out.push(SegmentView {
                 start: offset,
                 cursor: offset,
-                end: offset + len,
+                end,
             });
         }
-        offset += len;
+        offset = end;
     }
     out
+}
+
+/// The sizes of the streams before stream `i` (unknown ones as 0) and of them all (none while
+/// one is unknown), saturating like `Plan::total`: an estimate from an absurd length or a
+/// site's absurd size can't overflow the progress.
+fn sums(sizes: &[Option<u64>], i: usize) -> (u64, Option<u64>) {
+    let before = sizes[..i]
+        .iter()
+        .fold(0u64, |sum, s| sum.saturating_add(s.unwrap_or(0)));
+    let total = sizes
+        .iter()
+        .try_fold(0u64, |sum, s| s.map(|n| sum.saturating_add(n)));
+    (before, total)
 }
 
 /// Download `plan`'s streams with the engine, one after another, each over every connection it
@@ -903,13 +945,12 @@ fn fetch_pieces(
         }
         known[i] = shared.total(n, s.size);
         let sizes = sizes(plan, known);
-        let before: u64 = sizes[..i].iter().map(|s| s.unwrap_or(0)).sum();
-        let total = sizes.iter().copied().sum::<Option<u64>>();
+        let (before, total) = sums(&sizes, i);
         let connections = shared.connections();
         let speed: u64 = connections.iter().map(|c| c.speed).sum();
         let here = shared.segments(known[i].unwrap_or(0));
         report.progress(
-            before + shared.downloaded(),
+            before.saturating_add(shared.downloaded()),
             total,
             speed as f64,
             View {
@@ -982,11 +1023,10 @@ fn follow(
             known[i] = s.size;
         }
         let sizes = sizes(plan, known);
-        let before: u64 = sizes[..i].iter().map(|s| s.unwrap_or(0)).sum();
-        let total = sizes.iter().copied().sum::<Option<u64>>();
+        let (before, total) = sums(&sizes, i);
         let speed: u64 = s.connections.iter().map(|c| c.speed).sum();
         report.progress(
-            before + s.downloaded,
+            before.saturating_add(s.downloaded),
             total,
             speed as f64,
             View {
@@ -1093,6 +1133,109 @@ mod tests {
         });
         let p = plan(&v).unwrap();
         assert_eq!(p.total(), Some(u64::MAX));
+    }
+
+    /// #2980: streams whose site says no size, only a bitrate, have one from the start (the
+    /// bitrate times the page's length, as the Download video window shows it), so the progress
+    /// has a total before the second stream begins; without a bitrate or a length, none.
+    #[test]
+    fn a_stream_known_by_its_bitrate_has_a_size_from_the_start() {
+        let v = json!({
+            "id": "x", "ext": "mp4", "format_id": "1+2", "filename": "/v/x.mp4",
+            "duration": 100.0,
+            "requested_formats": [
+                {"format_id": "1", "ext": "mp4", "protocol": "https", "tbr": 800.0,
+                 "url": "https://x.test/1"},
+                {"format_id": "2", "ext": "m4a", "protocol": "https", "abr": 128.0,
+                 "vcodec": "none", "url": "https://x.test/2"}
+            ]
+        });
+        let p = plan(&v).unwrap();
+        assert_eq!(p.streams[0].size, Some(10_000_000));
+        assert_eq!(p.streams[1].size, Some(1_600_000));
+        assert!(!p.streams[0].exact);
+        assert_eq!(p.total(), Some(11_600_000));
+        // A stream with a picture that says only its sound's rate: no size from that.
+        let mut muxed = v.clone();
+        muxed["requested_formats"][1]["vcodec"] = json!("avc1");
+        assert_eq!(
+            plan(&muxed).unwrap().streams[1].size,
+            None,
+            "abr of a picture's stream"
+        );
+        let mut none = v.clone();
+        none["duration"] = Value::Null;
+        assert_eq!(plan(&none).unwrap().total(), None, "no length");
+        let mut said = v;
+        said["requested_formats"][0]["filesize"] = json!(123);
+        assert_eq!(
+            plan(&said).unwrap().streams[0].size,
+            Some(123),
+            "the site's size first"
+        );
+    }
+
+    /// #2992 review: `abr` is the sound's rate alone, so only a format that is sound alone
+    /// (`vcodec` "none") takes its size from it; one with picture and only `abr` gets none (it
+    /// would be about a tenth of the real size), and `tbr` still counts for any format.
+    #[test]
+    fn only_sound_alone_takes_its_size_from_abr() {
+        let one = |f: Value| {
+            let mut v = json!({
+                "id": "x", "ext": "mp4", "format_id": "1", "filename": "/v/x.mp4",
+                "duration": 100.0, "protocol": "https", "url": "https://x.test/1"
+            });
+            v.as_object_mut()
+                .unwrap()
+                .extend(f.as_object().unwrap().clone());
+            plan(&v).unwrap().streams[0].size
+        };
+        assert_eq!(
+            one(json!({"abr": 128.0, "vcodec": "none"})),
+            Some(1_600_000),
+            "sound alone"
+        );
+        assert_eq!(
+            one(json!({"abr": 128.0, "vcodec": "avc1.4d401f"})),
+            None,
+            "picture and sound, only abr"
+        );
+        assert_eq!(one(json!({"abr": 128.0})), None, "no vcodec, only abr");
+        assert_eq!(
+            one(json!({"tbr": 800.0, "abr": 128.0, "vcodec": "avc1.4d401f"})),
+            Some(10_000_000),
+            "tbr for a muxed format"
+        );
+    }
+
+    /// #2992 review: a format taken again by its id (`stream_of`, the part server's way) gets no
+    /// estimate, so its read-ahead hint rests only on a size the site gave.
+    #[test]
+    fn a_format_taken_again_has_no_estimate() {
+        let v = json!({
+            "id": "x", "ext": "mp4", "format_id": "1", "filename": "/v/x.mp4",
+            "duration": 100.0, "protocol": "https", "tbr": 800.0, "url": "https://x.test/1"
+        });
+        assert_eq!(plan(&v).unwrap().streams[0].size, Some(10_000_000));
+        let f = format_of(&v, "1").unwrap();
+        assert_eq!(stream_of(f).unwrap().size, None);
+    }
+
+    /// #2992 review: the progress's sums saturate like `Plan::total` (an absurd length or size
+    /// can't overflow them), and the segments' offsets with them.
+    #[test]
+    fn the_progress_sums_saturate() {
+        let sizes = [Some(u64::MAX - 1), Some(5), None];
+        assert_eq!(sums(&sizes, 2), (u64::MAX, None));
+        assert_eq!(sums(&sizes[..2], 1), (u64::MAX - 1, Some(u64::MAX)));
+        let now = [SegmentView {
+            start: 0,
+            cursor: 3,
+            end: 10,
+        }];
+        let seg = segments(&[Some(u64::MAX - 1), Some(20)], 1, &now);
+        assert_eq!(seg[1].start, u64::MAX - 1);
+        assert_eq!(seg[1].end, u64::MAX);
     }
 
     #[test]

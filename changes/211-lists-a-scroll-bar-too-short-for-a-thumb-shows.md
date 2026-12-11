@@ -1,0 +1,3 @@
+### Fixed
+
+- **Lists: a scroll bar too short for a thumb shows its arrows only, and a row that fits counts as shown** (part of [#2729](https://github.com/anefzaoui/misterdownloadmanager/issues/2729)): the browsers list in Options → General, two rows high, showed a one-pixel dash for a thumb; a scroll bar with no room for a thumb now has none, as Windows draws it, and its arrows still show. The shared list (that one, the Scheduler's, the Link grabber's and others) also counted one row too few when its rows just fit: that last row didn't show as selected, Page Down moved a row less, and the list could scroll a row past its end.

@@ -11,6 +11,31 @@ use crate::model::{BuiltinEdit, Category, CustomCategory};
 use crate::settings::Settings;
 use crate::winui::{self, ButtonKind, LIGHT_BG, LIGHT_DISABLED, LIGHT_TEXT, r};
 
+/// Run beside the window: make missing directories, preserving every existing file.
+/// Attempt all categories even if one destination is unavailable. Only absolute folders are
+/// made: a relative one would land wherever MDM happened to start (a download into such a
+/// category makes its own folder when it saves).
+pub fn initialize_folders(paths: &[std::path::PathBuf]) -> Result<(), String> {
+    let mut errors = Vec::new();
+    for path in paths.iter().filter(|p| p.is_absolute()) {
+        if let Err(error) = std::fs::create_dir_all(path) {
+            errors.push(crate::i18n::fmt(
+                // i18n: a category folder couldn't be created; {folder} is its path, {error} is the system's explanation
+                crate::i18n::t("Could not create {folder}: {error}"),
+                &[
+                    ("folder", &crate::i18n::isolate(&path.display().to_string())),
+                    ("error", &crate::i18n::isolate(&error.to_string())),
+                ],
+            ));
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Target {
     New,
@@ -548,6 +573,165 @@ mod tests {
     /// Each category test starts with its own registry.
     fn registry() -> crate::model::IsolatedCategories {
         crate::model::isolate_categories()
+    }
+
+    #[test]
+    fn initial_folders_preserve_existing_files_and_include_every_category() {
+        let _turn = registry();
+        let root = tempfile::tempdir().unwrap();
+        let downloads = root.path().join("Downloads");
+        let mut s = Settings::default();
+        s.custom_categories.push(CustomCategory {
+            id: 1,
+            name: "Books".into(),
+            types: "epub".into(),
+            sites: String::new(),
+            folder: None,
+        });
+        let keep = downloads.join("Video/keep.mp4");
+        std::fs::create_dir_all(keep.parent().unwrap()).unwrap();
+        std::fs::write(&keep, b"keep these bytes").unwrap();
+        let folders = s.category_folders(&downloads);
+        initialize_folders(&folders).unwrap();
+        initialize_folders(&folders).unwrap();
+        for cat in Category::BUILT_IN {
+            assert!(cat.default_folder(&downloads).is_dir());
+        }
+        assert!(downloads.join("Books").is_dir());
+        assert_eq!(std::fs::read(keep).unwrap(), b"keep these bytes");
+    }
+
+    #[test]
+    fn initial_folders_include_general_when_every_named_category_is_elsewhere() {
+        let _turn = registry();
+        let root = tempfile::tempdir().unwrap();
+        let downloads = root.path().join("Downloads");
+        let mut settings = Settings::default();
+        for category in Category::BUILT_IN {
+            settings.set_category_dir(
+                category,
+                Some(
+                    root.path()
+                        .join(category.key().as_ref())
+                        .display()
+                        .to_string(),
+                ),
+            );
+        }
+        initialize_folders(&settings.category_folders(&downloads)).unwrap();
+        assert!(downloads.is_dir());
+        for category in Category::BUILT_IN {
+            assert!(root.path().join(category.key().as_ref()).is_dir());
+        }
+    }
+
+    #[test]
+    fn initial_folders_follow_overrides_skip_deleted_and_ignore_options_drafts() {
+        let _turn = registry();
+        let root = tempfile::tempdir().unwrap();
+        let downloads = root.path().join("unused");
+        let general = root.path().join("all");
+        let video = root.path().join("clips");
+        let custom = root.path().join("books");
+        let mut s = Settings::default();
+        s.set_category_dir(Category::General, Some(general.display().to_string()));
+        s.set_category_dir(Category::Video, Some(video.display().to_string()));
+        s.builtin_categories.push(BuiltinEdit {
+            category: Category::Documents,
+            name: None,
+            types: None,
+            sites: None,
+            deleted: true,
+        });
+        s.custom_categories.push(CustomCategory {
+            id: 1,
+            name: "Books".into(),
+            types: "epub".into(),
+            sites: String::new(),
+            folder: Some(custom.display().to_string()),
+        });
+        let mut draft = s.clone();
+        draft.custom_categories[0].folder =
+            Some(root.path().join("draft-only").display().to_string());
+        draft.publish_categories();
+        initialize_folders(&s.category_folders(&downloads)).unwrap();
+        assert!(custom.is_dir());
+        assert!(video.is_dir());
+        assert!(general.join("Music").is_dir());
+        assert!(!general.join("Documents").exists());
+        assert!(!general.join("Video").exists());
+        assert!(!root.path().join("draft-only").exists());
+        assert!(!downloads.exists());
+    }
+
+    #[test]
+    fn initial_folders_make_no_relative_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let made = root.path().join("Music");
+        let relative = std::path::PathBuf::from("mdm-relative-category-test");
+        initialize_folders(&[relative.clone(), made.clone()]).unwrap();
+        assert!(made.is_dir());
+        assert!(
+            !relative.exists(),
+            "a relative folder isn't made in the current folder"
+        );
+    }
+
+    #[test]
+    fn initial_folders_continue_after_a_conflict_and_can_retry() {
+        let root = tempfile::tempdir().unwrap();
+        let blocked = root.path().join("Video");
+        let other = root.path().join("Music");
+        std::fs::write(&blocked, b"keep me").unwrap();
+        let paths = vec![blocked.clone(), other.clone()];
+        let error = initialize_folders(&paths).unwrap_err();
+        assert!(error.contains("Video"));
+        assert!(other.is_dir());
+        assert_eq!(std::fs::read(&blocked).unwrap(), b"keep me");
+        std::fs::remove_file(&blocked).unwrap();
+        initialize_folders(&paths).unwrap();
+        assert!(blocked.is_dir());
+    }
+
+    #[test]
+    fn added_category_is_prepared_after_initial_setup() {
+        let _turn = registry();
+        let root = tempfile::tempdir().unwrap();
+        let mut s = Settings::default();
+        initialize_folders(&s.category_folders(root.path())).unwrap();
+        s.category_folders_initialized = true;
+        let before = s.clone();
+        apply(
+            &mut s,
+            CategoryEdit {
+                target: Target::New,
+                name: "Books".into(),
+                types: "epub".into(),
+                sites: String::new(),
+                folder: String::new(),
+            },
+            root.path(),
+        );
+        assert!(s.categories_added_since(&before));
+        initialize_folders(&s.category_folders(root.path())).unwrap();
+        assert!(root.path().join("Books").is_dir());
+        assert!(!before.categories_added_since(&s));
+    }
+
+    #[test]
+    fn restoring_a_category_schedules_its_folder_but_unchanged_settings_do_not() {
+        let mut before = Settings::default();
+        before.builtin_categories.push(BuiltinEdit {
+            category: Category::Video,
+            name: None,
+            types: None,
+            sites: None,
+            deleted: true,
+        });
+        assert!(!before.categories_added_since(&before));
+        let mut after = before.clone();
+        after.builtin_categories.clear();
+        assert!(after.categories_added_since(&before));
     }
 
     #[test]

@@ -1,0 +1,59 @@
+{
+  "about": "The changelog's fragments (changes/, one file per change) and what CHANGELOG.md's [Unreleased] reads with them. Every reader is tested against these cases: tools/release/changelog.py (tools/release/tests/test_changelog.py) and tools/android/release-meta.mjs (release-meta.test.mjs). A case has `fragments` (file name: text) and either `unreleased` (the assembled section, exactly) or `error` (words the error must contain). `changelog` replaces the shared one.",
+  "changelog": "# Changelog\n\nA note on top.\n\n## [Unreleased]\n\nThese changes come in the next version.\n\n## [0.1.0] - 2026-01-01\n\n### Added\n\n- The first version.\n",
+  "cases": [
+    {
+      "name": "no fragments: the section's note alone",
+      "fragments": {},
+      "unreleased": "## [Unreleased]\n\nThese changes come in the next version.\n"
+    },
+    {
+      "name": "sections in the changelog's order, each by file name, case ignored; names order as text",
+      "fragments": {
+        "z-security.md": "### Security\n\n- A security fix.\n",
+        "b-fix.md": "### Fixed\n\n- Fix B.\n",
+        "C-add.md": "### Added\n\n- Add C.\n",
+        "a-add.md": "### Added\n\n- Add A.\n",
+        "m-change.md": "### Changed\n\n- Change M.\n",
+        "9-fix.md": "### Fixed\n\n- Fix 9.\n",
+        "10-fix.md": "### Fixed\n\n- Fix 10.\n",
+        "old-thing.md": "### Removed\n\n- Removed a thing.\n",
+        "dep.md": "### Deprecated\n\n- Deprecated a thing.\n"
+      },
+      "unreleased": "## [Unreleased]\n\nThese changes come in the next version.\n\n### Added\n\n- Add A.\n- Add C.\n\n### Changed\n\n- Change M.\n\n### Deprecated\n\n- Deprecated a thing.\n\n### Removed\n\n- Removed a thing.\n\n### Fixed\n\n- Fix 10.\n- Fix 9.\n- Fix B.\n\n### Security\n\n- A security fix.\n"
+    },
+    {
+      "name": "an entry's wrapped lines, sub-items and inner blank line kept; blank lines around it dropped",
+      "fragments": {
+        "wrapped.md": "\n\n### Changed\n\n\n- **A title** ([#1](https://example.com/1)): what changed,\n  wrapped.\n  - a sub-item\n\n  Another paragraph of it.\n\n\n"
+      },
+      "unreleased": "## [Unreleased]\n\nThese changes come in the next version.\n\n### Changed\n\n- **A title** ([#1](https://example.com/1)): what changed,\n  wrapped.\n  - a sub-item\n\n  Another paragraph of it.\n"
+    },
+    {
+      "name": "Windows line ends and a byte order mark",
+      "fragments": {
+        "crlf.md": "﻿### Fixed\r\n\r\n- Fixed on Windows.\r\n  Second line.\r\n"
+      },
+      "unreleased": "## [Unreleased]\n\nThese changes come in the next version.\n\n### Fixed\n\n- Fixed on Windows.\n  Second line.\n"
+    },
+    {
+      "name": "a changelog whose [Unreleased] is last and empty",
+      "changelog": "# Changelog\n\n## [Unreleased]\n",
+      "fragments": {"a.md": "### Added\n\n- A.\n"},
+      "unreleased": "## [Unreleased]\n\n### Added\n\n- A.\n"
+    },
+    {"name": "empty", "fragments": {"empty.md": "\n\n"}, "error": "empty"},
+    {"name": "no heading", "fragments": {"x.md": "- Fixed a thing.\n"}, "error": "starts with its section's heading"},
+    {"name": "a section the changelog hasn't", "fragments": {"x.md": "### Fixes\n\n- Fixed a thing.\n"}, "error": "isn't a section the changelog has"},
+    {"name": "a heading of the wrong level", "fragments": {"x.md": "## Fixed\n\n- Fixed a thing.\n"}, "error": "isn't a section the changelog has"},
+    {"name": "a heading and no entry", "fragments": {"x.md": "### Fixed\n\n"}, "error": "no entry under it"},
+    {"name": "an entry that isn't `- `", "fragments": {"x.md": "### Fixed\n\n* Fixed a thing.\n"}, "error": "the entry is a line starting with `- `"},
+    {"name": "an empty entry (`new`'s placeholder)", "fragments": {"x.md": "### Fixed\n\n- \n"}, "error": "the entry is a line starting with `- `"},
+    {"name": "two entries", "fragments": {"x.md": "### Fixed\n\n- One.\n- Two.\n"}, "error": "one change per file"},
+    {"name": "two sections", "fragments": {"x.md": "### Fixed\n\n- One.\n\n### Added\n\n- Two.\n"}, "error": "a second heading"},
+    {"name": "text after the entry, not indented", "fragments": {"x.md": "### Fixed\n\n- One.\nmore words\n"}, "error": "isn't indented"},
+    {"name": "a name with a space", "fragments": {"my change.md": "### Fixed\n\n- One.\n"}, "error": "a fragment's name"},
+    {"name": "not Markdown", "fragments": {"x.txt": "### Fixed\n\n- One.\n"}, "error": "a fragment's name"},
+    {"name": "a changelog without [Unreleased]", "changelog": "# Changelog\n\n## [0.1.0] - 2026-01-01\n", "fragments": {}, "error": "no `## [Unreleased]`"}
+  ]
+}

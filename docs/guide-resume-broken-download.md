@@ -24,10 +24,14 @@ MDM saves each download's progress as it goes, so a Windows crash, a power cut o
 
 Many sites hand out links that only work for a while, or only while you are signed in. Resuming then fails, because the old address no longer answers.
 
+MDM first tries to renew the link by itself. When the address stops working, it asks the page you started the download from again (the browser's tab, or the page that linked to it) and looks there for a link to the same file: the same address with a new key, or a link with the same file name. If the server answers that link with the same file (the same size), the download goes on from it where it stopped, and its log says so. This works for pages that list the file's link; a page that makes the link only when you press a button, after a countdown or a check, has none to find. Then use **Refresh download address**:
+
 1. Right-click the download and choose **Refresh download address**. A small window opens, naming the file, and waits.
 2. Go back to the page you downloaded it from, and start the download again there. **Open page** opens that page when MDM knows it (for a download the browser handed over, the page you started it from). The browser add-on hands the new link to MDM by itself: MDM checks it is the same file and gives its address to the waiting download, which continues from where it stopped. There's nothing more to do.
 3. Instead of the add-on, copy the new download link (right-click → **Copy link**), then paste it into the window: **Ctrl+V**, or **Paste link**. A `thunder://`, `flashget://` or `qqdl://` link is taken as well.
 4. Or edit the address by hand: **Properties...** in the window opens the download's **File Properties**; paste the link into **Address**, click **OK**, then **Resume**.
+
+A video download works the same way. **Refresh download address** first reads the page you picked the video on by itself: when the page names the video's stream under a new key, the download takes it and goes on, with nothing more to do. When it doesn't, the window says so; then open the page (**Open page**) and pick the same video there again (the browser's video button, in the same quality; a private window's pick and a normal window's download never mix, either way), and instead of a new download, the waiting one takes the video's new address and goes on from what it has. A copied link is taken when it is the video's page, or its stream's address with a new key. A video has no file size to check beforehand: the look-up finds the same video there, or the download says why not.
 
 The new address has to point at the same file. MDM checks its size, and the ETag, Last-Modified or digest the site gives when it knows them too, before writing anything; a web page answering in place of the file is refused. A link that doesn't match says why, and the window keeps waiting for the next one. If the file itself changed on the server, MDM stops with **the file changed on the server**.
 

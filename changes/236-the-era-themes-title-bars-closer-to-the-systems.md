@@ -1,0 +1,3 @@
+### Fixed
+
+- **The era themes' title bars, closer to the systems they follow:** each was compared with screenshots of the real system. **Aero**'s title bar had a hard step across its middle, most visible in dark mode. It now falls smoothly from a lighter top to its colour, as Windows 7's glass does, and ends with the glass frame's light and dark inner edges. Its Minimize, Maximize and Close are one joined strip with outlined, bolder glyphs, as on Windows 7, instead of three separate buttons. In **Metro**, Close is Windows 8's red tile at rest, and the buttons hang from the bar's top at Windows 8's height. In **Aqua**, the buttons of the active window are Mac OS X's red, amber and green at rest (graphite while the window isn't the active one).

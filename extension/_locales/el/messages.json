@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Προσθήκη από το Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Αυτό το πρόγραμμα περιήγησης δεν επιτρέπει ακόμα στο Mister Download Manager να διαβάζει ιστότοπους, οπότε οι λήψεις τους μένουν στο πρόγραμμα περιήγησης."
+  },
+  "popup_access_allow": {
+    "message": "Να επιτρέπεται σε όλους τους ιστότοπους"
+  },
   "popup_store_firefox": {
     "message": "Προσθήκη από το addons.mozilla.org"
   },

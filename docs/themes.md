@@ -140,6 +140,8 @@ focus = "ring"
 - **`[sizes]`** — corner radii, border widths, font sizes and row heights, in pixels.
 - **`[controls]`** — the shape of text boxes, check boxes, buttons, progress bars, scroll bars,
   column headers, the focus mark and the title bar, and the menus' font.
+- **`[chrome]`** — the title bar MDM draws: its buttons' sizes, places and colours, the title's
+  place ([below](#the-title-bar)).
 - **`icons`** — `color`, `mono` (one colour) or `accent`.
 - **`contrast = "high"`** — strengthens every edge and text colour on top of the rest.
 
@@ -152,6 +154,128 @@ A key MDM doesn't know, or a value it can't read, is skipped and written to MDM'
 folder beside the themes folder), so a file made for a newer MDM still loads. A file that isn't
 valid TOML or JSON doesn't load, and the log says why. A file named like a built-in theme
 (`metro.toml`) is passed over: give yours a name of its own.
+
+### The title bar
+
+A theme whose `[controls]` names a drawn title bar (`caption = "metro"`, `"luna"`, …) can change
+it in `[chrome]`. It starts from a preset: the one its `caption` names, or `base`
+(`windows11`, `metro`, `adwaita`, `breeze`, `luna`, `aero`, `aqua`). The presets are written the
+same way: [read them on GitHub](https://github.com/anefzaoui/misterdownloadmanager/tree/main/crates/app/assets/chrome).
+
+```toml
+[chrome]
+base = "windows11"
+
+[chrome.caption]
+align = "centre"              # start | centre; icon = true | false; bold = true | false
+
+[chrome.buttons]
+width = 46                    # each button's place, Close's (close-width), the room after them (end)
+
+[chrome.buttons.close.rest]   # Close at rest on the active window
+face = "mix(caption.close, #ffffff, 0.2)"
+glyph = "#ffffff"
+
+[chrome.buttons.close.inactive.rest]   # …and while the window isn't the active one
+face = "none"
+```
+
+- **`[chrome.caption]`** — `align`, `icon`, `bold`.
+- **`[chrome.buttons]`** — `place` (`full`, `hung` from the bar's top, `centred`), `shape`, `width`,
+  `close-width`, `end`, `face-width` and `face-height` (0: the place's), `glyph-width`; in points.
+  `glyph-size`: the glyph's size, a share of its 16 points (read by the `aqua` gels so far);
+  `close-glyph-size`, `minimize-glyph-size` and `maximize-glyph-size` set one button's own.
+- **Each state's colours** — `[chrome.buttons.<state>]` with `face` and `glyph` (and, for the
+  `aero` strip, the `luna` tiles and the `aqua` gels, `edge`, the face's one-pixel edge; for the
+  `aero` strip, `outline`, round the glyph), where the state is
+  `rest`, `hover`, `pressed` or `disabled`; `inactive.<state>` while the window isn't the active
+  one; `close.<state>` and `close.inactive.<state>` for Close alone. A colour left out comes from
+  the next of these (Close's own first), then from the button at rest.
+- **One button's own colours** — `minimize.<state>`, `maximize.<state>` and `tray.<state>` (MDM's
+  Hide button), each with its `inactive.<state>`, as Close's: a colour they set comes first, one
+  they leave out from every button's (above). `aqua` gives Minimize amber and Maximize green.
+- **A colour** is `#rrggbb` or `#rrggbbaa`, a colour role (`caption`, `caption.close`, …), `none`
+  (nothing drawn), or `mix(a, b, 0.5)`, `shade(a, 0.1)` (lighter; negative: darker),
+  `chroma(a, 0.1, 1.2)` (lighter and more vivid), `fade(a, 0.9)` and `or(a, b)` (`a`, or `b`
+  where `a` is transparent: a colour role the theme leaves unset) over them, so the dark side
+  follows its own colours.
+- **`[chrome.bar]`** — the bar's shading, `active` and `inactive` (while the window isn't the
+  active one): a list of stops, each `[place, colour]`, the place from 0 (the bar's top edge) to 1
+  (its bottom edge), in order. Between two stops the colour changes evenly, one colour per row of
+  pixels; left out, the bar is its look's (`luna` has Windows XP's rows, `aqua` Mac OS X's light
+  grey falling to the bar's colour).
+- **`[chrome.frame]`** — `clear-system-border`: keeps the buttons inside the one-pixel border
+  Windows 11 draws over the window's edge (for flat buttons that show at rest). `width`, in
+  points, and `[chrome.frame.rings]`, `active` and `inactive`: the frame MDM draws round the window
+  where the system leaves it a frame of its own to draw (Windows 7 with its Basic or Classic
+  theme), its rings from the outside in (one pixel each, the last one filling the rest). The main
+  window gets the whole width on its sides and bottom, and the outer ring alone above its title
+  bar; a dialog gets the outer ring alone, all round. A theme without rings gets one pixel of its
+  bar's colour a shade darker (never Windows' own window frame colour, black in Classic). Windows
+  10 and 11 draw their own frame, so there only the outer ring is used, by `corners.fallback =
+  "paint"`.
+- **`[chrome.corners]`** — `top` and `bottom`, in points: the window's corners. Windows 11 rounds
+  the window as `top` says: 0 square, up to 4 slightly, 5 and more fully (its own two sizes). On
+  Windows 7 with its Basic or Classic theme, MDM cuts the corners out of the window along the
+  curve its title bar is painted with. Where the system can't round them (Windows 10, Windows 7
+  with Aero), `fallback` says what they become: `square` (nothing painted outside the window) or
+  `paint` (rounded by MDM, the outside of each top corner in the frame's outer ring).
+
+What each system can do with a theme's frame (the same description everywhere, each system doing
+what it can with it):
+
+| System | Frame | Corners | Shadow |
+|---|---|---|---|
+| Windows 11 | the system's one-pixel border | rounded by Windows, as `top` says | Windows' |
+| Windows 10, Windows 7 with Aero | the system's | `fallback` | Windows' |
+| Windows 7 Basic and Classic | the theme's rings, drawn by MDM | cut by MDM | none |
+| Linux (the main window) | the theme's rings, drawn by MDM | the top ones rounded by MDM where a compositor runs, else `fallback` | MDM's, on X11 with a compositor |
+| macOS | the system's title bar for now | | |
+
+**On Linux** the main window gets the theme's title bar and frame too, drawn by MDM inside an
+undecorated window (client-side decorations, on X11 and on Wayland), with any desktop: what MDM
+does depends on what the session offers, never on the desktop's or the distribution's name.
+
+- The desktop still moves and sizes the window: drag the bar to move it (its snapping and tiling
+  work as for its own windows), drag an edge or a corner to size it, double-click the bar to
+  maximize or restore it. A right-click on the bar opens the desktop's own window menu where it
+  has one for such windows (on X11: GNOME, KDE and XFCE, for example), else MDM's (Restore,
+  Minimize, Maximize, Close).
+- The frame is MDM's: `width` and `[chrome.frame.rings]` round the window's sides and bottom, the
+  outer ring above the bar (a theme without rings gets its bar's colour a shade darker).
+- Where a compositor runs (always on Wayland; on X11 the one most desktops start), the window is
+  transparent around its corners: the top `corners` are rounded as the theme says, and on X11 the
+  window casts a soft shadow that takes no clicks but along the window's edges, where a drag just
+  outside the frame sizes the window, as GTK's windows do (MDM's own Wayland windows have none:
+  winit doesn't let MDM leave a margin out of the window's input there). Without one (some X11 window
+  managers, or with compositing turned off) the corners follow `corners.fallback`, and nothing is
+  painted outside the window. Compositing can start or stop while MDM runs. The bottom corners
+  stay square: the list and the status bar reach them.
+- Maximized or full screen, the window has the bar alone.
+- The System look keeps the desktop's own title bar and frame. So does a session without a window
+  manager, and a run with `MDM_TEST_NATIVE_FRAME=1`.
+- Dialogs keep the desktop's title bar for now.
+- Switching between the System look and a drawn one, or compositing starting or stopping, leaves
+  the window where it was and as big as it looked: on X11 MDM measures its outline before the
+  change and puts it back once the window manager has settled it, since window managers differ in
+  what they keep when a frame or a shadow's margin comes or goes.
+
+For now the colours are read for the `windows11`, `metro`, `adwaita`, `breeze`, `aero`, `luna` and
+`aqua` buttons; the other looks' colours are still MDM's own, and the log says so if a theme sets them.
+On a round button (`shape = "circle"`, `adwaita` and `breeze`) the face is the circle: `face =
+"none"` at rest shows only the glyph until the pointer is over it, as KDE's. In `aero`, a face
+is shaded toward the theme's `gloss` in two halves, as Windows 7's buttons are; in `luna`, from
+its top, as Windows XP's are; in `aqua`, as Mac OS X's gel buttons are: a bright top, a darker
+middle, light coming back at the bottom.
+
+**The same pixels on every computer.** MDM composes the `windows11`, `metro`, `adwaita`,
+`breeze`, `aero`, `luna` and `aqua` title bars itself before the graphics card sees them: every edge on a
+whole pixel, every gradient one colour per row of pixels, every rounded corner and the title's glow
+a fixed share of each pixel, every glyph and the window's icon put in pixel for pixel, the round
+buttons' edges shaded by MDM, and every colour, a translucent one such as `#ffffff10` too, laid
+over the bar by MDM. Direct3D, OpenGL and Mesa's software renderer each blend and anti-alias in their own
+way, so they could draw such a bar a shade apart; now they draw the same picture (the theme
+matrix checks it: `tools/shots/README.md`). The other looks follow.
 
 ### Icons
 

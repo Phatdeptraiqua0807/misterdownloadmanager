@@ -1,0 +1,83 @@
+# The docs and the website's words: spelling (crate-ci/typos, with MDM's own words in
+# .typos.toml) and every link inside them (tools/ci/lint_rules.py's doc-links rule: other pages,
+# headings, pictures) on each pull request and push that changes them. CI (ci.yml) skips a change
+# to the docs or the website alone, so they are checked here.
+#
+# Links to other sites are checked weekly and by hand only, and never fail: an outside site that
+# is down for an hour says nothing about a pull request. Their report is the run's summary.
+name: Docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - "docs/**"
+      - "**/*.md"
+      - ".typos.toml"
+      - "tools/ci/lint_rules.py"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    paths:
+      - "website/**"
+      - "docs/**"
+      - "**/*.md"
+      - ".typos.toml"
+      - "tools/ci/lint_rules.py"
+      - ".github/workflows/docs.yml"
+  # Mondays: the links to other sites.
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.event_name == 'schedule' && 'weekly' || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  words:
+    name: spelling and links inside the docs
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # A word it flags that is right here (a name, a format code) goes in .typos.toml.
+      - name: Spelling
+        uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba # v1.53.0
+        with:
+          files: website docs README.md CHANGELOG.md
+
+      - name: Links inside the docs and the website
+        run: python3 -I tools/ci/lint_rules.py --only doc-links
+
+  outside-links:
+    name: links to other sites (advisory)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Only addresses outside the repository (inside ones are the job above's); the report is
+      # the run's summary, and the job passes whatever it finds.
+      - name: Links to other sites
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          fail: false
+          failIfEmpty: false
+          args: >-
+            --no-progress --scheme https --scheme http --max-concurrency 8 --timeout 20
+            --max-retries 2 --accept 200..=299,403,429
+            --exclude-path website/vendor
+            --exclude '^https?://(127\.0\.0\.1|localhost)'
+            --exclude '\{\{'
+            'docs/**/*.md' README.md CHANGELOG.md 'website/**/*.md' 'website/*.html'

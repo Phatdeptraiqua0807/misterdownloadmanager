@@ -276,7 +276,10 @@ impl Waker {
             self.error = None;
             return;
         }
-        match arm(want.as_ref().map(|(at, q, _)| (*at, q.as_str()))) {
+        match arm(want
+            .as_ref()
+            .map(|(at, q, start)| (*at, q.as_str(), *start)))
+        {
             Ok(()) => {
                 if changed {
                     match &want {
@@ -363,9 +366,15 @@ impl Waker {
 
     /// [`Waker::clear`], waiting at most `limit` for the system to let the computer sleep.
     fn clear_within(&mut self, limit: std::time::Duration) {
-        self.wanted = None;
-        if std::mem::take(&mut self.armed) {
-            let _ = arm(None);
+        // Android's alarm stays: it is what starts the queue once MDM is closed (swiped away, or
+        // ended by Android), in a process of its own without a screen (android.rs
+        // `run_headless`, #2515). A computer's wake would come with no MDM there to start it.
+        #[cfg(not(target_os = "android"))]
+        {
+            self.wanted = None;
+            if std::mem::take(&mut self.armed) {
+                let _ = arm(None);
+            }
         }
         self.awake = false;
         self.reason = None;
@@ -528,15 +537,26 @@ impl Holder {
     }
 }
 
-/// Set the system's wake for `at` (UTC), or cancel it (None).
-fn arm(at: Option<(DateTime<Utc>, &str)>) -> Result<(), String> {
+/// Set the system's wake for `at` (UTC), for the queue's start (local time), or cancel it
+/// (None).
+fn arm(at: Option<(DateTime<Utc>, &str, NaiveDateTime)>) -> Result<(), String> {
     #[cfg(windows)]
     {
-        crate::win32::wake_at(at.map(|(t, q)| (t.timestamp(), q)))
+        crate::win32::wake_at(at.map(|(t, q, _)| (t.timestamp(), q)))
     }
-    #[cfg(unix)]
+    // Android's alarm starts the queue itself while MDM is closed (#2515): it is told the start
+    // and the queue as well.
+    #[cfg(target_os = "android")]
     {
-        crate::unix::wake_at(at.map(|(t, _)| t.timestamp()))
+        crate::android::wake_at(at.map(|(t, q, start)| {
+            let at = t.timestamp();
+            let start = to_utc(start).map_or(at + LEAD.num_seconds(), |s| s.timestamp());
+            (at, start, q)
+        }))
+    }
+    #[cfg(all(unix, not(target_os = "android")))]
+    {
+        crate::unix::wake_at(at.map(|(t, _, _)| t.timestamp()))
     }
 }
 

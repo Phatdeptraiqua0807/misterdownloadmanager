@@ -1,0 +1,3 @@
+### Fixed
+
+- **A torrent's unticked files stay out of its folder.** Files you untick in **Add torrent** (or in a torrent's **Files** tab) are no longer made in the download's folder: MDM made every file of the torrent there, unticked ones empty, and small ones that share a piece with a ticked file (subtitles, `.nfo` files, pictures beside a video) ended up whole, so it looked as if the whole folder had been downloaded. The parts of the pieces they share with ticked files are kept in MDM's own torrent data now, as other BitTorrent clients do, and a file ticked later gets them from there. A file of yours where an unticked one would be is no longer opened, nor asked about. Torrents added before keep the files they have.

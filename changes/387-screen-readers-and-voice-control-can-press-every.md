@@ -1,0 +1,3 @@
+### Fixed
+
+- Screen readers and voice control can press every round radio button through UI Automation and AT-SPI: **Quick cut, at keyframes** / **Exact cut, encoded again** in **Download video**, the **Duplicate download link** choices, and the other radio groups published their previous state in the frame that answered `SelectionItem.Select` (or AT-SPI's `click`), leaving the dot and the checked state unchanged until another redraw; choosing a radio button (or moving through its group with the arrow keys, now in **Download video**'s cut choices and **Delete category** too) updates the group's checked states and focus in that same frame ([#1692](https://github.com/anefzaoui/misterdownloadmanager/issues/1692)).

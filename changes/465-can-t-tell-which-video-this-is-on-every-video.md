@@ -1,0 +1,3 @@
+### Fixed
+
+- **"Can't tell which video this is" on every video of tabs left open for hours.** When a page can't be looked up itself, the download button offers the stream its tab played (#1092); after a while a player asks for its stream again, signed anew for that load, and the two loads of one video looked like two videos to choose from. Loads of one video (the very same length and picture height, an address of the same kind but for its signature, ten minutes apart or more) now count once, the newest (the older one's signature may have run out); anything less sure is still said, never guessed ([#1828](https://github.com/anefzaoui/misterdownloadmanager/issues/1828)).

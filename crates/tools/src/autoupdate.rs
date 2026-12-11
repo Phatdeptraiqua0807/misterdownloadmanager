@@ -509,6 +509,11 @@ pub struct State {
     /// "Keep MDM's helpers up to date automatically" (Helpers), on unless turned off.
     #[serde(default = "yes")]
     pub auto: bool,
+    /// "Also on a metered connection" (Helpers, #2486): off (the default), the automatic checks
+    /// wait while Windows says the connection is metered. Update, Check for updates and a
+    /// failing download's own check ([`heal`]) go on any connection.
+    #[serde(default)]
+    pub on_metered: bool,
     /// Each tool's, by its name.
     #[serde(default)]
     pub tools: BTreeMap<String, ToolState>,
@@ -522,6 +527,7 @@ impl Default for State {
     fn default() -> Self {
         State {
             auto: true,
+            on_metered: false,
             tools: BTreeMap::new(),
         }
     }
@@ -601,6 +607,11 @@ pub fn set_auto(dir: &Path, on: bool) {
     change(dir, |s| s.auto = on);
 }
 
+/// Turn the automatic checks on a metered connection on or off (#2486).
+pub fn set_on_metered(dir: &Path, on: bool) {
+    change(dir, |s| s.on_metered = on);
+}
+
 /// Whether an automatic check of a tool (`t`, checked at most `every` seconds apart) is due at
 /// `now`. A next check further away than `every` (the clock was turned back) is due too.
 pub fn due(t: &ToolState, every: i64, now: i64) -> bool {
@@ -623,11 +634,12 @@ pub fn unix_now() -> i64 {
 
 // ---- What is happening now, for the Helpers window ----------------------------------------------
 
-/// Changes to the state, the helpers' versions or the checks under way: the Helpers window reads
-/// the files again when it moves.
+/// Changes to the state, the helpers' versions, the programs chosen (`chosen`) or the checks under
+/// way: the Helpers window, and the app's status of the helpers, read the files again when it
+/// moves.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
-fn bump() {
+pub(crate) fn bump() {
     GENERATION.fetch_add(1, Ordering::Relaxed);
 }
 
@@ -1044,6 +1056,20 @@ pub fn outdated(tool: Tool, message: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// #2486: a state written before the metered setting reads it off (the automatic checks
+    /// wait on a metered connection), and the setting is kept.
+    #[test]
+    fn the_metered_setting_is_off_unless_turned_on() {
+        let old: super::State = serde_json::from_str(r#"{"auto": true, "tools": {}}"#).unwrap();
+        assert!(old.auto && !old.on_metered);
+        assert!(!super::State::default().on_metered);
+        let dir = tempfile::tempdir().unwrap();
+        super::set_on_metered(dir.path(), true);
+        assert!(super::read(dir.path()).on_metered);
+        super::set_on_metered(dir.path(), false);
+        assert!(!super::read(dir.path()).on_metered);
+    }
+
     use super::*;
 
     const H: i64 = 3600;
@@ -1606,6 +1632,9 @@ mod tests {
         let Some(asset) = crate::ytdlp_asset() else {
             return; // no yt-dlp build for this system
         };
+        if crate::update::WINDOWS_7 {
+            return; // Windows 7's comes from MDM's signed list (win7.rs's own test)
+        }
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/helper-update");
         let files = tempfile::tempdir().unwrap();
         let repo = files.path().join("gh/yt-dlp/yt-dlp");

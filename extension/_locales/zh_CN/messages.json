@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "从 Chrome 网上应用店添加"
   },
+  "popup_access": {
+    "message": "此浏览器尚未允许 Mister Download Manager 读取网站，因此这些网站的下载仍留在浏览器中。"
+  },
+  "popup_access_allow": {
+    "message": "在所有网站上允许"
+  },
   "popup_store_firefox": {
     "message": "从 addons.mozilla.org 添加"
   },

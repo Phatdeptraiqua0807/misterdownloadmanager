@@ -132,8 +132,9 @@ fn days_text(days: &[bool; 7]) -> String {
         .join(", ")
 }
 
-/// Whether a start time opens the app on time: Android's Alarms & reminders allows MDM's exact
-/// alarms (#2476). Elsewhere there is no such setting.
+/// Whether a start time starts the queue while MDM is closed: Android's Alarms & reminders
+/// allows MDM's exact alarms (#2476), from which Android lets it start its download service
+/// (#2515). Elsewhere there is no such setting.
 fn exact_alarms() -> bool {
     #[cfg(target_os = "android")]
     {
@@ -160,7 +161,7 @@ fn alarms_dialog() -> Dialog {
         crate::i18n::t("Start the queue on time?"),
         // i18n: the phone's dialog after a queue's start time is set, when Android's "Alarms & reminders" doesn't allow MDM's alarms; "Alarms & reminders" is the name of Android's setting
         crate::i18n::t(
-            "To open Mister Download Manager at the start time, Android needs it allowed in Alarms & reminders. Without it, the queue may start a few minutes early, or late while the phone sleeps.",
+            "To start the queue at its start time while Mister Download Manager is closed, Android needs it allowed in Alarms & reminders. Without it, the queue starts by itself only while the app is open; otherwise a notice around the start time lets you start it.",
         ),
         // i18n: the phone's dialog's button: opens Android's "Alarms & reminders" setting for MDM
         crate::i18n::t("Open settings"),
@@ -933,14 +934,15 @@ impl App {
                 if let Some(k) = kit::day_toggles(ui, id("days"), &labels, &on) {
                     tap = Tap::Day(order[k]);
                 }
-                // Without Alarms & reminders, Android opens MDM in the 10 minutes before the
-                // start, or later while the phone sleeps (#2476): said, and a tap to allow it.
+                // Without Alarms & reminders, Android doesn't let a closed MDM start the queue:
+                // at the start time a notice offers it (#2476, #2515). Said, and a tap to allow
+                // it.
                 if !exact_alarms() {
                     // i18n: the phone's queue page: a row under the start time when Android's "Alarms & reminders" doesn't allow MDM's alarms; a tap opens that setting
-                    let r = Row::new(crate::i18n::t("Allow alarms for an exact start"))
-                        // i18n: the phone's queue page: under "Allow alarms for an exact start"
+                    let r = Row::new(crate::i18n::t("Allow alarms to start while closed"))
+                        // i18n: the phone's queue page: under "Allow alarms to start while closed"
                         .summary(crate::i18n::t(
-                            "Without Alarms & reminders, Android may start the queue a few minutes early, or late while the phone sleeps.",
+                            "Without Alarms & reminders, the queue starts by itself only while the app is open; otherwise a notice around the start time lets you start it.",
                         ))
                         .icon(Ico::Info)
                         .trailing(Trailing::Chevron);

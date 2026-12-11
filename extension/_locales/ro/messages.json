@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Adăugați-l din Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Acest browser nu îi permite încă lui Mister Download Manager să citească site-urile web, așa că descărcările lor rămân în browser."
+  },
+  "popup_access_allow": {
+    "message": "Permite pe toate site-urile"
+  },
   "popup_store_firefox": {
     "message": "Adăugați-l de pe addons.mozilla.org"
   },

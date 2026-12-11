@@ -1,0 +1,3 @@
+### Fixed
+
+- **A freeze inside the graphics driver with Direct3D 12 moves MDM to OpenGL** ([#847](https://github.com/anefzaoui/misterdownloadmanager/issues/847)): when MDM's window froze inside OpenGL's driver, the next start already drew another way; a freeze inside a Direct3D 12 driver (NVIDIA's, AMD's, Intel's, or Direct3D 12 itself) only made a freeze report, and every start drew with Direct3D 12 again, into the same freeze. MDM now remembers it as well: the next starts draw with OpenGL, **View → Draw with** says why, and Direct3D 12 is tried again after a month, or at once after a graphics driver update.

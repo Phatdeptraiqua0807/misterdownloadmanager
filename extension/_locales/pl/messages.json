@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Dodaj ją ze sklepu Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Ta przeglądarka nie pozwala jeszcze Mister Download Manager czytać witryn, więc ich pobierania zostają w przeglądarce."
+  },
+  "popup_access_allow": {
+    "message": "Zezwól na wszystkich witrynach"
+  },
   "popup_store_firefox": {
     "message": "Dodaj ją z addons.mozilla.org"
   },

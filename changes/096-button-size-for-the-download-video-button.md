@@ -1,0 +1,3 @@
+### Added
+
+- **Button size for the Download video button:** **Options → General → Customize MDM Download panels in browsers → Edit...** has **Button size**: **Full** (as installed: the logo, **Download video** and the quality, shrinking to the round button only on a small video or where its words wouldn't fit) or **Compact**, the round button (MDM's logo, the arrow for its list and **✕**) over every video, whatever its size. After a click it still says what happened in words. A change reaches pages already open within a few seconds, without reloading them ([#1278](https://github.com/anefzaoui/misterdownloadmanager/issues/1278)).

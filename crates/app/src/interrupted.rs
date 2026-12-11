@@ -91,6 +91,61 @@ fn take_in(path: &Path) -> Vec<u64> {
     ids
 }
 
+/// The queues running when Android ended the app (`resume-queues.json`), to run on at the next
+/// start with their downloads: a queue the Scheduler started while MDM was closed goes on when
+/// MDM's screen opens, which starts the app again in a new process (#2515).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn queues_file() -> Option<PathBuf> {
+    mdm_ipc::data_dir().map(|d| d.join("resume-queues.json"))
+}
+
+/// Queues `names` run on at the next start ([`take_queues`]).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn note_queues(names: &[String]) {
+    if let Some(path) = queues_file() {
+        note_queues_in(&path, names);
+    }
+}
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn note_queues_in(path: &Path, names: &[String]) {
+    if names.is_empty() {
+        return;
+    }
+    let mut all: Vec<String> = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    for name in names {
+        if !all.contains(name) {
+            all.push(name.clone());
+        }
+    }
+    if let Ok(text) = serde_json::to_string(&all)
+        && let Err(e) = std::fs::write(path, text)
+    {
+        tracing::warn!("{}: {e}", path.display());
+    }
+}
+
+/// [`note_queues`]' queues, once: the file goes.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn take_queues() -> Vec<String> {
+    queues_file()
+        .map(|path| take_queues_in(&path))
+        .unwrap_or_default()
+}
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn take_queues_in(path: &Path) -> Vec<String> {
+    let names = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    let _ = std::fs::remove_file(path);
+    names
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,6 +160,19 @@ mod tests {
         assert_eq!(take_in(&path), vec![3, 7, 9]);
         assert!(!path.exists(), "taken once: the file goes");
         assert!(take_in(&path).is_empty());
+    }
+
+    #[test]
+    fn noted_queues_are_taken_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("resume-queues.json");
+        let names = |n: &[&str]| n.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        note_queues_in(&path, &names(&["night"]));
+        note_queues_in(&path, &names(&["night", "music"]));
+        note_queues_in(&path, &[]);
+        assert_eq!(take_queues_in(&path), names(&["night", "music"]));
+        assert!(!path.exists(), "taken once: the file goes");
+        assert!(take_queues_in(&path).is_empty());
     }
 
     #[test]

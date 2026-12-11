@@ -1,0 +1,3 @@
+### Fixed
+
+- Screen readers read a download's progress window's **Download status** page: its address and its six rows (status, file size, downloaded with the percentage, transfer rate, time left and resume capability) were painted text a reader never saw, so it found only the buttons and the tabs. Each row is a label named by its caption and carrying its whole value — an `&` in one is read whole, an address's query string included — and the page's own bar is a progress bar within a range (0–100) that a reader follows without anyone moving the focus ([#1406](https://github.com/anefzaoui/misterdownloadmanager/issues/1406)).

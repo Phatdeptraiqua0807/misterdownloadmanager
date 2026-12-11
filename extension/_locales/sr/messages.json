@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Додајте га из Chrome Web Store-а"
   },
+  "popup_access": {
+    "message": "Овај прегледач још не дозвољава да Mister Download Manager чита веб-сајтове, па њихова преузимања остају у прегледачу."
+  },
+  "popup_access_allow": {
+    "message": "Дозволи на свим сајтовима"
+  },
   "popup_store_firefox": {
     "message": "Додајте га са addons.mozilla.org"
   },

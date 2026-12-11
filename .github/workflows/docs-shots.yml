@@ -71,15 +71,16 @@ jobs:
           if ($sum -ne "F5389D3698ECDE4EF06F4E6B1CE0294FE9AC1396228C8990B8D3416D6D177A7D") { throw "yt-dlp checksum $sum" }
 
       # The runner has no GPU and only Windows' OpenGL 1.1; the app needs 3.x. Mesa's llvmpipe
-      # (software OpenGL 4.6) is put beside the program for this job only (mesa-dist-win,
-      # pinned and checked).
+      # (software OpenGL 4.6) is put beside the program for this job only (MDM's own Mesa build,
+      # anefzaoui/mesa-dist-win: the x64 archive tools/release/ffmpeg-builds.txt names, pinned
+      # and checked).
       - name: Software OpenGL (Mesa llvmpipe)
         run: |
           $ErrorActionPreference = "Stop"
-          $url = "https://github.com/pal1000/mesa-dist-win/releases/download/26.2.4/mesa3d-26.2.4-release-msvc.7z"
+          $url = "https://github.com/anefzaoui/mesa-dist-win/releases/download/mdm-26.3.1-1/mesa-llvmpipe-26.3.1-x64.7z"
           Invoke-WebRequest -UseBasicParsing $url -OutFile "$env:RUNNER_TEMP\mesa.7z"
           $sum = (Get-FileHash "$env:RUNNER_TEMP\mesa.7z" -Algorithm SHA256).Hash
-          if ($sum -ne "351FC8C8B695878FFB3EAA044B3EAD08672A48B1A045E3C3E3975811DF0F6695") { throw "mesa checksum $sum" }
+          if ($sum -ne "61B03BEFCAE216E1BDBF4292FA9E0538586D2252A278A29D219506F8CFADC117") { throw "mesa checksum $sum" }
           7z e "$env:RUNNER_TEMP\mesa.7z" -otarget\debug x64\opengl32.dll x64\libgallium_wgl.dll -y
           if ($LASTEXITCODE) { throw "7z $LASTEXITCODE" }
 

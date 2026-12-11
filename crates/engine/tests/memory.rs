@@ -10,6 +10,8 @@ static ALLOC: cap::Cap<std::alloc::System> = cap::Cap::new(std::alloc::System, u
 
 /// The engine's `HOLD_STEADY`: what a download holds for the disk while no flush of its own runs.
 const HOLD_STEADY: usize = 32 << 20;
+/// The engine's `HOLD_MAX`: the most it holds while a flush of its own runs (#2449).
+const HOLD_MAX: usize = 256 << 20;
 
 /// The disk holds every write (this test takes the slow disk's gate, as a busy disk or another
 /// program's flush does; no flush of the download's own runs) while 8 connections receive as
@@ -26,6 +28,16 @@ const HOLD_STEADY: usize = 32 << 20;
 /// otherwise the connections hold `HOLD_STEADY` (a fast 1 GiB download peaked at 391 MB in all,
 /// 0.5.2's at 100 MB). Measured here on Windows: 43 and 44 MiB allocated at most (266 to 269 MiB
 /// before).
+///
+/// The bound on `HOLD_STEADY` is checked on what was allocated until the disk let the writes go,
+/// the time it held them. It was checked on the whole download, and after the hold a progress
+/// flush of the download's own may run, which raises the budget to `HOLD_MAX` by design: on a
+/// machine whose transfer is slow enough for one to fit and whose flush is slow, the whole
+/// download peaked higher while the hold did not. Windows 7's CI job said 55 MiB at most, 43
+/// MiB while held; here, with the server at 10 MB/s a connection and 300 ms flushes, 144 and
+/// 163 MiB at most, 38 and 39 MiB while held; without the slow flush, 31 to 45 MiB while held
+/// and 45 at most in all (18 runs, on an idle machine and beside 512 busy threads). The whole
+/// download is held to `HOLD_MAX` instead.
 #[tokio::test]
 async fn memory_held_for_the_disk_stays_within_its_cap() {
     const SIZE: u64 = 512 << 20;
@@ -74,24 +86,35 @@ async fn memory_held_for_the_disk_stays_within_its_cap() {
         }
         most
     };
+    // The most allocated while the disk held the writes (and before): no flush of the
+    // download's own ran yet.
+    let peak_held = ALLOC.max_allocated().saturating_sub(before);
     drop(hold);
     holder.join().unwrap();
     let out = d.wait().await.expect("download succeeds");
     let peak = ALLOC.max_allocated().saturating_sub(before);
     eprintln!(
-        "allocated beyond the start: {} MiB at most, {} MiB while the disk held the writes",
-        peak >> 20,
-        held >> 20
+        "allocated beyond the start: {} MiB at most while the disk held the writes ({} MiB when \
+         it stopped growing), {} MiB at most in the whole download",
+        peak_held >> 20,
+        held >> 20,
+        peak >> 20
     );
     // The memory did fill up (else this proves nothing)...
     assert!(held >= HOLD_STEADY * 3 / 4, "{} MiB held", held >> 20);
     // ...and no further than the cap, with room for the connections' own receive buffers, the
     // lab server's, and a chunk past the cap per connection.
     assert!(
-        peak <= HOLD_STEADY + (20 << 20),
-        "{} MiB allocated at most, for {} MiB held",
-        peak >> 20,
+        peak_held <= HOLD_STEADY + (20 << 20),
+        "{} MiB allocated at most while the disk held the writes, for {} MiB held",
+        peak_held >> 20,
         HOLD_STEADY >> 20
+    );
+    // A flush of the download's own, after the hold, raises the budget to `HOLD_MAX`.
+    assert!(
+        peak <= HOLD_MAX + (20 << 20),
+        "{} MiB allocated at most in the whole download",
+        peak >> 20
     );
     // The file is whole (read in pieces: this test counts memory).
     assert_eq!(out.size, SIZE);

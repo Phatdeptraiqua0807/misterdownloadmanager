@@ -1,0 +1,3 @@
+### Fixed
+
+- macOS: closing the main window leaves MDM running in the Dock, as Mac apps do, and a click on its icon in the Dock (or opening MDM again from Finder, Launchpad or Spotlight) brings the window back. Until then a click on the Dock icon did nothing for a closed window: only the menu bar icon brought it back, and that icon can be out of sight (behind the notch, or turned off in System Settings). **Cmd+Q** and **Mister Download Manager → Quit** quit as before, and are no longer kept as an unexpected exit among MDM's crash reports; unticking **Options → General → Keep running when closing the window** makes closing quit ([#1125](https://github.com/anefzaoui/misterdownloadmanager/issues/1125)).

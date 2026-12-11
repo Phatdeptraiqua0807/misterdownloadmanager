@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Toevoegen via de Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Deze browser laat Mister Download Manager nog geen websites lezen, dus hun downloads blijven in de browser."
+  },
+  "popup_access_allow": {
+    "message": "Toestaan op alle sites"
+  },
   "popup_store_firefox": {
     "message": "Toevoegen via addons.mozilla.org"
   },

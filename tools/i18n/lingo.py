@@ -99,7 +99,8 @@ def parse_catalog(text):
     """A catalog's text -> {(context, source): (translation, machine)}."""
     out, machine = {}, False
     for line in text.splitlines():
-        if line.startswith("#, machine"):
+        # `#, fuzzy`: a person's row marked "Needs editing" on Weblate, not a review yet.
+        if line.startswith(("#, machine", "#, fuzzy")):
             machine = True
             continue
         if line.startswith("#") or not line.strip():

@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Chrome Web Mağazası'ndan ekle"
   },
+  "popup_access": {
+    "message": "Bu tarayıcı henüz Mister Download Manager'ın web sitelerini okumasına izin vermiyor, bu yüzden onların indirmeleri tarayıcıda kalıyor."
+  },
+  "popup_access_allow": {
+    "message": "Tüm sitelerde izin ver"
+  },
   "popup_store_firefox": {
     "message": "addons.mozilla.org adresinden ekle"
   },

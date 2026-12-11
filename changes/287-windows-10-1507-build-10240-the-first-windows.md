@@ -1,0 +1,3 @@
+### Fixed
+
+- Windows 10 1507 (build 10240, the first Windows 10 and an LTSC edition): MDM starts. Windows refused to start it with "The procedure entry point GetDpiForWindow could not be located": MDM called four functions for display scaling that came with Windows 10 1607 directly, so the program couldn't load where they don't exist. It now looks them up as it starts and, where they are missing, uses the older ones Windows has had for years; a test checks that none of the four is linked directly again ([#2277](https://github.com/anefzaoui/misterdownloadmanager/issues/2277); thanks to [@abdul-karim-mia](https://github.com/abdul-karim-mia)).

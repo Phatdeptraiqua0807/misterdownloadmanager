@@ -1,15 +1,26 @@
 # The ffmpeg builds Mister Download Manager installs: its own (`own` lines, built by
-# tools/ffmpeg/build.sh), else BtbN's LGPL shared builds (`build` lines, what MDMs from
-# before its own take), each hashed by tools/release/ffmpeg_list.py. MDM installs one
+# github.com/anefzaoui/mdm-ffmpeg), else BtbN's LGPL shared builds (`build` lines, what
+# MDMs from before their own take), each hashed by tools/release/ffmpeg_list.py. MDM installs one
 # only when this list carries MDM's release key's signature (ffmpeg-builds.txt.sig) and
 # the zip's SHA-256 is the one below, and never takes a list older than one it has seen.
 # The `mesa` lines: Mesa's software renderer (llvmpipe), which MDM offers where no graphics
 # card draws, checked the same way, archive and files (ffmpeg_list.py mesa).
+# The `helper` lines: the yt-dlp (and QuickJS) MDM's Windows 7 build installs, one line per
+# file, each file's SHA-256 and size (ffmpeg_list.py ytdlp-win7).
 # From BtbN/FFmpeg-Builds, release autobuild-2026-10-31-12-59.
-# Mesa from pal1000/mesa-dist-win, release 26.3.1.
+# MDM's own from anefzaoui/mdm-ffmpeg, release 9.1-20261207.
+# Mesa from anefzaoui/mesa-dist-win, release mdm-26.3.1-1.
+# Windows 7's yt-dlp from anefzaoui/mdm-win7-helpers, release yt-dlp-2026.12.06.
 mdm-ffmpeg-builds 1
-sequence 202612060643
+sequence 202612070234
 build windows x86_64 9.0.20261031 e907b01fa4783913151237e37df2a10fa97d99a1598a021bf59d4ae62ffed4c0 https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-win64-lgpl-shared-9.0.zip
 build windows aarch64 9.0.20261031 68664c6af3dc41384f983d5f6d33eb8cc7540eaced8c8d02fb0dd34ffbcdbbf6 https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-winarm64-lgpl-shared-9.0.zip
-mesa windows x86_64 26.3.1 64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1 66270373 https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z x64/opengl32.dll=2ae2472a335b400bbc0d16b99981feacb3a7653eb4add6f694ac0e6d6351bbb3 x64/libgallium_wgl.dll=8f6a0670aaf73604ea0ad8241af583a4ebc21d8a0c112102fafe2bf7695ef6c4
-mesa windows x86 26.3.1 64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1 66270373 https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z x86/opengl32.dll=439d3f1fd3a106e1067b7fe5e83f225471039305475ca6a670c1bdadc12df6bc x86/libgallium_wgl.dll=b8c29cc10e869d33965c4fc902f43b3083f6568932cd5f7e322af494e544a887
+own windows x86_64 9.1.20261207 1f8b4d3c95e621a3ddc03c77dd4b082d3620f2233c4696f444789fa8bc2be1fd https://github.com/anefzaoui/mdm-ffmpeg/releases/download/9.1-20261207/mdm-ffmpeg-9.1-20261207-win64.zip
+own windows aarch64 9.1.20261207 2baa046b10f512792410f9f93e3766040c1121fbeca2abf28b9346d5717461f6 https://github.com/anefzaoui/mdm-ffmpeg/releases/download/9.1-20261207/mdm-ffmpeg-9.1-20261207-winarm64.zip
+own windows x86 9.1.20261207 a6348609498a94cecff7cb5d71cd4962788a40aac63021d4b37a639a1205a2dd https://github.com/anefzaoui/mdm-ffmpeg/releases/download/9.1-20261207/mdm-ffmpeg-9.1-20261207-win32.zip
+mesa windows x86_64 26.3.1 61b03befcae216e1bdbf4292fa9e0538586d2252a278a29d219506f8cfadc117 15481484 https://github.com/anefzaoui/mesa-dist-win/releases/download/mdm-26.3.1-1/mesa-llvmpipe-26.3.1-x64.7z x64/opengl32.dll=0a44780dcba64a921890ca530a7de87ca0cf5aac622306d8b78d33078650f8b8 x64/libgallium_wgl.dll=1b5caf22891f63a3c5f47ff637d25a98475f7403060b83d5c7b223b0c2f5f124
+mesa windows x86 26.3.1 ce0450abe7e1e4fe65d02f17e8227f187edf5716a3a49d0963c5294da372d7d7 13035397 https://github.com/anefzaoui/mesa-dist-win/releases/download/mdm-26.3.1-1/mesa-llvmpipe-26.3.1-x86.7z x86/opengl32.dll=721a0b7ba9e533df60612493e0c8d60e9ea265a19cd86c192dfb040a5c015151 x86/libgallium_wgl.dll=f5c82c1877b6c4475cbefe25fb61e751886d377a7da1bbac0f3c4ca848e0ab90
+helper yt-dlp windows7 x86_64 2026.12.06 yt-dlp.exe 61853d153df943528febb60d27aed0bd8b7af5bdb6e3e8e6fb401b9127774165 23564314 https://github.com/anefzaoui/mdm-win7-helpers/releases/download/yt-dlp-2026.12.06/yt-dlp.exe
+helper yt-dlp windows7 x86_64 2026.12.06 qjs.exe 01a7d3af3aa6769896b80750c93a6223ca01a9ba1756722fd2bbe6e740065b96 1354752 https://github.com/anefzaoui/mdm-win7-helpers/releases/download/yt-dlp-2026.12.06/qjs.exe
+helper yt-dlp windows7 x86 2026.12.06 yt-dlp.exe c110a5051a6e0c1373a5ce3052259d19b321e60ee97bd128019e0f3f2b7f9d07 21664777 https://github.com/anefzaoui/mdm-win7-helpers/releases/download/yt-dlp-2026.12.06/yt-dlp_x86.exe
+helper yt-dlp windows7 x86 2026.12.06 qjs.exe 1c64fd1e689fecb86aceee045cfb4f424006d70b96fc06b63628353597c1b865 997888 https://github.com/anefzaoui/mdm-win7-helpers/releases/download/yt-dlp-2026.12.06/qjs_x86.exe

@@ -1,0 +1,3 @@
+### Fixed
+
+- **Many connections ask the server only for what they need** ([#2334](https://github.com/anefzaoui/misterdownloadmanager/issues/2334)): the first requests asked for overlapping halves and quarters of the file, 2.5 times the file with 32 connections, and a CDN such as Cloudflare fetches what is asked from the server. Each connection now starts with its own equal share, also when a stopped download resumes with more connections (it asked for 1.5 times what was left). The last seconds of a download no longer send dozens of tiny extra requests: through Cloudflare, a 4 GB download on 32 connections now takes about half the requests it did, and a few of them are under 256 KB instead of 24 to 116. A resumed download ends the same way.

@@ -1,0 +1,3 @@
+### Fixed
+
+- **Moddb downloads from the browser no longer fail with "this site lets only browsers through"** ([#2614](https://github.com/anefzaoui/misterdownloadmanager/issues/2614), part of [#668](https://github.com/anefzaoui/misterdownloadmanager/issues/668); thanks to [@sad2350](https://github.com/sad2350)): a link the browser hands over whose site's bot check refuses MDM, while the browser's own download of it ended somewhere without that check (Moddb's mirror link, its file on another server), now goes on from where the browser's download ended, as a link refused with an error already did. When that address refuses too, MDM tries the link the way a browser connects, as before.

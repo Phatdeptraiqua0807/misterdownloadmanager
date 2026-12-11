@@ -5,13 +5,24 @@
 # it runs on every pull request to main, every push to main, and weekly, as new queries arrive.
 # Results go to the Security tab (Code scanning), and a pull request shows those it adds. A pull
 # request analyses the languages whose sources it changes (the `plan` job, tools/ci/affected.py:
-# Rust for the crates, JavaScript for .js/.mjs/.html and the like, every language for a workflow
-# or this configuration); pushes, the weekly run and manual runs analyse all three.
+# Rust only for .rs files, Cargo manifests, Cargo.lock, the toolchain, this workflow or CodeQL's
+# configuration, never for a crate reached only through a file it reads such as the docs or the
+# catalogs; JavaScript for .js/.mjs/.html and the like; JavaScript and the workflows for a
+# workflow or a root file); pushes, the weekly run and manual runs analyse all three. A language
+# not analysed is a skipped job: no required check waits for it (the main ruleset requires none).
 name: CodeQL
 
 on:
   pull_request:
     branches: [main]
+    # A change to the website or the docs only (as ci.yml): nothing here to build or check.
+    paths-ignore:
+      - "website/**"
+      - "tools/website/**"
+      - "tools/contributors.py"
+      - "i18n/site/**"
+      - "docs/**"
+      - "**/*.md"
   push:
     branches: [main]
   schedule:
@@ -64,13 +75,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
           build-mode: none
           # What is left out (third-party code, the test server, the test tooling) and why.
           config-file: ./.github/codeql/codeql-config.yml
 
-      - uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}

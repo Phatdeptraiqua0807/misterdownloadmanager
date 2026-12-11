@@ -1,0 +1,3 @@
+### Added
+
+- **Embed chapters** in the Download video window, under **Subtitles**, ticked to begin with: a video's chapters (YouTube's list of parts under the player, with their titles and start times) go into the downloaded file, so VLC, MPV, MPC-HC and Windows' Media Player list them and skip from one to the next. It needs ffmpeg, stays as you leave it for the next video, applies to a playlist's videos too, and isn't offered for an MP3, Opus or FLAC choice. The command line's `video-get` and `playlist-get` put them in too ([#827](https://github.com/anefzaoui/misterdownloadmanager/issues/827)).

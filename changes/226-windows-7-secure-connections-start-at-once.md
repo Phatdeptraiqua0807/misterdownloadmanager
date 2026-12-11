@@ -1,0 +1,3 @@
+### Fixed
+
+- **Windows 7: secure connections start at once** ([#2659](https://github.com/anefzaoui/misterdownloadmanager/issues/2659)): on a Windows 7 whose root certificates stopped updating, each secure connection waited 20 seconds to over a minute before its first byte, so **Check for updates** often failed. Windows 7 downloads Windows Update's list of root certificates again for every connection there, and can't use it (its signer's root isn't there either). The Windows 7 build now checks servers with Mozilla's root certificates first, as Firefox does on Windows 7, and asks Windows only about a site those can't vouch for, such as one whose root is your company's or your antivirus's ([Windows 7](docs/windows-7.md)).

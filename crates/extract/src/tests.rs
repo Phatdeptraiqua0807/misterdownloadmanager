@@ -1178,6 +1178,15 @@ fn entries_left_out_in_place_stay_in_its_folder() {
 fn a_failed_move_in_place_keeps_every_file() {
     use std::os::unix::fs::PermissionsExt;
     let t = tempfile::tempdir().unwrap();
+    // Root ignores a folder's mode bits (0555), so the move this test needs to fail wouldn't.
+    // The folder below skips root by its result; this one can tell before doing the work, and
+    // only root skips: any other machine that gets a success still fails here.
+    {
+        use std::os::unix::fs::MetadataExt;
+        if t.path().metadata().unwrap().uid() == 0 {
+            return;
+        }
+    }
     let runs = tempfile::tempdir().unwrap();
     let a = t.path().join("stuck.zip");
     zip_of(&a, &[("one.txt", b"1")], None);
@@ -1396,5 +1405,81 @@ fn one_file_is_put_in_place_safely() {
         left,
         ["a (1).txt", "a.txt", "docs"],
         "nothing else, no staging folder"
+    );
+}
+
+#[test]
+fn check_tree_and_move_out_keep_valid_long_names_and_reject_unsafe_ones() {
+    let tmp = tempfile::tempdir().unwrap();
+    // Canonicalize so Windows uses verbatim paths when testing 231..255-unit names.
+    let base = std::fs::canonicalize(tmp.path()).unwrap();
+    let stage = base.join("stage");
+    std::fs::create_dir(&stage).unwrap();
+
+    let long_file = format!("{}.txt", "a".repeat(231)); // 235 chars (> naming::MAX_NAME = 230)
+    let long_dir = "b".repeat(235);
+    let spoofing = "invoice\u{202E}fdp.exe";
+
+    std::fs::write(stage.join(&long_file), b"file-data").unwrap();
+    std::fs::create_dir(stage.join(&long_dir)).unwrap();
+    std::fs::write(stage.join(&long_dir).join("inner.txt"), b"nested").unwrap();
+    std::fs::write(stage.join(spoofing), b"evil").unwrap();
+
+    let bad = safe::check_tree(&stage, 64).unwrap();
+    assert_eq!(
+        bad.len(),
+        1,
+        "only the bidi-spoofing name should be removed: {bad:?}"
+    );
+    assert_eq!(bad[0].0, spoofing);
+    assert!(
+        stage.join(&long_file).is_file(),
+        "valid long file was deleted"
+    );
+    assert!(
+        stage.join(&long_dir).join("inner.txt").is_file(),
+        "valid long folder was deleted"
+    );
+    assert!(!stage.join(spoofing).exists());
+
+    let dest = base.join("dest");
+    std::fs::create_dir(&dest).unwrap();
+    let mut seen = Vec::new();
+    let moved = safe::move_out(&stage, &dest, "archive", Subfolder::Never, 64, &mut |p| {
+        seen.push(p.to_path_buf())
+    })
+    .unwrap();
+    assert!(
+        moved.skipped.is_empty(),
+        "valid long names were skipped: {:?}",
+        moved.skipped
+    );
+    assert!(moved.left.is_none());
+    assert_eq!(std::fs::read(dest.join(&long_file)).unwrap(), b"file-data");
+    assert_eq!(
+        std::fs::read(dest.join(&long_dir).join("inner.txt")).unwrap(),
+        b"nested"
+    );
+    assert_eq!(seen.len(), 2);
+
+    // Also verify component validation directly for multi-byte CJK names (> 230 UTF-8 bytes)
+    // and cross-platform unsafe names (Windows reserved devices, trailing dots, ADS, depth).
+    let long_cjk = format!("{}.txt", "中".repeat(80)); // 244 UTF-8 bytes
+    assert_eq!(safe::check_extracted_rel(Path::new(&long_cjk), 64), None);
+    assert_eq!(
+        safe::check_extracted_rel(Path::new("CON.txt"), 64),
+        Some("unsafe name")
+    );
+    assert_eq!(
+        safe::check_extracted_rel(Path::new("trailing."), 64),
+        Some("unsafe name")
+    );
+    assert_eq!(
+        safe::check_extracted_rel(Path::new("file.txt:Zone.Identifier"), 64),
+        Some("drive or stream name")
+    );
+    assert_eq!(
+        safe::check_extracted_rel(Path::new("a/b/c"), 2),
+        Some("folders too deep")
     );
 }

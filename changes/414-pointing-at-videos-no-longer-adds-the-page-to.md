@@ -1,0 +1,3 @@
+### Fixed
+
+- **Pointing at videos no longer adds the page to another MDM's list.** With the browser add-on's **Send downloads to** set to another Mister Download Manager (a server), the **Download video** button's question "may I show on this page?" was sent to that MDM as a download, so just moving the pointer over videos added the page to its list, again every few seconds. Now only real downloads go there: a download the add-on takes from the browser, **Download with Mister Download Manager** on a link, a player or a stream, the media list's **Download**, and a click on the **Download video** button, each added once. Whether the button shows is asked of this computer's MDM, as before another MDM was chosen; with no MDM on this computer, it shows.

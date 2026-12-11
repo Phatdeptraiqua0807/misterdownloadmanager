@@ -5,8 +5,11 @@
 //! finish, pause, unpause, remove, results cleared, a paused add kept with its GID across a
 //! restart.
 
+use std::io::BufRead;
 use std::path::Path;
-use std::process::{Child, Command};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use futures::{SinkExt, StreamExt};
@@ -16,19 +19,111 @@ use tokio_tungstenite::tungstenite::Message;
 
 const APP: &str = env!("CARGO_BIN_EXE_misterdownloadmanager");
 const SECRET: &str = "integration-test-secret";
+/// A deadlock breaker for waits on the app, never the time a check is about.
+const STUCK: Duration = Duration::from_secs(120);
 
-/// A port free a moment ago on 127.0.0.1.
+/// A port for the app's aria2 RPC: free a moment ago on 127.0.0.1, and below the ports every
+/// system hands out by itself (Linux from 32768, Windows and macOS from 49152), to connections'
+/// own ends and to a `bind` to port 0. A port from that range (as a bind to 127.0.0.1:0 gives)
+/// could be taken by any connection on the computer between this check and the app's own bind,
+/// and the app then never listened on it: it failed so on a GitHub runner, both tests' apps
+/// downloading and connecting meanwhile.
 fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    // Apart for each process, so two runs at once (two checkouts) don't try the same ports.
+    let base = std::process::id() % 600 * 20;
+    for _ in 0..12_000 {
+        let next = NEXT.fetch_add(1, Ordering::SeqCst);
+        let port = u16::try_from(20_000 + (base + next) % 12_000).unwrap();
+        if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return port;
+        }
+    }
+    panic!("no free port from 20000 to 31999 on 127.0.0.1");
+}
+
+/// The app, headless, and its output line by line. Ended when dropped unless it quit: a check
+/// that fails never leaves a headless MDM running.
+struct Running {
+    child: Child,
+    lines: Receiver<String>,
+    said: Vec<String>,
+}
+
+impl Running {
+    /// `command` started with its output read on a thread of its own.
+    fn start(mut command: Command) -> Self {
+        let mut child = command.stdout(Stdio::piped()).spawn().unwrap();
+        let out = child.stdout.take().unwrap();
+        let (tx, lines) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(out).lines() {
+                let Ok(line) = line else { break };
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        Running {
+            child,
+            lines,
+            said: Vec::new(),
+        }
+    }
+
+    /// Waits until the app says where its aria2 RPC listens, which it says once it is bound:
+    /// that address. Panics with the reason when it says it doesn't listen.
+    fn listening(&mut self) -> String {
+        loop {
+            let line = match self.lines.recv_timeout(STUCK) {
+                Ok(line) => line,
+                Err(e) => panic!("nothing about the aria2 RPC ({e:?}): {:?}", self.said),
+            };
+            self.said.push(line.clone());
+            if let Some(at) = line.strip_prefix("The aria2 RPC listens at: ") {
+                return at.split_whitespace().next().unwrap().to_owned();
+            }
+            assert!(
+                !line.contains("aria2 RPC could not start")
+                    && !line.contains("used by another program: choose another with --aria2-port"),
+                "{line}"
+            );
+        }
+    }
+
+    /// Save and quit (`/exit`, as the installer does), and wait for it: its whole output.
+    fn quit(mut self, data: &Path) -> Vec<String> {
+        let _ = Command::new(APP)
+            .arg("/exit")
+            .env("MDM_DATA_DIR", data)
+            .env("MDM_OFFSCREEN", "1")
+            .status();
+        // Its output ends when it does.
+        loop {
+            match self.lines.recv_timeout(STUCK) {
+                Ok(line) => self.said.push(line),
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => panic!("the app didn't quit: {:?}", self.said),
+            }
+        }
+        self.child.wait().unwrap();
+        std::mem::take(&mut self.said)
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if let Ok(None) = self.child.try_wait() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
 }
 
 /// The app, headless, on `data` and `downloads`, its aria2 RPC on `port`.
-fn launch(data: &Path, downloads: &Path, port: u16) -> Child {
-    Command::new(APP)
+fn launch(data: &Path, downloads: &Path, port: u16) -> Running {
+    let mut command = Command::new(APP);
+    command
         .args(["--headless", "--data"])
         .arg(data)
         .arg("--downloads")
@@ -39,27 +134,8 @@ fn launch(data: &Path, downloads: &Path, port: u16) -> Child {
         .env("MDM_OFFSCREEN", "1")
         .env("MDM_ARIA2", "on")
         .env("MDM_ARIA2_PORT", port.to_string())
-        .env("MDM_ARIA2_SECRET", SECRET)
-        .stdout(std::process::Stdio::null())
-        .spawn()
-        .unwrap()
-}
-
-/// Save and quit (`/exit`, as the installer does), and wait for it.
-fn quit(mut app: Child, data: &Path) {
-    let _ = Command::new(APP)
-        .arg("/exit")
-        .env("MDM_DATA_DIR", data)
-        .env("MDM_OFFSCREEN", "1")
-        .status();
-    let until = Instant::now() + Duration::from_secs(30);
-    while app.try_wait().unwrap().is_none() {
-        if Instant::now() > until {
-            let _ = app.kill();
-            panic!("the app didn't quit");
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
+        .env("MDM_ARIA2_SECRET", SECRET);
+    Running::start(command)
 }
 
 struct Rpc {
@@ -91,23 +167,6 @@ impl Rpc {
         let r = self.call(method, params).await;
         assert!(r.get("error").is_none(), "{method}: {r}");
         r["result"].clone()
-    }
-
-    /// Until the app answers (it is starting), at most 60 s.
-    async fn ready(&self) {
-        let until = Instant::now() + Duration::from_secs(60);
-        loop {
-            if let Ok(r) = self.http.post(&self.url).body(
-                json!({"jsonrpc":"2.0","id":1,"method":"aria2.getVersion","params":[format!("token:{SECRET}")]}).to_string(),
-            ).send().await
-                && let Ok(v) = r.json::<Value>().await
-                && v["result"].is_object()
-            {
-                return;
-            }
-            assert!(Instant::now() < until, "the aria2 RPC never answered");
-            tokio::time::sleep(Duration::from_millis(200)).await;
-        }
     }
 
     /// `gid`'s status, until `want` (at most `wait`).
@@ -154,12 +213,13 @@ async fn aria2_programs_drive_mdm() {
     let data = tempfile::tempdir().unwrap();
     let downloads = tempfile::tempdir().unwrap();
     let port = free_port();
-    let app = launch(data.path(), downloads.path(), port);
+    let mut app = launch(data.path(), downloads.path(), port);
+    let url = tokio::task::block_in_place(|| app.listening());
+    assert_eq!(url, format!("http://127.0.0.1:{port}/jsonrpc"));
     let rpc = Rpc {
-        url: format!("http://127.0.0.1:{port}/jsonrpc"),
+        url,
         http: reqwest::Client::new(),
     };
-    rpc.ready().await;
     // It listens on 127.0.0.1 only.
     let opts = rpc.ok("aria2.getGlobalOption", json!([])).await;
     assert_eq!(opts["rpc-listen-all"], "false", "{opts}");
@@ -295,10 +355,10 @@ async fn aria2_programs_drive_mdm() {
     assert!(m["result"][0][0].is_array(), "{m}");
     assert_eq!(m["result"][1]["message"], "Unauthorized");
     drop(ws);
-    quit(app, data.path());
+    tokio::task::block_in_place(|| app.quit(data.path()));
 
-    let app = launch(data.path(), downloads.path(), port);
-    rpc.ready().await;
+    let mut app = launch(data.path(), downloads.path(), port);
+    assert_eq!(tokio::task::block_in_place(|| app.listening()), rpc.url);
     let s = rpc
         .status_until(kept, "paused", Duration::from_secs(10))
         .await;
@@ -314,7 +374,7 @@ async fn aria2_programs_drive_mdm() {
         rpc.call("aria2.tellStatus", json!([gid])).await["error"]["code"],
         1
     );
-    quit(app, data.path());
+    tokio::task::block_in_place(|| app.quit(data.path()));
     assert!(file.exists(), "a cleared result keeps its file");
 }
 
@@ -326,7 +386,8 @@ async fn a_server_keeps_its_secret_out_of_its_output() {
     let data = tempfile::tempdir().unwrap();
     let downloads = tempfile::tempdir().unwrap();
     let port = free_port();
-    let app = Command::new(APP)
+    let mut command = Command::new(APP);
+    command
         .args(["--headless", "--data"])
         .arg(data.path())
         .arg("--downloads")
@@ -337,16 +398,12 @@ async fn a_server_keeps_its_secret_out_of_its_output() {
         .env("MDM_OFFSCREEN", "1")
         .env("MDM_ARIA2", "on")
         .env("MDM_ARIA2_PORT", port.to_string())
-        .env_remove("MDM_ARIA2_SECRET")
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
+        .env_remove("MDM_ARIA2_SECRET");
+    let mut app = Running::start(command);
+    let url = tokio::task::block_in_place(|| app.listening());
+    assert_eq!(url, format!("http://127.0.0.1:{port}/jsonrpc"));
+    // Written before the RPC listens.
     let file = data.path().join("aria2-secret");
-    let until = Instant::now() + Duration::from_secs(60);
-    while !file.exists() {
-        assert!(Instant::now() < until, "no aria2-secret");
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
     let secret = std::fs::read_to_string(&file).unwrap();
     assert!(secret.len() >= 32, "a long secret");
     #[cfg(unix)]
@@ -356,29 +413,18 @@ async fn a_server_keeps_its_secret_out_of_its_output() {
         assert_eq!(mode, 0o600);
     }
     // It works with that secret.
-    let http = reqwest::Client::new();
-    let url = format!("http://127.0.0.1:{port}/jsonrpc");
-    let until = Instant::now() + Duration::from_secs(60);
-    loop {
-        let body = json!({"jsonrpc":"2.0","id":1,"method":"aria2.getVersion","params":[format!("token:{secret}")]});
-        if let Ok(r) = http.post(&url).body(body.to_string()).send().await
-            && let Ok(v) = r.json::<Value>().await
-            && v["result"].is_object()
-        {
-            break;
-        }
-        assert!(Instant::now() < until, "the aria2 RPC never answered");
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
-    let _ = Command::new(APP)
-        .arg("/exit")
-        .env("MDM_DATA_DIR", data.path())
-        .env("MDM_OFFSCREEN", "1")
-        .status();
-    let out = tokio::task::spawn_blocking(move || app.wait_with_output().unwrap())
+    let body = json!({"jsonrpc":"2.0","id":1,"method":"aria2.getVersion","params":[format!("token:{secret}")]});
+    let v: Value = reqwest::Client::new()
+        .post(&url)
+        .body(body.to_string())
+        .send()
+        .await
+        .unwrap()
+        .json()
         .await
         .unwrap();
-    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(v["result"].is_object(), "{v}");
+    let said = tokio::task::block_in_place(|| app.quit(data.path())).join("\n");
     assert!(said.contains("aria2-secret"), "{said}");
     assert!(!said.contains(&secret), "the secret was printed");
 }

@@ -1,0 +1,3 @@
+### Fixed
+
+- **Alt and a button's underlined letter press the button:** in the **Scheduler**, **Alt+A** (**Apply**), **Alt+C** (**Close**), **Alt+N** (**New queue**) and the others pressed nothing; only the mouse did. They now press their button, on Windows and Linux, with the letters of other scripts too (Arabic, Russian...). **Alt** pressed in such a window now underlines the letters in the light look and the desktop looks (Adwaita, Breeze...), as it does in the main window; the classic dark look always underlines them. On macOS, where Option types letters, Option with a letter still presses nothing.

@@ -18,3 +18,16 @@ long-line  funding.json  c10de5656197cabc  the project description in the FLOSS/
 package-scripts services/crash-relay/package.json 6ad72e480a318b7f the crash relay's deploy: `wrangler deploy`, run by hand by the maintainer, never at install (reviewed in #2708)
 package-scripts services/crash-relay/package.json 72524232ee86231c the crash relay's local dev server, bound to 127.0.0.1 only, run by hand (reviewed in #2708)
 package-scripts services/crash-relay/package.json c89864538862eec5 the crash relay's tests, `node --test`, run by crash-relay.yml (reviewed in #2708)
+
+# The compiled-code cache's R2 credentials (.github/actions/sccache): handed only to that local
+# action, which runs a SHA256-pinned sccache. The write key goes to main's own runs only; pull
+# requests and other branches get the read-only key (an Object Read token); forks' and
+# Dependabot's pull requests get no secrets from GitHub and build without the cache.
+workflow-secrets .github/workflows/android.yml 128eb2496571e643 the R2 account id, only to .github/actions/sccache (read-only on pull requests; forks get none)
+workflow-secrets .github/workflows/android.yml 51e9883251fac5b8 the R2 access key id, main's write key or else the read-only one, only to .github/actions/sccache (forks get none)
+workflow-secrets .github/workflows/android.yml 74b986f999621e4c the R2 secret key, main's write key or else the read-only one, only to .github/actions/sccache, which keeps it in its server, never the job's environment (forks get none)
+workflow-secrets .github/workflows/android.yml 89402807b95a211a the R2 bucket's name, only to .github/actions/sccache (forks get none)
+workflow-secrets .github/workflows/ci.yml bccbda2546269d55 the R2 account id, only to .github/actions/sccache (read-only on pull requests; forks get none)
+workflow-secrets .github/workflows/ci.yml 6f74d0f22968db92 the R2 access key id, main's write key or else the read-only one, only to .github/actions/sccache (forks get none)
+workflow-secrets .github/workflows/ci.yml 759868d9ef223863 the R2 secret key, main's write key or else the read-only one, only to .github/actions/sccache, which keeps it in its server, never the job's environment (forks get none)
+workflow-secrets .github/workflows/ci.yml 8b918eede359c95b the R2 bucket's name, only to .github/actions/sccache (forks get none)

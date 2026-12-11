@@ -1,0 +1,3 @@
+### Fixed
+
+- **Linux (KDE and other X11 or XWayland desktops): the window no longer vanishes right after you bring it back from the taskbar** ([#1405](https://github.com/anefzaoui/misterdownloadmanager/issues/1405); thanks to [@ahmedalzulf](https://github.com/ahmedalzulf) for the report and [@AntoMay](https://github.com/AntoMay) for the logs and the idea behind the fix). With **Minimize to the notification area** on, the window could still read as minimized for a moment after it came back, and MDM took that for a new Minimize and hid it in the notification area again. A Minimize now goes to the notification area once the window still reads minimized a moment later, and a window shown from the tray icon isn't hidden by what it read before.

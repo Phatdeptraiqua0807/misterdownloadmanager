@@ -1,0 +1,3 @@
+### Fixed
+
+- Windows: a crash inside the graphics driver while MDM draws with OpenGL no longer happens again at every start. As after a freeze there, the next start draws with Direct3D 12 instead (on Windows' own software renderer, WARP, when the graphics card can't), and **View → Draw with** says "OpenGL crashed inside its driver here". It covers Intel's and AMD's OpenGL drivers and NVIDIA's on laptops with two graphics chips, where OpenGL's frames go through Direct3D 11. OpenGL is tried again after a graphics driver update, after a month, or when you choose it there ([#1659](https://github.com/anefzaoui/misterdownloadmanager/issues/1659), thanks to [@abdul-karim-mia](https://github.com/abdul-karim-mia)).

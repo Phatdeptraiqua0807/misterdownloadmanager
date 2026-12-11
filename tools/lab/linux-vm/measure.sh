@@ -11,7 +11,7 @@ ms() { date -d "$1" +%s%3N; }
 one() {
   stop
   [ "$1" = fresh ] && rm -rf "$d"
-  rm -f $d/logs/* 2>/dev/null
+  find "$d/logs" -maxdepth 1 -type f -delete 2>/dev/null
   cd ~; setsid "$prog" >/dev/null 2>&1 </dev/null &
   for _ in $(seq 60); do grep -qs 'first frame drawn' $d/logs/*.log && break; sleep 0.5; done
   f=$(cat $d/logs/*.log)

@@ -1,0 +1,3 @@
+### Fixed
+
+- **Options → Archives → Use another program... no longer refuses a real 7-Zip on a busy computer**: MDM gave a chosen program 5 seconds to answer, and 7-Zip started from an MDM at low priority (Task Manager's **Efficiency mode**) on a busy computer could take longer, so MDM said "That isn't 7-Zip's command line program (7z.exe)." about the real one. Its answer is now waited for; only a program still running after a minute is taken for hung. A program with a window picked by mistake (7-Zip's own `7zFM.exe`, PeaZip) is now recognised from its file on Windows without being started, and on Linux it runs without a display, so its window no longer opens for a moment.

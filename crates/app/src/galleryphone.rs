@@ -19,7 +19,7 @@ impl GalleryDialog {
             self.folder = d.display().to_string();
         }
         let id = egui::Id::unique("gallery-phone-page");
-        let tool = self.tool.get_or_insert_with(tool).clone();
+        let tool = self.tool.clone().flatten();
         let page = self.page.trim().to_owned();
         let page_ok = url::Url::parse(&page).is_ok_and(|u| matches!(u.scheme(), "http" | "https"));
         // The address checked as soon as gallery-dl is there, and again when it changes.
@@ -121,6 +121,13 @@ impl GalleryDialog {
                 ui,
                 id.with("installing"),
                 &Row::new(msg).trailing(Trailing::Busy),
+            );
+        } else if self.tool.is_none() {
+            // The helpers are being looked for (helperstatus.rs): not said to be missing yet.
+            let _ = kit::row(
+                ui,
+                id.with("checking"),
+                &Row::new(crate::i18n::t("Checking helpers...")).trailing(Trailing::Busy),
             );
         } else if tool.is_none() {
             let msg = if can_install {

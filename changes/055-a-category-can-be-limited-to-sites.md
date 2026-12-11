@@ -1,0 +1,3 @@
+### Added
+
+- **A category can be limited to sites** ([#385](https://github.com/anefzaoui/misterdownloadmanager/issues/385); thanks to [@Vhierly](https://github.com/Vhierly), and to [@wohusaixing](https://github.com/wohusaixing) for matching the page): **Options → Save to → New / Edit...** has a **Sites** box, so an MP4 from one site goes to that site's category and folder while the same MP4 from any other site still goes to Video. The site is the page the download came from, so a video served from another host or a file host's download link still counts as its page's site. `*.example.com` covers the site and every part of it, a plain `example.com` is that site alone, and an empty box takes files from every site, as before.

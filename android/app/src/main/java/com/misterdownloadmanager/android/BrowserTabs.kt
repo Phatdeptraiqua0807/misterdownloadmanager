@@ -196,6 +196,13 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
         (w.context as? MutableContextWrapper)?.baseContext = app
     }
 
+    /** `screen` is going: the WebView let go of it only while it is still `screen`'s, not once a newer screen took it (#2613). */
+    fun detach(screen: Context, app: Context) {
+        val w = web ?: return
+        if ((w.context as? MutableContextWrapper)?.baseContext !== screen) return
+        detach(app)
+    }
+
     fun cookies(of: String): String? = try {
         if (private && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             ProfileStore.getInstance().getProfile(Browser.PRIVATE_PROFILE)?.cookieManager?.getCookie(of)

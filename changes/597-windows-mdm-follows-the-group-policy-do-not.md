@@ -1,0 +1,3 @@
+### Fixed
+
+- Windows: MDM follows the Group Policy **Do not preserve zone information in file attachments**, as browsers do: with it on, for the computer or for you, downloads no longer get the mark that says they came from the internet (the Mark of the Web). MDM added it to every download whatever the policy said. A new option, **Options → Save to → Mark downloaded files as coming from the internet** (on by default), turns the mark off for MDM alone, on every system: Windows' Mark of the Web, macOS' quarantine and Linux's origin attributes ([#813](https://github.com/anefzaoui/misterdownloadmanager/issues/813)).

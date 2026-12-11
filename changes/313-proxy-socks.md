@@ -1,0 +1,3 @@
+### Fixed
+
+- **Proxy / Socks:** choosing **No proxy/socks** now keeps video pages and image galleries direct too ([#1616](https://github.com/anefzaoui/misterdownloadmanager/issues/1616)). yt-dlp and gallery-dl were given no proxy setting with it, so they still went through Windows' proxy or the `HTTPS_PROXY` / `HTTP_PROXY` variables. Chosen in Options (clicked, or with **Use proxy/socks from a browser's request…** unticked while it's on), they now connect directly, as MDM's own downloads do; left at the default, they follow those settings as before, which many VPN and proxy apps rely on. The command line's `--proxy none` keeps them direct as well.

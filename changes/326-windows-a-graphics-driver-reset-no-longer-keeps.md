@@ -1,0 +1,3 @@
+### Fixed
+
+- Windows: a graphics driver reset no longer keeps MDM off Direct3D 12 for a month. MDM starts again by itself after a reset, and when the graphics card wasn't back yet at that moment, Direct3D 12 found only Windows' own software renderer: MDM took that as Direct3D 12 not working on the card, and drew with OpenGL from then on. A start like that is no longer remembered, so the next start draws with Direct3D 12 on the card again, and a card an earlier version passed over this way is tried again at the first start ([#1974](https://github.com/anefzaoui/misterdownloadmanager/issues/1974)).

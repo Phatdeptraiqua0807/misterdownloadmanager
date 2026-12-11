@@ -1320,7 +1320,7 @@ impl Notice {
             .spawn(move || {
                 let got = (|| {
                     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-                    let code = crate::win32::netcheck::run_elevated(&exe, UNBLOCK)?;
+                    let code = crate::win32::run_elevated(&exe, UNBLOCK, false)?;
                     tracing::info!("network check: the unblock helper ended with {code}");
                     // What Windows Firewall says now, not what the helper said.
                     let left = crate::win32::netcheck::block_rules(&exe);

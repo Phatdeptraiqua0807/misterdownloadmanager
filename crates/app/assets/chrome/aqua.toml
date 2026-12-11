@@ -1,0 +1,136 @@
+# Mac OS X: no icon, the title centred, round 15-point gel buttons: on the active window Close red,
+# Minimize amber and Maximize green, each a bright top over a darker middle with light coming back
+# at the bottom (shaded toward the theme's gloss), under a one-pixel edge a little darker than the
+# face. Their glyphs show only under the pointer. While the window isn't the active one, or a
+# button is greyed, the buttons are the theme's button colour faded into the bar. MDM's own Hide
+# button is a plain picture in the bar, as a toolbar's, tinted under the pointer.
+
+[caption]
+align = "centre"
+icon = false
+bold = false
+
+# The bar, top to bottom: a light grey at its top edge falling evenly to the bar's colour.
+[bar]
+active = [[0.0, "mix(caption, gloss, 0.6)"], [1.0, "caption"]]
+inactive = [[0.0, "mix(caption.inactive, gloss, 0.6)"], [1.0, "caption.inactive"]]
+
+[buttons]
+place = "centred"
+shape = "circle"
+width = 23
+close-width = 23
+end = 8
+face-width = 15
+face-height = 15
+# The glyphs drawn crisp, covering the pixels the earlier painter's feathered ones did: Maximize's
+# box smaller than the cross and the bar, as it was.
+glyph-width = 1.8
+glyph-size = 0.6
+maximize-glyph-size = 0.48
+
+# Every button: the theme's button colour (graphite), lighter toward the gloss under the pointer,
+# darker pressed; the glyph only under the pointer and pressed; greyed, faded into the bar.
+[buttons.rest]
+face = "caption.button"
+glyph = "none"
+edge = "shade(caption.button, -0.2)"
+[buttons.hover]
+face = "mix(caption.button, gloss, 0.3)"
+glyph = "caption.text"
+edge = "shade(mix(caption.button, gloss, 0.3), -0.2)"
+[buttons.pressed]
+face = "shade(caption.button, -0.1)"
+glyph = "caption.text"
+edge = "shade(shade(caption.button, -0.1), -0.2)"
+[buttons.disabled]
+face = "mix(caption.button, caption, 0.55)"
+glyph = "none"
+edge = "shade(mix(caption.button, caption, 0.55), -0.2)"
+# Close: red on the active window; while it isn't the active one, graphite at rest and red only
+# under the pointer.
+[buttons.close.rest]
+face = "caption.close"
+edge = "shade(caption.close, -0.2)"
+[buttons.close.hover]
+face = "mix(caption.close, gloss, 0.3)"
+edge = "shade(mix(caption.close, gloss, 0.3), -0.2)"
+[buttons.close.pressed]
+face = "shade(caption.close, -0.1)"
+edge = "shade(shade(caption.close, -0.1), -0.2)"
+[buttons.close.inactive.rest]
+face = "or(caption.close.inactive, mix(caption.button, caption.inactive, 0.55))"
+edge = "or(caption.edge.inactive, shade(or(caption.close.inactive, mix(caption.button, caption.inactive, 0.55)), -0.2))"
+[buttons.close.inactive.hover]
+face = "mix(or(caption.close.inactive, mix(caption.close, caption.inactive, 0.55)), gloss, 0.3)"
+edge = "or(caption.edge.inactive, shade(mix(or(caption.close.inactive, mix(caption.close, caption.inactive, 0.55)), gloss, 0.3), -0.2))"
+[buttons.close.inactive.pressed]
+face = "shade(or(caption.close.inactive, mix(caption.close, caption.inactive, 0.55)), -0.1)"
+edge = "or(caption.edge.inactive, shade(shade(or(caption.close.inactive, mix(caption.close, caption.inactive, 0.55)), -0.1), -0.2))"
+
+# Minimize amber and Maximize green on the active window (Mac OS X 10.5's own); graphite while
+# it isn't the active one, as every button.
+[buttons.minimize.rest]
+face = "#f0a830"
+edge = "shade(#f0a830, -0.2)"
+[buttons.minimize.hover]
+face = "mix(#f0a830, gloss, 0.3)"
+edge = "shade(mix(#f0a830, gloss, 0.3), -0.2)"
+[buttons.minimize.pressed]
+face = "shade(#f0a830, -0.1)"
+edge = "shade(shade(#f0a830, -0.1), -0.2)"
+[buttons.minimize.inactive.rest]
+face = "or(caption.button.inactive, mix(caption.button, caption.inactive, 0.55))"
+edge = "or(caption.edge.inactive, shade(or(caption.button.inactive, mix(caption.button, caption.inactive, 0.55)), -0.2))"
+[buttons.minimize.inactive.hover]
+face = "mix(or(caption.button.inactive, mix(caption.button, caption.inactive, 0.55)), gloss, 0.3)"
+edge = "or(caption.edge.inactive, shade(mix(or(caption.button.inactive, mix(caption.button, caption.inactive, 0.55)), gloss, 0.3), -0.2))"
+[buttons.minimize.inactive.pressed]
+face = "shade(or(caption.button.inactive, mix(caption.button, caption.inactive, 0.55)), -0.1)"
+edge = "or(caption.edge.inactive, shade(shade(or(caption.button.inactive, mix(caption.button, caption.inactive, 0.55)), -0.1), -0.2))"
+[buttons.maximize.rest]
+face = "#74c048"
+edge = "shade(#74c048, -0.2)"
+[buttons.maximize.hover]
+face = "mix(#74c048, gloss, 0.3)"
+edge = "shade(mix(#74c048, gloss, 0.3), -0.2)"
+[buttons.maximize.pressed]
+face = "shade(#74c048, -0.1)"
+edge = "shade(shade(#74c048, -0.1), -0.2)"
+[buttons.maximize.inactive.rest]
+face = "or(caption.button.inactive, mix(caption.button, caption.inactive, 0.55))"
+edge = "or(caption.edge.inactive, shade(or(caption.button.inactive, mix(caption.button, caption.inactive, 0.55)), -0.2))"
+[buttons.maximize.inactive.hover]
+face = "mix(or(caption.button.inactive, mix(caption.button, caption.inactive, 0.55)), gloss, 0.3)"
+edge = "or(caption.edge.inactive, shade(mix(or(caption.button.inactive, mix(caption.button, caption.inactive, 0.55)), gloss, 0.3), -0.2))"
+[buttons.maximize.inactive.pressed]
+face = "shade(or(caption.button.inactive, mix(caption.button, caption.inactive, 0.55)), -0.1)"
+edge = "or(caption.edge.inactive, shade(shade(or(caption.button.inactive, mix(caption.button, caption.inactive, 0.55)), -0.1), -0.2))"
+
+# Hide: no face at rest, the bar's hover and pressed tints under the pointer, the title's colour
+# for its glyph (the inactive title's while the window isn't the active one, or greyed).
+[buttons.tray.rest]
+face = "none"
+glyph = "caption.text"
+[buttons.tray.hover]
+face = "caption.hot"
+[buttons.tray.pressed]
+face = "caption.pressed"
+[buttons.tray.disabled]
+face = "none"
+glyph = "caption.text.inactive"
+[buttons.tray.inactive.rest]
+glyph = "caption.text.inactive"
+[buttons.tray.inactive.hover]
+glyph = "caption.text.inactive"
+[buttons.tray.inactive.pressed]
+glyph = "caption.text.inactive"
+
+[frame]
+clear-system-border = false
+
+# Mac OS X: small rounded top corners, square bottom ones.
+[corners]
+top = 5
+bottom = 0
+fallback = "square"

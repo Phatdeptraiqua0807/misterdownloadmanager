@@ -1561,6 +1561,12 @@ pub const SHOWN_EVERY: f64 = 0.5;
 /// stops, and that contrast makes the steady 4 a second look stuck (#1441). The speed stays
 /// on its twice-a-second clock ([`SHOWN_EVERY`]).
 pub const SHOWN_PROGRESS_EVERY: f64 = 0.25;
+/// How often the list redraws while downloads run when the windows are drawn on the processor
+/// (WARP, llvmpipe: no graphics card, `renderer::on_processor`): a frame of the main window
+/// costs a good part of a core there, and four a second kept two cores busy for a download
+/// (#2637, #476). Once a second, on a tick of both clocks above (a whole number of each), so
+/// every figure shown moves with it.
+pub const ON_PROCESSOR_EVERY: f64 = 1.0;
 /// No byte for this long (seconds): the speed is 0, not what is left of the average.
 const STILL: f64 = 5.0;
 
@@ -1605,6 +1611,14 @@ fn progress_tick(now: Instant) -> u64 {
 pub fn until_progress_tick(now: Instant) -> std::time::Duration {
     let t = now.saturating_duration_since(shown_epoch()).as_secs_f64();
     let next = ((t / SHOWN_PROGRESS_EVERY).floor() + 1.0) * SHOWN_PROGRESS_EVERY;
+    std::time::Duration::from_secs_f64(next - t + 0.005)
+}
+
+/// How long from `now` to the list's next redraw on the processor ([`ON_PROCESSOR_EVERY`]), a
+/// few milliseconds past it, as [`until_progress_tick`].
+pub fn until_on_processor_tick(now: Instant) -> std::time::Duration {
+    let t = now.saturating_duration_since(shown_epoch()).as_secs_f64();
+    let next = ((t / ON_PROCESSOR_EVERY).floor() + 1.0) * ON_PROCESSOR_EVERY;
     std::time::Duration::from_secs_f64(next - t + 0.005)
 }
 
@@ -2690,6 +2704,18 @@ impl Item {
     pub fn duration_text(&self) -> String {
         self.active_ms().map_or(String::new(), duration)
     }
+
+    /// Its average speed, bytes/s (#2433): what came in over its active time ([`Self::active_ms`]).
+    /// None while nothing is measured: no active time yet (a download from before #2116 too) or
+    /// nothing in.
+    pub fn average_rate(&self) -> Option<f64> {
+        average_rate(self.downloaded, self.active_ms()?)
+    }
+
+    /// The "Average speed" column's text, blank when unmeasured.
+    pub fn average_rate_text(&self) -> String {
+        self.average_rate().map_or(String::new(), rate)
+    }
 }
 
 /// A web address that is a site's only (`https://host/`, no path, query or fragment): what a
@@ -3048,6 +3074,11 @@ pub fn size_list(b: u64) -> String {
     }
 }
 
+/// `bytes` over `ms` milliseconds, bytes/s (#2433); None for no time or nothing in.
+fn average_rate(bytes: u64, ms: u64) -> Option<f64> {
+    (bytes > 0 && ms > 0).then(|| bytes as f64 * 1000.0 / ms as f64)
+}
+
 /// `00:14`, `02:35`, `01:12:35` — compact active download duration (`MM:SS` under an hour,
 /// `HH:MM:SS` from one hour up).
 pub fn duration(ms: u64) -> String {
@@ -3301,6 +3332,16 @@ mod size_tests {
 
 #[cfg(test)]
 mod tests {
+    /// #2433: the average speed is what came in over the active time; none without either.
+    #[test]
+    fn the_average_speed_is_what_came_in_over_the_active_time() {
+        assert_eq!(
+            average_rate(10 * 1024 * 1024, 4_000),
+            Some(2.5 * 1024.0 * 1024.0)
+        );
+        assert_eq!(average_rate(0, 4_000), None);
+        assert_eq!(average_rate(1024, 0), None);
+    }
     #[test]
     fn a_single_byte_is_written_in_the_singular() {
         assert_eq!(super::bytes_text(0.0), "0 Bytes");
@@ -4026,8 +4067,8 @@ mod helper_connection_tests {
 #[cfg(test)]
 mod speed_tests {
     use super::{
-        SHOWN_EVERY, SHOWN_PROGRESS_EVERY, STILL, Speed, progress_tick, shown_epoch, shown_tick,
-        until_progress_tick, until_shown,
+        ON_PROCESSOR_EVERY, SHOWN_EVERY, SHOWN_PROGRESS_EVERY, STILL, Speed, progress_tick,
+        shown_epoch, shown_tick, until_progress_tick, until_shown,
     };
     use std::time::{Duration, Instant};
 
@@ -4174,6 +4215,11 @@ mod speed_tests {
     #[test]
     fn the_list_progress_changes_four_times_a_second() {
         assert_eq!(SHOWN_PROGRESS_EVERY, 0.25);
+        // On the processor, a tick of both clocks: a whole number of each (#2637).
+        for every in [SHOWN_EVERY, SHOWN_PROGRESS_EVERY] {
+            let n = ON_PROCESSOR_EVERY / every;
+            assert_eq!(n, n.round());
+        }
         assert_eq!(progress_tick(at(0.1)), progress_tick(at(0.2)));
         assert_ne!(progress_tick(at(0.2)), progress_tick(at(0.3)));
         assert_eq!(progress_tick(at(1.0)), 4);

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The start-up error screen in Arabic (Startup.kt, values/strings.xml). The screen follows the
+     phone's language: it has to work when the app's own engine — which carries the other 86
+     languages — is the thing that failed. Written as i18n/ar.tsv writes: plain letters, no
+     tashkeel, the same words for the same things ("حاول مرة أخرى", "الحافظة"). -->
+<resources>
+    <string name="startup_failed_title">تعذر تشغيل MDM</string>
+    <string name="startup_failed_body">توقف محرك التطبيق قبل أن يرسم نافذته. تبين التفاصيل أدناه أين توقف، وتساعد على إصلاح المشكلة.</string>
+    <string name="startup_stage">توقف عند: %1$s</string>
+    <!-- Arabic counts 3 to 10 with a plural (ثوان), 11 to 99 and 100 and up with a singular (ثانية). -->
+    <plurals name="startup_timeout">
+        <item quantity="zero">لم يرسم محرك التطبيق إطاره الأول خلال %1$s ثانية (توقف عند: %2$s).</item>
+        <item quantity="one">لم يرسم محرك التطبيق إطاره الأول خلال %1$s ثانية (توقف عند: %2$s).</item>
+        <item quantity="two">لم يرسم محرك التطبيق إطاره الأول خلال %1$s ثانية (توقف عند: %2$s).</item>
+        <item quantity="few">لم يرسم محرك التطبيق إطاره الأول خلال %1$s ثوان (توقف عند: %2$s).</item>
+        <item quantity="many">لم يرسم محرك التطبيق إطاره الأول خلال %1$s ثانية (توقف عند: %2$s).</item>
+        <item quantity="other">لم يرسم محرك التطبيق إطاره الأول خلال %1$s ثانية (توقف عند: %2$s).</item>
+    </plurals>
+    <string name="startup_library_failed">تعذر تحميل المكتبة الأصلية للتطبيق (%1$s: %2$s).</string>
+    <string name="startup_retry">حاول مرة أخرى</string>
+    <string name="startup_copy">نسخ التفاصيل</string>
+    <string name="startup_copied">تم نسخ التفاصيل إلى الحافظة</string>
+    <string name="startup_share">مشاركة السجل</string>
+    <string name="startup_share_subject">تعذر تشغيل MDM</string>
+    <string name="startup_details_title">تفاصيل تقنية</string>
+    <string name="startup_stage_initializing">البدء</string>
+    <string name="startup_stage_native_library">تحميل المكتبة الأصلية للتطبيق</string>
+    <string name="startup_stage_engine_starting">بدء تشغيل محرك التطبيق</string>
+    <string name="startup_stage_ui_initializing">تهيئة النافذة</string>
+    <string name="startup_stage_first_frame">رسم الإطار الأول</string>
+    <string name="startup_stage_recovering">الاستعادة</string>
+    <string name="startup_stage_ready">جاهز</string>
+    <string name="startup_stage_unknown">مرحلة غير معروفة</string>
+</resources>

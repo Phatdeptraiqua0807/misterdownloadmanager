@@ -48,6 +48,7 @@ dbghelp.dll	MiniDumpWriteDump	5.1	docs: learn.microsoft.com/windows/win32/api/mi
 dwmapi.dll	*	6.0	exports DwmEnableBlurBehindWindow since Windows 6.0 (docs)
 dwmapi.dll	DwmEnableBlurBehindWindow	6.0	docs: sdk-api-src/content/dwmapi/nf-dwmapi-dwmenableblurbehindwindow.md (Windows Vista [desktop apps only])
 dwmapi.dll	DwmGetWindowAttribute	6.0	docs: sdk-api-src/content/dwmapi/nf-dwmapi-dwmgetwindowattribute.md (Windows Vista [desktop apps only])
+dwmapi.dll	DwmIsCompositionEnabled	6.0	docs: sdk-api-src/content/dwmapi/nf-dwmapi-dwmiscompositionenabled.md (Windows Vista [desktop apps only])
 dwmapi.dll	DwmSetWindowAttribute	6.0	docs: sdk-api-src/content/dwmapi/nf-dwmapi-dwmsetwindowattribute.md (Windows Vista [desktop apps only])
 dwrite.dll	*	6.1	DirectWrite, new in Windows 7 (and Vista SP2 with its Platform Update)
 dwrite.dll	DWriteCreateFactory	6.0	docs: sdk-api-src/content/dwrite/nf-dwrite-dwritecreatefactory.md (Windows 7, Windows Vista with SP2 and Platform Update for Windows Vista [desktop apps | UWP apps])
@@ -210,6 +211,7 @@ kernel32.dll	IsDebuggerPresent	4.0	docs: sdk-api-src/content/debugapi/nf-debugap
 kernel32.dll	IsProcessorFeaturePresent	5.0	docs: sdk-api-src/content/processthreadsapi/nf-processthreadsapi-isprocessorfeaturepresent.md (Windows 2000 Professional [desktop apps | UWP apps])
 kernel32.dll	IsThreadAFiber	6.0	docs: sdk-api-src/content/fibersapi/nf-fibersapi-isthreadafiber.md (Windows Vista [desktop apps | UWP apps])
 kernel32.dll	IsValidCodePage	5.0	docs: sdk-api-src/content/winnls/nf-winnls-isvalidcodepage.md (Windows 2000 Professional [desktop apps | UWP apps])
+kernel32.dll	IsWow64Process	5.1	docs: sdk-api-src/content/wow64apiset/nf-wow64apiset-iswow64process.md (Windows Vista, Windows XP with SP2 [desktop apps | UWP apps])
 kernel32.dll	LCMapStringW	5.0	docs: sdk-api-src/content/winnls/nf-winnls-lcmapstringa.md (Windows 2000 Professional [desktop apps only])
 kernel32.dll	LeaveCriticalSection	5.1	docs: sdk-api-src/content/synchapi/nf-synchapi-leavecriticalsection.md (Windows XP [desktop apps | UWP apps])
 kernel32.dll	LoadLibraryA	5.1	docs: sdk-api-src/content/libloaderapi/nf-libloaderapi-loadlibrarya.md (Windows XP [desktop apps only])
@@ -299,6 +301,8 @@ kernel32.dll	WideCharToMultiByte	5.0	docs: sdk-api-src/content/stringapiset/nf-s
 kernel32.dll	WriteConsoleW	5.0	the Console docs (learn.microsoft.com/windows/console/writeconsolew): Windows 2000 Professional
 kernel32.dll	WriteFile	5.1	docs: sdk-api-src/content/fileapi/nf-fileapi-writefile.md (Windows XP [desktop apps | UWP apps])
 kernel32.dll	WriteFileEx	5.1	docs: sdk-api-src/content/fileapi/nf-fileapi-writefileex.md (Windows XP [desktop apps | UWP apps])
+msimg32.dll	*	5.0	exports AlphaBlend since Windows 5.0 (docs)
+msimg32.dll	AlphaBlend	5.0	docs: sdk-api-src/content/wingdi/nf-wingdi-alphablend.md (Windows 2000 Professional [desktop apps only])
 ntdll.dll	*	3.1	NT's native API, every Windows NT
 ntdll.dll	NtCancelIoFileEx	6.0	NT's native API, CancelIoEx's (Windows Vista). Rust's std for the win7 targets imports it (tested on Windows 7 by the target's maintainer: doc.rust-lang.org/nightly/rustc/platform-support/win7-windows-msvc.html); tokio's mio too
 ntdll.dll	NtCreateFile	5.0	docs: sdk-api winternl/nf-winternl-ntcreatefile.md (no version; NT's native API). Rust's std for the win7 targets imports it (tested on Windows 7 by the target's maintainer: doc.rust-lang.org/nightly/rustc/platform-support/win7-windows-msvc.html)
@@ -307,6 +311,7 @@ ntdll.dll	NtDeviceIoControlFile	5.0	docs: sdk-api-src/content/winternl/nf-winter
 ntdll.dll	NtOpenFile	5.0	docs: sdk-api winternl/nf-winternl-ntopenfile.md (no version; NT's native API). Rust's std for the win7 targets imports it (tested on Windows 7 by the target's maintainer: doc.rust-lang.org/nightly/rustc/platform-support/win7-windows-msvc.html)
 ntdll.dll	NtReadFile	5.0	NT's native API (the driver docs' ZwReadFile). Rust's std for the win7 targets imports it (tested on Windows 7 by the target's maintainer: doc.rust-lang.org/nightly/rustc/platform-support/win7-windows-msvc.html)
 ntdll.dll	NtWriteFile	5.0	NT's native API (the driver docs' ZwWriteFile). Rust's std for the win7 targets imports it (tested on Windows 7 by the target's maintainer: doc.rust-lang.org/nightly/rustc/platform-support/win7-windows-msvc.html)
+ntdll.dll	RtlGetVersion	5.0	docs: windows-driver-docs wdm/nf-wdm-rtlgetversion.md (Available starting with Windows 2000). muda's dark menu bar (tray-icon 0.27) imports it
 ntdll.dll	RtlNtStatusToDosError	5.1	docs: sdk-api-src/content/winternl/nf-winternl-rtlntstatustodoserror.md (Windows XP [desktop apps only])
 ole32.dll	*	5.0	exports CoCreateFreeThreadedMarshaler since Windows 5.0 (docs)
 ole32.dll	CoCreateFreeThreadedMarshaler	5.0	docs: sdk-api-src/content/combaseapi/nf-combaseapi-cocreatefreethreadedmarshaler.md (Windows 2000 Professional [desktop apps | UWP apps])
@@ -451,6 +456,7 @@ user32.dll	GetCursorPos	5.0	docs: sdk-api-src/content/winuser/nf-winuser-getcurs
 user32.dll	GetDC	5.0	docs: sdk-api-src/content/winuser/nf-winuser-getdc.md (Windows 2000 Professional [desktop apps only])
 user32.dll	GetDoubleClickTime	5.0	docs: Microsoft Learn, Minimum supported client (Windows 2000 Professional)
 user32.dll	GetForegroundWindow	5.0	docs: sdk-api-src/content/winuser/nf-winuser-getforegroundwindow.md (Windows 2000 Professional [desktop apps only])
+user32.dll	GetGUIThreadInfo	5.0	docs: sdk-api-src/content/winuser/nf-winuser-getguithreadinfo.md (Windows 2000 Professional [desktop apps only])
 user32.dll	GetIconInfo	5.0	docs: sdk-api-src/content/winuser/nf-winuser-geticoninfo.md (Windows 2000 Professional [desktop apps only])
 user32.dll	GetKeyboardLayout	5.0	docs: sdk-api-src/content/winuser/nf-winuser-getkeyboardlayout.md (Windows 2000 Professional [desktop apps only])
 user32.dll	GetKeyboardState	5.0	docs: sdk-api-src/content/winuser/nf-winuser-getkeyboardstate.md (Windows 2000 Professional [desktop apps only])
@@ -537,6 +543,7 @@ user32.dll	SetWindowLongPtrW	5.0	docs: sdk-api-src/content/winuser/nf-winuser-se
 user32.dll	SetWindowLongW	5.0	docs: sdk-api-src/content/winuser/nf-winuser-setwindowlonga.md (Windows 2000 Professional [desktop apps only])
 user32.dll	SetWindowPlacement	5.0	docs: sdk-api-src/content/winuser/nf-winuser-setwindowplacement.md (Windows 2000 Professional [desktop apps only])
 user32.dll	SetWindowPos	5.0	docs: sdk-api-src/content/winuser/nf-winuser-setwindowpos.md (Windows 2000 Professional [desktop apps only])
+user32.dll	SetWindowRgn	5.0	docs: sdk-api-src/content/winuser/nf-winuser-setwindowrgn.md (Windows 2000 Professional [desktop apps only])
 user32.dll	SetWindowsHookExW	5.0	docs: Microsoft Learn, Minimum supported client (Windows 2000 Professional)
 user32.dll	SetWindowTextW	5.0	docs: sdk-api-src/content/winuser/nf-winuser-setwindowtexta.md (Windows 2000 Professional [desktop apps only])
 user32.dll	ShowCursor	5.0	docs: sdk-api-src/content/winuser/nf-winuser-showcursor.md (Windows 2000 Professional [desktop apps only])

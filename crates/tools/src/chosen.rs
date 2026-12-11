@@ -80,6 +80,8 @@ fn write(dir: &Path, p: &Programs) -> Result<(), Error> {
     let tmp = dir.join(format!("{FILE}.tmp"));
     std::fs::write(&tmp, text)?;
     std::fs::rename(&tmp, dir.join(FILE))?;
+    // A program chosen or forgotten: what the helpers are has changed (the app reads them again).
+    crate::autoupdate::bump();
     Ok(())
 }
 

@@ -1,0 +1,3 @@
+### Fixed
+
+- The computer no longer goes to sleep by itself while MDM downloads. It was kept awake only while a Scheduler queue with **Wake the computer to run this queue** ran, so a download started any other way stopped halfway when the system's idle sleep came. Now any running download keeps it awake (Windows: a power request, listed by `powercfg /requests`; Linux: logind's sleep inhibitor, listed by `systemd-inhibit --list`; macOS: `caffeinate -i`), and the system's own sleep settings apply again once the last one stops. The screen still dims, turns off and locks as before; on Linux a queue that woke the computer no longer keeps the screen on in KDE Plasma either. ([#939](https://github.com/anefzaoui/misterdownloadmanager/issues/939)).

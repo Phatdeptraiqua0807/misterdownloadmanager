@@ -2,9 +2,10 @@
 //! with IDM's header behaviour: drag a header to reorder columns, drag a border to resize, click
 //! to sort, right-click to choose columns.
 
-use egui::{Color32, CursorIcon, Pos2, Rect, Sense, Ui, pos2};
+use egui::{Color32, Pos2, Rect, Sense, Ui, pos2};
 
 use crate::chrome::{IconKey, ShellIcons};
+use crate::columns;
 use crate::scrollbar;
 use crate::selection::Pick;
 use crate::theme::themed;
@@ -69,10 +70,11 @@ themed! {
 /// "Added" (2026-10-30: when the download was added; sorts in order of addition), "Source"
 /// (D-014: a Web or Torrent chip, first by default), and a torrent's "Peers" and "Share ratio"
 /// (#357: how many peers it has connected and what it has given back). "Upload speed" (#357: what
-/// it sends), "Save To" (#1827: the folder it's saved in), and "Download duration" (#2116: active
-/// downloading time) are the last slots: a saved layout is indexed by slot, so a new column must
-/// not take a slot an older build already meant something else by.
-pub const COLS: usize = 15;
+/// it sends), "Save To" (#1827: the folder it's saved in), "Download duration" (#2116: active
+/// downloading time) and "Average speed" (#2433: what came in over that time) are the last slots:
+/// a saved layout is indexed by slot, so a new column must not take a slot an older build already
+/// meant something else by.
+pub const COLS: usize = 16;
 pub const TITLES: [&str; COLS] = [
     "File Name",
     // i18n: column title: one letter for Queue (the column is narrow)
@@ -100,6 +102,8 @@ pub const TITLES: [&str; COLS] = [
     "Save To",
     // i18n: column title: how long the download was active from start to finish
     "Download duration",
+    // i18n: column title: the download's average speed over the time it was active (what came in, divided by its Download duration)
+    "Average speed",
 ];
 /// The "Status" column's data slot.
 pub const STATUS: usize = 3;
@@ -159,8 +163,11 @@ pub const UPLOAD: usize = 12;
 /// Description.
 pub const SAVE_TO: usize = 13;
 /// The "Download duration" column's data slot (#2116): active time spent downloading (`MM:SS` or
-/// `HH:MM:SS`). Last slot, hidden by default after Time left.
+/// `HH:MM:SS`). Hidden by default after Time left.
 pub const DURATION: usize = 14;
+/// The "Average speed" column's data slot (#2433): what came in over the download's active time
+/// (Download duration). Last slot, hidden by default after Download duration.
+pub const AVG_SPEED: usize = 15;
 
 /// IDM's default column widths (and ours for Added, room for a 12-hour clock's
 /// `Oct 28 9:05:01 AM 2026`, Source, Peers, Share ratio and Upload speed). Status is wider than
@@ -169,23 +176,26 @@ pub const DURATION: usize = 14;
 /// the least it has (132 before the icon): while nobody
 /// resized it, it grows to what the list's font needs in the interface language
 /// ([`status_width`]). Linux draws with fontconfig's interface font, often DejaVu Sans, wider
-/// than Windows' Segoe UI.
+/// than Windows' Segoe UI. Average speed has room for its title in DejaVu Sans (100 px cut it
+/// to "Average spe…" on Linux).
 pub const DEFAULT_WIDTHS: [f32; COLS] = [
-    150.0, 20.0, 75.0, 148.0, 75.0, 95.0, 65.0, 200.0, 145.0, 62.0, 64.0, 92.0, 100.0, 220.0, 150.0,
+    150.0, 20.0, 75.0, 148.0, 75.0, 95.0, 65.0, 200.0, 145.0, 62.0, 64.0, 92.0, 100.0, 220.0,
+    150.0, 125.0,
 ];
-/// Default display order: Source first, then IDM's (Download duration after Time left), a
+/// Default display order: Source first, then IDM's (Download duration and Average speed after
+/// Time left), a
 /// torrent's three columns after its rate, and Added after Last Try Date.
 const DEFAULT_ORDER: [usize; COLS] = [
-    SOURCE, 0, 1, 2, 3, 4, DURATION, 5, UPLOAD, PEERS, RATIO, 6, ADDED, 7, SAVE_TO,
+    SOURCE, 0, 1, 2, 3, 4, DURATION, AVG_SPEED, 5, UPLOAD, PEERS, RATIO, 6, ADDED, 7, SAVE_TO,
 ];
-/// Default visibility by data slot: every column shown except Download duration (#2116).
+/// Default visibility by data slot: every column shown except Download duration (#2116) and
+/// Average speed (#2433).
 const DEFAULT_VISIBLE: [bool; COLS] = [
     true, true, true, true, true, true, true, true, true, true, true, true, true, true, false,
+    false,
 ];
 
-const MIN_WIDTH: f32 = 16.0;
-/// How far from a separator a press grabs it for resizing.
-const GRIP: f32 = 4.0;
+use crate::columns::MIN_WIDTH;
 /// Pointer travel before a header press becomes a column drag, and a press on a row a drag of its
 /// files out of the list.
 const DRAG_START: f32 = 5.0;
@@ -232,14 +242,9 @@ pub fn matches(st: &ListState, row: &Row) -> bool {
     })
 }
 
+/// A press on a header, and the move it becomes (a border's drag is [`columns::Resize`]).
 #[derive(Clone, Copy)]
 enum HeaderDrag {
-    /// Resizing column `col` (data slot) from `width` at pointer `x0`.
-    Resize {
-        col: usize,
-        width: f32,
-        x0: f32,
-    },
     /// A press on column `col` at `x0`; becomes a move once it travels.
     Press {
         col: usize,
@@ -263,6 +268,8 @@ pub struct ListState {
     /// Horizontal scroll in px.
     pub hscroll: f32,
     drag: Option<HeaderDrag>,
+    /// A column border being dragged (the shared header borders, columns.rs).
+    resize: Option<columns::Resize>,
     /// The list has the keys: the selection in its colour (grey while it hasn't).
     focused: bool,
     /// Bring this row into view on the next frame (Find).
@@ -299,6 +306,7 @@ impl Default for ListState {
             scroll: 0.0,
             hscroll: 0.0,
             drag: None,
+            resize: None,
             // The list has the keys from the start (as Explorer's does), not after a click.
             focused: true,
             scroll_to: None,
@@ -416,6 +424,16 @@ impl ListState {
                 .position(|c| *c == 4)
                 .map_or(l.order.len(), |p| p + 1);
             l.order.insert(at, DURATION);
+        }
+        // A layout from before "Average speed" (#2433) gets it after Download duration, hidden
+        // by default, at its default width.
+        if !l.order.contains(&AVG_SPEED) {
+            let at = l
+                .order
+                .iter()
+                .position(|c| *c == DURATION)
+                .map_or(l.order.len(), |p| p + 1);
+            l.order.insert(at, AVG_SPEED);
         }
         let mut seen = l.order.clone();
         seen.sort_unstable();
@@ -743,65 +761,50 @@ pub fn show(
     );
     let pointer = ui.ctx().pointer_interact_pos().map(english);
     let cols = spans(st);
-    let near_sep = |x: f32| {
-        cols.iter()
-            .find(|(_, _, x1)| (x - (x1 + 0.5)).abs() <= GRIP)
-            .map(|s| s.0)
-    };
-    if let Some(pp) = hresp.hover_pos().map(english)
-        && near_sep(pp.x).is_some()
-    {
-        ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
+    // Its borders (the shared piece, columns.rs): a drag resizes, a double-click fits the column
+    // to the widest of its title and cells (as in Explorer).
+    let borders = columns::borders(
+        ui,
+        "downloads",
+        &hresp,
+        &cols,
+        &mut st.widths,
+        &mut st.resize,
+        |col| fit_width(&p, &font, col, rows),
+    );
+    if let Some(col) = borders.changed() {
+        st.status_fits &= col != STATUS;
     }
-    // Resize or move is decided where the button went down: a drag is only recognised after the
-    // pointer has travelled a few pixels, by then off a border's grip (user report 2026-10-29:
-    // dragging a border moved the column instead of resizing it).
+    if borders.fitted.is_some() {
+        st.drag = None;
+    }
+    // A press off a border may become a move. Resize or move is decided where the button went
+    // down: a drag is only recognised after the pointer has travelled a few pixels, by then off a
+    // border's grip (user report 2026-10-29: dragging a border moved the column instead of
+    // resizing it).
     if hresp.drag_started()
+        && !borders.started
         && let Some(pp) = ui
             .input(|i| i.pointer.press_origin())
             .map(english)
             .or(pointer)
     {
-        st.drag = match near_sep(pp.x) {
-            Some(col) => Some(HeaderDrag::Resize {
-                col,
-                width: st.widths[col],
+        st.drag = cols
+            .iter()
+            .find(|(_, x0, x1)| pp.x >= *x0 && pp.x <= *x1)
+            .map(|(col, _, _)| HeaderDrag::Press {
+                col: *col,
                 x0: pp.x,
-            }),
-            None => cols
-                .iter()
-                .find(|(_, x0, x1)| pp.x >= *x0 && pp.x <= *x1)
-                .map(|(col, _, _)| HeaderDrag::Press {
-                    col: *col,
-                    x0: pp.x,
-                }),
-        };
+            });
     }
-    if let (Some(drag), Some(pp)) = (st.drag, pointer) {
-        match drag {
-            HeaderDrag::Resize { col, width, x0 } => {
-                ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
-                st.widths[col] = (width + pp.x - x0).round().max(MIN_WIDTH);
-                st.status_fits &= col != STATUS;
-            }
-            HeaderDrag::Press { col, x0 } if (pp.x - x0).abs() >= DRAG_START => {
-                let start = cols.iter().find(|s| s.0 == col).map_or(x0, |s| s.1);
-                st.drag = Some(HeaderDrag::Move {
-                    col,
-                    grab: x0 - start,
-                });
-            }
-            _ => {}
-        }
-    }
-    // A double-click on a border fits the column to the widest of its title and cells (as in
-    // Explorer).
-    if hresp.double_clicked()
-        && let Some(col) = pointer.and_then(|pp| near_sep(pp.x))
+    if let (Some(HeaderDrag::Press { col, x0 }), Some(pp)) = (st.drag, pointer)
+        && (pp.x - x0).abs() >= DRAG_START
     {
-        st.widths[col] = fit_width(&p, &font, col, rows);
-        st.status_fits &= col != STATUS;
-        st.drag = None;
+        let start = cols.iter().find(|s| s.0 == col).map_or(x0, |s| s.1);
+        st.drag = Some(HeaderDrag::Move {
+            col,
+            grab: x0 - start,
+        });
     }
     if hresp.drag_stopped() {
         if let (Some(HeaderDrag::Move { col, .. }), Some(pp)) = (st.drag, pointer) {
@@ -833,7 +836,7 @@ pub fn show(
     if hresp.clicked()
         && funnel_click.is_none()
         && let Some(pp) = pointer
-        && near_sep(pp.x).is_none()
+        && columns::border_at(&cols, pp.x).is_none()
         && let Some((col, ..)) = cols.iter().find(|(_, x0, x1)| pp.x >= *x0 && pp.x <= *x1)
     {
         // Ascending → descending → unsorted (order of addition).
@@ -858,7 +861,7 @@ pub fn show(
         let hovered = hresp
             .hover_pos()
             .map(english)
-            .is_some_and(|h| h.x >= *x0 && h.x <= *x1 && st.drag.is_none());
+            .is_some_and(|h| h.x >= *x0 && h.x <= *x1 && st.drag.is_none() && st.resize.is_none());
         // The column under the pointer, and pressed while the mouse button is held on it (as
         // Windows' headers); the shared tint (winui::subtle_fill).
         let state = match (hovered, hresp.is_pointer_button_down_on()) {
@@ -927,7 +930,7 @@ pub fn show(
         let full = crate::i18n::tc("column", TITLES[*c]);
         let label = winui::ellipsize(&p, &font, full, x1 - x0 - 10.0 - arrow_room);
         // A cut title shows whole under the pointer; the one-letter Q says what it is.
-        if hovered && st.drag.is_none() {
+        if hovered {
             let tip = if TITLES[*c] == "Q" {
                 // i18n: tooltip of the narrow "Q" column's title
                 Some(crate::i18n::tc("column", "Queue"))
@@ -942,7 +945,14 @@ pub fn show(
             *x0..=*x1,
             ct..=ct + header_h(),
         )));
-        text_font(&clip, font.clone(), x0 + 6.0, ct + 15.0, &label, TEXT());
+        text_font(
+            &clip,
+            font.clone(),
+            x0 + 6.0,
+            ct + columns::TITLE_BASELINE,
+            &label,
+            TEXT(),
+        );
     }
 
     // ---- body ------------------------------------------------------------------------------
@@ -1337,7 +1347,7 @@ pub fn show(
             &top,
             font.clone(),
             ghost.left() + 6.0,
-            ct + 15.0,
+            ct + columns::TITLE_BASELINE,
             crate::i18n::tc("column", TITLES[col]),
             TEXT(),
         );
@@ -1607,7 +1617,7 @@ fn cell_text(col: usize, s: &str) -> String {
     match col {
         0 | 7 => crate::i18n::isolate(s),
         // Dates, rates, peer counts, ratios and compact durations (02:35) read left to right.
-        6 | ADDED | UPLOAD | PEERS | RATIO | DURATION => crate::i18n::ltr(s),
+        6 | ADDED | UPLOAD | PEERS | RATIO | DURATION | AVG_SPEED => crate::i18n::ltr(s),
         _ => s.to_owned(),
     }
 }
@@ -2283,6 +2293,32 @@ mod tests {
         assert!(st.visible[SAVE_TO]);
         assert_eq!(st.widths[SAVE_TO], DEFAULT_WIDTHS[SAVE_TO]);
         assert!(!st.visible[DURATION], "Download duration starts hidden");
+        assert!(!st.visible[AVG_SPEED], "Average speed starts hidden");
+    }
+
+    /// #2433: a layout saved before "Average speed" (15 slots) keeps everything it had and gets
+    /// the new column after Download duration, hidden, at its default width.
+    #[test]
+    fn a_layout_saved_before_average_speed_gets_it_hidden_after_duration() {
+        let mut st = ListState::default();
+        st.apply(Layout {
+            order: vec![
+                SOURCE, 0, 1, 2, 3, 4, DURATION, 5, UPLOAD, PEERS, RATIO, 6, ADDED, 7, SAVE_TO,
+            ],
+            widths: DEFAULT_WIDTHS[..AVG_SPEED].to_vec(),
+            visible: vec![true; AVG_SPEED],
+            sort: Some((DURATION, true)),
+            status_fits: None,
+        });
+        assert_eq!(st.order, DEFAULT_ORDER.to_vec());
+        assert!(
+            st.visible[DURATION],
+            "the saved layout showed Download duration"
+        );
+        assert!(!st.visible[AVG_SPEED]);
+        assert_eq!(st.widths[AVG_SPEED], DEFAULT_WIDTHS[AVG_SPEED]);
+        assert_eq!(st.sort, Some((DURATION, true)));
+        assert_eq!(TITLES[AVG_SPEED], "Average speed");
     }
 
     #[test]
@@ -2307,7 +2343,8 @@ mod tests {
         assert_eq!(
             st.order,
             [
-                0, SOURCE, 2, 1, 3, 5, 4, DURATION, UPLOAD, PEERS, RATIO, 6, ADDED, 7, SAVE_TO
+                0, SOURCE, 2, 1, 3, 5, 4, DURATION, AVG_SPEED, UPLOAD, PEERS, RATIO, 6, ADDED, 7,
+                SAVE_TO
             ]
         );
         assert_eq!(st.widths[0], 240.0);
@@ -2347,7 +2384,8 @@ mod tests {
         assert_eq!(
             st.order,
             [
-                SOURCE, 0, 2, 1, 3, 4, DURATION, 5, UPLOAD, PEERS, RATIO, 6, ADDED, 7, SAVE_TO
+                SOURCE, 0, 2, 1, 3, 4, DURATION, AVG_SPEED, 5, UPLOAD, PEERS, RATIO, 6, ADDED, 7,
+                SAVE_TO
             ]
         );
         assert_eq!(st.widths[0], 200.0, "the saved widths stay");
@@ -2454,7 +2492,8 @@ mod tests {
         assert_eq!(
             st.order,
             [
-                SOURCE, 0, 1, 2, 3, 4, DURATION, 5, UPLOAD, PEERS, RATIO, 6, ADDED, 7, SAVE_TO
+                SOURCE, 0, 1, 2, 3, 4, DURATION, AVG_SPEED, 5, UPLOAD, PEERS, RATIO, 6, ADDED, 7,
+                SAVE_TO
             ]
         );
         assert!(st.widths[UPLOAD] > 0.0 && st.widths[PEERS] > 0.0 && st.widths[RATIO] > 0.0);
@@ -2493,7 +2532,8 @@ mod tests {
         assert_eq!(
             st.order,
             [
-                SOURCE, 0, 1, 2, 3, 4, DURATION, 5, UPLOAD, PEERS, RATIO, 6, ADDED, 7, SAVE_TO
+                SOURCE, 0, 1, 2, 3, 4, DURATION, AVG_SPEED, 5, UPLOAD, PEERS, RATIO, 6, ADDED, 7,
+                SAVE_TO
             ]
         );
         assert_eq!(

@@ -62,8 +62,9 @@ images located on this web page**. Untick it to pick them with the page's links.
 ## Installed from the store, kept up to date
 
 Install MDM with its setup and keep **Set up browser integration** ticked. Then add the
-extension: Firefox 140 or later takes it from addons.mozilla.org, and Chrome, Edge, Brave, Opera
-and Vivaldi from the Chrome Web Store. The browser keeps it updated.
+extension: Firefox 115 or later takes it from addons.mozilla.org, and Chrome and Edge 109 or
+later, Brave, Opera and Vivaldi from the Chrome Web Store, Windows 7's last browsers included. The
+browser keeps it updated.
 
 Some limits, plainly: the portable copy can't connect to a browser, since it writes nothing
 outside its folder.

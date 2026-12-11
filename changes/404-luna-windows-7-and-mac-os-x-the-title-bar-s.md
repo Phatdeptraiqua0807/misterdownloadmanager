@@ -1,0 +1,3 @@
+### Fixed
+
+- **Luna, Windows 7 and Mac OS X: the title bar's buttons sit exactly inside their edges.** A thin sliver of a button's face showed outside its top and left edge, clearest on Luna's orange Close: the face was drawn half a pixel up and to the left of its edge, so it spilled a pixel past it. The face and its edge are now drawn from one rectangle on whole pixels, active or not, maximized and at every interface size. Luna's active title bar also has Windows XP's brighter light band along its top (it was a weaker blue) and XP's rows down to its dark bottom edge, and its buttons' edge is pure white as XP's (it was 90 % white); its inactive look is unchanged ([#1612](https://github.com/anefzaoui/misterdownloadmanager/issues/1612)).

@@ -1,0 +1,3 @@
+### Added
+
+- **Exit MDM when all downloads finish** ([#2487](https://github.com/anefzaoui/misterdownloadmanager/issues/2487), from [discussion #1687](https://github.com/anefzaoui/misterdownloadmanager/discussions/1687)): one box in **Options → Downloads** for what was a box per download or per queue. Once a download finishes and nothing else is downloading, waiting in a running queue or for a queue's start time, or being extracted, MDM exits the way a queue's **Exit when done** does. Torrents that are only sharing don't keep it open (exiting stops their sharing, as its tooltip says). See [Options → Downloads](docs/options.md#downloads).

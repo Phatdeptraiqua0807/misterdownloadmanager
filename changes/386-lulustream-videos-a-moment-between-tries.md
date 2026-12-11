@@ -1,0 +1,3 @@
+### Fixed
+
+- **LuluStream videos: a moment between tries.** A LuluStream link (a player link on `lplaygo.com`, for one) could be refused with *LuluStream didn't give the file this time: try again in a moment*, twice in a row: when the site answered its download form with the form again, as it does now and then, MDM sent it back at once, five times within three seconds. It now waits before each new try, as someone clicking again in a browser does: half a second, then one, two and four seconds. The first try still goes at once, there are still five at most, and a page that asks for a captcha still says to download from the browser ([#1593](https://github.com/anefzaoui/misterdownloadmanager/issues/1593)).

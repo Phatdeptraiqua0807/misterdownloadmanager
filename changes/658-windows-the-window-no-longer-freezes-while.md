@@ -1,0 +1,3 @@
+### Fixed
+
+- Windows: the window no longer freezes while Explorer is slow to answer about MDM's notification-area icon ("freeze in misterdownloadmanager::tray::Tray::visible_now"). The window asked Explorer about the icon every second, and set the icon's tip, on its own thread, and waited as long as Explorer took: 8 seconds in the report. Both now happen beside the window, which goes by Windows' last answer; an answer that is late or missing is never taken for "no icon", so a window in the notification area stays there ([#747](https://github.com/anefzaoui/misterdownloadmanager/issues/747); thanks to [@TG-Twilight](https://github.com/TG-Twilight) for the first version, [#697](https://github.com/anefzaoui/misterdownloadmanager/pull/697)).

@@ -7,10 +7,13 @@ mod browsericons;
 mod categories;
 mod checksum;
 mod chrome;
+mod chromeapply;
+mod chromespec;
 mod clipbatch;
 mod clipboard;
 mod clock;
 mod cnl;
+mod columns;
 mod countries;
 mod crash;
 mod crashsend;
@@ -29,6 +32,8 @@ mod extension;
 mod extractq;
 mod fileclip;
 mod fileicons;
+mod filematch;
+mod filetreeview;
 mod find;
 mod finish;
 mod freshlink;
@@ -37,6 +42,7 @@ mod grabber;
 mod headless;
 mod help;
 mod helpers;
+mod helperstatus;
 mod hold;
 mod hotkey;
 mod i18n;
@@ -59,6 +65,7 @@ mod palette;
 mod phonefiletree;
 mod phonekit;
 mod phonesel;
+mod pixels;
 mod playlistdlg;
 mod preview;
 mod progress;
@@ -87,6 +94,7 @@ mod settingsio;
 // Each setting's name and its value in words, for the import review (#1891).
 mod settingsnames;
 mod sharecap;
+mod sharelimits;
 // The offer of Mesa's software renderer (#476): Windows only, where WARP draws without a card;
 // Linux and macOS have their own software OpenGL.
 mod moved;
@@ -136,6 +144,7 @@ mod whereis;
 #[cfg(windows)]
 mod win32;
 mod winui;
+mod winupdate;
 #[cfg(any(target_os = "linux", test))]
 mod xdgicons;
 mod zippreview;
@@ -212,6 +221,21 @@ pub fn test_active() -> bool {
     *ON.get_or_init(|| std::env::var_os("MDM_TEST_ACTIVE").is_some())
 }
 
+/// Pictures (MDM_TEST_CAPTION_STATE, e.g. `hover:close,pressed:maximize`): the drawn title bars'
+/// buttons painted as under the pointer or pressed, though no pointer reaches a window off the
+/// screens (the theme matrix's hover and pressed rows). Painting only: nothing is clicked. The
+/// buttons: `close`, `maximize`, `minimize`, `tray`; read once.
+pub fn test_caption_state() -> &'static [(String, String)] {
+    static SET: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
+    SET.get_or_init(|| {
+        let v = std::env::var("MDM_TEST_CAPTION_STATE").unwrap_or_default();
+        v.split(',')
+            .filter_map(|s| s.trim().split_once(':'))
+            .map(|(state, button)| (state.trim().to_owned(), button.trim().to_owned()))
+            .collect()
+    })
+}
+
 /// The clipboard's text, if any. Never read in an off-screen run ([`offscreen`]): its windows
 /// open from scripts, and the clipboard belongs to the person at the computer (Add URL's
 /// address came from it, and was fetched). It may wait for the clipboard's owner for ever:
@@ -246,6 +270,9 @@ pub fn clipboard_text() -> clipboard::Read {
 /// doesn't answer in time as having no text: the two can't be told apart there.
 #[cfg(not(target_os = "android"))]
 fn system_clipboard_text() -> clipboard::Read {
+    #[cfg(target_os = "linux")]
+    let got = linux_clipboard_text();
+    #[cfg(not(target_os = "linux"))]
     let got = arboard::Clipboard::new().and_then(|mut c| c.get_text());
     match got {
         Ok(text) => clipboard::Read::Text(text),
@@ -258,6 +285,37 @@ fn system_clipboard_text() -> clipboard::Read {
             clipboard::Read::Failed
         }
     }
+}
+
+/// Linux: the clipboard's text through one arboard clipboard, kept by the thread that reads
+/// ([`system_clipboard_text`]'s, the watch's), made again only after a read that failed. Made
+/// anew for each look, in a Wayland session whose compositor has no clipboard protocol for
+/// programs in the background (GNOME's) arboard connected to it, failed, fell back to X11's and
+/// logged a warning every 2 s that buried the rest of the log (#2444). On X11 nothing changes:
+/// arboard shares one connection for the whole program and opens one more for each read either
+/// way.
+#[cfg(target_os = "linux")]
+fn linux_clipboard_text() -> Result<String, arboard::Error> {
+    thread_local! {
+        static KEPT: std::cell::RefCell<Option<arboard::Clipboard>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    KEPT.with_borrow_mut(|kept| {
+        let clipboard = match kept {
+            Some(c) => c,
+            None => kept.insert(arboard::Clipboard::new()?),
+        };
+        let got = clipboard.get_text();
+        if let Err(e) = &got
+            && !matches!(
+                e,
+                arboard::Error::ContentNotAvailable | arboard::Error::ConversionFailure
+            )
+        {
+            *kept = None;
+        }
+        got
+    })
 }
 
 /// Android: arboard has no clipboard there; only the app in front may read it, through Java
@@ -514,7 +572,8 @@ pub fn main() -> std::process::ExitCode {
     clock::start();
     // A server (#157): the app without a window.
     let all: Vec<String> = std::env::args().skip(1).collect();
-    let code = if headless::asked(&all) {
+    let headless = headless::asked(&all);
+    let code = if headless {
         headless::main(all)
     } else {
         match app() {
@@ -528,6 +587,17 @@ pub fn main() -> std::process::ExitCode {
     };
     // The log's last lines, still on their way to the file (its own thread, #513).
     mdm_crash::logs::flush(LOG_AT_THE_END);
+    // Linux: the window's work is done (the list saved, the crash monitor told it's a clean end):
+    // the process ends without the libraries' exit handlers, as a session's end does. Left to
+    // them, the window system's event loop, kept by eframe for the main thread, is dropped by the
+    // C library's exit, and its keyboard library (libxkbcommon) crashed doing so on some systems
+    // (CachyOS, Exit from the tray: a crash report after a normal Exit, #2526).
+    #[cfg(target_os = "linux")]
+    if !headless {
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+        unix::exit_now(i32::from(code != std::process::ExitCode::SUCCESS));
+    }
     code
 }
 
@@ -654,13 +724,24 @@ fn app() -> eframe::Result {
     unix::open_events::start(tx.clone(), wake.clone());
     // The remote control (#141) sends its commands down the same channel.
     let sink = mdm_ipc::Sink::new(tx.clone(), wake.clone());
-    let _ = mdm_ipc::serve(tx, move || wake());
-
     // Downloads run on a Tokio runtime; the UI thread only reads snapshots.
     let rt = runtime().expect("tokio runtime");
     let handle = rt.handle().clone();
+    // The browser's quality menu: its look-ups and the questions about them are answered on the
+    // channel's own threads as they come, never waiting for the window's frames (one that came
+    // before the first frame was answered `busy`: videolookup.rs `Menu`). The window takes the
+    // same look-ups (`App::share_lookups`).
+    let menu = videolookup::Menu::starting();
+    let _ = mdm_ipc::serve_answering(tx, move || wake(), {
+        let (menu, rt) = (menu.clone(), handle.clone());
+        move |cmd: &mdm_ipc::Command| videolookup::answer_here(&menu, cmd, &rt)
+    });
     // The list and settings, read before the window opens: it comes back where it was left.
     let loaded = store::load();
+    // Its language and Options' subtitles: the menu's answers about found videos are given
+    // from now on (before, they are `pending`, and the browser asks again).
+    i18n::set_lang(loaded.settings.language.as_deref());
+    menu.lock().set_sub_pref(&loaded.settings.video_subs);
     // View → Interface size (#262), or MDM_ZOOM=2 (everything drawn twice as large: sharp 2×
     // screenshots, the windows' sizing at high display scaling). The window is made before the
     // zoom applies: its sizes are given zoomed here.
@@ -705,6 +786,8 @@ fn app() -> eframe::Result {
     // This thread is the window's: from its first frame on, it makes no file call (#1292,
     // diskwatch.rs; debug builds log any it makes).
     diskwatch::start();
+    // Which helpers are there, looked for beside the window from now on (helperstatus.rs).
+    helperstatus::refresh();
     // Linux: the session's end (logind's SIGTERM at logout or shutdown) is heard from now on,
     // and run at the window's next frame (`Shared::logic`).
     #[cfg(target_os = "linux")]
@@ -772,6 +855,22 @@ fn app() -> eframe::Result {
     if offscreen() {
         viewport = viewport.with_position(offscreen_at());
     }
+    // Linux: transparent where a compositor composes it, for a drawn look's corners and shadow
+    // (unix::csd, theme API step 8); its visual can't change once it exists.
+    #[cfg(target_os = "linux")]
+    if unix::csd::transparent_main() {
+        viewport = viewport.with_transparent(true);
+    }
+    // Linux: built without the window manager's decorations when it starts in a drawn look, so
+    // the window manager places the window itself where it was saved, not its frame there
+    // (stripped at the first frame instead, xfwm4 kept the window where its frame had put it:
+    // a few pixels further at each start).
+    #[cfg(target_os = "linux")]
+    if unix::csd::undecorated_main(theme::draws_caption(&theme::startup_id(
+        &loaded.settings.theme,
+    ))) {
+        viewport = viewport.with_decorations(false);
+    }
     // Hidden from its first frame on (eframe keeps a root window built hidden so), until the
     // app knows whether its tray icon is shown (app.rs at_login).
     if matches!(start, Start::Session | Start::Hidden) {
@@ -824,6 +923,8 @@ fn app() -> eframe::Result {
             loaded,
             start,
         )));
+        // The look-ups the command channel answered and answers, the window's too.
+        app.borrow_mut().share_lookups(menu);
         // MDM started itself again after its graphics device was lost (renderer.rs
         // `start_again`, #2278): the downloads the last copy ran go on.
         // Shared as running until the first tick starts them: a copy that ends before then
@@ -938,6 +1039,18 @@ impl eframe::App for Shared {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         eframe::App::ui(&mut *self.0.borrow_mut(), ui, frame);
+    }
+
+    /// Linux, a transparent main window (a theme's drawn chrome where a compositor runs, theme
+    /// API step 8): cleared to nothing, so its corners' outside and its shadow's margin show what
+    /// is under the window; MDM paints the rest. Elsewhere eframe's own.
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        #[cfg(target_os = "linux")]
+        if unix::csd::transparent() {
+            return [0.0; 4];
+        }
+        let _ = visuals;
+        egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32()
     }
 }
 
@@ -1156,24 +1269,40 @@ mod tests {
                 // At least this long, all at once, and until each kind has done enough.
                 const MIN: std::time::Duration = std::time::Duration::from_secs(2);
                 const ENOUGH: u32 = 100;
-                // A deadlock breaker, never the time the check is about.
+                // A deadlock breaker, never the time the check is about: a kind still short of
+                // ENOUGH that hasn't moved for this long is stuck. It times the lack of
+                // progress, not the whole run: on a busy computer every use is slow (the run
+                // took over a minute beside 512 busy threads), never none.
                 const STUCK: std::time::Duration = std::time::Duration::from_secs(120);
                 let (reads, found, writes) =
                     (AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0));
                 let all = std::sync::Barrier::new(6);
                 let start = std::sync::OnceLock::new();
+                // Each kind's count when it last moved, and when.
+                let moved = std::sync::Mutex::new(None::<[(u32, std::time::Instant); 2]>);
                 let done = || {
                     let start: &std::time::Instant = start.get_or_init(std::time::Instant::now);
-                    let elapsed = start.elapsed();
-                    assert!(
-                        elapsed < STUCK,
-                        "{} reads found a text, {} writes, in {elapsed:?}",
+                    let now = [
                         found.load(Ordering::Relaxed),
-                        writes.load(Ordering::Relaxed)
-                    );
-                    elapsed >= MIN
-                        && found.load(Ordering::Relaxed) > ENOUGH
-                        && writes.load(Ordering::Relaxed) > ENOUGH
+                        writes.load(Ordering::Relaxed),
+                    ];
+                    let mut moved = moved
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    let moved = moved.get_or_insert_with(|| now.map(|n| (n, *start)));
+                    for (kind, (count, at)) in moved.iter_mut().enumerate() {
+                        if now[kind] != *count {
+                            (*count, *at) = (now[kind], std::time::Instant::now());
+                        }
+                        assert!(
+                            *count > ENOUGH || at.elapsed() < STUCK,
+                            "{} reads found a text, {} writes; none more for {:?}",
+                            now[0],
+                            now[1],
+                            at.elapsed()
+                        );
+                    }
+                    start.elapsed() >= MIN && now.iter().all(|&n| n > ENOUGH)
                 };
                 std::thread::scope(|s| {
                     for who in 0..6 {

@@ -500,7 +500,8 @@ pub fn parse(
     }
     for (key, value) in top {
         match key.as_str() {
-            "name" | "inherits" | "seeds" | "contrast" | "icon-mono" => {}
+            // `chrome` after the rest: over the title bar `[controls]` names.
+            "name" | "inherits" | "seeds" | "contrast" | "icon-mono" | "chrome" => {}
             // A built-in icon set by name (a theme folder's own icons are read by `load_in`).
             "icon-set" => match value.as_str() {
                 Some(name) => theme.icon_set = Some(name.to_owned().into()),
@@ -530,6 +531,25 @@ pub fn parse(
             "dark" => colors(key, value, &mut theme.dark, &mut warnings),
             _ => warnings.push(format!("{key}: not a theme key")),
         }
+    }
+    // The window chrome (#2787): a file that names its title bar's look starts from that look's
+    // preset, not the chrome of the theme it inherits; `[chrome]` then changes what it names.
+    let names_caption = top
+        .get("controls")
+        .and_then(Value::as_object)
+        .is_some_and(|c| c.contains_key("caption"));
+    if names_caption {
+        theme.chrome = None;
+    }
+    if let Some(v) = top.get("chrome") {
+        let inherited = match &theme.chrome {
+            Some(c) => c.clone(),
+            None => std::sync::Arc::new(
+                crate::chromespec::Chrome::preset(theme.controls.caption).clone(),
+            ),
+        };
+        let chrome = crate::chromespec::Chrome::from_table(v, &inherited, &mut warnings);
+        theme.chrome = Some(std::sync::Arc::new(chrome));
     }
     Ok(Loaded { theme, warnings })
 }

@@ -1,0 +1,3 @@
+### Added
+
+- **A Columns window for the download list:** right-click a column title → **Columns...**, or **View → Customize URL List...** (greyed until now), to choose which columns show and in what order: tick them, move them with **Move up** and **Move down**, and **Reset** them. It works from the keyboard alone (arrows, typing a name, **Space** to show or hide, **Alt+Up** and **Alt+Down** to move) and with screen readers. The header's menu keeps its quick ticks, **Clear all filters** and **Reset columns** ([#1566](https://github.com/anefzaoui/misterdownloadmanager/issues/1566); thanks to [@kz370](https://github.com/kz370)).

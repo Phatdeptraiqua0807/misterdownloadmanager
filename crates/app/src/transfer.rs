@@ -56,9 +56,10 @@ fn read_list_within(path: &Path, limit: u64) -> ListRead {
     ListRead::Found(import(&list_text(&bytes)))
 }
 
-/// Windows text editors and Windows PowerShell can save lists in UTF-16. Only switch encodings
-/// when the file declares its byte order, after enforcing the same limit on bytes read.
-fn list_text(bytes: &[u8]) -> std::borrow::Cow<'_, str> {
+/// Windows text editors and Windows PowerShell can save lists in UTF-16, and Explorer a `.url`
+/// shortcut too. Only switch encodings when the file declares its byte order, after enforcing
+/// the same limit on bytes read.
+pub(crate) fn list_text(bytes: &[u8]) -> std::borrow::Cow<'_, str> {
     let (data, little_endian) = match bytes {
         [0xff, 0xfe, rest @ ..] => (rest, true),
         [0xfe, 0xff, rest @ ..] => (rest, false),

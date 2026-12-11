@@ -1,0 +1,3 @@
+### Fixed
+
+- **Less memory: only the language MDM shows is unpacked** ([#2445](https://github.com/anefzaoui/misterdownloadmanager/issues/2445), found from [@abdazez01](https://github.com/abdazez01)'s measurements in [discussion #2441](https://github.com/anefzaoui/misterdownloadmanager/discussions/2441), thank you!): MDM unpacked the texts of all its 86 languages as it started, some 22 MB, and kept them, to show one. Each language is now packed on its own, and MDM unpacks only the one it shows (with the language a regional one falls back to, such as Portuguese for Brazilian Portuguese), a few hundred KB; choosing another in **View → Language** unpacks that one. The program is a little smaller too.

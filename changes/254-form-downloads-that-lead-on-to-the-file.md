@@ -1,0 +1,3 @@
+### Fixed
+
+- **Form downloads that lead on to the file** ([#2461](https://github.com/anefzaoui/misterdownloadmanager/issues/2461)): a report or invoice a site makes when you send a form, then sends from another address (Post/Redirect/Get), could be saved as the form's web page under the file's name and marked complete, when the form no longer took a second send. A web page where another kind of file was expected is now an error for a form too, and MDM then goes on from the address where the browser's own download ended, asked like a link: the form's data isn't sent there, nor your cookies and logins if it is another site (thanks to [@zhangkom](https://github.com/zhangkom)).

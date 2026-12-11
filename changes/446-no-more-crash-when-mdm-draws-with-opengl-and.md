@@ -1,0 +1,3 @@
+### Fixed
+
+- **No more crash when MDM draws with OpenGL and the graphics driver can't switch between its windows for a moment.** Some drivers (an Intel HD Graphics 520 under Windows 11) now and then refuse to let MDM draw in one of its windows, often while a dialog opens or closes, and MDM closed with an error (`os error 1008`, or `os error 0`). That window's frame is now skipped and drawn again a moment later, and the other windows go on. A window that still can't be drawn after a few seconds counts as a lost graphics card: MDM starts again, and if that happens twice within 10 minutes, MDM on Windows draws with Direct3D 12 for a while instead, as when OpenGL fails as MDM starts ([#1448](https://github.com/anefzaoui/misterdownloadmanager/issues/1448)).

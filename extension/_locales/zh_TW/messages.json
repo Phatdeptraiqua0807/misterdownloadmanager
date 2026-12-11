@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "從 Chrome Web Store 新增"
   },
+  "popup_access": {
+    "message": "此瀏覽器尚未允許 Mister Download Manager 讀取網站，因此這些網站的下載仍留在瀏覽器中。"
+  },
+  "popup_access_allow": {
+    "message": "在所有網站上允許"
+  },
   "popup_store_firefox": {
     "message": "從 addons.mozilla.org 新增"
   },

@@ -22,6 +22,10 @@
     <!-- A copy loaded by hand: it won't update itself; the store's will (#1613). -->
     <p id="by-hand" class="note-bar by-hand" hidden><span data-icon="alert"></span><span><span id="by-hand-text"></span> <a id="by-hand-store" class="link" target="_blank" rel="noopener"></a></span></p>
 
+    <!-- No access to web sites yet (Firefox before 127 asks for it after the install; or the user
+         limited it): the browser keeps their downloads until it is allowed. -->
+    <p id="access" class="note-bar by-hand" hidden><span data-icon="alert"></span><span><span data-i18n="popup_access"></span> <button id="access-allow" type="button" class="link-btn" data-i18n="popup_access_allow"></button></span></p>
+
     <nav class="tabs" role="tablist" data-i18n-label="popup_tabs">
       <button id="tab-downloads" class="tab" role="tab" type="button" aria-controls="panel-downloads" aria-selected="true">
         <span data-i18n="popup_tab_downloads"></span><span id="tab-running" class="pill" hidden></span>

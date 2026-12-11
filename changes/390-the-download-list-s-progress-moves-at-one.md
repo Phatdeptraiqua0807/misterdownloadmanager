@@ -1,0 +1,3 @@
+### Fixed
+
+- **The download list's progress moves at one steady pace.** While a download ran, the list redrew four times a second on its own, but every movement of the mouse over the window drew a frame too: the downloaded bytes and the % raced while the pointer moved and slowed down again when it stopped, so the list looked stuck next to it. They now change on a steady clock, four times a second, whatever the mouse does, and the list redraws as that clock ticks. The speed still changes twice a second, so it can be read ([#1441](https://github.com/anefzaoui/misterdownloadmanager/pull/1441); thanks to [@rohan-rusho](https://github.com/rohan-rusho)).

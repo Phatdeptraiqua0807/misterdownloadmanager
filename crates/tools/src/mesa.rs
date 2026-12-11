@@ -7,10 +7,13 @@
 //! from MDM's signed list of the helper builds its maintainers checked (`ffmpeg-builds.txt`, its
 //! `mesa` lines: `tools/release/ffmpeg_list.py mesa`), as ffmpeg's do ([`crate::ffmpeg`]): the list
 //! must carry MDM's release key's signature and be no older than the newest one seen here (kept in
-//! `tools/mesa/builds-list.json`). The archive is pal1000/mesa-dist-win's release (MIT, built from
-//! Mesa's own MIT code and LLVM's); its files are unpacked into `tools/mesa/<version>/` only when
-//! each one's SHA-256 is the list's, then made current (`tools/mesa/current.json`). Nothing about
-//! the build is in MDM itself: a new Mesa is a new list.
+//! `tools/mesa/builds-list.json`). The archive, one per processor, is MDM's own build of Mesa
+//! (anefzaoui/mesa-dist-win: pal1000's mesa-dist-win, MIT, made to build llvmpipe alone for
+//! Windows 7 and later; built from Mesa's own MIT code and LLVM's). Any 7z archive the list names
+//! reads, one per processor or one for both (pal1000's, which older lists named). Its files are
+//! unpacked into `tools/mesa/<version>/` only when each one's SHA-256 is the list's, then made
+//! current (`tools/mesa/current.json`). Nothing about the build is in MDM itself: a new Mesa is a
+//! new list.
 //!
 //! The app loads `opengl32.dll` from there before OpenGL starts (renderer.rs, win32.rs).
 
@@ -24,7 +27,7 @@ use crate::{Error, Installed};
 /// Its folder in the tools folder.
 pub const FOLDER: &str = "mesa";
 /// The file the app loads: Mesa's OpenGL, named as Windows' own is. The others in the list sit
-/// beside it (pal1000's `libgallium_wgl.dll`, which it loads from its own folder).
+/// beside it (Mesa's `libgallium_wgl.dll`, which it loads from its own folder).
 pub const OPENGL: &str = "opengl32.dll";
 
 /// One build the list names (a `mesa` line). Its archive's checksum and address, and its files,
@@ -235,8 +238,10 @@ fn unpack(archive: &Path, root: &Path, build: &Build) -> Result<PathBuf, Error> 
     std::fs::create_dir_all(&folder)?;
     let mut reader =
         sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty()).map_err(bad)?;
-    // Only the blocks holding the files wanted are decoded (pal1000's archive keeps its 32-bit
-    // files in a block of their own).
+    // The archive's entries come in its own order, the files wanted among them in any order: each
+    // one wanted is written as it comes, any other passed over (the licences, a folder, another
+    // processor's files where one archive holds both, as pal1000's did), and reading stops as soon
+    // as every file wanted is out. One archive per processor or one for both reads the same.
     let path_of = |p: &str| p.replace('\\', "/");
     let wanted = |name: &str| build.files.iter().position(|(p, _)| *p == path_of(name));
     let mut found: Vec<Option<PathBuf>> = vec![None; build.files.len()];
@@ -300,10 +305,15 @@ mod tests {
         <sha2::Sha256 as sha2::Digest>::digest(data).into()
     }
 
-    /// A `mesa` line's words for `files` (path, SHA-256).
+    /// A `mesa` line's words for `files` (path, SHA-256), x64's.
     fn line(url: &str, archive: &[u8; 32], files: &[(&str, [u8; 32])]) -> String {
+        line_for("x86_64", url, archive, files)
+    }
+
+    /// A `mesa` line's words for the processor `arch` (as Rust names it).
+    fn line_for(arch: &str, url: &str, archive: &[u8; 32], files: &[(&str, [u8; 32])]) -> String {
         let mut s = format!(
-            "mesa windows x86_64 26.3.1 {} 66270373 {url}",
+            "mesa windows {arch} 26.3.1 {} 66270373 {url}",
             hex::encode(archive)
         );
         for (p, h) in files {
@@ -322,7 +332,7 @@ mod tests {
     fn mesa_lines_that_read_and_that_dont() {
         let s = [1u8; 32];
         let good = line(
-            "https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z",
+            "https://github.com/anefzaoui/mesa-dist-win/releases/download/mdm-26.3.1-1/mesa-llvmpipe-26.3.1-x64.7z",
             &s,
             &[("x64/opengl32.dll", s), ("x64/libgallium_wgl.dll", s)],
         );
@@ -364,25 +374,39 @@ mod tests {
         }
     }
 
-    /// The list release.yml signs reads with its Mesa line: x64's, from pal1000's releases on
-    /// GitHub, opengl32.dll and the gallium driver beside it.
+    /// The list release.yml signs reads with its Mesa lines: x64's and x86's, each its own archive
+    /// from MDM's own Mesa build's releases on GitHub (anefzaoui/mesa-dist-win), opengl32.dll and
+    /// the gallium driver beside it, from that processor's folder.
     #[test]
     fn the_list_a_release_publishes_offers_mesa_on_x64() {
         let list =
             crate::ffmpeg::parse(include_str!("../../../tools/release/ffmpeg-builds.txt")).unwrap();
-        let b = list
-            .mesa
-            .iter()
-            .find(|b| b.os == "windows" && b.arch == "x86_64")
-            .unwrap();
-        assert!(
-            b.url
-                .starts_with("https://github.com/pal1000/mesa-dist-win/releases/download/"),
-            "{}",
-            b.url
-        );
-        let names: Vec<&str> = b.files.iter().filter_map(|(p, _)| file_name(p)).collect();
-        assert_eq!(names, ["opengl32.dll", "libgallium_wgl.dll"]);
+        let mut archives = Vec::new();
+        for (arch, folder) in [("x86_64", "x64"), ("x86", "x86")] {
+            let b = list
+                .mesa
+                .iter()
+                .find(|b| b.os == "windows" && b.arch == arch)
+                .unwrap_or_else(|| panic!("no Mesa line for {arch}"));
+            assert!(
+                b.url.starts_with(
+                    "https://github.com/anefzaoui/mesa-dist-win/releases/download/mdm-"
+                ) && b.url.ends_with(&format!("-{folder}.7z")),
+                "{}",
+                b.url
+            );
+            let paths: Vec<&str> = b.files.iter().map(|(p, _)| p.as_str()).collect();
+            assert_eq!(
+                paths,
+                [
+                    format!("{folder}/opengl32.dll"),
+                    format!("{folder}/libgallium_wgl.dll")
+                ]
+            );
+            archives.push(b.sha256);
+        }
+        // One archive per processor, not one shared.
+        assert_ne!(archives[0], archives[1]);
     }
 
     /// A list with a `mesa` line: an MDM that reads only ffmpeg's lines passes over it, and a
@@ -397,8 +421,9 @@ mod tests {
         assert!(crate::ffmpeg::parse(&twice).is_err());
     }
 
-    /// End to end against a lab server, from a real 7z archive (BCJ2 and LZMA, solid, two blocks:
-    /// as pal1000's is, made by 7-Zip): a list signed by a key made here and an archive it names
+    /// End to end against a lab server, from a real 7z archive (BCJ2 and LZMA, solid, two blocks,
+    /// both processors in one: as pal1000's was, made by 7-Zip): a list signed by a key made here
+    /// and an archive it names
     /// are installed, only the files it names, each checked; a file whose SHA-256 isn't the
     /// list's, an archive that isn't the list's, and another key's signature are refused, and
     /// nothing of them is installed.
@@ -528,5 +553,144 @@ mod tests {
             "{err:?}"
         );
         assert!(installed(fresh.path()).is_none());
+    }
+
+    /// The files a Mesa folder holds, by name.
+    #[cfg(windows)]
+    fn names_in(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(folder)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// One archive per processor, as MDM's own Mesa build publishes them (LZMA2, no filter,
+    /// solid, one block, the licences and a folder entry before the DLLs, `opengl32.dll` last;
+    /// made by 7-Zip: `7z a -t7z -m0=LZMA2 -mf=off -ms=on mesa-own-x64.7z licenses x64`): each
+    /// processor installs from its own archive, only its two files, whatever their order.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn installs_from_one_archive_per_processor() {
+        const X64: &[u8] = include_bytes!("../tests/fixtures/mesa-own-x64.7z");
+        const X86: &[u8] = include_bytes!("../tests/fixtures/mesa-own-x86.7z");
+        let files = tempfile::tempdir().unwrap();
+        let f = files.path();
+        std::fs::write(f.join("mesa-x64.7z"), X64).unwrap();
+        std::fs::write(f.join("mesa-x86.7z"), X86).unwrap();
+        let lab = mdm_labserver::LabServer::start(mdm_labserver::Config {
+            files: Some(f.to_owned()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        let key = crate::openpgp::TestKey::new();
+        let public = key.public_armored();
+        let signed = move |data: &[u8], sig: &[u8]| crate::signed_by(&public, data, sig);
+        let x64 = line_for(
+            "x86_64",
+            &lab.url("/files/mesa-x64.7z"),
+            &sum(X64),
+            &[
+                ("x64/opengl32.dll", sum(b"fake opengl32 for MDM's tests\n")),
+                (
+                    "x64/libgallium_wgl.dll",
+                    sum(b"fake gallium for MDM's tests\n"),
+                ),
+            ],
+        );
+        let x86 = line_for(
+            "x86",
+            &lab.url("/files/mesa-x86.7z"),
+            &sum(X86),
+            &[
+                (
+                    "x86/opengl32.dll",
+                    sum(b"fake 32-bit opengl32 for MDM's tests\n"),
+                ),
+                (
+                    "x86/libgallium_wgl.dll",
+                    sum(b"fake 32-bit gallium for MDM's tests\n"),
+                ),
+            ],
+        );
+        let text = format!("mdm-ffmpeg-builds 1\nsequence 5\n{x64}\n{x86}\n");
+        std::fs::write(f.join("list.txt"), &text).unwrap();
+        std::fs::write(f.join("list.txt.sig"), key.sign(text.as_bytes())).unwrap();
+        let list = lab.url("/files/list.txt");
+        let source = Source {
+            list: &list,
+            signed: &signed,
+        };
+        let net = crate::net(mdm_engine::Proxy::None);
+        for (arch, gl) in [
+            ("x86_64", &b"fake opengl32 for MDM's tests\n"[..]),
+            ("x86", &b"fake 32-bit opengl32 for MDM's tests\n"[..]),
+        ] {
+            let tools = tempfile::tempdir().unwrap();
+            let got = install_from(tools.path(), &net, None, &source, ("windows", arch))
+                .await
+                .unwrap_or_else(|e| panic!("{arch}: {e:?}"));
+            assert_eq!(installed(tools.path()).unwrap(), got, "{arch}");
+            assert_eq!(std::fs::read(&got.exe).unwrap(), gl, "{arch}");
+            // Only the two files: no licence, no folder, nothing of the other processor's.
+            assert_eq!(
+                names_in(got.exe.parent().unwrap()),
+                ["libgallium_wgl.dll", "opengl32.dll"],
+                "{arch}"
+            );
+        }
+    }
+
+    /// The real thing: the list in this tree (signed here by a key made for the test, as MDM's
+    /// release key signs it at a release), each processor's real archive downloaded from GitHub,
+    /// checked against the list and unpacked as an install does. Run by hand (about 28 MB):
+    /// `cargo test -p mdm-tools mesa::tests::the_listed_archives_install -- --ignored`.
+    #[cfg(windows)]
+    #[tokio::test]
+    #[ignore = "downloads the listed Mesa archives from GitHub"]
+    async fn the_listed_archives_install() {
+        let text = include_str!("../../../tools/release/ffmpeg-builds.txt");
+        let files = tempfile::tempdir().unwrap();
+        let f = files.path();
+        let key = crate::openpgp::TestKey::new();
+        let public = key.public_armored();
+        let signed = move |data: &[u8], sig: &[u8]| crate::signed_by(&public, data, sig);
+        std::fs::write(f.join("list.txt"), text).unwrap();
+        std::fs::write(f.join("list.txt.sig"), key.sign(text.as_bytes())).unwrap();
+        let lab = mdm_labserver::LabServer::start(mdm_labserver::Config {
+            files: Some(f.to_owned()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        let list = lab.url("/files/list.txt");
+        let source = Source {
+            list: &list,
+            signed: &signed,
+        };
+        let listed = crate::ffmpeg::parse(text).unwrap().mesa;
+        let net = crate::net(mdm_engine::Proxy::None);
+        for arch in ["x86_64", "x86"] {
+            let build = listed.iter().find(|b| b.arch == arch).unwrap();
+            let tools = tempfile::tempdir().unwrap();
+            let got = install_from(tools.path(), &net, None, &source, ("windows", arch))
+                .await
+                .unwrap_or_else(|e| panic!("{arch}: {e:?}"));
+            let folder = got.exe.parent().unwrap();
+            assert_eq!(names_in(folder), ["libgallium_wgl.dll", "opengl32.dll"]);
+            for (path, want) in &build.files {
+                let data = std::fs::read(folder.join(file_name(path).unwrap())).unwrap();
+                assert_eq!(&sum(&data), want, "{path}");
+                eprintln!(
+                    "{arch}: {path} {} bytes, SHA-256 {}",
+                    data.len(),
+                    hex::encode(want)
+                );
+            }
+            eprintln!("{arch}: installed Mesa {} from {}", got.version, build.url);
+        }
     }
 }

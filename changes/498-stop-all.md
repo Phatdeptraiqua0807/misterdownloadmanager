@@ -1,0 +1,3 @@
+### Fixed
+
+- **Stop All** (and **Pause All**) stops the queues too: a running queue no longer starts its next download once the one it was running stopped. Every queue that runs is stopped (the main download queue, the synchronization queue, your own), as its **Stop Queue** does, so the toolbar, the tray icon's menu and the Scheduler show it stopped, and **Start Queue** goes on with its downloads; downloads waiting to start again by themselves (for a new speed limit, the network adapter or the download limit) stay stopped too. **Stop All** can be pressed while a queue runs with nothing downloading ([#1164](https://github.com/anefzaoui/misterdownloadmanager/issues/1164)).

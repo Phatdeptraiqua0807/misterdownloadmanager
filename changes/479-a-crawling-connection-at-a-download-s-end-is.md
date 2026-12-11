@@ -1,0 +1,3 @@
+### Fixed
+
+- **A crawling connection at a download's end is replaced again when the disk was slow:** a connection that crawls (a bad path, a few KB/s) is reconnected rather than left to hold a last piece too small to share, but after a download whose disk had set the pace, it could hold that piece for a minute or more. The share of the line each connection is measured against was then learned only from the download's end, where the crawling connections were all that was left, so they read as fast enough. The line is now never taken for less than one connection brought over it. Found by the end-to-end tests on busy test machines, which failed now and then; under load, 13 runs in 90 failed before, none after.

@@ -1434,7 +1434,7 @@ pub(crate) fn range_text(lo: u64, hi: u64) -> String {
 }
 
 /// A sharing time as a person says it: 1440 minutes is "24 hours", 90 is "1 h 30 min".
-fn sharing_time(minutes: u32) -> String {
+pub(crate) fn sharing_time(minutes: u32) -> String {
     let (h, m) = (u64::from(minutes / 60), u64::from(minutes % 60));
     let hours = crate::i18n::tn(h, "{n} hour", "{n} hours");
     let mins = crate::i18n::tn(m, "{n} minute", "{n} minutes");

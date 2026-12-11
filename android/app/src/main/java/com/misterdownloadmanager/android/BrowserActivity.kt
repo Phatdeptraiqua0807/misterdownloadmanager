@@ -64,6 +64,8 @@ import java.net.URLEncoder
  */
 class BrowserActivity : AppCompatActivity(), TabScreen {
     private lateinit var k: Tokens
+    /** What the browser's lists tell this screen when they change (Browser.onChange). */
+    private val onChange: () -> Unit = { refresh() }
     private lateinit var root: FrameLayout
     private lateinit var column: LinearLayout
     private lateinit var address: EditText
@@ -146,7 +148,7 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
             isAppearanceLightNavigationBars = !k.dark
         }
         build()
-        Browser.onChange = { refresh() }
+        Browser.onChange = onChange
         if (BrowserTabs.all().isEmpty()) restoreTabs()
         val asked = intent.getStringExtra(Browser.EXTRA_URL)
         when {
@@ -232,10 +234,15 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
 
     override fun onDestroy() {
         if (::root.isInitialized) {
-            Browser.onChange = null
+            // Only what is still this screen's: a link handed to the browser while it showed a
+            // page (shared to MDM, opened from another app) brings MDM's screen to the front,
+            // which ends this one, and the new browser screen has already shown the link's tab
+            // by the time this one is destroyed. Taking every tab's page away from it here left
+            // the new tab blank (#2613).
+            if (Browser.onChange === onChange) Browser.onChange = null
             for (t in BrowserTabs.all()) {
                 if (t.screen === this) t.screen = null
-                t.detach(applicationContext)
+                t.detach(this, applicationContext)
             }
         }
         super.onDestroy()

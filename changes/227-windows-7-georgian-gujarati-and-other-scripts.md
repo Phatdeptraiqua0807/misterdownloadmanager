@@ -1,0 +1,3 @@
+### Fixed
+
+- **Windows 7: Georgian, Gujarati and other scripts show instead of boxes** ([#2660](https://github.com/anefzaoui/misterdownloadmanager/issues/2660)): in the language list, Georgian's and Gujarati's names were empty boxes on Windows 7, and so was any text in a script Windows 7 draws with a font of its own (later Windows have one font for India's scripts, and Georgian and Armenian in Segoe UI). MDM now finds Windows 7's font for each: Mangal, Vrinda, Raavi, Shruti, Kalinga, Latha, Gautami, Tunga, Kartika and Iskoola Pota for India's and Sri Lanka's scripts, Sylfaen for Georgian and Armenian, Lao UI, Khmer UI, Nyala for Amharic and Plantagenet Cherokee.

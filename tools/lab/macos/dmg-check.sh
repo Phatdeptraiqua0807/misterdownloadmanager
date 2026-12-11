@@ -44,6 +44,11 @@ xattr -dr com.apple.quarantine "$app" 2>/dev/null
 exe="$app/Contents/MacOS/misterdownloadmanager"
 note "program: $(file -b "$exe" | head -1)"
 note "Info.plist: $(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null), minimum macOS $(defaults read "$app/Contents/Info" LSMinimumSystemVersion 2>/dev/null)"
+# The reason macOS shows when MDM first reaches the local network (#2735), and its Bonjour type.
+# A note, not a check: releases before 0.6.0 have neither.
+lan_why=$(defaults read "$app/Contents/Info" NSLocalNetworkUsageDescription 2>/dev/null) || lan_why=none
+lan_bonjour=$(defaults read "$app/Contents/Info" NSBonjourServices 2>/dev/null | tr -d ' \n') || lan_bonjour=
+note "Info.plist: local network reason: $lan_why; Bonjour services: ${lan_bonjour:-none}"
 if codesign --verify --deep --strict "$app" >"$OUT/codesign-verify.txt" 2>&1; then
   check PASS "codesign --verify --deep --strict"
 else

@@ -1,0 +1,3 @@
+### Fixed
+
+- macOS: a .torrent file opens in MDM from Finder (a double-click, **Open With → Mister Download Manager**, or dropped on MDM's icon in the Dock), and a magnet link clicked in a browser opens in MDM: **Add torrent** opens for it, whether MDM is running or not. Finder said "Mister Download Manager cannot open files in the “BitTorrent Document” format": the app didn't tell macOS it opens .torrent files and magnet links, and didn't receive the files and links macOS hands an app (as Apple events, not on its command line). **Torrent settings → Open magnet links and .torrent files with Mister Download Manager** now makes MDM their default app on macOS too ([#698](https://github.com/anefzaoui/misterdownloadmanager/issues/698)).

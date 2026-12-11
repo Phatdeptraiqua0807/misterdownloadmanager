@@ -86,6 +86,8 @@ fn place_helpers_here(
         crate::selfcheck::helpers_usable,
     );
     mdm_tools::use_tools_dir(used);
+    // The helpers are looked for in the folder used from now on (helperstatus.rs).
+    crate::helperstatus::refresh();
     tell
 }
 

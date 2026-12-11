@@ -1,0 +1,3 @@
+### Added
+
+- **Expired links renewed from their page** (in [#2739](https://github.com/anefzaoui/misterdownloadmanager/issues/2739)): a download whose address stops working, and whose site MDM has no rules for, asks the page it was started from again (the browser's tab, or its Referer) and looks there for a link to the same file, the same address under a new key, else a link with the same file name. One that answers with the same file (its size) takes over where the download stopped, with no **Refresh download address** window. A page that builds the link only on a button press, a countdown or a check has none to find, and the download waits for a new address as before. See [Resume a broken download](docs/guide-resume-broken-download.md#when-the-link-has-expired).

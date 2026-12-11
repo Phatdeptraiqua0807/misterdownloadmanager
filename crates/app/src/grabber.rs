@@ -28,7 +28,7 @@ use crate::chrome::{MenuEntry, MenuKind, PopupResult};
 use crate::dialogs::Outcome;
 use crate::model::Category;
 use crate::transfer::Imported;
-use crate::winui::{self, ButtonKind, LIGHT_BG, LIGHT_TEXT, fill_l as fill, r, text};
+use crate::winui::{self, ButtonKind, LIGHT_BG, LIGHT_TEXT, r, text};
 
 const ROW: f32 = 18.0;
 /// The top of the window's last row of buttons (Add to queue, Start, Cancel).
@@ -59,12 +59,6 @@ const CHECKS: usize = 8;
 const CHECKS_PER_HOST: usize = 4;
 /// Web pages read for their links at once.
 const READS: usize = 2;
-
-crate::theme::themed! {
-    // The lists' header colour (winui::LIST_HEADER), as Add torrent's file list.
-    LIST_HEAD => header;
-    LIST_LINE => table_line;
-}
 
 /// What looking a link up found.
 #[derive(Clone, Debug, PartialEq)]
@@ -1098,15 +1092,6 @@ impl Grabber {
         let inner = list.shrink(1.0);
         p.rect_filled(winui::rect(inner), 0.0, winui::FIELD());
         let head = Rect::from_min_size(inner.min, vec2(inner.width(), 20.0));
-        p.rect_filled(winui::rect(head), 0.0, LIST_HEAD());
-        fill(
-            &p,
-            head.left(),
-            head.bottom() - 1.0,
-            head.right() - 1.0,
-            head.bottom() - 1.0,
-            LIST_LINE(),
-        );
         // The Status column is as wide as the longest remedy it can show; a failure's whole
         // sentence is the cell's hover tip, so it needn't fit. Never past the room the Name
         // column can spare: a row's name starts about 78 px in, and its right edge leaves 70 px
@@ -1119,31 +1104,55 @@ impl Grabber {
             .fold(0.0_f32, f32::max);
         let room = head.width() - NAME_LEDGE - NAME_FLOOR - 70.0 - 14.0;
         let state_w = (widest + 10.0).clamp(118.0, 260.0).min(room.max(118.0));
-        let (size_x, state_x) = (head.right() - state_w - 14.0, head.right() - state_w - 6.0);
-        // i18n: column title: file name
-        text(
-            &p,
-            head.left() + 25.0,
-            head.top() + 14.0,
+        // The shared table's header (columns.rs, #3000): Name, Size (its numbers right-aligned)
+        // and Status as they first are; its borders resize, a double-click fits a
+        // column, and the widths are kept.
+        let size_border = head.right() - state_w - 11.0;
+        // Size: 70 px, or what a size in this language's units needs ("931.32 GB" is longer in
+        // Arabic or Russian).
+        let size_w = (winui::text_width(&p, &crate::dialogs::dialog_size(999_999_999_999)) + 16.0)
+            .max(70.0)
+            .ceil();
+        let name_w = size_border - size_w - head.left() + 1.0;
+        let titles = [
+            // Column title: file name.
             crate::i18n::t("Name"),
-            winui::TEXT(),
-        );
-        // i18n: column title: file size
-        winui::text_right(
-            &p,
-            size_x,
-            head.top() + 14.0,
+            // i18n: column title: file size
             crate::i18n::t("Size"),
-            winui::TEXT(),
-        );
-        // i18n: column title: Link grabber: what looking the link up found (Online, Offline…)
-        text(
-            &p,
-            state_x,
-            head.top() + 14.0,
+            // Column title: what looking the link up found (Online, Offline…).
             crate::i18n::t("Status"),
-            winui::TEXT(),
-        );
+        ];
+        let cols = crate::columns::Table {
+            key: "grabber",
+            head,
+            titles: &titles,
+            defaults: &[name_w, size_w, head.right() - size_border - 1.0],
+        }
+        .show(ui, |c| {
+            let cells: Vec<String> = self
+                .links
+                .iter()
+                .map(|l| match c {
+                    0 => crate::i18n::isolate(&l.shown_name()),
+                    1 => l.size.map(crate::dialogs::dialog_size).unwrap_or_default(),
+                    _ => state_text(&l.state),
+                })
+                .collect();
+            // A link's name after its box and icon, two levels in.
+            let lead = match c {
+                0 => 40.0 + 19.0 + crate::fileicons::INDENT,
+                1 => 6.0,
+                _ => 3.0,
+            };
+            crate::columns::fit_texts(&p, titles[c], lead, cells.iter().map(String::as_str))
+        });
+        let [
+            (_, name_right),
+            (size_left, size_right),
+            (state_left, state_right),
+        ] = [cols[0], cols[1], cols[2]];
+        let (size_x, state_x) = (size_right - 3.0, state_left + 3.0);
+        let row_end = |row: Rect| row.right().min(state_right);
         let body = Rect::from_min_max(pos2(inner.left(), head.bottom()), inner.max);
         if self.links.is_empty() {
             winui::empty_state(
@@ -1252,7 +1261,7 @@ impl Grabber {
                             let name = crate::i18n::isolate(&pk.name);
                             // The name's English extent (fit's rect is on screen: mirrored in RTL).
                             let shown_w =
-                                winui::text_width(clip, &name).min(state_x - 140.0 - left);
+                                winui::text_width(clip, &name).min(name_right - 3.0 - left);
                             winui::fit(
                                 ui,
                                 clip,
@@ -1260,7 +1269,7 @@ impl Grabber {
                                 top + 13.0,
                                 &name,
                                 look.ink,
-                                state_x - 140.0,
+                                name_right - 3.0,
                                 ("grabber-pkg-name", n),
                             );
                             let tint = if look.selected {
@@ -1334,10 +1343,18 @@ impl Grabber {
                                 top + 13.0,
                                 &name,
                                 look.ink,
-                                size_x - 70.0,
+                                name_right - 3.0,
                                 ("grabber-name", i),
                             );
-                            winui::text_right(clip, size_x, top + 13.0, &size, look.ink);
+                            // Cut to its own column.
+                            let size_clip = clip.with_clip_rect(
+                                winui::rect(Rect::from_min_max(
+                                    pos2(size_left, top),
+                                    pos2(size_right, top + ROW),
+                                ))
+                                .intersect(clip.clip_rect()),
+                            );
+                            winui::text_right(&size_clip, size_x, top + 13.0, &size, look.ink);
                             let ink = if look.selected {
                                 look.ink
                             } else {
@@ -1357,7 +1374,7 @@ impl Grabber {
                                 &state,
                                 state_full,
                                 ink,
-                                row.right() - 6.0,
+                                row_end(row) - 6.0,
                                 ("grabber-state", i),
                             );
                         }

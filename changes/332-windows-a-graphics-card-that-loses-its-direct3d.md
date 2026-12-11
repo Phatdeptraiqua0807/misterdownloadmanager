@@ -1,0 +1,3 @@
+### Fixed
+
+- Windows: a graphics card that loses its Direct3D 12 device while MDM draws no longer closes MDM with a crash report at every start. Some older Radeon cards' drivers reset a few seconds after MDM opens, and the graphics library MDM draws with stopped there instead of telling MDM. MDM now handles it as any lost graphics card: it starts again by itself, and when the card is lost twice within 10 minutes it draws with OpenGL from the next start, and **View → Draw with** says why ([#2128](https://github.com/anefzaoui/misterdownloadmanager/issues/2128), thanks to [@Andrju81](https://github.com/Andrju81)). The crash report window's **Restart MDM** waits until the report is read, so a crash inside OpenGL's driver is noted first and the new start draws another way.

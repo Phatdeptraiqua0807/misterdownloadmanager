@@ -28,6 +28,7 @@ import os
 import re
 import shutil
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -101,7 +102,33 @@ def github(path: str):
         return None
 
 
-LATEST = github(f"repos/{REPO.split('github.com/')[1]}/releases/latest") or {}
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):  # noqa: D102 — hand the redirect back unfollowed
+        return None
+
+
+def latest_tag_from_web() -> dict:
+    """The latest published release's tag, from github.com/<repo>/releases/latest's redirect
+    ("/releases/tag/v0.6.0"): the same release the API's releases/latest names, read from the
+    website, which the API's request limit doesn't touch (the repository's GITHUB_TOKEN runs out
+    of it in busy hours, and the build must not publish wrong download links). {} when it can't
+    be read; only the tag is known then (no asset sizes)."""
+    req = urllib.request.Request(f"{REPO}/releases/latest", method="HEAD",
+                                 headers={"User-Agent": "misterdownloadmanager-site"})
+    try:
+        urllib.request.build_opener(_NoRedirect).open(req, timeout=15)
+    except urllib.error.HTTPError as e:
+        loc = e.headers.get("Location", "") if e.code in (301, 302, 303, 307, 308) else ""
+        m = re.search(r"/releases/tag/([^/?#]+)$", loc)
+        if m:
+            print(f"the latest release's tag read from github.com instead: {m.group(1)}", file=sys.stderr)
+            return {"tag_name": urllib.parse.unquote(m.group(1))}
+    except Exception as e:  # noqa: BLE001
+        print(f"github.com releases/latest: {e}", file=sys.stderr)
+    return {}
+
+
+LATEST = github(f"repos/{REPO.split('github.com/')[1]}/releases/latest") or latest_tag_from_web()
 
 
 def published_version() -> str:

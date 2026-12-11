@@ -1,0 +1,3 @@
+### Added
+
+- **The progress window can start minimized** ([#1966](https://github.com/anefzaoui/misterdownloadmanager/issues/1966), asked in [#628](https://github.com/anefzaoui/misterdownloadmanager/issues/628) and [#988](https://github.com/anefzaoui/misterdownloadmanager/discussions/988); thanks to [@Raghav2012Code](https://github.com/Raghav2012Code)): **Options → Downloads → Customize "Download progress" dialog → Edit...** now has three choices, **Show normally** (as before), **Show minimized** and **Don't show**. With **Show minimized**, a download that starts puts its progress window on the taskbar, minimized, to open when you want it; a minimize there isn't taken for **Minimize to the notification area** until you have opened it. Your current setting carries over.

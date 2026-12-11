@@ -1,0 +1,3 @@
+### Fixed
+
+- **Dialogs show their pictures while the main window is minimized.** With the main window minimized (to the taskbar or the notification area), a dialog could show blank spaces where file type icons belong (Add torrent's list of files, for one), until the main window was shown again, and MDM's log filled with `Failed to find texture` (OpenGL) or `Missing texture` (Direct3D) many times a second, which pushed what MDM had been doing out of freeze reports. A picture the main window loaded while it was minimized waited to be drawn with the main window itself; it now goes to whichever window draws first, with OpenGL and Direct3D alike ([#1639](https://github.com/anefzaoui/misterdownloadmanager/issues/1639)).

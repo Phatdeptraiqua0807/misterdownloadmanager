@@ -1,0 +1,3 @@
+### Fixed
+
+- **Browser download handoff no longer opens or raises the main window.** Clicking the download button on a video in your browser, importing links, or opening a torrent now only displays the relevant dialog window (**Download video**, **Download File Info**, etc.). The main window stays quietly in the background or system tray where it was. When MDM is not running, the browser's background extension host now launches it in the notification area (`/fromhost`), preventing the main dashboard from unexpectedly tiling or popping up over the browser ([#1333](https://github.com/anefzaoui/misterdownloadmanager/pull/1333)).

@@ -4,28 +4,32 @@
 //! window's mode, so a light dialog in dark mode would get heavy text.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use egui::{Color32, Pos2, Rect, Stroke, Ui, pos2, vec2};
+use egui::{Color32, Pos2, Rect, Stroke, Ui, pos2};
 use mdm_torrent::{Lookup, LookupStatus, Meta, Source};
 
 use crate::dialogs::{Outcome, window};
 use crate::model::{Category, category_folder};
 use crate::torrents::Host;
-// `fill` takes English pixels (made where they are on screen), `text` an English pen.
-use crate::winui::{self, ButtonKind, fill_l as fill, r, text};
+// `text` takes an English pen (made where it is on screen).
+use crate::winui::{self, ButtonKind, r, text};
 
 /// How long a magnet may take to get its file list from peers.
 pub const METADATA_WAIT: Duration = Duration::from_secs(180);
-const ROW: f32 = 17.0;
 
-type Slot = Arc<Mutex<Option<Result<Meta, String>>>>;
+type Slot = Arc<Mutex<Option<Result<Found, String>>>>;
+
+/// What a look-up found: the torrent, or that the list has it already (#2738).
+enum Found {
+    Meta(Meta),
+    Listed(Duplicate),
+}
 
 crate::theme::themed! {
-    // The lists' header colour (winui::LIST_HEADER).
-    LIST_HEAD => header;
+    // The spinner's ring: the lists' line colour.
     LIST_LINE => table_line;
 }
 
@@ -44,6 +48,8 @@ pub struct TorrentAdd {
     pub from_magnet: bool,
     /// Download in order (#39): the files' start first, to watch while it downloads.
     pub in_order: bool,
+    /// The chosen files' priorities (#2738), as `TorrentSpec::priorities` keeps them.
+    pub priorities: Vec<u8>,
     /// The queue it waits in, chosen already (a paired device's, #141); None: Download Later
     /// asks as it does for any download.
     pub queue: Option<usize>,
@@ -60,8 +66,15 @@ pub struct TorrentDialog {
     category_dirs: Vec<(String, String)>,
     /// Options → Save to → one folder for every download (#1973): General's folder.
     one_folder: bool,
-    /// The torrents the list already has (and the session must keep).
+    /// The torrents the session must keep (the list's running and shared ones).
     known: HashSet<String>,
+    /// Every torrent in the list, finished ones included: one added again is refused, and
+    /// trackers it brings that the list's copy lacks are offered ([`Duplicate`]).
+    listed: HashSet<String>,
+    /// The torrent is in the list already (#2738).
+    duplicate: Option<Duplicate>,
+    /// Add trackers answered yes: the list's torrent (its hash) and the trackers it gets.
+    give_trackers: Option<(String, Vec<String>)>,
     host: Host,
     lookup: Option<Slot>,
     /// The look-up running (Stop ends it).
@@ -72,11 +85,11 @@ pub struct TorrentDialog {
     progress: Option<Arc<Lookup>>,
     meta: Option<Meta>,
     chosen: Vec<bool>,
-    /// The file tree's scroll and selection.
-    rows: winui::RowList,
-    /// The file tree (built when the list arrives) and which folders are open.
-    tree: Vec<Node>,
-    open: Vec<bool>,
+    /// The files' priorities (#2738), as the tree gives them (`FileTree::priorities`).
+    levels: Vec<u8>,
+    /// The file tree with its search (built when the list arrives; filetreeview.rs), which
+    /// folders are open, its scroll and selection. `chosen` follows its ticks.
+    files: Option<crate::filetreeview::FileTreeView>,
     error: Option<String>,
     from_magnet: bool,
     focused: bool,
@@ -103,10 +116,59 @@ pub struct TorrentDialog {
 #[path = "torrentphone.rs"]
 mod phonepage;
 
+/// A torrent added again (#2738): its hash, and the trackers the new .torrent or magnet link
+/// brings that the list's copy lacks (those MDM may contact).
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Duplicate {
+    hash: String,
+    trackers: Vec<String>,
+}
+
+impl Duplicate {
+    /// `hash` (in the list already) offered `offered`, against the .torrent kept for it. Its
+    /// trackers can't be compared without that file: none offered then.
+    fn of(hash: &str, offered: &[String]) -> Duplicate {
+        let have = crate::torrents::torrent_file(hash)
+            .and_then(|f| std::fs::read(f).ok())
+            .map(|b| mdm_torrent::trackers::listed(&b));
+        Duplicate {
+            hash: hash.to_owned(),
+            trackers: have.map_or_else(Vec::new, |have| {
+                mdm_torrent::trackers::missing(&have, offered, false)
+            }),
+        }
+    }
+
+    /// What Add torrent says about it.
+    fn message(&self) -> String {
+        match self.trackers.len() {
+            0 => crate::i18n::t("This torrent is already in the download list").to_owned(),
+            n => crate::i18n::tn(
+                n as u64,
+                // i18n: Add torrent, a question: the torrent added is already in the download list, and the new .torrent or magnet link has {n} trackers the list's copy doesn't; answered with the Add trackers button
+                "This torrent is already in the download list. Add its {n} new tracker to it?",
+                "This torrent is already in the download list. Add its {n} new trackers to it?",
+            ),
+        }
+    }
+}
+
 #[derive(Default)]
 struct DestinationScan {
     consent: Vec<crate::torrent_ownership::Consent>,
     claimed: Vec<PathBuf>,
+    /// The folder refused a test write (#2738): the system's reason.
+    unwritable: Option<String>,
+}
+
+/// Why MDM can't write where a torrent goes (#2738), found before any peer sends data: a test
+/// file written and removed in the torrent's own folder when it is there already, else in the
+/// Save to folder `there` (made by then: `ensure_folder`). None: it can be written. Disk work:
+/// off the window's thread.
+fn write_refused(root: &Path, there: &Path) -> Option<String> {
+    let dir = if root.is_dir() { root } else { there };
+    let (_, e) = mdm_ipc::writable::try_write(dir).err()?;
+    Some(e.to_string())
 }
 
 /// The category of a torrent: its largest file's.
@@ -252,6 +314,7 @@ impl TorrentDialog {
         remote: Option<crate::torrents::Remote>,
         host: Host,
         known: HashSet<String>,
+        listed: HashSet<String>,
         downloads: PathBuf,
         category_dirs: Vec<(String, String)>,
         rt: &tokio::runtime::Handle,
@@ -264,6 +327,8 @@ impl TorrentDialog {
         };
         let source = source.unwrap_or_default();
         let folder = category_folder(Category::Torrents, &downloads, &category_dirs);
+        // The session's torrents are in the list too.
+        let listed: HashSet<String> = listed.into_iter().chain(known.iter().cloned()).collect();
         let mut d = TorrentDialog {
             source,
             folder: folder.display().to_string(),
@@ -273,6 +338,9 @@ impl TorrentDialog {
             category_dirs,
             one_folder: false,
             known,
+            listed,
+            duplicate: None,
+            give_trackers: None,
             host,
             lookup: None,
             lookup_task: None,
@@ -280,9 +348,8 @@ impl TorrentDialog {
             progress: None,
             meta: None,
             chosen: Vec::new(),
-            rows: Default::default(),
-            tree: Vec::new(),
-            open: Vec::new(),
+            levels: Vec::new(),
+            files: None,
             error: None,
             from_magnet: false,
             focused: false,
@@ -312,10 +379,23 @@ impl TorrentDialog {
         fill
     }
 
+    /// Add trackers answered yes (#2738): the list's torrent (its info hash) and the trackers to
+    /// add to it, once.
+    pub fn take_trackers(&mut self) -> Option<(String, Vec<String>)> {
+        self.give_trackers.take()
+    }
+
     fn look_up(&mut self, rt: &tokio::runtime::Handle, ctx: &egui::Context) {
         let text = self.source.trim().to_owned();
         let magnet = Source::magnet(&text);
         self.from_magnet = magnet.is_some();
+        self.duplicate = None;
+        // A magnet link of a torrent in the list: nothing to ask peers for, only its trackers to
+        // compare with the list's copy (#2738).
+        let listed_magnet = mdm_torrent::trackers::magnet_hash(&text)
+            .filter(|h| self.listed.contains(h))
+            .map(|h| (h, mdm_torrent::trackers::in_magnet(&text)));
+        let listed = self.listed.clone();
         // A .torrent file is read with the rest of the look-up, off the window's thread (a
         // path on a slow share froze every window).
         let path = text.trim_matches('"').to_owned();
@@ -344,6 +424,18 @@ impl TorrentDialog {
             progress.clone(),
         );
         let task = rt.spawn(async move {
+            // The list's copy is read off the window's thread.
+            let compare = |hash: String, offered: Vec<String>| async move {
+                tokio::task::spawn_blocking(move || Duplicate::of(&hash, &offered))
+                    .await
+                    .map(Found::Listed)
+                    .map_err(|e| e.to_string())
+            };
+            if let Some((hash, offered)) = listed_magnet {
+                *out.lock().unwrap() = Some(compare(hash, offered).await);
+                ctx.request_repaint();
+                return;
+            }
             let src = match (magnet, web) {
                 (Some(m), _) => m,
                 (None, Some(web)) => match crate::torrents::fetch_torrent(web).await {
@@ -381,6 +473,12 @@ impl TorrentDialog {
                     .map_err(|e| crate::errors::torrent(&e)),
                 Err(e) => Err(e),
             };
+            let res = match res {
+                Ok(m) if listed.contains(&m.info_hash) => {
+                    compare(m.info_hash, mdm_torrent::trackers::listed(&m.torrent)).await
+                }
+                other => other.map(Found::Meta),
+            };
             *out.lock().unwrap() = Some(res);
             ctx.request_repaint();
         });
@@ -390,8 +488,38 @@ impl TorrentDialog {
         self.progress = Some(progress);
         self.meta = None;
         self.rename.clear();
-        self.rows = Default::default();
+        self.files = None;
         self.error = None;
+    }
+
+    /// A look-up's answer, once it came: the torrent's files, that the list has it (#2738), or
+    /// why it failed.
+    fn take_looked(&mut self) {
+        let looked = self.lookup.as_ref().and_then(|s| s.lock().unwrap().take());
+        if let Some(res) = looked {
+            self.lookup = None;
+            self.started = None;
+            match res {
+                Ok(Found::Listed(d)) => {
+                    self.error = Some(d.message());
+                    self.duplicate = Some(d);
+                }
+                Ok(Found::Meta(meta)) => {
+                    self.chosen = meta.files.iter().map(|f| !f.padding).collect();
+                    self.levels = Vec::new();
+                    // The phone's tree is made again from this torrent when next shown.
+                    self.phone.tree = None;
+                    self.rename.on_meta_loaded(&meta);
+                    if !self.folder_edited {
+                        self.folder = self.folder_of(category_of(&meta)).display().to_string();
+                    }
+                    self.meta = Some(meta);
+                    self.files = None;
+                    self.rebuild_files();
+                }
+                Err(e) => self.error = Some(e),
+            }
+        }
     }
 
     pub fn show(
@@ -412,31 +540,7 @@ impl TorrentDialog {
         {
             self.look_up(rt, ctx);
         }
-        let looked = self.lookup.as_ref().and_then(|s| s.lock().unwrap().take());
-        if let Some(res) = looked {
-            self.lookup = None;
-            self.started = None;
-            match res {
-                Ok(meta) if self.known.contains(&meta.info_hash) => {
-                    self.error =
-                        Some(crate::i18n::t("This torrent is already in the download list").into());
-                }
-                Ok(meta) => {
-                    self.chosen = meta.files.iter().map(|f| !f.padding).collect();
-                    // The phone's tree is made again from this torrent when next shown.
-                    self.phone.tree = None;
-                    self.rename.on_meta_loaded(&meta);
-                    self.tree = build_tree(&meta, self.create_subfolder);
-                    // Open the first two levels; deeper folders start closed.
-                    self.open = self.tree.iter().map(|n| n.depth < 2).collect();
-                    if !self.folder_edited {
-                        self.folder = self.folder_of(category_of(&meta)).display().to_string();
-                    }
-                    self.meta = Some(meta);
-                }
-                Err(e) => self.error = Some(e),
-            }
-        }
+        self.take_looked();
         let out = if crate::app::phone::active(ctx) {
             self.phone_page(ctx, rt, allow_subfolder_choice)
         } else {
@@ -479,9 +583,18 @@ impl TorrentDialog {
                     (meta.clone(), folder.clone(), claims(), self.scanned.clone());
                 move || {
                     let Some(m) = meta else { return Vec::new() };
+                    let root = m.folder_in_with_subfolder(&there, create_subfolder);
+                    // A folder MDM can't write to is said here, not when the first peer sends
+                    // data (#2738); nothing else is asked about it.
+                    if let Some(why) = write_refused(&root, &there) {
+                        *scanned.lock().unwrap() = DestinationScan {
+                            unwritable: Some(why),
+                            ..Default::default()
+                        };
+                        return Vec::new();
+                    }
                     let existing = m.existing_in_with_subfolder(&there, create_subfolder);
                     let owner = crate::torrent_ownership::Ownership::new(&m);
-                    let root = m.folder_in_with_subfolder(&there, create_subfolder);
                     let dest = crate::torrents::dest_for(&m, &there, None, create_subfolder);
                     let claimed = crate::torrent_ownership::conflicts(
                         &owner.paths(&root, &dest),
@@ -494,7 +607,11 @@ impl TorrentDialog {
                         Vec::new()
                     };
                     let consent = crate::torrent_ownership::consent_for(&existing);
-                    *scanned.lock().unwrap() = DestinationScan { consent, claimed };
+                    *scanned.lock().unwrap() = DestinationScan {
+                        consent,
+                        claimed,
+                        unwritable: None,
+                    };
                     found
                 }
             });
@@ -503,6 +620,19 @@ impl TorrentDialog {
             Outcome::Closed => Outcome::Closed,
             Outcome::Done(()) => {
                 let scan = self.scanned.lock().unwrap();
+                if let Some(why) = &scan.unwritable {
+                    self.error = Some(crate::i18n::fmt(
+                        crate::i18n::t(
+                            // i18n: Add torrent: the chosen folder can't be written (read-only, no permission); {error} is the system's reason
+                            "MDM can't write to this folder ({error}). Choose another folder.",
+                        ),
+                        &[("error", why)],
+                    ));
+                    drop(scan);
+                    self.scanned = Default::default();
+                    ctx.request_repaint();
+                    return Outcome::Open;
+                }
                 if let Some(path) = scan.claimed.first() {
                     self.error = Some(crate::i18n::fmt(
                         crate::i18n::t(
@@ -542,6 +672,7 @@ impl TorrentDialog {
                     start_now: self.start_now.unwrap_or(true),
                     from_magnet: self.from_magnet,
                     in_order: self.in_order,
+                    priorities: std::mem::take(&mut self.levels),
                     queue: None,
                     quiet: false,
                 })
@@ -555,9 +686,24 @@ impl TorrentDialog {
         self.asking = Default::default();
         self.asking_files = Default::default();
         self.scanned = Default::default();
-        self.rows = Default::default();
-        if let Some(meta) = &self.meta {
-            self.tree = build_tree(meta, self.create_subfolder);
+        self.rebuild_files();
+    }
+
+    /// The file tree made again from the torrent as it is now (a new layout or name: the
+    /// folder at the top changes), with what is chosen and the search kept.
+    fn rebuild_files(&mut self) {
+        let Some(meta) = &self.meta else {
+            self.files = None;
+            return;
+        };
+        let tree = file_tree(meta, self.create_subfolder, &self.chosen, &self.levels);
+        match &mut self.files {
+            Some(view) => view.replace(tree),
+            None => {
+                let mut view = crate::filetreeview::FileTreeView::new(tree, "torrent-tree");
+                view.priorities = true;
+                self.files = Some(view);
+            }
         }
     }
 
@@ -683,8 +829,15 @@ impl TorrentDialog {
             };
             text(&p, o.x + 31.0, line, &msg, winui::TEXT());
         } else if let Some(e) = shown_err {
-            let x = winui::note_mark(ui, &p, o.x + 11.0, line, Some(crate::icons::Mark::Fail));
-            let (rect, cut) = winui::text_fit(&p, x, line, e, winui::ERROR(), o.x + right);
+            // A question (#2738): new trackers for the torrent in the list, not a failure.
+            let asks = self.offers_trackers() && self.error.as_deref() == Some(e);
+            let (mark, color) = if asks {
+                (None, winui::TEXT())
+            } else {
+                (Some(crate::icons::Mark::Fail), winui::ERROR())
+            };
+            let x = winui::note_mark(ui, &p, o.x + 11.0, line, mark);
+            let (rect, cut) = winui::text_fit(&p, x, line, e, color, o.x + right);
             if cut {
                 winui::full_on_hover(ui, rect, "torrent-error", e);
             }
@@ -715,44 +868,36 @@ impl TorrentDialog {
             }
         }
 
-        self.file_list(ui, r(o, 11.0, 58.0, right - 11.0, 262.0));
-
-        // Select all / none, each as wide as its label in this language (#192), and what is chosen.
+        // The search over the files (filematch.rs), then the files as a tree.
         let has = self.meta.is_some();
-        let [all_at, none_at] = winui::buttons_from_left(
-            &p,
-            11.0,
-            6.0,
-            &[("Select all", 90.0), ("Select none", 90.0)],
-            160.0,
-        )[..] else {
-            unreachable!("two buttons")
-        };
-        if winui::button(
-            ui,
-            r(o, all_at.0, 328.0, all_at.1, 21.0),
-            "Select all",
-            kind(has, false),
-            false,
-            None,
-        )
-        .clicked()
-            && let Some(m) = &self.meta
-        {
-            self.chosen = m.files.iter().map(|f| !f.padding).collect();
+        let searchable = self
+            .files
+            .as_ref()
+            .is_some_and(|v| v.tree.total().0 > 1 && !busy);
+        match &mut self.files {
+            Some(view) => view.search(ui, o, 11.0, 58.0, right - 11.0, searchable),
+            None => {
+                let mut nothing = crate::filetreeview::FileTreeView::new(
+                    crate::phonefiletree::FileTree::new(std::iter::empty(), false),
+                    "torrent-tree-none",
+                );
+                nothing.search(ui, o, 11.0, 58.0, right - 11.0, false);
+            }
         }
-        if winui::button(
-            ui,
-            r(o, none_at.0, 328.0, none_at.1, 21.0),
-            "Select none",
-            kind(has, false),
-            false,
-            None,
-        )
-        .clicked()
-        {
-            self.chosen.iter_mut().for_each(|c| *c = false);
+        self.file_list(ui, r(o, 11.0, 85.0, right - 11.0, 235.0));
+
+        // Select all / none (or, while searching, Select these / Leave these out), each as
+        // wide as its label in this language (#192), and what is chosen.
+        if let Some(view) = &mut self.files {
+            view.buttons(ui, o, 11.0, 328.0, has && !busy);
+        } else {
+            let mut nothing = crate::filetreeview::FileTreeView::new(
+                crate::phonefiletree::FileTree::new(std::iter::empty(), false),
+                "torrent-tree-none",
+            );
+            nothing.buttons(ui, o, 11.0, 328.0, false);
         }
+        self.take_ticks();
         let (count, bytes) = self.selection();
         if has {
             winui::text_right(
@@ -839,9 +984,8 @@ impl TorrentDialog {
             has && can_rename,
             busy,
             &mut self.meta,
-        ) && let Some(m) = &self.meta
-        {
-            self.tree = build_tree(m, self.create_subfolder);
+        ) {
+            self.rebuild_files();
         }
         if let Some(m) = &self.meta {
             let goes = crate::torrents::dest_for(
@@ -900,9 +1044,12 @@ impl TorrentDialog {
             && !self.folder.trim().is_empty()
             && !busy
             && (!self.can_rename() || self.rename.candidate_error().is_none());
-        let now = winui::button(ui, now_r, "Download Now", kind(ready, true), false, None)
-            .clicked()
-            || (ready && winui::enter_pressed(ui));
+        // The torrent is in the list and brings new trackers (#2738): Add trackers takes Download
+        // Now's place (one button there, so one widget gets its clicks); Later stays greyed.
+        let offers = self.offers_trackers();
+        let now = !offers
+            && (winui::button(ui, now_r, "Download Now", kind(ready, true), false, None).clicked()
+                || (ready && winui::enter_pressed(ui)));
         let later = winui::button(
             ui,
             later_r,
@@ -913,6 +1060,29 @@ impl TorrentDialog {
             None,
         )
         .clicked();
+        if offers {
+            let add = winui::button(
+                ui,
+                now_r,
+                // i18n: Add torrent, a button: add the new trackers to the torrent already in the download list
+                "Add trackers",
+                ButtonKind::Default,
+                false,
+                None,
+            )
+            .clicked()
+                || winui::enter_pressed(ui);
+            let cancel =
+                winui::button(ui, cancel_r, "Cancel", ButtonKind::Normal, false, None).clicked();
+            if add {
+                self.give_duplicate_trackers();
+                return Outcome::Closed;
+            }
+            if cancel || winui::escape_pressed(ui) {
+                return Outcome::Closed;
+            }
+            return Outcome::Open;
+        }
         let cancel =
             winui::button(ui, cancel_r, "Cancel", ButtonKind::Normal, false, None).clicked();
         if cancel || winui::escape_pressed(ui) {
@@ -925,6 +1095,20 @@ impl TorrentDialog {
         Outcome::Open
     }
 
+    /// The torrent is in the list already and the new source brings trackers it lacks.
+    fn offers_trackers(&self) -> bool {
+        self.duplicate
+            .as_ref()
+            .is_some_and(|d| !d.trackers.is_empty())
+    }
+
+    /// Add trackers chosen: they go to the list's torrent (`take_trackers`).
+    fn give_duplicate_trackers(&mut self) {
+        if let Some(d) = self.duplicate.take().filter(|d| !d.trackers.is_empty()) {
+            self.give_trackers = Some((d.hash, d.trackers));
+        }
+    }
+
     fn selection(&self) -> (usize, u64) {
         let Some(m) = &self.meta else { return (0, 0) };
         m.files
@@ -934,45 +1118,21 @@ impl TorrentDialog {
             .fold((0, 0), |(n, b), (f, _)| (n + 1, b + f.size))
     }
 
-    /// The file tree: folders open and close, every level has a checkbox (a folder's is mixed
-    /// when only some files inside are chosen; ticking it chooses or clears them all); sizes
-    /// on the right; scrolled by the wheel a row at a time. While looking up: a spinner.
+    /// The file tree (filetreeview.rs): folders open and close, every level has a checkbox (a
+    /// folder's is mixed when only some files inside are chosen; ticking it chooses or clears
+    /// them all, or while searching those it shows); sizes on the right; scrolled by the wheel
+    /// a row at a time. While looking up: a spinner.
     fn file_list(&mut self, ui: &mut Ui, list: Rect) {
         let p = ui.painter().clone();
-        winui::solid(&p, list, winui::FIELD_EDGE());
-        // Laid out in English (`list` comes on screen); each part made where it is on screen:
-        // names from the leading edge, sizes at the trailing one, folders indenting from the
-        // leading edge.
-        let list = winui::rect(list);
-        let inner = list.shrink(1.0);
-        p.rect_filled(winui::rect(inner), 0.0, winui::FIELD());
-        let head = Rect::from_min_size(inner.min, vec2(inner.width(), 20.0));
-        p.rect_filled(winui::rect(head), 0.0, LIST_HEAD());
-        fill(
-            &p,
-            head.left(),
-            head.bottom() - 1.0,
-            head.right() - 1.0,
-            head.bottom() - 1.0,
-            LIST_LINE(),
+        // Laid out in English (`list` comes on screen).
+        let (body, cols) = crate::filetreeview::FileTreeView::frame(
+            ui,
+            list,
+            None,
+            true,
+            self.files.as_ref().map(|v| &v.tree),
         );
-        text(
-            &p,
-            head.left() + 25.0,
-            head.top() + 14.0,
-            // i18n: column title: file name
-            crate::i18n::t("Name"),
-            winui::TEXT(),
-        );
-        winui::text_right(
-            &p,
-            head.right() - 24.0,
-            head.top() + 14.0,
-            // i18n: column title: file size
-            crate::i18n::t("Size"),
-            winui::TEXT(),
-        );
-        let body = Rect::from_min_max(pos2(inner.left(), head.bottom()), inner.max);
+        let body = winui::rect(body);
 
         if self.lookup.is_some() {
             let c = body.center();
@@ -1011,143 +1171,56 @@ impl TorrentDialog {
             return;
         }
         if self.meta.is_none() {
-            // i18n: "Look up" is the button that reads the torrent: use its translation
+            // The torrent is in the list and brings new trackers (#2738): no files to choose.
+            let (title, text) = if self.offers_trackers() {
+                (
+                    // i18n: Add torrent: the title in the empty list of files when the torrent is already in the download list
+                    crate::i18n::mark("Already in the download list"),
+                    // i18n: Add torrent: under "Already in the download list"; "Add trackers" is the button: use its translation
+                    crate::i18n::mark(
+                        "Add trackers gives the torrent in the list the new trackers.",
+                    ),
+                )
+            } else {
+                (
+                    // i18n: Add torrent: the title in the empty list of files, before a torrent is read
+                    crate::i18n::mark("No torrent yet"),
+                    // i18n: "Look up" is the button that reads the torrent: use its translation
+                    crate::i18n::mark(
+                        "Paste a magnet link or choose a .torrent file, then Look up.",
+                    ),
+                )
+            };
             winui::empty_state(
                 ui,
                 &p,
                 winui::rect(body),
                 crate::icons::EmptyIcon::Torrent,
-                // i18n: Add torrent: the title in the empty list of files, before a torrent is read
-                crate::i18n::mark("No torrent yet"),
-                // i18n: "Look up" is the button that reads the torrent: use its translation
-                crate::i18n::mark("Paste a magnet link or choose a .torrent file, then Look up."),
+                title,
+                text,
                 None,
                 "torrent-empty",
             );
             return;
         }
-        let rows = visible_rows(
-            &self.tree,
-            &self.open,
-            self.create_subfolder || !self.rename.is_dir,
-        );
-        // What a screen reader calls the tree (its rows carry each file's name).
-        self.rows.name = crate::i18n::t("Files");
-        // The shared row list over the body (its frame on the list's): a click selects, the
-        // box, Space or a double-click on a file ticks, a double-click or the arrow opens a
-        // folder, Right / Left open and close the selected one.
-        let (tree, open, chosen) = (&self.tree, &self.open, &self.chosen);
-        let mut toggle = None;
-        let mut flip_open = None;
-        let ev = winui::row_list(
-            ui,
-            "torrent-tree",
-            winui::rect(body.expand(1.0)),
-            rows.len(),
-            ROW,
-            &mut self.rows,
-            |ui, clip, k, row, look| {
-                let n = rows[k];
-                let node = &tree[n];
-                let top = row.top();
-                let x = row.left() + 6.0 + 16.0 * node.depth as f32;
-                let is_dir = node.file.is_none();
-                if is_dir {
-                    let arrow = Rect::from_min_size(pos2(x, top), vec2(14.0, ROW));
-                    let ar = ui.interact(
-                        winui::rect(arrow),
-                        egui::Id::unique(("torrent-arrow", n)),
-                        winui::pointer_only(),
-                    );
-                    if ar.clicked() {
-                        flip_open = Some(n);
-                    }
-                    winui::tree_expander(clip, pos2(x + 4.0, top + 5.0), open[n]);
-                }
-                let state = tri_state(node, chosen);
-                let glyph = pos2(x + 16.0, top + 2.0);
-                let mut on = state == Tri::All;
-                let size = crate::dialogs::dialog_size(node.size);
-                look.name = format!("{}, {size}", node.name);
-                if winui::row_check(ui, clip, glyph, &mut on, &node.name, ("torrent-node", n)) {
-                    toggle = Some(n);
-                }
-                if state == Tri::Some {
-                    winui::row_check_mixed(clip, glyph);
-                }
-                let size_w = winui::text_width(clip, &size);
-                // The file's type icon (a folder's for a folder), then its name.
-                let kind = if is_dir {
-                    crate::fileicons::Kind::Folder
-                } else {
-                    crate::fileicons::Kind::File(&node.name)
-                };
-                crate::fileicons::paint_at(
-                    ui,
-                    clip,
-                    kind,
-                    pos2(glyph.x + 19.0, top + (ROW - 16.0) / 2.0),
-                    16.0,
-                );
-                let left = glyph.x + 19.0 + crate::fileicons::INDENT;
-                // A name keeps its own direction (cut inside its isolate), whole on hover.
-                let name = crate::i18n::isolate(&node.name);
-                let max = row.right() - 8.0 - size_w - 12.0;
-                winui::fit(
-                    ui,
-                    clip,
-                    left,
-                    top + 12.0,
-                    &name,
-                    look.ink,
-                    max,
-                    ("torrent-name", n),
-                );
-                let size_color = if is_dir && !look.selected {
-                    winui::MUTED()
-                } else {
-                    look.ink
-                };
-                winui::text_right(clip, row.right() - 8.0, top + 12.0, &size, size_color);
-            },
-        );
-        let is_dir = |k: usize| self.tree[rows[k]].file.is_none();
-        if let Some(k) = ev.double_clicked {
-            if is_dir(k) {
-                flip_open = Some(rows[k]);
-            } else {
-                toggle = Some(rows[k]);
+        if let Some(view) = &mut self.files {
+            view.list(ui, winui::rect(body), None, &cols);
+        }
+    }
+
+    /// What the tree's ticks and priorities changed, into `chosen` and `levels` (what Download
+    /// adds; the phone's tree).
+    fn take_ticks(&mut self) {
+        let Some(view) = &mut self.files else { return };
+        if view.tree.take_changed() {
+            for (i, c) in self.chosen.iter_mut().enumerate() {
+                *c = view.tree.is_chosen(i);
             }
+            self.phone.tree = None;
         }
-        if let Some(k) = ev.space {
-            toggle = Some(rows[k]);
-        }
-        if ev.focused {
-            let tree = &self.tree;
-            self.rows.type_to(ui, "torrent-tree", rows.len(), |k| {
-                tree[rows[k]].name.clone()
-            });
-        }
-        // Right opens the selected folder, Left closes it.
-        if ev.focused
-            && let Some(k) = self.rows.selected.filter(|k| *k < rows.len() && is_dir(*k))
-        {
-            let n = rows[k];
-            if (winui::take_key(ui, egui::Key::ArrowRight) && !self.open[n])
-                || (winui::take_key(ui, egui::Key::ArrowLeft) && self.open[n])
-            {
-                flip_open = Some(n);
-            }
-        }
-        if let Some(n) = flip_open {
-            self.open[n] = !self.open[n];
-        }
-        if let Some(n) = toggle {
-            // A folder (or file): all of it on, unless it already is all on.
-            let on = tri_state(&self.tree[n], &self.chosen) != Tri::All;
-            for &f in &self.tree[n].files {
-                self.chosen[f] = on;
-            }
+        if view.tree.take_priorities_changed() {
+            self.levels = view.tree.priorities();
+            self.phone.tree = None;
         }
     }
 }
@@ -1213,7 +1286,7 @@ pub struct Seeding {
 
 /// A typed share ratio ("2", "1.5", "0,75") in hundredths, at least 0.01; None when it isn't a
 /// number.
-fn ratio_hundredths(s: &str) -> Option<u32> {
+pub(crate) fn ratio_hundredths(s: &str) -> Option<u32> {
     let v: f64 = s.trim().replace(',', ".").parse().ok()?;
     (v.is_finite() && v > 0.0).then(|| ((v * 100.0).round() as u32).clamp(1, 1_000_000))
 }
@@ -2317,138 +2390,48 @@ impl AddTrackers {
     }
 }
 
-/// A row of the file tree: a folder or a file.
-struct Node {
-    name: String,
-    depth: usize,
-    /// The file's index in `Meta::files`; None for a folder.
-    file: Option<usize>,
-    children: Vec<usize>,
-    /// Every file at or under this node (padding files left out).
-    files: Vec<usize>,
-    size: u64,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Tri {
-    None,
-    Some,
-    All,
-}
-
-fn tri_state(node: &Node, chosen: &[bool]) -> Tri {
-    let on = node.files.iter().filter(|f| chosen[**f]).count();
-    match on {
-        0 => Tri::None,
-        n if n == node.files.len() => Tri::All,
-        _ => Tri::Some,
-    }
-}
-
-/// The tree of a torrent's files: folders first, then files, each by name. A torrent of several
-/// files has its own folder at the top only when that layout is selected.
-fn build_tree(meta: &Meta, create_subfolder: bool) -> Vec<Node> {
+/// The torrent's files as the shared tree (phonefiletree.rs): folders first, then files, each
+/// in counting order. A torrent of several files has its own folder at the top only when that
+/// layout is selected. The first two levels open.
+fn file_tree(
+    meta: &Meta,
+    create_subfolder: bool,
+    chosen: &[bool],
+    levels: &[u8],
+) -> crate::phonefiletree::FileTree {
     let multi = meta.files.iter().filter(|f| !f.padding).count() > 1;
-    let mut nodes = vec![Node {
-        name: meta.name.clone(),
-        depth: 0,
-        file: None,
-        children: Vec::new(),
-        files: Vec::new(),
-        size: 0,
-    }];
-    for (i, f) in meta.files.iter().enumerate().filter(|(_, f)| !f.padding) {
-        let parts: Vec<String> = f
-            .path
-            .components()
-            .map(|c| c.as_os_str().to_string_lossy().into_owned())
-            .collect();
-        let mut at = 0;
-        nodes[0].files.push(i);
-        nodes[0].size += f.size;
-        for (k, part) in parts.iter().enumerate() {
-            let last = k + 1 == parts.len();
-            let found = nodes[at]
-                .children
-                .iter()
-                .copied()
-                .find(|c| !last && nodes[*c].file.is_none() && nodes[*c].name == *part);
-            let next = match found {
-                Some(c) => c,
-                None => {
-                    nodes.push(Node {
-                        name: part.clone(),
-                        depth: nodes[at].depth + 1,
-                        file: last.then_some(i),
-                        children: Vec::new(),
-                        files: Vec::new(),
-                        size: 0,
-                    });
-                    let id = nodes.len() - 1;
-                    nodes[at].children.push(id);
-                    id
-                }
-            };
-            nodes[next].files.push(i);
-            nodes[next].size += f.size;
-            at = next;
-        }
-    }
-    // Folders first, then by name (case-insensitive), at every level.
-    for n in 0..nodes.len() {
-        let mut kids = std::mem::take(&mut nodes[n].children);
-        kids.sort_by(|a, b| {
-            let (x, y) = (&nodes[*a], &nodes[*b]);
-            x.file
-                .is_some()
-                .cmp(&y.file.is_some())
-                .then_with(|| x.name.to_lowercase().cmp(&y.name.to_lowercase()))
-        });
-        nodes[n].children = kids;
-    }
-    if multi && !create_subfolder {
-        // Keep a virtual root for selection bookkeeping, but hide it in visible_rows.
-        for node in nodes.iter_mut().skip(1) {
-            node.depth -= 1;
-        }
-    }
-    if !multi {
-        // One file: just its row, no folder above it.
-        let only = nodes[0].children.first().copied();
-        if let Some(c) = only {
-            nodes[c].depth = 0;
-            nodes[0].children.clear();
-            nodes.swap(0, c);
-            // The old root, now at `c`, is unreachable.
-            nodes[c].files.clear();
-        }
-    }
-    nodes
-}
-
-/// The rows shown, depth first; the virtual outer root is skipped for the direct layout.
-fn visible_rows(tree: &[Node], open: &[bool], show_root: bool) -> Vec<usize> {
-    let mut out = Vec::new();
-    if tree.is_empty() {
-        return out;
-    }
-    let mut stack = if show_root {
-        vec![0usize]
-    } else {
-        tree[0].children.iter().rev().copied().collect()
-    };
-    while let Some(n) = stack.pop() {
-        out.push(n);
-        if open[n] {
-            stack.extend(tree[n].children.iter().rev().copied());
-        }
-    }
-    out
+    let top = (multi && create_subfolder).then_some(meta.name.as_str());
+    let mut tree = crate::phonefiletree::FileTree::new(
+        meta.files.iter().enumerate().map(|(i, f)| {
+            let inside = f
+                .path
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            crate::phonefiletree::Entry {
+                index: i,
+                path: match top {
+                    Some(t) => format!("{}/{inside}", t.replace(['/', '\\'], "_")),
+                    None => inside,
+                },
+                size: f.size,
+                chosen: chosen.get(i).copied().unwrap_or(!f.padding),
+                level: levels.get(i).copied().unwrap_or(0),
+                padding: f.padding,
+            }
+        }),
+        false,
+    );
+    tree.open_to(2);
+    tree
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::phonefiletree::Tri;
+    use egui::vec2;
     use mdm_torrent::FileEntry;
 
     /// #92: a magnet's wait says what is happening and where the peers came from; after
@@ -2608,6 +2591,91 @@ mod tests {
         assert!(m.existing_in(&dir.path().join("elsewhere")).is_empty());
     }
 
+    /// #2738: a magnet link of a torrent the list has is answered at once (no look-up), and
+    /// Add trackers hands the list's torrent the new ones, once.
+    #[test]
+    fn a_torrent_in_the_list_offers_its_new_trackers() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let ctx = egui::Context::default();
+        let hash = "0123456789abcdef0123456789abcdef01234567";
+        let mut dialog = TorrentDialog::new(
+            Some(format!(
+                "magnet:?xt=urn:btih:{}&tr=https%3A%2F%2Fnew.example%2Fannounce",
+                hash.to_ascii_uppercase()
+            )),
+            None,
+            Host::new(crate::torrents::state_dir().map(mdm_torrent::Config::new)),
+            HashSet::new(),
+            HashSet::from([hash.to_owned()]),
+            std::env::temp_dir(),
+            Vec::new(),
+            rt.handle(),
+            &ctx,
+        );
+        // Answered without a torrent session (no peers asked), the list's copy read off the
+        // window's thread.
+        let slot = dialog.lookup.clone().expect("looked up");
+        rt.block_on(async {
+            for _ in 0..500 {
+                if slot.lock().unwrap().is_some() {
+                    break;
+                }
+                // sleep-ok: the pause between polls for the look-up's answer (5 s deadline).
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        });
+        dialog.take_looked();
+        assert!(dialog.lookup.is_none());
+        assert!(dialog.host.get().is_none(), "no torrent session started");
+        let d = dialog.duplicate.clone().expect("recognised as in the list");
+        assert_eq!(d.hash, hash);
+        assert!(dialog.error.is_some());
+        // With trackers to offer: the question, and Add trackers gives them once.
+        dialog.duplicate = Some(Duplicate {
+            hash: hash.to_owned(),
+            trackers: vec!["https://new.example/announce".into()],
+        });
+        assert!(dialog.offers_trackers());
+        assert!(dialog.duplicate.as_ref().unwrap().message().contains('1'));
+        dialog.give_duplicate_trackers();
+        assert_eq!(
+            dialog.take_trackers(),
+            Some((
+                hash.to_owned(),
+                vec!["https://new.example/announce".to_owned()]
+            ))
+        );
+        assert_eq!(dialog.take_trackers(), None);
+        assert!(!dialog.offers_trackers());
+    }
+
+    /// #2738: a folder that can't take a file is found before the torrent is added; one that
+    /// can says nothing, and the test file is gone again.
+    #[test]
+    fn a_folder_that_refuses_writes_is_caught() {
+        let tmp = tempfile::tempdir().unwrap();
+        let there = tmp.path().join("Torrents");
+        std::fs::create_dir_all(&there).unwrap();
+        let root = there.join("Set");
+        assert_eq!(write_refused(&root, &there), None);
+        assert_eq!(
+            std::fs::read_dir(&there).unwrap().count(),
+            0,
+            "no test file left"
+        );
+        assert!(
+            !root.exists(),
+            "the torrent's folder isn't made by the check"
+        );
+        // A file where the folder should be: it can't take a file.
+        let not_a_folder = tmp.path().join("file.bin");
+        std::fs::write(&not_a_folder, b"x").unwrap();
+        assert!(write_refused(&not_a_folder.join("Set"), &not_a_folder).is_some());
+    }
+
     #[test]
     fn direct_layout_checkbox_click_survives_the_next_frame() {
         let rt = tokio::runtime::Builder::new_current_thread()
@@ -2620,6 +2688,7 @@ mod tests {
             None,
             Host::new(crate::torrents::state_dir().map(mdm_torrent::Config::new)),
             HashSet::new(),
+            HashSet::new(),
             std::env::temp_dir(),
             Vec::new(),
             rt.handle(),
@@ -2628,9 +2697,8 @@ mod tests {
         let m = meta(&[("a.bin", 1), ("sub/b.bin", 2)]);
         dialog.rename.on_meta_loaded(&m);
         dialog.chosen = vec![true; m.files.len()];
-        dialog.tree = build_tree(&m, true);
-        dialog.open = vec![true; dialog.tree.len()];
         dialog.meta = Some(m);
+        dialog.rebuild_files();
         let mut frame = |events| {
             let mut out = ctx.run_ui(
                 egui::RawInput {
@@ -2693,13 +2761,15 @@ mod tests {
             crate::torrents::dest_for(&m, dir.path(), Some(&[0]), true),
             dir.path().join("Set")
         );
-        let tree = build_tree(&m, false);
-        let rows = visible_rows(&tree, &vec![true; tree.len()], false);
-        let names: Vec<_> = rows
-            .iter()
-            .map(|&i| (tree[i].depth, tree[i].name.as_str()))
-            .collect();
-        assert_eq!(names, vec![(0, "sub"), (1, "b.bin"), (0, "a.bin")]);
+        let mut tree = file_tree(&m, false, &[true, true], &[]);
+        assert_eq!(
+            shown(&mut tree),
+            [
+                (0, "sub".to_owned()),
+                (1, "b.bin".to_owned()),
+                (0, "a.bin".to_owned())
+            ]
+        );
         let single = meta(&[("sub/one.bin", 1)]);
         for create in [false, true] {
             assert_eq!(
@@ -2717,47 +2787,198 @@ mod tests {
             ("disc 1/a.iso", 10),
             ("disc 1/extras/c.txt", 3),
         ]);
-        let t = build_tree(&m, true);
-        let open = vec![true; t.len()];
-        let names: Vec<(usize, &str)> = visible_rows(&t, &open, true)
-            .into_iter()
-            .map(|n| (t[n].depth, t[n].name.as_str()))
-            .collect();
+        let mut t = file_tree(&m, true, &[true; 4], &[]);
+        // The first two levels open; "extras", deeper, starts closed.
         assert_eq!(
-            names,
+            shown(&mut t),
             [
-                (0, "Set"),
-                (1, "disc 1"),
-                (2, "extras"),
-                (3, "c.txt"),
-                (2, "a.iso"),
-                (1, "disc 2"),
-                (2, "b.iso"),
-                (1, "readme.txt"),
+                (0, "Set".to_owned()),
+                (1, "disc 1".to_owned()),
+                (2, "extras".to_owned()),
+                (2, "a.iso".to_owned()),
+                (1, "disc 2".to_owned()),
+                (2, "b.iso".to_owned()),
+                (1, "readme.txt".to_owned()),
             ]
         );
-        assert_eq!(t[0].size, 34);
-        let disc1 = t.iter().position(|n| n.name == "disc 1").unwrap();
-        assert_eq!(t[disc1].size, 13);
-        let mut chosen = vec![true; 4];
-        assert_eq!(tri_state(&t[0], &chosen), Tri::All);
-        chosen[3] = false; // c.txt
-        assert_eq!(tri_state(&t[disc1], &chosen), Tri::Some);
-        assert_eq!(tri_state(&t[0], &chosen), Tri::Some);
+        let set = t.rows()[0];
+        let disc1 = t.rows()[1];
+        assert_eq!(t.counts(set).1, 34);
+        assert_eq!(t.counts(disc1).1, 13);
+        assert_eq!(t.tri(set), Tri::All);
+        let mut t = file_tree(&m, true, &[true, true, true, false], &[]); // c.txt left out
+        assert_eq!(t.tri(disc1), Tri::Some);
+        assert_eq!(t.tri(set), Tri::Some);
         // A closed folder hides what is inside.
-        let mut open = open;
-        open[disc1] = false;
-        assert_eq!(visible_rows(&t, &open, true).len(), 5);
+        t.toggle_open(disc1);
+        assert_eq!(t.rows().len(), 5);
     }
 
     #[test]
     fn one_file_is_one_row() {
-        let t = build_tree(&meta(&[("debian.iso", 5)]), true);
-        let open = vec![true; t.len()];
-        let rows = visible_rows(&t, &open, true);
-        assert_eq!(rows.len(), 1);
-        assert_eq!(t[rows[0]].name, "debian.iso");
-        assert_eq!(t[rows[0]].files, [0]);
+        let mut t = file_tree(&meta(&[("debian.iso", 5)]), true, &[true], &[]);
+        assert_eq!(shown(&mut t), [(0, "debian.iso".to_owned())]);
+        let first = t.rows()[0];
+        assert_eq!(t.file(first), Some(0));
+    }
+
+    /// The rows shown: depth and name.
+    fn shown(t: &mut crate::phonefiletree::FileTree) -> Vec<(u16, String)> {
+        let rows = t.rows().to_vec();
+        rows.iter()
+            .map(|&m| (t.depth(m), t.name(m).to_owned()))
+            .collect()
+    }
+
+    /// Through the window's own widgets: a click into Search, `*.srt` typed, then a click on
+    /// Leave these out (the Select none button's place while searching).
+    #[test]
+    fn typing_a_pattern_and_leaving_out_what_it_shows() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let ctx = egui::Context::default();
+        let mut dialog = TorrentDialog::new(
+            Some(String::new()),
+            None,
+            Host::new(crate::torrents::state_dir().map(mdm_torrent::Config::new)),
+            HashSet::new(),
+            HashSet::new(),
+            std::env::temp_dir(),
+            Vec::new(),
+            rt.handle(),
+            &ctx,
+        );
+        let m = meta(&[
+            ("Season 1/E01.mkv", 700),
+            ("Season 1/Subs/E01.ar.srt", 2),
+            ("Season 2/E01.srt", 4),
+        ]);
+        dialog.rename.on_meta_loaded(&m);
+        dialog.chosen = vec![true; m.files.len()];
+        dialog.meta = Some(m);
+        dialog.rebuild_files();
+        let frame = |dialog: &mut TorrentDialog, events: Vec<egui::Event>| {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(640.0, 560.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let _ = dialog.body(ui, Pos2::ZERO, rt.handle(), true);
+                },
+            );
+            out.textures_delta.clear();
+        };
+        let click = |pos: Pos2| {
+            [
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        modifiers: Default::default(),
+                    },
+                ],
+                vec![egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Default::default(),
+                }],
+            ]
+        };
+        frame(&mut dialog, Vec::new());
+        for events in click(pos2(300.0, 68.0)) {
+            frame(&mut dialog, events);
+        }
+        frame(&mut dialog, vec![egui::Event::Text("*.srt".into())]);
+        frame(&mut dialog, Vec::new());
+        let tree = &dialog.files.as_ref().unwrap().tree;
+        assert_eq!(tree.query, "*.srt");
+        assert_eq!(tree.matching(), 2);
+        for events in click(pos2(150.0, 338.0)) {
+            frame(&mut dialog, events);
+        }
+        frame(&mut dialog, Vec::new());
+        assert_eq!(dialog.chosen, [true, false, false]);
+        assert_eq!(dialog.selection(), (1, 700));
+    }
+
+    /// The owner's case: subtitles found by `*.srt` stay in their folders, the top folder's
+    /// check takes only them, and Select these / Leave these out act on them; `chosen` (what
+    /// Download adds) follows.
+    #[test]
+    fn a_search_keeps_the_structure_and_ticks_what_it_shows() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let ctx = egui::Context::default();
+        let mut dialog = TorrentDialog::new(
+            Some(String::new()),
+            None,
+            Host::new(crate::torrents::state_dir().map(mdm_torrent::Config::new)),
+            HashSet::new(),
+            HashSet::new(),
+            std::env::temp_dir(),
+            Vec::new(),
+            rt.handle(),
+            &ctx,
+        );
+        let m = meta(&[
+            ("Season 1/E01.mkv", 700),
+            ("Season 1/E01.srt", 1),
+            ("Season 1/Subs/E01.ar.srt", 2),
+            ("Season 2/E01.mkv", 800),
+            ("Season 2/Subs/E01.ar.srt", 4),
+            ("Sample/sample.mkv", 30),
+        ]);
+        dialog.rename.on_meta_loaded(&m);
+        dialog.chosen = vec![true; m.files.len()];
+        dialog.meta = Some(m);
+        dialog.rebuild_files();
+        let view = dialog.files.as_mut().unwrap();
+        view.tree.query = "*.srt".into();
+        view.tree.apply_query();
+        assert_eq!(
+            shown(&mut view.tree),
+            [
+                (0, "Set".to_owned()),
+                (1, "Season 1".to_owned()),
+                (2, "Subs".to_owned()),
+                (3, "E01.ar.srt".to_owned()),
+                (2, "E01.srt".to_owned()),
+                (1, "Season 2".to_owned()),
+                (2, "Subs".to_owned()),
+                (3, "E01.ar.srt".to_owned()),
+            ]
+        );
+        let set = view.tree.rows()[0];
+        assert_eq!(view.tree.counts(set), (3, 7, 3, 7));
+        // The top folder's check: the subtitles out, the videos stay.
+        view.tree.toggle(set);
+        dialog.take_ticks();
+        assert_eq!(dialog.chosen, [true, false, false, true, false, true]);
+        assert_eq!(dialog.selection(), (3, 1_530));
+        // A rename keeps the search; Select these brings them back.
+        dialog.rebuild_files();
+        let view = dialog.files.as_mut().unwrap();
+        assert_eq!(view.tree.matching(), 3);
+        view.tree.set_matching(true);
+        dialog.take_ticks();
+        assert_eq!(dialog.selection(), (6, 1_537));
+        // `*.mkv !sample`, then Leave these out.
+        let view = dialog.files.as_mut().unwrap();
+        view.tree.query = "*.mkv !sample".into();
+        view.tree.apply_query();
+        assert_eq!(view.tree.matching(), 2);
+        view.tree.set_matching(false);
+        dialog.take_ticks();
+        assert_eq!(dialog.chosen, [false, true, true, false, true, true]);
     }
 
     #[test]

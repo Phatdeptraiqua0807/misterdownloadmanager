@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Chrome Web Store నుండి జోడించండి"
   },
+  "popup_access": {
+    "message": "ఈ బ్రౌజర్ ఇంకా Mister Download Manager‌ను వెబ్‌సైట్‌లను చదవనివ్వడం లేదు, కాబట్టి వాటి డౌన్‌లోడ్‌లు బ్రౌజర్‌లోనే ఉంటాయి."
+  },
+  "popup_access_allow": {
+    "message": "అన్ని సైట్‌లలో అనుమతించు"
+  },
   "popup_store_firefox": {
     "message": "addons.mozilla.org నుండి జోడించండి"
   },

@@ -186,6 +186,40 @@ pub fn poll_pick() -> bool {
     true
 }
 
+/// Off-screen test runs only (MDM_OFFSCREEN): MDM_LAB_THEME names a file that gets the id of the
+/// active theme (`Theme::id`: the classic look's when a theme file can't be read), once a whole
+/// frame has been drawn with it, so `tools/lab/docs-shots.ps1` takes its picture when the theme
+/// is on the window, not after a fixed pause (#2916). Called at every frame; it writes (on a
+/// thread of its own) only when the theme in use is not the one last written.
+pub fn lab_report(ctx: &egui::Context) {
+    static STATE: std::sync::Mutex<(String, String)> =
+        std::sync::Mutex::new((String::new(), String::new()));
+    if !crate::offscreen() {
+        return;
+    }
+    let Some(file) = std::env::var_os("MDM_LAB_THEME") else {
+        return;
+    };
+    let id = current().id.to_string();
+    let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    let (written, seen) = &mut *state;
+    if *written == id {
+        *seen = id;
+        return;
+    }
+    if *seen != id {
+        // Applied in this frame: the next one is the first drawn with it.
+        *seen = id;
+        ctx.request_repaint();
+        return;
+    }
+    *written = id.clone();
+    drop(state);
+    crate::launch::spawn("lab-theme", move || {
+        let _ = std::fs::write(file, id);
+    });
+}
+
 /// The id (or path) [`select`] was last given.
 static SELECTED: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
@@ -232,6 +266,20 @@ pub fn startup_id(setting: &str) -> String {
         .unwrap_or_else(|| setting.to_owned())
 }
 
+/// Whether the theme `id` ([`startup_id`]) draws its own title bar (a caption look other than
+/// the system's), read before the main window exists (Linux builds it without the window
+/// manager's decorations then, unix::csd). The classic look and Native keep the system's; a
+/// theme that can't be read leaves the classic look ([`select`]).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn draws_caption(id: &str) -> bool {
+    if id.is_empty() || id == CLASSIC.id || id == "native" {
+        return false;
+    }
+    crate::themefile::read(id)
+        .0
+        .is_ok_and(|l| l.theme.controls.caption != crate::palette::CaptionLook::System)
+}
+
 /// What the system said when Native was last made.
 static NATIVE_SEEN: std::sync::Mutex<Option<crate::native::System>> = std::sync::Mutex::new(None);
 
@@ -273,8 +321,19 @@ pub fn apply_mode(ctx: &egui::Context) {
     // The window's own theme (caption, DWM): otherwise winit follows the system theme.
     ctx.send_viewport_cmd_to(
         egui::ViewportId::ROOT,
-        egui::ViewportCommand::SetTheme(system_theme(dark_surface)),
+        egui::ViewportCommand::SetTheme(main_window_theme(dark_surface)),
     );
+}
+
+/// The main window's own theme for a dark (true) or light surface. macOS: the system's own (none
+/// set) when it is the same, so that AppKit tells winit when the system's changes and the theme
+/// check runs at once in the frame that wakes (#2529); set, winit hears no change of it.
+fn main_window_theme(dark: bool) -> egui::SystemTheme {
+    #[cfg(target_os = "macos")]
+    if crate::unix::macos_system_dark() == Some(dark) {
+        return egui::SystemTheme::SystemDefault;
+    }
+    system_theme(dark)
 }
 
 /// The winit window theme for a dark (true) or light caption.
@@ -288,7 +347,7 @@ pub fn system_theme(dark: bool) -> egui::SystemTheme {
 
 /// Decide the mode from the setting and the system's: Windows' app mode; on Linux the desktop's
 /// preference (the freedesktop portal), else what the window system reports; on macOS the
-/// appearance the window system reports (light when nothing says). True if it changed.
+/// application's appearance (the system's, live, #2529). True if it changed.
 /// `always_dark` (View → Always dark, #60): dark whatever the system says, for desktops that
 /// report no preference.
 /// On Windows the registry is read by `lookwatch`'s thread, never this one (#719).
@@ -303,10 +362,29 @@ pub fn update(dark_mode_support: bool, always_dark: bool, ctx: &egui::Context) -
     #[cfg(target_os = "android")]
     let system_dark = crate::android::system_dark()
         .unwrap_or_else(|| ctx.system_theme() == Some(egui::Theme::Dark));
-    #[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
+    // macOS: the application's appearance, which follows the system's live; the window's (what
+    // egui hears from winit) is the one MDM set (#2529).
+    #[cfg(target_os = "macos")]
+    let system_dark = crate::unix::macos_system_dark()
+        .unwrap_or_else(|| ctx.system_theme() == Some(egui::Theme::Dark));
+    #[cfg(not(any(
+        windows,
+        target_os = "linux",
+        target_os = "android",
+        target_os = "macos"
+    )))]
     let system_dark = ctx.system_theme() == Some(egui::Theme::Dark);
     let want = wanted(dark_mode_support, always_dark, system_dark);
     let changed = DARK.swap(want, Ordering::Relaxed) != want;
+    // macOS: the system's own change re-applies the mode even when MDM's stays (dark mode support
+    // off, Always dark): the main window, following the system's when it was the same
+    // (`main_window_theme`), is given MDM's again.
+    #[cfg(target_os = "macos")]
+    let changed = {
+        static SYSTEM: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(u8::MAX);
+        let now = u8::from(system_dark);
+        (SYSTEM.swap(now, Ordering::Relaxed) != now) | changed
+    };
     #[cfg(target_os = "android")]
     if changed {
         tracing::info!("dark mode: {want} (the phone's: {system_dark})");

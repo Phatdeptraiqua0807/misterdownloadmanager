@@ -61,6 +61,43 @@ async function showInstall() {
 }
 showInstall();
 
+// ---- access to web sites ---------------------------------------------------------------------
+
+// Firefox before 127 grants a Manifest V3 add-on's host permissions only when the user allows
+// them after the install (127 and later ask at the install), and any browser lets the user limit
+// them: without them the add-on reads no page, cookie or download of those sites, and their
+// downloads stay with the browser. The note says so, with the button that asks for them. The
+// request goes out in the click itself (Firefox refuses it after an await). Safari asks site by
+// site in its own settings: nothing here.
+const ALL_SITES = { origins: ["<all_urls>"] };
+async function showAccess() {
+  const safari = Boolean(ext.runtime.getManifest?.().browser_specific_settings?.safari);
+  const has = safari || !ext.permissions?.contains ? true : await ext.permissions.contains(ALL_SITES).catch(() => true);
+  $("access").hidden = Boolean(has);
+}
+$("access-allow").addEventListener("click", () => {
+  let asked;
+  try {
+    asked = ext.permissions.request(ALL_SITES);
+  } catch {
+    asked = Promise.resolve(false);
+  }
+  Promise.resolve(asked)
+    .catch(() => false)
+    .then(() => showAccess());
+  // Firefox shows its permission prompt only once the add-on's popup has closed (seen in ESR 115
+  // on Windows 7: the button seemed to do nothing until the popup went away). So the popup closes
+  // itself right after asking; the prompt comes up at once. Not when the page is a tab (the tests
+  // open it so), nor where the browser has no such list of views.
+  const popups = ext.extension?.getViews?.({ type: "popup" }) ?? [];
+  if (popups.includes(window)) window.close();
+});
+if (ext.permissions && ext.permissions.onAdded) {
+  ext.permissions.onAdded.addListener(showAccess);
+  ext.permissions.onRemoved.addListener(showAccess);
+}
+showAccess();
+
 // ---- tabs ------------------------------------------------------------------------------------
 
 const TABS = ["downloads", "page", "settings"];

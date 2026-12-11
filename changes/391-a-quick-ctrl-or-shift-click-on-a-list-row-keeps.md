@@ -1,0 +1,3 @@
+### Fixed
+
+- **A quick Ctrl- or Shift-click on a list row keeps its key.** In the download list and the Scheduler's **Files** list, a Ctrl-click or Shift-click made quickly while the computer was busy (a slow frame took the key going down, the click and the key going up at once) could be taken as a plain click, and the selection went back to that one row. A click now has the keys that were held when its button went down, as in Explorer, even when the key is let go before the button; a Ctrl-drag of a selection box keeps its Ctrl the same way ([#1734](https://github.com/anefzaoui/misterdownloadmanager/issues/1734); thanks to [@zahef](https://github.com/zahef)).

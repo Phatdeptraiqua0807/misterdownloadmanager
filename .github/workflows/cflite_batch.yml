@@ -24,6 +24,11 @@ jobs:
         with:
           language: rust
           github-token: ${{ secrets.GITHUB_TOKEN }}
+          # Every target is fuzzed, as before: without this the build looks up the latest coverage
+          # report by walking the repository's whole artifact list through the REST API, never finds
+          # one (no coverage run exists), and can loop past the list's end until the installation's
+          # hourly quota is gone for every other workflow.
+          keep-unaffected-fuzz-targets: true
           sanitizer: address
       - name: Run each target
         uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
@@ -48,6 +53,11 @@ jobs:
         with:
           language: rust
           github-token: ${{ secrets.GITHUB_TOKEN }}
+          # Every target is fuzzed, as before: without this the build looks up the latest coverage
+          # report by walking the repository's whole artifact list through the REST API, never finds
+          # one (no coverage run exists), and can loop past the list's end until the installation's
+          # hourly quota is gone for every other workflow.
+          keep-unaffected-fuzz-targets: true
       - name: Prune the corpus
         uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
         with:

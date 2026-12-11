@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Hozzáadás a Chrome Web Store-ból"
   },
+  "popup_access": {
+    "message": "Ez a böngésző még nem engedi, hogy a Mister Download Manager webhelyeket olvasson, ezért azok letöltései a böngészőnél maradnak."
+  },
+  "popup_access_allow": {
+    "message": "Engedélyezés minden webhelyen"
+  },
   "popup_store_firefox": {
     "message": "Hozzáadás az addons.mozilla.org webhelyről"
   },

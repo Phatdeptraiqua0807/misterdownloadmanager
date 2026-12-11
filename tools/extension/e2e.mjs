@@ -10,11 +10,18 @@
 //   node tools/extension/e2e.mjs [chrome] [brave] [edge] [helium] [firefox] [waterfox] [--only=case,case]
 //
 // Waterfox runs with Firefox's driver (E2E_WATERFOX: its program, when not installed in the usual
-// place). E2E_FIREFOX_ASK=1: Firefox's family asks what to do with each new type in every case
+// place).
+//
+// Windows 7's last browsers: Chromium 109 (an official snapshot, as helium: E2E_HELIUM=<its
+// chrome.exe>, Chromium's registry key) with E2E_CHROMIUM_LOAD=flag (the extension loaded from
+// the command line, the new headless mode: 109 has no Extensions.loadUnpacked), and Firefox ESR
+// 115 (E2E_WATERFOX=<its firefox.exe>) with E2E_FIREFOX_LOAD=profile (the add-on in the profile:
+// 115 has no webExtension.install). The cases that load a second extension are skipped there. E2E_FIREFOX_ASK=1: Firefox's family asks what to do with each new type in every case
 // (Waterfox's default), not only in the ask case.
 //
 // The cases (per browser): folders (another extension's download in a folder of its own keeps
-// it, #578), link (a .zip link, throttled and not), ask (Firefox set to ask what to
+// it, #578), othernames (another extension's download MDM takes keeps the name that extension
+// gave it, #2896), link (a .zip link, throttled and not), ask (Firefox set to ask what to
 // do with each new type, as Waterfox is: caught before its dialog, #208), cookie (cookies and referrer
 // forwarded), chaincookie (a link that redirects to another host: the browser's cookie for that
 // host goes to MDM, which sends each host its own cookies only, #1540), startedfrom (the page a download was started from goes whole, where its Referer is
@@ -37,7 +44,9 @@
 // nothing and says so, never the feed: sample pages served at LinkedIn's, Facebook's, X's,
 // Instagram's, Reddit's, TikTok's, Vimeo's, Dailymotion's addresses, #689), preview (the video button kept over a hover-to-play
 // preview the page stopped as the pointer went to it, #503), ytpreview (the same over YouTube's own
-// preview, a click sending the preview's video, not the one its main player watched last, #1271), steady (the video button keeping one place over
+// preview, a click sending the preview's video, not the one its main player watched last, #1271),
+// embedcover (a YouTube player embedded under a page's own layer, as a webinar room has it: the
+// page's button over it, its click naming the embedded video with the page as referrer, #1965), steady (the video button keeping one place over
 // a preview that grows and shows its own buttons while hovered, #560), player (one place over a
 // player whose settings button comes and goes as the pointer moves, #899), bilibili (one free
 // corner over Bilibili's player, clear of its feedback button under the button's end, kept as the
@@ -84,6 +93,7 @@
 // remotelinks (Download all links and Download selected links to that other MDM: the types MDM
 // takes, 100 at most, the toolbar button's tip, a server stopped ending the batch, #1596),
 // byhand (the copy loaded here by hand says so in its popup, with its browser's store, #1613),
+// access (no access to web sites yet, Firefox before 127: the popup says so and its button asks),
 // version (the popup says the app's version as people read it, 0.6.0-pre.1 between releases, from
 // either manifest; the app of that version isn't called older, #2471),
 // part (the button's menu's "Download a part from here...": the Download video window, its part
@@ -614,10 +624,15 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
       ...(process.env.E2E_LANG ? { intl: { accept_languages: process.env.E2E_LANG } } : {}),
     }),
   );
+  // E2E_CHROMIUM_LOAD=flag: a Chromium older than DevTools' Extensions.loadUnpacked (before 126:
+  // Chrome 109, Windows 7's last, and its forks) loads the extension from the command line, and
+  // runs the new headless mode (109's plain --headless is the old one, without extensions).
+  const byFlag = process.env.E2E_CHROMIUM_LOAD === "flag";
   const proc = spawn(
     bin,
     [
-      "--headless",
+      byFlag ? "--headless=new" : "--headless",
+      ...(byFlag ? [`--load-extension=${chromiumExtension}`, `--disable-extensions-except=${chromiumExtension}`] : []),
       "--remote-debugging-pipe",
       "--enable-unsafe-extension-debugging",
       `--user-data-dir=${profile}`,
@@ -646,7 +661,13 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
   try {
     const { product } = await cdp.send("Browser.getVersion");
     const major = Number((/\/(\d+)\./.exec(product) || [])[1]) || 0;
-    const { id } = await cdp.send("Extensions.loadUnpacked", { path: chromiumExtension });
+    // Loaded from the command line (E2E_CHROMIUM_LOAD=flag): its ID is its worker's.
+    const id = byFlag
+      ? await until("the extension loaded from the command line", 15000, async () => {
+          const w = (await cdp.send("Target.getTargets")).targetInfos.find((t) => t.type === "service_worker" && /^chrome-extension:\/\/[a-p]{32}\/background\.js$/.test(t.url));
+          return w && new URL(w.url).host;
+        })
+      : (await cdp.send("Extensions.loadUnpacked", { path: chromiumExtension })).id;
     // Its service worker runs, and has asked the host for the rules.
     const sw = await until("the extension's service worker", 15000, async () =>
       (await cdp.send("Target.getTargets")).targetInfos.find((t) => t.type === "service_worker" && t.url.includes(id)),
@@ -729,7 +750,7 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, Buffer.from(data, "base64"));
     };
-    const KEYS = { ArrowDown: 40, ArrowUp: 38, Enter: 13, Tab: 9, End: 35, Home: 36 };
+    const KEYS = { ArrowDown: 40, ArrowUp: 38, Enter: 13, Tab: 9, End: 35, Home: 36, f: 70 };
     const key = async (k) => {
       for (const type of ["keyDown", "keyUp"]) {
         // Enter carries its text, as a real key press does.
@@ -767,6 +788,18 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
     };
     const pill = (fn = PILL_STYLE) => inShadowOnce(fn);
     const picks = (reveal) => inShadowOnce(PICKS(reveal));
+    // The extension's service worker now, started again by its popup's page when it was stopped.
+    const findWorker = async () => (await cdp.send("Target.getTargets")).targetInfos.find((t) => t.type === "service_worker" && t.url.includes(id));
+    const currentWorker = async () => {
+      const running = await findWorker();
+      if (running) return running;
+      const page = await tab(`chrome-extension://${id}/popup.html`);
+      try {
+        return await until("the extension's service worker, started again", 15000, findWorker);
+      } finally {
+        await page.close();
+      }
+    };
     // Another tab at `url` (the extension's own pages too): its `evaluate` and `close`.
     const tab = async (url) => {
       const { targetId: tid } = await cdp.send("Target.createTarget", { url });
@@ -839,7 +872,7 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
       // The errors in the extension's service worker's console so far (#42: none), Runtime.enable
       // replaying those logged before it.
       workerErrors: async () => {
-        const s = (await cdp.send("Target.attachToTarget", { targetId: sw.targetId, flatten: true })).sessionId;
+        const s = (await cdp.send("Target.attachToTarget", { targetId: (await currentWorker()).targetId, flatten: true })).sessionId;
         const seen = [];
         cdp.on((m) => {
           if (m.sessionId !== s) return;
@@ -855,17 +888,26 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
         return seen;
       },
       // Run `expression` in the extension's service worker.
+      // In the extension's service worker as it runs now: Chrome 109 stops it 30 s after it
+      // started and starts another (a new target), which the popup's page wakes. Detached after,
+      // so DevTools doesn't keep the worker up for the cases after.
       inExtension: async (expression) => {
-        const s = (await cdp.send("Target.attachToTarget", { targetId: sw.targetId, flatten: true })).sessionId;
-        const r = await cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, s);
-        if (r.exceptionDetails) throw new Error(`in the extension: ${r.exceptionDetails.text} ${expression}`);
-        return r.result.value;
+        const worker = await currentWorker();
+        const s = (await cdp.send("Target.attachToTarget", { targetId: worker.targetId, flatten: true })).sessionId;
+        try {
+          const r = await cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, s);
+          if (r.exceptionDetails) throw new Error(`in the extension: ${r.exceptionDetails.text} ${expression}`);
+          return r.result.value;
+        } finally {
+          await cdp.send("Target.detachFromTarget", { sessionId: s }).catch(() => {});
+        }
       },
       // Another extension (the folder `dir`), loaded beside ours, and its page `page` open in a tab:
       // that tab's `evaluate` and `close` (the proxy case's stand-in VPN extension sets the
       // browser's proxy there, as one does). A page, not its service worker: the browser may
       // stop an idle worker, a page keeps its extension API while open.
       loadExtension: async (dir, page, api = "proxy") => {
+        if (byFlag) throw new Skip("a second extension needs Extensions.loadUnpacked (E2E_CHROMIUM_LOAD=flag)");
         const { id: other } = await cdp.send("Extensions.loadUnpacked", { path: dir });
         const t = await tab(`chrome-extension://${other}/${page}`);
         await until("the other extension's page", 10000, () => t.evaluate(`document.readyState === 'complete' && typeof chrome === 'object' && Boolean(chrome.${api})`).catch(() => false));
@@ -884,6 +926,7 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
 }
 
 async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
+  const byProfile = process.env.E2E_FIREFOX_LOAD === "profile";
   // Its remote protocol's port: E2E_PORT's +3, else 0, a free one it picks and says
   // ("WebDriver BiDi listening on ws://127.0.0.1:<port>", on its error output).
   const askedPort = BASE_PORT && BASE_PORT + 3;
@@ -910,8 +953,29 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
       // E2E_COLOR_SCHEME (light or dark): the pages, the extension's popup with them, in those
       // colours (0 dark, 1 light).
       ...(process.env.E2E_COLOR_SCHEME ? [pref("layout.css.prefers-color-scheme.content-override", process.env.E2E_COLOR_SCHEME === "dark" ? 0 : 1)] : []),
+      // E2E_FIREFOX_LOAD=profile: a Firefox older than BiDi's webExtension.install (ESR 115,
+      // Windows 7's last) finds the add-on in the profile as it starts, unsigned (ESR and
+      // Developer Edition take that pref), enabled without asking. It then grants an optional
+      // permission's request without its prompt (the access case's "Allow on all sites": Firefox
+      // before 127 grants a Manifest V3 add-on's host permissions only when asked).
+      ...(byProfile
+        ? [
+            pref("xpinstall.signatures.required", false),
+            pref("extensions.autoDisableScopes", 0),
+            pref("extensions.enabledScopes", 15),
+            pref("extensions.webextOptionalPermissionPrompts", false),
+            pref("app.update.disabledForTesting", true),
+          ]
+        : []),
     ].join("\n"),
   );
+  if (byProfile) {
+    // A proxy file for a folder (E2E_HOST_NAME's copy), else the packed .xpi, named by the ID.
+    const addons = path.join(profile, "extensions");
+    fs.mkdirSync(addons, { recursive: true });
+    if (firefoxExtension.type === "path") fs.writeFileSync(path.join(addons, FIREFOX_ID), firefoxExtension.path);
+    else fs.copyFileSync(firefoxExtension.path, path.join(addons, `${FIREFOX_ID}.xpi`));
+  }
   const proc = spawn(bin, ["-headless", "-no-remote", "-profile", profile, "--remote-debugging-port", String(askedPort), "--width=1280", "--height=900"], {
     // Headless even where its launcher restarts it without the flag. System access (this test
     // profile only, its protocol on 127.0.0.1): to open the extension's own pages in a tab.
@@ -956,7 +1020,7 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
     const { capabilities } = await bidi.send("session.new", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
     const major = Number(String(capabilities.browserVersion || "").split(".")[0]) || 0;
     // A temporary add-on (unsigned is fine), gone with the profile.
-    const { extension } = await bidi.send("webExtension.install", { extensionData: firefoxExtension });
+    const extension = byProfile ? FIREFOX_ID : (await bidi.send("webExtension.install", { extensionData: firefoxExtension })).extension;
     await ready();
     const { contexts } = await bidi.send("browsingContext.getTree", {});
     const context = contexts[0].context;
@@ -993,7 +1057,7 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
       await bidi.send("input.performActions", { context, actions: sources });
     };
     // WebDriver key codes.
-    const KEYS = { ArrowDown: "\uE015", ArrowUp: "\uE013", Enter: "\uE007", Tab: "\uE004", End: "\uE010", Home: "\uE011" };
+    const KEYS = { ArrowDown: "\uE015", ArrowUp: "\uE013", Enter: "\uE007", Tab: "\uE004", End: "\uE010", Home: "\uE011", f: "f" };
     const key = (k) =>
       bidi.send("input.performActions", {
         context,
@@ -1026,7 +1090,12 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
     // scope, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS) opens that tab instead.
     const tab = async (url) => {
       let c;
-      if (url.startsWith("moz-extension:")) {
+      if (url.startsWith("moz-extension:") && byProfile) {
+        // Firefox 115's BiDi has no "moz:scope" (the browser's own window): a tab of its own, in
+        // front, sent to the extension's page.
+        c = (await bidi.send("browsingContext.create", { type: "tab" })).context;
+        await bidi.send("browsingContext.navigate", { context: c, url, wait: "complete" });
+      } else if (url.startsWith("moz-extension:")) {
         const { contexts: windows } = await bidi.send("browsingContext.getTree", { "moz:scope": "chrome" });
         const open = `gBrowser.addTab(${JSON.stringify(url)}, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() }) && "opened"`;
         await bidi.send("script.evaluate", { expression: open, target: { context: windows[0].context }, awaitPromise: false, "moz:scope": "chrome" });
@@ -1051,8 +1120,8 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
       // what a browser lets an extension's page ask a permission from.
       const click = async (selector) => {
         // An extension's page is privileged: BiDi won't bring it to the front, the browser's
-        // window does.
-        await inBrowser(`(() => { const t = [...gBrowser.tabs].find((x) => x.linkedBrowser.currentURI.spec === ${JSON.stringify(url)}); if (t) gBrowser.selectedTab = t; return Boolean(t); })()`);
+        // window does (Firefox 115's tab was made in front).
+        if (!byProfile) await inBrowser(`(() => { const t = [...gBrowser.tabs].find((x) => x.linkedBrowser.currentURI.spec === ${JSON.stringify(url)}); if (t) gBrowser.selectedTab = t; return Boolean(t); })()`);
         const r = await ev(`(() => { const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
         await bidi.send("input.performActions", {
           context: c,
@@ -1136,6 +1205,7 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
       // Another add-on (the folder `dir`), temporary beside ours: its ID; and removed again.
       // `dir` a folder, or an extensionData (ours again, as an update brings it: firefoxExtension).
       install: async (dir) => {
+        if (byProfile) throw new Skip("another add-on needs webExtension.install (E2E_FIREFOX_LOAD=profile)");
         const id = (await bidi.send("webExtension.install", { extensionData: typeof dir === "string" ? { type: "path", path: dir } : dir })).extension;
         if (id === FIREFOX_ID) {
           const base = await inBrowser(`(() => {
@@ -1150,7 +1220,8 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
         return id;
       },
       uninstall: (id) => bidi.send("webExtension.uninstall", { extension: id }),
-      inBrowser,
+      // The browser's own window (BiDi's "moz:scope": "chrome"), which Firefox 115 lacks.
+      inBrowser: byProfile ? undefined : inBrowser,
       base: `moz-extension://${FIREFOX_UUID}/`,
       major,
       evaluate,
@@ -1672,8 +1743,11 @@ const whole = async (session) => {
   return p && p.faint ? null : b;
 };
 
-// #480: a mouse-focused player must still fade, including after entering fullscreen. Run
-// against a local player so YouTube's network, sign-in and changing layout aren't involved.
+// #480: a mouse-focused player must still fade, including after entering fullscreen. #3015: so
+// must a player with the keyboard's focus, once the last key is a moment old (a page that focuses
+// its player as a key is pressed, as YouTube's F does); the next key brings it back, and the
+// button itself, reached with Tab, stays whole. Run against a local player so YouTube's network,
+// sign-in and changing layout aren't involved.
 export async function videoFocus(session) {
   await session.navigate(`${LAB}/page?video=${encodeURIComponent("/gen/1M/clip.mp4")}`);
   await session.evaluate(`(() => {
@@ -1712,6 +1786,28 @@ export async function videoFocus(session) {
   if (!(await session.evaluate('document.querySelector("mdm-video-button").parentNode === document.fullscreenElement'))) throw new Error("button is outside fullscreen player");
   await idle();
   if (await shown()) throw new Error("#480: mouse focus keeps the fullscreen video button visible after idle");
+
+  // #3015: in full screen, the page focuses its player as F is pressed (focus elsewhere first),
+  // which gives the player the keyboard's focus; the pointer rests over the video.
+  await session.evaluate(`(() => {
+    const player = document.querySelector("#focus-player");
+    globalThis.focusOnF = (e) => { if (e.key === "f") player.focus(); };
+    addEventListener("keydown", globalThis.focusOnF);
+    player.blur();
+  })()`);
+  await session.key("f");
+  if (!(await focused("focus-player")) || !(await keyboard())) throw new Error(`F did not give the player keyboard focus: ${await session.evaluate('document.activeElement?.id || document.activeElement?.localName')}`);
+  await until("the video button after F", 5000, shown);
+  await idle();
+  if (await shown()) throw new Error("#3015: a player focused by F keeps the fullscreen video button whole after idle");
+  await until("the video button gone after F", 5000, async () => !(await rect(session, "mdm-video-button")));
+  await session.key("f");
+  await until("the video button back on the next key", 5000, shown);
+  await session.key("Tab");
+  if (!(await session.evaluate('document.activeElement?.localName === "mdm-video-button"'))) throw new Error("Tab from the player focused by F skipped the video button");
+  await idle();
+  if (!(await shown())) throw new Error("keyboard-focused video button faded in full screen");
+  await session.evaluate('removeEventListener("keydown", globalThis.focusOnF)');
   await session.evaluate("document.exitFullscreen()");
 
   // Tab into the player from a preceding control, without a pointer over the video.
@@ -1725,8 +1821,10 @@ export async function videoFocus(session) {
   await session.key("Tab");
   if (!(await focused("focus-player")) || !(await keyboard())) throw new Error("Tab did not give the player keyboard focus");
   await until("the keyboard video button", 5000, shown);
+  // Faint as the last key gets old (#3015), and gone: Tab still reaches it, shown again.
   await idle();
-  if (!(await shown())) throw new Error("keyboard-focused player lost its video button");
+  if (await shown()) throw new Error("#3015: keyboard focus on the player keeps the video button whole after idle");
+  await until("the video button gone after Tab", 5000, async () => !(await rect(session, "mdm-video-button")));
   await session.key("Tab");
   if (!(await session.evaluate('document.activeElement?.localName === "mdm-video-button"'))) throw new Error("Tab skipped the video button");
   await idle();
@@ -1746,7 +1844,7 @@ export async function videoFocus(session) {
   await until("the hovered video button", 5000, shown);
   await session.key("Tab");
   if (!(await session.evaluate('document.activeElement?.localName === "mdm-video-button"'))) throw new Error("Tab from a mouse-focused player skipped the video button");
-  return "mouse focus fades in normal view and fullscreen; keyboard focus stays, Tab enters and leaves, switching to the mouse fades again";
+  return "mouse focus fades in normal view and fullscreen; so does the player's keyboard focus once the last key is old (F in fullscreen, Tab), the next key brings it back, Tab reaches it even gone and it stays while focused, switching to the mouse fades again";
 }
 
 // Point at the video (rectangle `v`) until the button shows; its rectangle, or null.
@@ -1802,8 +1900,12 @@ const GO_AT = `function () {
 }`;
 const mainPart = async (session, b) => {
   const go = session.pill ? await session.pill(GO_AT).catch(() => null) : null;
-  return go && go.w ? go.x : b.l + 14;
+  return go && go.w ? go.x : b.l + 28;
 };
+const gripAt = (session) => until("the drag grip", 5000, () => session.pill(`function () {
+  const r = this.querySelector(".grip")?.getBoundingClientRect();
+  return JSON.stringify(r?.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null);
+}`));
 
 // The button's menu, then "All qualities and subtitles…" in it (openInMdm): the app's Download
 // video window opens; the address it shows.
@@ -1866,9 +1968,10 @@ async function videoButton(session, never) {
   // Dropped with its corner where the corner spot is (8 px in): a drop stays where it lands, only
   // within 12 px of a corner is it put in it (#1923).
   b = await hover(session, v);
-  await session.mouse(b.l + 14, (b.t + b.b) / 2, "down");
-  await session.mouse(b.l + 30, (b.t + b.b) / 2 + 20);
-  const drop = { x: v.l + 8 + 14, y: v.b - 8 - (b.b - b.t) / 2 };
+  const grip = await gripAt(session);
+  await session.mouse(grip.x, grip.y, "down");
+  await session.mouse(grip.x + 16, grip.y + 20);
+  const drop = { x: v.l + 8 + grip.x - b.l, y: v.b - 8 - (b.b - grip.y) };
   await session.mouse(drop.x, drop.y);
   await session.mouse(drop.x, drop.y, "up");
   await sleep(300);
@@ -1884,7 +1987,20 @@ async function videoButton(session, never) {
   if (!b) throw new Error("no button after a reload");
   near(b.l, v.l + 8, "after a reload: left edge");
   near(b.b, v.b - 8, "after a reload: bottom");
-  if (!never) return "shown, clicked (its file downloaded, Show), its menu's window, dragged, kept";
+  // #2635: only its grip moves it: pressed on its main part and moved, it stays where it is.
+  {
+    const at = { x: await mainPart(session, b), y: (b.t + b.b) / 2 };
+    await session.mouse(at.x, at.y, "down");
+    await session.mouse(at.x + 30, at.y - 30);
+    await session.mouse(at.x + 60, at.y - 60);
+    await session.mouse(at.x + 60, at.y - 60, "up");
+    await sleep(300);
+    const still = await rect(session, "mdm-video-button");
+    near(still.l, v.l + 8, "its main part pressed and moved: left edge");
+    near(still.b, v.b - 8, "its main part pressed and moved: bottom");
+    if (appWindows(appPid()).includes(VIDEO_WINDOW)) throw new Error("a press on its main part let go off it opened the video window");
+  }
+  if (!never) return "shown, clicked (its file downloaded, Show), its menu's window, dragged by its grip (not its main part), kept";
   const listed = () => {
     try {
       const s = JSON.parse(fs.readFileSync(path.join(data, "downloads.json"), "utf8").replace(/^\uFEFF/, "")).settings;
@@ -2025,9 +2141,9 @@ async function calmButton(session) {
     await sleep(300);
   };
   const form = () => session.pill(PILL_STATE);
-  // A drag of the button's main part from where it is to (x, y), as a person makes it.
-  const drag = async (b, x, y) => {
-    const from = { x: await mainPart(session, b), y: (b.t + b.b) / 2 };
+  // A drag of the button's grip to (x, y), as a person makes it.
+  const drag = async (x, y) => {
+    const from = await gripAt(session);
     await session.mouse(from.x, from.y, "down");
     await session.mouse(from.x + 6, from.y + 6);
     await session.mouse((from.x + x) / 2, (from.y + y) / 2);
@@ -2123,7 +2239,7 @@ async function calmButton(session) {
     outsideEnd(b, v, rtl, "the big player: its own place");
     near(b.b, v.t - 6, "the big player: above it");
     const corner = rtl ? v.l + 20 : v.r - 20;
-    b = await drag(b, corner, v.b + 30);
+    b = await drag(corner, v.b + 30);
     if (!b) throw new Error("the button went with the drag");
     near(b.t, v.b + 6, "outside: its top, 6 px under the player");
     if (rtl) near(b.l, v.l, "outside: at the player's left end");
@@ -2158,7 +2274,7 @@ async function calmButton(session) {
     // snaps to), and there after a reload; its menu puts it back in its corner again.
     {
       const mx = (v.l + v.r) / 2, my = (v.t + v.b) / 2;
-      b = await drag(b, mx + (b.r - b.l) / 2 - 10, my);
+      b = await drag(mx + (b.r - b.l) / 2 - 10, my);
       if (!b) throw new Error("the button went with the drag to the middle");
       const cx = (b.l + b.r) / 2, cy = (b.t + b.b) / 2;
       if (Math.abs(cy - my) > 40 || b.t < v.t + 30 || b.b > v.b - 30 || b.l < v.l + 30 || b.r > v.r - 30) throw new Error(`dropped in the middle, it went to ${JSON.stringify(b)} (player ${JSON.stringify(v)})`);
@@ -2202,7 +2318,7 @@ async function calmButton(session) {
 
     // 6. Over the player's middle again, then the popup's Reset: back in its own place in the
     // open tab, no reload.
-    b = await drag(b, (v.l + v.r) / 2 + (b.r - b.l) / 2 - 10, (v.t + v.b) / 2);
+    b = await drag((v.l + v.r) / 2 + (b.r - b.l) / 2 - 10, (v.t + v.b) / 2);
     if (!b || b.t < v.t + 30 || b.b > v.b - 30) throw new Error(`dropped in the middle again, it went to ${JSON.stringify(b)}`);
     await session.mouse(5, 5);
     const popup = await session.tab(`${session.base}popup.html`);
@@ -2987,6 +3103,29 @@ function folderExtension() {
   return dir;
 }
 
+// #2896's stand-in for an extension that names the files it downloads (SlideGrabber), for Firefox:
+// as it starts, it downloads each of `files` ([url, filename]) with `downloads.download`.
+function firefoxNamingExtension(files) {
+  const dir = path.join(work, "naming-addon");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "manifest.json"),
+    JSON.stringify({
+      manifest_version: 2,
+      name: "MDM e2e stand-in slide saver",
+      version: "1.0",
+      permissions: ["downloads", "<all_urls>"],
+      background: { scripts: ["background.js"] },
+      browser_specific_settings: { gecko: { id: "naming-e2e@misterdownloadmanager.com" } },
+    }),
+  );
+  fs.writeFileSync(
+    path.join(dir, "background.js"),
+    `for (const [url, filename] of ${JSON.stringify(files)}) browser.downloads.download({ url, filename });`,
+  );
+  return dir;
+}
+
 // Firefox's stand-in VPN add-on: it sends the lab's host (lab.mdm.test) through the test proxy
 // per request (proxy.onRequest), leaving the browser's proxy settings alone.
 function firefoxVpnExtension() {
@@ -3461,6 +3600,39 @@ async function surveySite(t, site, shots, index) {
 }
 
 const CASES = {
+  // Access to web sites: Firefox before 127 (ESR 115, Windows 7's last; E2E_FIREFOX_LOAD=profile)
+  // grants a Manifest V3 add-on's host permissions only when the user allows them after the
+  // install: the popup says so, its "Allow on all sites" asks, and the line goes once allowed.
+  // A browser that granted them at the install (Chromium, Firefox 127 and later) shows no line.
+  // First of the cases: the others need that access.
+  async access(t) {
+    if (!t.session.tab || !t.session.base) throw new Skip("the popup in a tab of its own");
+    const p = await t.session.tab(`${t.session.base}popup.html`);
+    try {
+      const read = `(async () => {
+        const has = await (globalThis.browser ?? chrome).permissions.contains({ origins: ["<all_urls>"] });
+        const bar = document.getElementById("access");
+        return JSON.stringify({ has, shown: Boolean(bar && !bar.hidden && bar.offsetHeight > 0) });
+      })()`;
+      const state = async () => JSON.parse(await p.evaluate(read));
+      // The line follows the permission once the popup has asked for it.
+      const first = await until("the popup's line on site access", 10000, async () => {
+        const v = await state().catch(() => null);
+        return v && v.shown === !v.has ? v : null;
+      });
+      if (first.has) return "all sites allowed at the install: no line";
+      if (p.click) await p.click("#access-allow");
+      else await p.evaluate(`document.getElementById("access-allow").click()`);
+      await until("all sites allowed from the popup's line", 15000, async () => {
+        const v = await state().catch(() => null);
+        return v && v.has && !v.shown;
+      });
+      return "not allowed at the install: the popup said so, its button asked, all sites allowed, the line gone";
+    } finally {
+      await p.close();
+    }
+  },
+
   // #578: a download another extension starts in a folder of its own, of a type MDM doesn't
   // take, lands in that folder. Chromium only (Firefox has no onDeterminingFilename): MDM's
   // listener answers for every download, and an answer that names nothing must not empty the
@@ -3491,6 +3663,74 @@ const CASES = {
       return `download ${id} saved in ${path.join(sub, file)}, MDM left it (the lab's log: ${got.join("; ")})`;
     } finally {
       await page.close();
+    }
+  },
+  // #2896: a download another extension starts with a name of its own (`downloads.download` with
+  // a `filename`, as SlideGrabber names its slides), of a type MDM takes, goes to MDM under that
+  // name, not its address's (`export-…`): one plain, one in a folder of the extension's (only its
+  // file name goes, as for any name). The browser keeps nothing. Chromium: the name is the
+  // browser's only after onDeterminingFilename (the add-on waits for it); Firefox names the
+  // download before creating it.
+  async othernames(t) {
+    const files = [
+      [`${LAB}/gen/1M/export-${t.name}-1.zip`, `Deck 01 - Intro ${t.name}.zip`, `Deck 01 - Intro ${t.name}.zip`],
+      [`${LAB}/gen/1M/export-${t.name}-2.zip`, `slides/deck 02 ${t.name}.zip`, `deck 02 ${t.name}.zip`],
+    ];
+    let undo;
+    let page = null;
+    if (t.kind === "chromium") {
+      page = await t.session.loadExtension(folderExtension(), "page.html", "downloads");
+      undo = () => page.close();
+      for (const [url, filename] of files) await page.evaluate(`chrome.downloads.download({ url: ${JSON.stringify(url)}, filename: ${JSON.stringify(filename)} })`);
+    } else {
+      const id = await t.session.install(firefoxNamingExtension(files.map(([url, filename]) => [url, filename])));
+      undo = () => t.session.uninstall(id);
+    }
+    try {
+      const got = [];
+      for (const [, , want] of files) {
+        try {
+          await arrived(want, 1 << 20);
+        } catch (e) {
+          const wrong = (await mdmList().catch(() => [])).filter((d) => d.file.startsWith(`export-${t.name}`)).map((d) => d.file);
+          if (wrong.length) e.message += ` (MDM has it as ${wrong.join(", ")})`;
+          const kept = [];
+          const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((f) => (f.isDirectory() ? walk(path.join(d, f.name)) : kept.push(path.relative(t.dl, path.join(d, f.name)))));
+          walk(t.dl);
+          if (kept.length) e.message += ` (the browser kept ${kept.join(", ")})`;
+          throw e;
+        }
+        got.push(want);
+      }
+      // No file kept by the browser. The folder the browser made for the extension's name may
+      // stay behind, empty (Firefox makes it before the download starts): said, then removed.
+      let kept = [];
+      let folders = [];
+      const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((f) => (f.isDirectory() ? (folders.push(path.relative(t.dl, path.join(d, f.name))), walk(path.join(d, f.name))) : kept.push(path.relative(t.dl, path.join(d, f.name)))));
+      // The browser done with them first: the add-on's drop() erases each download MDM took, as
+      // its last step, so none of the case's addresses is left in Chromium's list. Then the
+      // folder, until a cancelled download's file is gone too (the verdict is below).
+      if (page) {
+        const urls = JSON.stringify(files.map(([url]) => url));
+        await until("the browser's own downloads of them erased", 10000, () =>
+          page.evaluate(`chrome.downloads.search({}).then((l) => !l.some((d) => ${urls}.includes(d.url)))`).catch(() => false),
+        ).catch(() => {});
+      }
+      const noneKept = () => {
+        [kept, folders] = [[], []];
+        walk(t.dl);
+        return !kept.length;
+      };
+      await until("no file kept by the browser", 9000, noneKept).catch(() => {});
+      if (kept.length) {
+        // What the browser says of them (Chromium: the stand-in's own view of its downloads).
+        const said = page ? await page.evaluate(`chrome.downloads.search({}).then((l) => JSON.stringify(l.map((d) => [d.id, d.state, d.paused, d.exists, d.error || "", d.filename])))`).catch((e) => e.message) : "";
+        throw new Error(`the browser kept: ${kept.join(", ")}${said ? ` (its downloads: ${said})` : ""}`);
+      }
+      for (const f of fs.readdirSync(t.dl)) fs.rmSync(path.join(t.dl, f), { force: true, recursive: true });
+      return `MDM saved ${got.map((f) => JSON.stringify(f)).join(" and ")}; the browser kept no file${folders.length ? ` (an empty folder it made: ${folders.join(", ")})` : ""}`;
+    } finally {
+      await undo();
     }
   },
   // #42: the browser behind a proxy (a VPN or proxy extension's). The file's host (lab.mdm.test) is
@@ -4656,6 +4896,73 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     return `kept over the stopped preview, sent watch?v=${PREVIEW} (not the main player's ${WATCHED}), gone after`;
   },
 
+  // #1965: a YouTube player embedded in a page under a layer of the page's own, as a webinar room
+  // has it (its viewers can't reach the player's controls): the pointer never reaches the player's
+  // frame. Pages answered here, the room at room.example.test and the player at www.youtube.com
+  // (nothing from YouTube). Over the layer, the room's copy of the add-on shows the button above
+  // the player, uncovered; its click names the embedded video, with the room as referrer and no
+  // stream of the room's. What the click asks MDM is caught in the extension and not sent (Chromium:
+  // its service worker), so no look-up reaches YouTube. A player the pointer reaches (no layer)
+  // stays its frame's: the room shows no button of its own over it. Firefox: the same, but no
+  // click (nothing there to catch its message in).
+  async embedcover(t) {
+    const s = t.session;
+    const click = Boolean(s.inExtension);
+    const ID = "lab-video1";
+    const watch = `https://www.youtube.com/watch?v=${ID}`;
+    const embed = `<!doctype html><meta charset=utf-8><title>embed</title><style>body{margin:0}#movie_player{position:relative;width:640px;height:360px;overflow:hidden;background:#20242c}video{position:absolute;left:0;top:-360px;width:640px;height:360px}</style><div id=movie_player class=html5-video-player><div class=html5-video-container><video class="video-stream html5-main-video"></video></div></div>`;
+    const room = (cover) => `<!doctype html><meta charset=utf-8><title>Day 5: a class</title>
+<style>:root{color-scheme:light dark}body{margin:0;font:14px sans-serif}#stage{position:absolute;left:60px;top:90px;width:640px;height:360px}#stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}#cover{position:absolute;inset:0}</style>
+<div id=stage><iframe id=yt src="https://www.youtube.com/embed/${ID}?autoplay=1&controls=0&enablejsapi=1" allow=autoplay></iframe>${cover ? "<div id=cover></div>" : ""}</div>`;
+    await s.serve(["room.example.test", "www.youtube.com"], (url) => {
+      const u = new URL(url);
+      if (u.hostname === "www.youtube.com") return u.pathname === `/embed/${ID}` ? { status: 200, type: "text/html", body: embed } : { status: 404, type: "text/plain", body: "" };
+      return { status: 200, type: "text/html", body: room(u.pathname === "/live") };
+    });
+    // What the button asks MDM (its look-up, the Download video window), kept and answered
+    // "not sent" here.
+    if (click) await s.inExtension(`(() => { globalThis.e2eNative = globalThis.e2eNative || native; globalThis.e2eAsked = []; native = (m, ms) => (m && (m.videoLookup || m.video) ? (e2eAsked.push(m), Promise.resolve({ ok: false })) : e2eNative(m, ms)); return true; })()`);
+    try {
+      await s.navigate("http://room.example.test/live");
+      const stage = await until("the room's player", 10000, () => rect(s, "#stage"));
+      const b = await hover(s, stage);
+      // E2E_SHOTS (Chromium): the room's player, button or none, for a pull request:
+      // <lang>-<scheme>-embedcover.png.
+      if (process.env.E2E_SHOTS && s.shot) {
+        await sleep(400); // sleep-ok: the button's fade-in ends before the picture
+        const name = `${process.env.E2E_LANG || "en"}-${process.env.E2E_COLOR_SCHEME || "light"}-embedcover.png`;
+        await s.shot(path.join(path.resolve(process.env.E2E_SHOTS), name), { l: stage.l - 16, t: stage.t - 56, r: stage.r + 16, b: stage.b + 16 });
+      }
+      if (!b) throw new Error("no button over the room's player (under its layer)");
+      const shown = await surveyButton(s);
+      if (shown && shown.b.covered) throw new Error(`the button is covered by <${shown.b.covered}>`);
+      const where = surveyWhere(b, stage);
+      if (!/^outside top /.test(where)) throw new Error(`the button is ${where}`);
+      let named = "not clicked";
+      if (click) {
+        await s.mouse(await mainPart(s, b), (b.t + b.b) / 2, "click");
+        const asked = await until("what the click asks MDM", 15000, () => s.inExtension("JSON.stringify(e2eAsked)").then((a) => JSON.parse(a).at(-1)));
+        const sent = asked.videoLookup || { page: asked.url, src: asked.src, referrer: asked.referrer };
+        if (sent.page !== watch) throw new Error(`the click named ${sent.page}, not ${watch}`);
+        if (sent.referrer !== "http://room.example.test/live") throw new Error(`its referrer: ${sent.referrer}`);
+        if (sent.src) throw new Error(`a stream went with it: ${sent.src}`);
+        named = `the click named watch?v=${ID} (${asked.videoLookup ? "its look-up" : "the Download video window"}), the room as referrer, no stream`;
+      }
+      // No layer: the frame's own copy's (the room's shows nothing over it).
+      await s.mouse(5, 5);
+      await s.navigate("http://room.example.test/open");
+      const open = await until("the open player", 10000, () => rect(s, "#stage"));
+      for (let i = 0; i < 10; i++) {
+        await s.mouse((open.l + open.r) / 2 + (i % 3) * 7, (open.t + open.b) / 2 + (i % 2) * 7);
+        await sleep(200); // sleep-ok: the room's copy gets a frame to show a button it shouldn't
+        if (await rect(s, "mdm-video-button")) throw new Error("the room showed its own button over a player the pointer reaches");
+      }
+      return `over the room's layer: ${where}, uncovered; ${named}; no room's button over an open player`;
+    } finally {
+      if (click) await s.inExtension("(native = globalThis.e2eNative || native, refreshRules().then(() => true))").catch(() => {});
+    }
+  },
+
   // #899: a site's player shows its own settings button at the top right while the pointer moves
   // over the player, and hides it a moment after the pointer stops or leaves the player (for the
   // button, which is no part of it). The button takes a free corner once, and stays there as the
@@ -5185,6 +5492,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
   // only that picture (an older popup in the packed extension), for the "before" pictures.
   async byhand(t) {
     if (!t.session.tab || !t.session.base) throw new Skip("the popup in a tab of its own");
+    if (t.kind === "firefox" && process.env.E2E_FIREFOX_LOAD === "profile") throw new Skip("installed from the profile, not loaded by hand");
     const shots = process.env.E2E_SHOTS ? path.resolve(process.env.E2E_SHOTS) : "";
     const lang = process.env.E2E_LANG || "en";
     const tag = `${t.name}-${lang}-${process.env.E2E_COLOR_SCHEME || "system"}`;

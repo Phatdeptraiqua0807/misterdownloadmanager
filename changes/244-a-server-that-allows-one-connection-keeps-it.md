@@ -1,0 +1,3 @@
+### Fixed
+
+- **A server that allows one connection keeps it** ([#2547](https://github.com/anefzaoui/misterdownloadmanager/issues/2547)): when the file took a moment to get ready after the server's first answer (a phone's storage, seconds), what the server had sent meanwhile was read all at once and taken for the speed one connection can do. Every connection at the server's real pace then looked slow, and MDM reconnected it every 2 seconds, giving up the one connection the server allowed each time; once another download from the same server took it, the download failed with "server busy". The first connection's speed now counts from the server's answer, and nothing is reconnected for being "slow" at the server's own pace.

@@ -60,6 +60,27 @@ pub(crate) const LOGIN_GRACE: Duration = Duration::from_secs(180);
 /// ([`asked`]).
 const HIDDEN_GRACE: Duration = Duration::from_secs(60);
 
+/// A stall in which the window thread barely ran ([`IDLE_SHARE`]) while the computer read at
+/// least [`PAGED_IN`] of MDM's pages back from its disk is the computer's for this long, counted
+/// from the stall's start, whether a window is on screen or not. Windows does that with the
+/// memory it took from a program while it sat unused, or when another program needed it (and
+/// MDM gives it back itself while out of sight, #72, #2446): the next frame that touches it
+/// waits for the disk, page by page. #2196: a window that had sat 9 h without drawing ran 31 of
+/// 8018 ms in 3774 page faults, stuck in a memory copy, and answered again 11 s later. A frame
+/// the computer only had to page in is logged, and reported only if it is still stuck
+/// [`FREEZE_AFTER`] past this.
+const PAGING_GRACE: Duration = Duration::from_secs(60);
+
+/// Pages read back from disk during a stall that make it the computer's ([`PAGING_GRACE`]),
+/// with the window thread barely running: hard page faults on Windows (`win32::hard_faults`,
+/// counted from the stall's first second on), page-ins on macOS, the window thread's major
+/// faults on Linux. Measured on Windows 10: an idle MDM on screen had none in 8 s; shown again
+/// after it gave its memory back and the computer wrote it out and dropped it from its cache
+/// (as hours unused or another program's need do), its window read it back in 37 hard faults
+/// (each reads several pages) and 1544 page faults in all, the order of #2196's 3774. On a busy
+/// or sleeping disk each one waits; a stall of seconds needs only a few dozen.
+const PAGED_IN: u64 = 20;
+
 /// The window thread barely ran during a stall when it ran less than 1/IDLE_SHARE of it (5 %):
 /// it waited on the computer (a disk, the memory it reads back). A thread that runs more is busy
 /// with MDM's own work, and its stall is a freeze, hidden or not.
@@ -105,6 +126,10 @@ static LOOP_WAIT: AtomicU64 = AtomicU64::new(0);
 /// When the window thread was last seen in the system's event loop's own work ([`loop_seen`],
 /// macOS): ms since EPOCH, + 1; 0 before.
 static LOOP_SEEN: AtomicU64 = AtomicU64::new(0);
+/// When the computer last said it was going to sleep ([`power`]): ms since EPOCH, + 1; 0 before.
+static SUSPENDING: AtomicU64 = AtomicU64::new(0);
+/// When the computer last said it woke ([`power`]): ms since EPOCH, + 1; 0 before.
+static RESUMED: AtomicU64 = AtomicU64::new(0);
 /// Counts the changes to the two above, odd while one is made: the watchdog reads them as one.
 static LOOP_SEQ: AtomicU64 = AtomicU64::new(0);
 /// The run loop's observers are on (macOS, once: [`watch_loop`]).
@@ -163,7 +188,28 @@ pub fn start(data: &Path, session: Session, at_login: bool) {
     let _ = std::thread::Builder::new()
         .name("freeze watchdog".into())
         .spawn(move || watchdog(at_login));
+    // The computer's sleep, as it announces it (Windows): its clocks show it only after the wake.
+    #[cfg(windows)]
+    let told = crate::win32::watch_power(power);
+    #[cfg(unix)]
+    let told = crate::unix::watch_power(power);
+    if told {
+        tracing::info!("the system tells MDM when the computer sleeps and wakes");
+    }
     tracing::info!("crash reports on, connecting to the monitor");
+}
+
+/// The computer is about to sleep (`asleep`) or woke: from the system's own thread (win32.rs
+/// `watch_power`), as the window thread may be the one stuck as it goes (#2537).
+fn power(asleep: bool) {
+    let at = now_ms() + 1;
+    if asleep {
+        SUSPENDING.store(at, Ordering::Release);
+        tracing::info!("the computer is going to sleep");
+    } else {
+        RESUMED.store(at, Ordering::Release);
+        tracing::info!("the computer woke (the system says)");
+    }
 }
 
 /// What draws the windows, for the report (renderer.rs, once the window started).
@@ -684,6 +730,11 @@ enum After {
     Login = 2,
     /// Every window hidden, the window thread waiting ([`HIDDEN_GRACE`]).
     Hidden = 3,
+    /// The computer said it was going to sleep ([`WAKE_GRACE`]).
+    Sleep = 4,
+    /// The window thread waiting while the computer read MDM's memory back from its disk
+    /// ([`PAGING_GRACE`]).
+    Paging = 5,
 }
 
 impl After {
@@ -692,6 +743,8 @@ impl After {
             1 => Some(After::Wake),
             2 => Some(After::Login),
             3 => Some(After::Hidden),
+            4 => Some(After::Sleep),
+            5 => Some(After::Paging),
             _ => None,
         }
     }
@@ -704,6 +757,10 @@ impl After {
             After::Hidden => {
                 "with every window of MDM's hidden or minimized and its thread waiting"
             }
+            After::Sleep => "as the computer goes to sleep",
+            After::Paging => {
+                "with its thread waiting while the computer read MDM's memory back from its disk"
+            }
         }
     }
 
@@ -712,7 +769,8 @@ impl After {
         match self {
             After::Wake => "the wake",
             After::Login => "MDM's start",
-            After::Hidden => "the stall's start",
+            After::Hidden | After::Paging => "the stall's start",
+            After::Sleep => "the computer said it was going to sleep",
         }
     }
 
@@ -724,6 +782,8 @@ impl After {
             After::Hidden => {
                 "every window was hidden or minimized, and the computer kept its thread waiting"
             }
+            After::Sleep => "the computer was going to sleep",
+            After::Paging => "the computer was reading MDM's memory back from its disk",
         }
     }
 }
@@ -744,6 +804,17 @@ impl Computers {
             from: at,
             grace: WAKE_GRACE.as_millis() as u64,
             after: After::Wake,
+        }
+    }
+
+    /// The computer said at `at` (ms) that it was going to sleep: a stall from then, or one it
+    /// caught (the disk and MDM's memory going away under it, #2537), isn't counted for
+    /// [`WAKE_GRACE`]; the sleep that follows is the wake's ([`Computers::wake`]).
+    fn sleep(at: u64) -> Computers {
+        Computers {
+            from: at,
+            grace: WAKE_GRACE.as_millis() as u64,
+            after: After::Sleep,
         }
     }
 
@@ -774,6 +845,17 @@ impl Computers {
         }
     }
 
+    /// A stall that started at `start` (ms) in which the window thread barely ran while the
+    /// computer read MDM's pages back from its disk ([`paging`]): its first [`PAGING_GRACE`]
+    /// aren't counted. A window asked for meanwhile doesn't end it: the disk is as slow for it.
+    fn paging(start: u64) -> Computers {
+        Computers {
+            from: start,
+            grace: PAGING_GRACE.as_millis() as u64,
+            after: After::Paging,
+        }
+    }
+
     /// When its grace ends (ms).
     fn ends(self) -> u64 {
         self.from + self.grace
@@ -793,26 +875,77 @@ fn counted(start: u64, now: u64, computers: Option<Computers>) -> u64 {
     now.saturating_sub(from)
 }
 
+/// The computer's time with `news` (what the computer said: a sleep coming, a wake), keeping
+/// whichever of the two ends later.
+fn with(computers: Option<Computers>, news: Computers) -> Computers {
+    match computers {
+        Some(c) if c.ends() > news.ends() => c,
+        _ => news,
+    }
+}
+
+/// The computer slept while a freeze was being reported: the report's own steps (its log lines,
+/// the wait for the log file) took more than 3 s by either clock from the reading (`decided`,
+/// monotonic and wall ms) to `now`, or the computer said it was going to sleep since that reading
+/// (`suspending`, ms; 0: never; one said before it was the reading's, [`Computers::sleep`]). #2537: the window thread stuck as the computer
+/// went to sleep, the watchdog's thread was stopped between two lines of its report and sent it
+/// 19 minutes later, at the wake.
+fn slept_while_reporting(decided: (u64, u64), now: (u64, u64), suspending: u64) -> bool {
+    slept(
+        now.0.saturating_sub(decided.0),
+        now.1.saturating_sub(decided.1),
+    ) || (suspending != 0 && suspending >= decided.0)
+}
+
 /// Whether the window thread barely ran in a stall: `cpu` ms of `wall` ms ([`IDLE_SHARE`]).
 fn idle(cpu: u64, wall: u64) -> bool {
     cpu.saturating_mul(IDLE_SHARE) < wall
 }
 
+/// The pages of MDM read back from disk in a stall `b`: Windows' hard faults and macOS's
+/// page-ins (`pageins`), Linux's major faults of the window thread (`faults`, from disk only).
+fn disk_reads(b: &Busy) -> Option<u64> {
+    if cfg!(target_os = "linux") {
+        b.faults
+    } else {
+        b.pageins
+    }
+}
+
+/// Whether a stall `b` is the computer paging MDM back in ([`PAGING_GRACE`]): the window thread
+/// barely ran, and at least [`PAGED_IN`] pages came back from the disk meanwhile.
+fn paging(b: &Busy) -> bool {
+    idle(b.cpu_ms, b.wall_ms) && disk_reads(b).is_some_and(|n| n >= PAGED_IN)
+}
+
+/// This process's pages read back from disk so far, where the window thread's use doesn't carry
+/// them ([`Usage`]): Windows' hard faults (a few ms to count: asked only of a long frame).
+fn disk_reads_now() -> Option<u64> {
+    #[cfg(windows)]
+    return crate::win32::hard_faults();
+    #[cfg(unix)]
+    return crate::unix::hard_faults();
+}
+
 /// The computer's time for a stretch that started at `start` (ms): the wake's or the start's
-/// (`computers`) and, when every window is hidden and the window thread barely ran in it
-/// (`hidden_idle`), the stall's own ([`Computers::hidden`], cut short by a window `asked` for),
-/// whichever ends later.
+/// (`computers`), when every window is hidden and the window thread barely ran in it
+/// (`hidden_idle`) the stall's own ([`Computers::hidden`], cut short by a window `asked` for),
+/// and when the computer was paging MDM back in meanwhile (`paged`, [`Computers::paging`]),
+/// whichever ends latest.
 fn computers_for(
     start: u64,
     computers: Option<Computers>,
     hidden_idle: bool,
+    paged: bool,
     asked: u64,
 ) -> Option<Computers> {
     let hidden = hidden_idle.then(|| Computers::hidden(start, asked));
-    match (computers, hidden) {
-        (Some(c), Some(h)) => Some(if h.ends() > c.ends() { h } else { c }),
-        (c, h) => c.or(h),
-    }
+    let paging = paged.then(|| Computers::paging(start));
+    // Ties go to the wake's or the start's, which came first.
+    [paging, hidden, computers]
+        .into_iter()
+        .flatten()
+        .max_by_key(|c| c.ends())
 }
 
 /// Watch the window's frames: a stretch of one (its logic or its UI) running past FREEZE_AFTER
@@ -828,6 +961,8 @@ fn watchdog(at_login: bool) {
     let tick = Duration::from_millis(500);
     let freeze_after = FREEZE_AFTER.as_millis() as u64;
     let (mut last, mut last_wall) = (now_ms(), wall_ms());
+    // What the computer said last (a sleep coming, a wake: [`power`]), as read.
+    let (mut said_sleep, mut said_wake) = (0u64, 0u64);
     // The computer's time: MDM's start with the session, then the last wake.
     let mut computers = at_login.then(Computers::login);
     let mut reported_frame = 0u64;
@@ -840,6 +975,9 @@ fn watchdog(at_login: bool) {
     let ui = UI_THREAD.get().copied().unwrap_or(0);
     // The window thread's use when this tick first saw the current frame: (frame, ms, use).
     let mut seen: Option<(u64, u64, Option<Usage>)> = None;
+    // The pages read back from disk so far once the current frame was a second long (frame,
+    // count): asked only then, as counting them may take a few ms (Windows, [`disk_reads_now`]).
+    let mut read_from: Option<(u64, Option<u64>)> = None;
     loop {
         std::thread::sleep(tick);
         let (now, wall) = (now_ms(), wall_ms());
@@ -849,6 +987,19 @@ fn watchdog(at_login: bool) {
                 { wall.saturating_sub(last_wall).max(now.saturating_sub(last)) / 1000 }
             );
             computers = Some(Computers::wake(now));
+            seen = None;
+        }
+        // A sleep announced is the computer's time from then (the window thread may be the
+        // first to stop, #2537); a wake it announced is one, even one too short for the clocks.
+        let sleep = SUSPENDING.load(Ordering::Acquire);
+        if sleep != said_sleep {
+            said_sleep = sleep;
+            computers = Some(with(computers, Computers::sleep(sleep - 1)));
+        }
+        let woke = RESUMED.load(Ordering::Acquire);
+        if woke != said_wake {
+            said_wake = woke;
+            computers = Some(with(computers, Computers::wake(woke - 1)));
             seen = None;
         }
         (last, last_wall) = (now, wall);
@@ -875,6 +1026,9 @@ fn watchdog(at_login: bool) {
         }
         let own = loop_from(start - 1, now, in_loop, waiting);
         let held = now.saturating_sub(start - 1);
+        if held >= 1_000 && read_from.is_none_or(|(frame, _)| frame != start) {
+            read_from = Some((start, disk_reads_now()));
+        }
         let (open, closed) = dialogs_now();
         // Logged once, and not for a system dialog's loop (logged as the dialog below).
         let no_dialog =
@@ -912,7 +1066,14 @@ fn watchdog(at_login: bool) {
         // normal frame is over long before: the thread isn't asked about each one).
         let long = now.saturating_sub(from) >= freeze_after;
         let busy = seen.filter(|_| long).and_then(|(_, at, before)| {
-            Some(busy_between(before?, usage(ui)?, now.saturating_sub(at)))
+            let mut b = busy_between(before?, usage(ui)?, now.saturating_sub(at));
+            // Windows: the hard faults since the frame's first second (Usage has none).
+            if let Some((_, Some(from))) = read_from.filter(|(frame, _)| *frame == start)
+                && let Some(now) = disk_reads_now()
+            {
+                b.pageins = Some(now.saturating_sub(from));
+            }
+            Some(b)
         });
         let told = |b: Busy| {
             let pageins = b
@@ -931,7 +1092,10 @@ fn watchdog(at_login: bool) {
         let hidden_idle =
             HIDDEN.load(Ordering::Acquire) && busy.is_some_and(|b| idle(b.cpu_ms, b.wall_ms));
         let asked = ASKED.load(Ordering::Acquire).saturating_sub(1);
-        let theirs = computers_for(from, computers, hidden_idle, asked);
+        // The window thread waiting while the computer read MDM's memory back from its disk
+        // (#2196): on screen or not, the computer has the thread.
+        let paged = busy.is_some_and(|b| paging(&b));
+        let theirs = computers_for(from, computers, hidden_idle, paged, asked);
         // Since the wake (or the start, or the stall's start), for the log; past the grace, for
         // the report.
         let ran = counted(from, now, theirs.map(Computers::no_grace));
@@ -957,7 +1121,6 @@ fn watchdog(at_login: bool) {
             continue;
         }
         reported_frame = start;
-        FROZEN.store(true, Ordering::Release);
         let step = Step::now().label();
         tracing::error!(
             "the window stopped responding ({} s into a frame, in its {part}, at {step})",
@@ -967,6 +1130,30 @@ fn watchdog(at_login: bool) {
             told(b);
         }
         mdm_crash::logs::flush(LOG_FOR_A_REPORT);
+        // The computer may have gone to sleep since the reading, stopping this thread too: then
+        // the stall was the computer's, and the wake's minute decides (#2537).
+        let (after, after_wall) = (now_ms(), wall_ms());
+        if slept_while_reporting(
+            (now, wall),
+            (after, after_wall),
+            SUSPENDING.load(Ordering::Acquire).saturating_sub(1),
+        ) {
+            tracing::warn!(
+                "not reported: the computer went to sleep meanwhile (the report waited {} s)",
+                after_wall
+                    .saturating_sub(wall)
+                    .max(after.saturating_sub(now))
+                    / 1000
+            );
+            computers = Some(with(computers, Computers::wake(after)));
+            (last, last_wall) = (after, after_wall);
+            reported_frame = 0;
+            noted_frame = start;
+            GRACED.store(After::Wake as u8, Ordering::Release);
+            seen = None;
+            continue;
+        }
+        FROZEN.store(true, Ordering::Release);
         if let Some(r) = REPORTER.get() {
             r.freeze(&Freeze {
                 ui_thread: ui,
@@ -1075,6 +1262,19 @@ pub fn test(what: &str) {
         }
         "freeze" => crash_test_freeze(),
         "spin" => crash_test_spin(12),
+        // #2537: the window thread waits 16 s, and 3 s in the computer says it's going to
+        // sleep, 10 s later that it woke ([`power`], as Windows' notifications would): no report.
+        "sleep" => {
+            let _ = std::thread::Builder::new()
+                .name("crash test: sleep".into())
+                .spawn(|| {
+                    std::thread::sleep(Duration::from_secs(3));
+                    power(true);
+                    std::thread::sleep(Duration::from_secs(10));
+                    power(false);
+                });
+            std::thread::sleep(Duration::from_secs(16));
+        }
         "abort" => std::process::abort(),
         "hidden-stall" | "hidden-spin" | "minimized-stall" | "minimized-spin" => {
             ARMED_SPIN.store(what.ends_with("-spin"), Ordering::Relaxed);
@@ -1174,6 +1374,67 @@ mod watchdog_tests {
         assert_eq!(counted(late, late + freeze, wake), freeze);
     }
 
+    /// #2537: the window thread stuck as the computer went to sleep (8 s, 179 page faults: the
+    /// disk and MDM's memory going away under it), reported 19 minutes later at the wake. A
+    /// stall the computer said it was going to sleep in isn't counted for the wake's minute (the
+    /// sleep that follows has its own); still a freeze past it, when the computer never went.
+    #[test]
+    fn a_stall_as_the_computer_goes_to_sleep_is_the_computers() {
+        let (freeze, grace) = (
+            FREEZE_AFTER.as_millis() as u64,
+            WAKE_GRACE.as_millis() as u64,
+        );
+        let stall = 4_000_000;
+        // Said 6 s into the stall, decided 8 s in: not counted, logged as 2 s since then.
+        let said = Some(Computers::sleep(stall + 6_000));
+        assert_eq!(counted(stall, stall + freeze, said), 0);
+        assert_eq!(
+            counted(stall, stall + freeze, said.map(Computers::no_grace)),
+            2_000
+        );
+        // The computer never went to sleep and the window is still stuck: a freeze.
+        assert!(counted(stall, stall + 6_000 + grace + freeze, said) >= freeze);
+        // What the computer says keeps the computer's time that ends later.
+        let login = Some(Computers::login());
+        assert_eq!(with(login, Computers::sleep(10_000)), Computers::login());
+        assert_eq!(
+            with(login, Computers::sleep(200_000)),
+            Computers::sleep(200_000)
+        );
+        assert_eq!(with(None, Computers::wake(5)), Computers::wake(5));
+    }
+
+    /// #2537: the watchdog's thread was stopped by the sleep between two lines of its report
+    /// (18:08:56) and sent it at the wake (18:28:17). A report the computer slept in, by either
+    /// clock, or announced a sleep in, isn't sent; an ordinary one is.
+    #[test]
+    fn a_report_the_computer_slept_in_is_not_sent() {
+        let decided = (3_000_000, 1_764_871_736_524);
+        let later = |mono: u64, wall: u64| (decided.0 + mono, decided.1 + wall);
+        // Windows: both clocks counted the 19 minutes.
+        assert!(slept_while_reporting(
+            decided,
+            later(1_161_359, 1_161_359),
+            0
+        ));
+        // Linux, macOS: the monotonic clock stood still.
+        assert!(slept_while_reporting(decided, later(200, 1_161_359), 0));
+        // An ordinary report: its log lines and the wait for the log file (up to 1 s).
+        assert!(!slept_while_reporting(decided, later(1_100, 1_100), 0));
+        // The computer said it was going to sleep while the report was made: not sent…
+        assert!(slept_while_reporting(
+            decided,
+            later(900, 900),
+            decided.0 + 400
+        ));
+        // …but one said long before (its minute is over, the computer stayed up): sent.
+        assert!(!slept_while_reporting(
+            decided,
+            later(900, 900),
+            decided.0 - 70_000
+        ));
+    }
+
     /// #1126: started with Windows, the window didn't answer for 8 s a minute after MDM's start,
     /// its thread idle all along (what else the login started had the computer). Not a freeze of
     /// MDM's during the first three minutes of a start with the session; still one past them, at
@@ -1219,7 +1480,7 @@ mod watchdog_tests {
         // The reports': 0 of 8006 ms run, every window hidden. Logged, not reported.
         assert!(idle(0, 8_006));
         let stall = 4_000_000;
-        let hidden = computers_for(stall, None, idle(0, 8_006), 0);
+        let hidden = computers_for(stall, None, idle(0, 8_006), false, 0);
         assert_eq!(hidden.map(|c| c.after), Some(After::Hidden));
         assert_eq!(counted(stall, stall + 8_006, hidden), 0);
         assert_eq!(
@@ -1231,27 +1492,99 @@ mod watchdog_tests {
         assert!(counted(stall, stall + grace + freeze - 1, hidden) < freeze);
         assert!(counted(stall, stall + grace + freeze, hidden) >= freeze);
         // A window on screen, or the thread running: a freeze, as before.
-        assert_eq!(computers_for(stall, None, false, 0), None);
+        assert_eq!(computers_for(stall, None, false, false, 0), None);
         assert!(!idle(8_006, 8_006));
         assert!(!idle(500, 8_006), "6 % is MDM's own work");
         assert!(idle(300, 8_006), "under 5 % is waiting");
         // A window asked for 20 s into the stall (the tray, a second launch, the browser):
         // counted from the ask.
         let asked = stall + 20_000;
-        let waited = computers_for(stall, None, true, asked);
+        let waited = computers_for(stall, None, true, false, asked);
         assert!(counted(stall, asked + freeze - 1, waited) < freeze);
         assert_eq!(counted(stall, asked + freeze, waited), freeze);
         // Asked just before it began: waited for from its start.
-        let just = computers_for(stall, None, true, stall - 1_000);
+        let just = computers_for(stall, None, true, false, stall - 1_000);
         assert_eq!(counted(stall, stall + freeze, just), freeze);
         // An ask long before it changes nothing.
-        assert_eq!(computers_for(stall, None, true, stall - 60_000), hidden);
+        assert_eq!(
+            computers_for(stall, None, true, false, stall - 60_000),
+            hidden
+        );
         // Within a start with the session, or after a wake, whichever grace lasts longer.
         let login = Some(Computers::login());
-        assert_eq!(computers_for(71_000, login, true, 0), login);
-        let late = computers_for(170_000, login, true, 0);
+        assert_eq!(computers_for(71_000, login, true, false, 0), login);
+        let late = computers_for(170_000, login, true, false, 0);
         assert_eq!(late.map(|c| c.after), Some(After::Hidden));
-        assert_eq!(computers_for(71_000, login, false, 0), login);
+        assert_eq!(computers_for(71_000, login, false, false, 0), login);
+    }
+
+    /// #2196: a window whose thread waited while the computer read MDM's memory back from its
+    /// disk (31 of 8018 ms run, 3774 page faults, back 19 s after it began) is the computer's for
+    /// a minute, on screen or not.
+    #[test]
+    fn a_stall_the_computer_spends_paging_mdm_back_in_is_the_computers() {
+        let (freeze, grace) = (
+            FREEZE_AFTER.as_millis() as u64,
+            PAGING_GRACE.as_millis() as u64,
+        );
+        // Linux counts the window thread's reads from disk as its faults; the others apart.
+        let busy = |cpu_ms, reads: Option<u64>| Busy {
+            wall_ms: 8_018,
+            cpu_ms,
+            faults: if cfg!(target_os = "linux") {
+                reads
+            } else {
+                Some(3_774)
+            },
+            pageins: if cfg!(target_os = "linux") {
+                None
+            } else {
+                reads
+            },
+        };
+        assert!(paging(&busy(31, Some(1_200))));
+        assert!(paging(&busy(0, Some(PAGED_IN))));
+        assert!(
+            paging(&busy(31, Some(37))),
+            "a window read back from disk whole"
+        );
+        assert!(
+            !paging(&busy(4_000, Some(232))),
+            "a first start read from a cold disk while drawing: MDM's own"
+        );
+        assert!(
+            !paging(&busy(31, Some(3))),
+            "an idle MDM reads next to nothing"
+        );
+        assert!(!paging(&busy(31, None)), "unknown isn't taken for paging");
+        assert!(
+            !paging(&busy(4_000, Some(1_200))),
+            "a thread that runs is busy with MDM's own work"
+        );
+        let stall = 4_000_000;
+        let paged = computers_for(stall, None, false, true, 0);
+        assert_eq!(paged.map(|c| c.after), Some(After::Paging));
+        assert_eq!(
+            counted(stall, stall + 19_000, paged),
+            0,
+            "logged, not reported"
+        );
+        assert!(counted(stall, stall + grace + freeze - 1, paged) < freeze);
+        assert!(counted(stall, stall + grace + freeze, paged) >= freeze);
+        // The window asked for (shown from the tray) doesn't end it: the disk is as slow.
+        assert_eq!(
+            computers_for(stall, None, false, true, stall + 2_000),
+            paged
+        );
+        assert_eq!(computers_for(stall, None, true, true, stall + 2_000), paged);
+        // A start with the session whose grace ends later keeps its own.
+        let login = Some(Computers::login());
+        assert_eq!(computers_for(71_000, login, false, true, 0), login);
+        assert_eq!(
+            computers_for(170_000, login, false, true, 0).map(|c| c.after),
+            Some(After::Paging)
+        );
+        assert_eq!(After::from_u8(After::Paging as u8), Some(After::Paging));
     }
 
     /// #1481, #1309: a main window minimized to the taskbar is out of sight as much as one hidden

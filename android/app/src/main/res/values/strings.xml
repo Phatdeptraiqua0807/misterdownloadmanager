@@ -3,4 +3,31 @@
     <string name="app_name" translatable="false">Mister Download Manager</string>
     <!-- The notification channel of finished and failed downloads (Android's app notification settings). -->
     <string name="channel_done">Finished and failed downloads</string>
+
+    <!-- The start-up error screen (Startup.kt): shown when the app's engine stops before its
+         first frame, instead of a launch screen that would wait for ever. Kept short, plain and
+         translatable: it must work when nothing else in the app does. -->
+    <string name="startup_failed_title">MDM couldn\'t start</string>
+    <string name="startup_failed_body">The app\'s engine stopped before it drew its window. The details below say where it stopped; they help fix the problem.</string>
+    <string name="startup_stage">Stopped at: %1$s</string>
+    <!-- %1$s: the seconds waited (3 to 300), %2$s: the stage it stopped at (startup_stage_*). -->
+    <plurals name="startup_timeout">
+        <item quantity="one">The app\'s engine didn\'t draw its first frame within %1$s second (stopped at: %2$s).</item>
+        <item quantity="other">The app\'s engine didn\'t draw its first frame within %1$s seconds (stopped at: %2$s).</item>
+    </plurals>
+    <string name="startup_library_failed">The app\'s native library couldn\'t be loaded (%1$s: %2$s).</string>
+    <string name="startup_retry">Try again</string>
+    <string name="startup_copy">Copy details</string>
+    <string name="startup_copied">The details are on the clipboard</string>
+    <string name="startup_share">Share log</string>
+    <string name="startup_share_subject">MDM couldn\'t start</string>
+    <string name="startup_details_title">Technical details</string>
+    <string name="startup_stage_initializing">starting</string>
+    <string name="startup_stage_native_library">loading the app\'s native library</string>
+    <string name="startup_stage_engine_starting">starting the app\'s engine</string>
+    <string name="startup_stage_ui_initializing">preparing the window</string>
+    <string name="startup_stage_first_frame">drawing the first frame</string>
+    <string name="startup_stage_recovering">recovering</string>
+    <string name="startup_stage_ready">ready</string>
+    <string name="startup_stage_unknown">an unknown stage</string>
 </resources>

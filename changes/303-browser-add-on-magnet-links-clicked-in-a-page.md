@@ -1,0 +1,3 @@
+### Fixed
+
+- **Browser add-on: magnet links clicked in a page reach MDM** ([#2025](https://github.com/anefzaoui/misterdownloadmanager/issues/2025)): plain clicks on `magnet:` links now open **Add torrent** in MDM when **Tasks → Torrent settings → Open magnet links and .torrent files with Mister Download Manager** is on, without relying on Windows' `magnet:` protocol association. Clicks with modifier keys stay with the browser, and if MDM does not take the link, the click passes on to the browser. Right-clicking a magnet link and choosing **Download with Mister Download Manager** always sends it to MDM.

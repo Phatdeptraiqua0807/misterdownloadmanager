@@ -1,0 +1,3 @@
+### Fixed
+
+- Browser extension: a video whose player is embedded from another site, and whose stream yt-dlp knows by no title of its own (Vimeo's player on a film site sends `playlist.m3u8`), is named after the page you're on, without the site's name: `Before The - Short Film.mp4` on a page titled *Before The - Short Film | Shortverse*. The **Download video** button sent the embedded player's own title instead (*Before The - Short Film from Justin Barry on Vimeo*). The page's title now names it from the button, its menu, the right-click menu and the toolbar's **Media on this page** alike, and a site's name at either end of the title (after `|`, `-`, `·`, `:` and the like) is left out of every name made from it.

@@ -14,7 +14,13 @@ with (#2559). Only User-Agents proven to work on real videos are published.
 2. `probe`: in one environment (a yt-dlp build MDM ships, on its system), each test video of
    tools/useragents/videos.json is looked up with yt-dlp's own User-Agent (the baseline), then
    as each candidate, the way MDM looks a video up (`-J`, metadata only, never a download). A
-   failure is tried once more after a pause. Look-ups are spaced a few seconds apart.
+   failure is tried once more after a pause, a longer one when the site said it was asked too
+   often (HTTP 429: the runner's shared address is rate-limited; that says nothing about a
+   User-Agent, see gate.py). Look-ups are spaced a few seconds apart.
+   With a proxy in MDM_UA_PROXY (a home connection's address, as MDM's users have, not a data
+   centre's), every look-up is made twice: directly and through the proxy. Either passing is a
+   pass; the table says when only one did. The proxy's address never appears in the results,
+   the log or the report.
 3. `gate`: the probes' results from every environment decide what is published
    (tools/useragents/gate.py says how). The file is rewritten only when the published
    User-Agents change; a run that can't prove at least two writes nothing and says why.
@@ -33,11 +39,14 @@ and ignores the fields it doesn't know), newest first. The daily workflow
 import argparse
 import datetime
 import json
+import os
 import pathlib
 import re
+import secrets
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -72,6 +81,42 @@ FIREFOX_UA = {
 LOOK_UP_TIMEOUT = 120
 SPACING = 5
 RETRY_PAUSE = 30
+# After a site said it was asked too often (HTTP 429), a longer pause before the second try.
+RATE_LIMIT_PAUSE = 180
+
+# yt-dlp's words for a site that refused because of how often this address asked.
+RATE_LIMITED = re.compile(r"HTTP Error 429|Too Many Requests", re.IGNORECASE)
+PROXY_ENV = "MDM_UA_PROXY"
+# The proxy's own refusals (out of traffic: 402, wrong credentials: 407, unreachable): they say
+# nothing about the site, so they aren't tried again; after PROXY_GIVE_UP in a row the run goes
+# on without the proxy.
+PROXY_FAILED = re.compile(
+    r"Unable to connect to proxy|Tunnel connection failed|ProxyError|SOCKS|\b40[27]\b.*proxy"
+    r"|proxy.*\b40[27]\b|Payment Required|Proxy Authentication Required",
+    re.IGNORECASE,
+)
+PROXY_GIVE_UP = 3
+
+
+def is_proxy_failure(error):
+    return bool(error) and bool(PROXY_FAILED.search(error))
+
+
+def is_rate_limited(error):
+    return bool(error) and bool(RATE_LIMITED.search(error))
+
+
+def scrub(text, proxy):
+    """The text with the proxy's address, user name and password taken out (an error yt-dlp
+    gives about the proxy may name it; the results and the report are public)."""
+    if not text or not proxy:
+        return text
+    parts = urllib.parse.urlsplit(proxy if "://" in proxy else "http://" + proxy)
+    hidden = [proxy, parts.netloc, parts.password, parts.username, parts.hostname]
+    for part in sorted({x for x in hidden if x and len(x) >= 3}, key=len, reverse=True):
+        text = text.replace(part, "<proxy>")
+        text = text.replace(urllib.parse.quote(part, safe=""), "<proxy>")
+    return text
 
 
 def get_json(url):
@@ -171,8 +216,9 @@ def has_formats(info):
     return bool(entries) and has_formats(entries[0])
 
 
-def look_up_once(program, url, ua, js_runtime):
-    """One look-up the way MDM makes it (crates/tools/src/resolve.rs, look_up_as): (ok, error)."""
+def look_up_once(program, url, ua, js_runtime, proxy=None):
+    """One look-up the way MDM makes it (crates/tools/src/resolve.rs, look_up_as): (ok, error).
+    With `proxy`, through it (yt-dlp's --proxy)."""
     args = list(program) + [
         "--ignore-config",
         "--no-update",
@@ -191,6 +237,11 @@ def look_up_once(program, url, ua, js_runtime):
         args += ["--no-js-runtimes", "--js-runtimes", js_runtime]
     if ua:
         args += ["--user-agent", ua]
+    if proxy:
+        # `{session}` in the proxy's user name (a sticky-session provider's): a new exit address
+        # for each look-up, the same one for all of a look-up's requests.
+        proxy = proxy.replace("{session}", secrets.token_hex(4))
+        args += ["--proxy", proxy]
     args += ["--", url]
     try:
         done = subprocess.run(args, capture_output=True, timeout=LOOK_UP_TIMEOUT)
@@ -210,23 +261,44 @@ def look_up_once(program, url, ua, js_runtime):
     message = errors[-1] if errors else (lines[-1] if lines else f"exit code {done.returncode}")
     # yt-dlp's advice to report the error upstream says nothing about the look-up.
     message = message.split("; please report this issue")[0]
-    return False, message[:300]
+    return False, scrub(message, proxy)[:300]
 
 
-def look_up(program, url, ua, js_runtime, log, sleep=time.sleep, once=look_up_once):
+def look_up(program, url, ua, js_runtime, log, sleep=time.sleep, once=look_up_once, proxy=None):
     """A look-up, tried once more after RETRY_PAUSE when it fails (sites and networks fail now
-    and then; this is a measurement, not a test of MDM). Both tries are said in the log."""
-    ok, error = once(program, url, ua, js_runtime)
+    and then; this is a measurement, not a test of MDM), or after RATE_LIMIT_PAUSE when the site
+    said it was asked too often. Both tries are said in the log. A failure that was a rate limit
+    both times is marked `rate_limited` (gate.py doesn't count it against a User-Agent that
+    passed the same video elsewhere)."""
+    args = (program, url, ua, js_runtime) + ((proxy,) if proxy else ())
+    ok, error = once(*args)
     if ok:
         return {"ok": True, "tries": 1}
-    log(f"    failed, trying once more in {RETRY_PAUSE} s: {error}")
-    sleep(RETRY_PAUSE)
-    ok, error2 = once(program, url, ua, js_runtime)
+    if proxy and is_proxy_failure(error):
+        log(f"    the proxy failed: {error}")
+        return {"ok": False, "tries": 1, "error": error, "proxy_failed": True}
+    pause = RATE_LIMIT_PAUSE if is_rate_limited(error) else RETRY_PAUSE
+    log(f"    failed, trying once more in {pause} s: {error}")
+    sleep(pause)
+    ok, error2 = once(*args)
     if ok:
         log("    passed on the second try")
         return {"ok": True, "tries": 2, "first_error": error}
     log(f"    failed again: {error2}")
-    return {"ok": False, "tries": 2, "error": error2 or error}
+    result = {"ok": False, "tries": 2, "error": error2 or error}
+    if is_rate_limited(error2 or error):
+        result["rate_limited"] = True
+    return result
+
+
+def either(direct, via):
+    """A look-up made directly and through the proxy: a pass when either passed."""
+    out = {"ok": direct["ok"] or via["ok"], "direct": direct, "proxy": via}
+    if not out["ok"]:
+        out["error"] = direct.get("error") or via.get("error")
+        if direct.get("rate_limited") and via.get("rate_limited"):
+            out["rate_limited"] = True
+    return out
 
 
 def ytdlp_version(program):
@@ -239,15 +311,18 @@ def ytdlp_version(program):
 
 
 def probe(env, cands, videos, program, js_runtime, log=print, sleep=time.sleep,
-          videos_only=False, once=look_up_once):
-    """Every video as yt-dlp's own, then as each candidate where that passed."""
+          videos_only=False, once=look_up_once, proxy=None):
+    """Every video as yt-dlp's own, then as each candidate where that passed; with `proxy`,
+    each look-up directly and through it."""
     out = {
         "environment": env,
         "day": datetime.date.today().isoformat(),
         "yt_dlp": ytdlp_version(program),
+        "proxy": bool(proxy),
         "videos": {},
     }
     first = True
+    via_proxy = {"on": bool(proxy), "failures": 0}
 
     def ask(key, url, ua, label):
         nonlocal first
@@ -255,7 +330,17 @@ def probe(env, cands, videos, program, js_runtime, log=print, sleep=time.sleep,
             sleep(SPACING)
         first = False
         log(f"{env}: {key} as {label}")
-        return look_up(program, url, ua, js_runtime, log, sleep, once)
+        direct = look_up(program, url, ua, js_runtime, log, sleep, once)
+        if not via_proxy["on"]:
+            return direct
+        log(f"{env}: {key} as {label}, through the proxy")
+        via = look_up(program, url, ua, js_runtime, log, sleep, once, proxy)
+        via_proxy["failures"] = via_proxy["failures"] + 1 if via.get("proxy_failed") else 0
+        if via_proxy["failures"] >= PROXY_GIVE_UP:
+            via_proxy["on"] = False
+            out["proxy_failed"] = via.get("error")
+            log(f"{env}: the proxy failed {PROXY_GIVE_UP} times in a row; going on without it")
+        return either(direct, via)
 
     for v in videos:
         key = gate.key_of(v)
@@ -278,9 +363,21 @@ def probe(env, cands, videos, program, js_runtime, log=print, sleep=time.sleep,
 def mark(result):
     if result is None:
         return "-"
+    if "proxy" in result:
+        direct, via = result["direct"], result["proxy"]
+        if direct.get("ok") and via.get("ok"):
+            return mark(direct)
+        if direct.get("ok"):
+            return mark(direct) + " (direct only)"
+        if via.get("ok"):
+            return mark(via) + " (proxy only)"
     if result.get("ok"):
         return "pass (2nd try)" if result.get("tries", 1) > 1 else "pass"
-    return "FAIL"
+    return "429" if result.get("rate_limited") else "FAIL"
+
+
+def run_with_proxy(runs):
+    return any((run or {}).get("proxy") for run in runs.values())
 
 
 def report(decision, cands, videos, runs, expected, day):
@@ -308,7 +405,14 @@ def report(decision, cands, videos, runs, expected, day):
                 else:
                     cells.append(mark(entry.get("agents", {}).get(ua)))
             lines.append(f"| {label} | " + " | ".join(cells) + " |")
+        if run.get("proxy_failed"):
+            lines += [f"The proxy failed on {env} and the rest was asked directly: "
+                      f"{run['proxy_failed']}", ""]
         lines.append("")
+    if run_with_proxy(runs):
+        lines += ["With a proxy: a look-up passed when it passed directly or through the proxy; "
+                  "*direct only* / *proxy only* say when just one did. *429*: the site said "
+                  "this address asked too often (see the notes).", ""]
     if decision.publish:
         lines.append("**Published** (passed every video in every environment that gave information):")
         lines += [f"- {a['browser']} {a['os']}" for a in decision.agents]
@@ -422,8 +526,13 @@ def main():
         program = ([args.python, "-I"] if args.python else []) + [args.ytdlp]
         cands = [] if args.videos_only else read_json(args.candidates)
         videos = read_json(VIDEOS)["videos"]
+        # The proxy only from the environment (a secret in CI), never from the command line.
+        proxy = os.environ.get(PROXY_ENV, "").strip() or None
+        if proxy:
+            print(f"{args.env}: every look-up also through the proxy in {PROXY_ENV}", flush=True)
         out = probe(args.env, cands, videos, program, args.js_runtime,
-                    log=lambda s: print(s, flush=True), videos_only=args.videos_only)
+                    log=lambda s: print(s, flush=True), videos_only=args.videos_only,
+                    proxy=proxy)
         if args.out:
             write_json(args.out, out)
         bad = [k for k, v in out["videos"].items() if not v["baseline"]["ok"]]

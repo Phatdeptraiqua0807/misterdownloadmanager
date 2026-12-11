@@ -1,0 +1,3 @@
+### Fixed
+
+- **Torrent → Files… shows what a newly ticked file really has.** For a torrent out of the torrent session (finished, or its session stopped while idle), the window took each file's progress from its length on disk; a file ticked later is made at its full length at once, so it showed 100 % while the list showed 0.15 %. It now counts the pieces the torrent's saved piece map says are there, as the session does; a torrent without one (it left the session finished, its files whole) still goes by what is on the disk ([#1624](https://github.com/anefzaoui/misterdownloadmanager/issues/1624)).

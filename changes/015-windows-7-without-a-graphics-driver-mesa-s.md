@@ -1,0 +1,3 @@
+### Added
+
+- **Windows 7 without a graphics driver: Mesa's software renderer** ([#2651](https://github.com/anefzaoui/misterdownloadmanager/issues/2651)): on a Windows 7 PC whose OpenGL is Windows' own 1.1 (no graphics card driver, a virtual machine, Remote Desktop), the Windows 7 build could only say it can't open its windows. It now offers Mesa's software renderer (llvmpipe) there, as Windows 10 and 11 do where no graphics card draws: a message asks before anything downloads, Windows' own progress window shows the download (checked against MDM's signed list, as on Windows 10 and 11), and MDM starts again and draws every window with it, on 64-bit and 32-bit Windows 7. MDM's signed list of helper builds now names Mesa's 32-bit files too.

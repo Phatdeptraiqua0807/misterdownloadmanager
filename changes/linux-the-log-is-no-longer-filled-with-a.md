@@ -1,0 +1,3 @@
+### Fixed
+
+- **Linux: the log is no longer filled with a clipboard warning every 2 seconds** ([#2444](https://github.com/anefzaoui/misterdownloadmanager/issues/2444); thanks to [@NawafCode](https://github.com/NawafCode)): in a Wayland session whose compositor has no clipboard protocol for programs in the background (GNOME's), each look at the clipboard for copied links tried it again, fell back to X11's and logged a warning about it, about 18,000 lines a day that buried everything else. MDM now sets the clipboard up once, so that happens once a session, and sets it up again only after a read fails.

@@ -1,0 +1,3 @@
+### Added
+
+- **Open a download from the macOS menu bar.** With **Launch Mister Download Manager on startup** enabled, MDM starts in the menu bar at login with the main window hidden. Right-click MDM’s icon and choose a file to open its progress window while the main window stays hidden. Each active download shows its percentage when the total size is known. Completion dialogs can open while the main window is hidden. The Dock icon stays visible by default. Enable **Hide the Dock icon when closing the main window** in **General** to hide it too. A menu entry for a download that has since finished is ignored on every system. Choose **Open Mister Download Manager** to return to the main window ([#1732](https://github.com/anefzaoui/misterdownloadmanager/issues/1732)).

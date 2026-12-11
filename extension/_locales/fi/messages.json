@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Lisää se Chrome Web Storesta"
   },
+  "popup_access": {
+    "message": "Tämä selain ei vielä anna Mister Download Managerin lukea verkkosivustoja, joten niiden lataukset jäävät selaimelle."
+  },
+  "popup_access_allow": {
+    "message": "Salli kaikilla sivustoilla"
+  },
   "popup_store_firefox": {
     "message": "Lisää se osoitteesta addons.mozilla.org"
   },

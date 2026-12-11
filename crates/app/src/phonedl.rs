@@ -856,7 +856,11 @@ fn plain_command(cmd: Cmd, label: &str) -> (Ico, String) {
         // i18n: the phone's selection menu: take the download out of its queue
         Cmd::RemoveFromQueue => own(Ico::Minus, crate::i18n::t("Remove from its queue")),
         Cmd::TorrentFiles => own(Ico::File, crate::i18n::t("Torrent files")),
+        // i18n: the phone's selection menu: the torrent's own share limits
+        Cmd::TorrentShareLimits => own(Ico::Sliders, crate::i18n::t("Share limits")),
         Cmd::TorrentCopyMagnet => own(Ico::Copy, crate::i18n::t("Copy magnet link")),
+        // i18n: the phone's selection menu: save a copy of the torrent's .torrent file in a folder
+        Cmd::TorrentSaveFile => own(Ico::Download, crate::i18n::t("Save the .torrent file")),
         Cmd::Properties => own(Ico::Info, crate::i18n::tc("menu", "Properties")),
         Cmd::DeleteMissing => own(Ico::Trash, crate::i18n::t("Delete missing")),
         _ => (Ico::Chevron, plain_label(label)),

@@ -9,6 +9,10 @@
 
 use std::fmt;
 
+/// A Windows program's icon and version info, for build scripts (feature `winres`).
+#[cfg(all(windows, feature = "winres"))]
+pub mod winres;
+
 /// The running version, as Cargo.toml has it (`0.6.0-pre.1`, `0.6.0`).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

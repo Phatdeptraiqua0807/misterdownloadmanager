@@ -1,0 +1,3 @@
+### Fixed
+
+- **Options → File types → Don't start downloading automatically from the following sites** covers what a site's name stands for: its subdomains (`example.com` listed, MDM still took the files from `www.example.com`), wildcards as in the Download panels' list (`*.example.*`), and the files its pages link to on another server (a download server, a CDN, a redirect to a mirror), told by the page the download came from. A download with no page known is matched by its own address, as before. Files the browser would open itself (a PDF) keep opening there by the same rule ([#1049](https://github.com/anefzaoui/misterdownloadmanager/issues/1049)).

@@ -268,16 +268,18 @@ impl<'a> Calls<'a> {
         id: Option<&str>,
         params: Option<&str>,
     ) -> String {
-        use base64::Engine;
         let params: Option<Value> = match params {
             None => None,
             Some(p) => {
-                let raw = base64::engine::general_purpose::STANDARD
-                    .decode(p.trim())
-                    .or_else(|_| base64::engine::general_purpose::URL_SAFE.decode(p.trim()));
-                match raw.ok().and_then(|b| serde_json::from_slice(&b).ok()) {
-                    Some(v) => Some(v),
-                    None => {
+                let Some(raw) = decode_get_params(p) else {
+                    return reply(Value::Null, Err(fault(PARSE_ERROR, "Parse error"))).to_string();
+                };
+                if let Some(why) = too_big(&raw) {
+                    return reply(Value::Null, Err(fault(INVALID_REQUEST, why))).to_string();
+                }
+                match serde_json::from_slice(&raw) {
+                    Ok(v) => Some(v),
+                    Err(_) => {
                         return reply(Value::Null, Err(fault(PARSE_ERROR, "Parse error")))
                             .to_string();
                     }
@@ -712,6 +714,19 @@ impl<'a> Calls<'a> {
             _ => Err(Fault::aria2("MDM didn't answer in time")),
         }
     }
+}
+
+/// Base64-encoded `params` from `GET /jsonrpc`: standard or URL-safe, with or without `=` padding.
+fn decode_get_params(p: &str) -> Option<Vec<u8>> {
+    use base64::Engine;
+    use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
+    let s = p.trim();
+    STANDARD
+        .decode(s)
+        .or_else(|_| STANDARD_NO_PAD.decode(s))
+        .or_else(|_| URL_SAFE.decode(s))
+        .or_else(|_| URL_SAFE_NO_PAD.decode(s))
+        .ok()
 }
 
 fn fault(code: i64, message: &str) -> Fault {
@@ -1418,6 +1433,101 @@ mod tests {
         assert!(r["result"]["version"].is_string());
         let r: Value = serde_json::from_str(&c.handle_get(None, None, Some("!!"))).unwrap();
         assert_eq!(r["error"]["code"], PARSE_ERROR);
+    }
+
+    #[test]
+    fn get_requests_accept_unpadded_and_url_safe_base64() {
+        use base64::Engine;
+        use base64::engine::general_purpose::{
+            STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD,
+        };
+        let app = App::default();
+        let auth = Auth::new(SECRET, false);
+        let info = info();
+        let c = Calls::new(&app, &auth, &info, true);
+        // 23 bytes: padded forms end in '=', unpadded omit it.
+        let version_params = json!([format!("token:{SECRET}")]).to_string();
+        for encoded in [
+            STANDARD.encode(&version_params),
+            STANDARD_NO_PAD.encode(&version_params),
+            URL_SAFE.encode(&version_params),
+            URL_SAFE_NO_PAD.encode(&version_params),
+        ] {
+            let r: Value = serde_json::from_str(&c.handle_get(
+                Some("aria2.getVersion"),
+                Some("u"),
+                Some(&encoded),
+            ))
+            .unwrap();
+            assert_eq!(r["id"], "u", "{encoded}: {r}");
+            assert!(r["result"]["version"].is_string(), "{encoded}: {r}");
+        }
+        // Payload whose standard encoding carries '+' and '/' and URL-safe carries '-' and '_'.
+        let batch = json!([
+            {"jsonrpc":"2.0","id":">>>???","method":"aria2.getVersion","params":[format!("token:{SECRET}")]}
+        ])
+        .to_string();
+        let std_nopad = STANDARD_NO_PAD.encode(&batch);
+        let url_nopad = URL_SAFE_NO_PAD.encode(&batch);
+        assert!(std_nopad.contains('+') || std_nopad.contains('/'));
+        assert!(url_nopad.contains('-') || url_nopad.contains('_'));
+        assert!(!url_nopad.ends_with('='));
+        for encoded in [std_nopad, url_nopad, URL_SAFE.encode(&batch)] {
+            let r: Value = serde_json::from_str(&c.handle_get(None, None, Some(&encoded))).unwrap();
+            assert_eq!(r[0]["id"], ">>>???", "{encoded}: {r}");
+            assert!(r[0]["result"]["version"].is_string(), "{encoded}: {r}");
+        }
+        // Broken padding and mixed standard/URL-safe alphabets are still refused.
+        for bad in ["W10==", "YWJj=", "+-_="] {
+            let r: Value =
+                serde_json::from_str(&c.handle_get(Some("aria2.getVersion"), Some("b"), Some(bad)))
+                    .unwrap();
+            assert_eq!(r["error"]["code"], PARSE_ERROR, "{bad}: {r}");
+        }
+    }
+
+    #[test]
+    fn get_requests_refuse_huge_params_before_parsing() {
+        use base64::Engine;
+        use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+        let app = App::default();
+        let auth = Auth::new(SECRET, false);
+        let info = info();
+        let c = Calls::new(&app, &auth, &info, true);
+        // Deep nesting is refused before serde_json reads it (both just over MAX_DEPTH and huge).
+        for depth in [MAX_DEPTH + 1, 10_000] {
+            let deep = format!("{}{}", "[".repeat(depth), "]".repeat(depth));
+            let p = STANDARD.encode(&deep);
+            let r: Value =
+                serde_json::from_str(&c.handle_get(Some("aria2.getVersion"), Some("d"), Some(&p)))
+                    .unwrap();
+            assert_eq!(r["error"]["code"], INVALID_REQUEST, "depth {depth}: {r}");
+            assert_eq!(r["error"]["message"], "too deep", "depth {depth}: {r}");
+        }
+        // Too many JSON values inside params.
+        let many = format!("[[{}]]", vec!["0"; MAX_VALUES + 2].join(","));
+        let p = URL_SAFE_NO_PAD.encode(&many);
+        let r: Value =
+            serde_json::from_str(&c.handle_get(Some("aria2.getVersion"), Some("v"), Some(&p)))
+                .unwrap();
+        assert_eq!(r["error"]["code"], INVALID_REQUEST, "{r}");
+        assert_eq!(r["error"]["message"], "too many values", "{r}");
+        // Oversized GET batch.
+        let batch = format!("[{}]", vec!["{}"; MAX_CALLS + 1].join(","));
+        let p = STANDARD.encode(&batch);
+        let r: Value = serde_json::from_str(&c.handle_get(None, None, Some(&p))).unwrap();
+        assert_eq!(r["error"]["code"], INVALID_REQUEST, "{r}");
+        assert_eq!(r["error"]["message"], "too many calls", "{r}");
+        assert!(app.asked.lock().unwrap().is_empty());
+        assert!(!auth.wrong.get());
+        // A valid MAX_CALLS multicall over GET still passes (nested inside one top-level param).
+        let call = json!({"methodName":"aria2.getVersion","params":[format!("token:{SECRET}")]});
+        let multi = json!([vec![call; MAX_CALLS]]).to_string();
+        let p = URL_SAFE_NO_PAD.encode(&multi);
+        let r: Value =
+            serde_json::from_str(&c.handle_get(Some("system.multicall"), Some("m"), Some(&p)))
+                .unwrap();
+        assert_eq!(r["result"].as_array().unwrap().len(), MAX_CALLS, "{r}");
     }
 
     #[test]

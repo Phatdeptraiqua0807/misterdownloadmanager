@@ -1,0 +1,3 @@
+### Fixed
+
+- Windows 10: the taskbar's preview and tip of a progress window, and the notification-area icon's tip, no longer show boxes marked FSI and PDI around a file's name (`71% [FSI]file.apk[PDI]`). MDM keeps a name apart from the text around it with Unicode marks that its own windows draw as nothing, and Windows 10's taskbar drew them; what MDM gives Windows (window titles, the icon's tip, a file dialog's title) now has none, and in Arabic, Persian, Hebrew and Urdu reads in the same order with the older marks Windows draws as nothing ([#919](https://github.com/anefzaoui/misterdownloadmanager/issues/919)).

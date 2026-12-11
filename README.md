@@ -18,14 +18,18 @@
   🧩 <b>Browser extension:</b><br>
   <a href="https://addons.mozilla.org/firefox/addon/mister-download-manager/"><img src="https://img.shields.io/badge/Add%20to-Firefox-2a78d6?style=flat-square&logo=firefoxbrowser&logoColor=white" alt="Add to Firefox" height="34"></a>
   <a href="https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp"><img src="https://img.shields.io/badge/Add%20to-Chrome-2a78d6?style=flat-square&logo=googlechrome&logoColor=white" alt="Add to Chrome" height="34"></a><br>
-  <sub>The Chrome Web Store's is for
+  <sub>The Chrome Web Store version works in
   <img src="docs/images/browsers/edge.png" width="16" height="16" alt=""> Edge,
   <img src="docs/images/browsers/brave.png" width="16" height="16" alt=""> Brave,
   <img src="docs/images/browsers/opera.png" width="16" height="16" alt=""> Opera, Vivaldi and Helium too (<a href="docs/browser-integration.md">how</a>).</sub>
 </p>
 
 <p align="center">
-  <a href="https://youtu.be/TATDxWuu4Q8"><img src="docs/images/film-thumb.webp" alt="Mister Download Manager film, 1:09, plays on YouTube" width="880"></a>
+  <a href="https://github.com/anefzaoui/misterdownloadmanager/releases/latest"><img src="docs/images/mac-luna.webp" alt="Mister Download Manager on macOS in its Luna look: the categories, the toolbar and the download list" width="920"></a>
+</p>
+
+<p align="center">
+  <img src="docs/images/platforms.svg" alt="Runs on Windows 10 and 11, macOS (experimental), Linux (Ubuntu, Debian, Fedora, Mint, Arch, openSUSE) and Android; Windows 7 and Google Play coming" width="880">
 </p>
 
 <p align="center">
@@ -38,24 +42,13 @@
 </p>
 
 <p align="center">
-  Windows 10 and 11 (x64, ARM64, 32-bit) · Linux (Ubuntu, Debian, Mint, Fedora, openSUSE, Arch and more; x86-64 and ARM64) · macOS (Apple Silicon and Intel, experimental)<br>
+  Windows 10 and 11 (x64, ARM64, 32-bit) · Linux (Ubuntu, Debian, Mint, Fedora, openSUSE, Arch and more; x86-64 and ARM64) · macOS (Apple Silicon and Intel, experimental) · Android (Google Play soon) · Windows 7 (coming)<br>
   87 languages · no ads, no trial, no sign-up
 </p>
 
-<table align="center">
-  <tr>
-    <td align="center" width="210"><img src="docs/images/icons/faster.png" width="76" alt=""><h1>5×</h1><b>Faster</b><br><sub>a 1 GB file: 1 s instead of 5.5 s, on a local test server</sub></td>
-    <td align="center" width="210"><img src="docs/images/icons/languages.png" width="76" alt=""><h1>+47</h1><b>More languages</b><br><sub>87 instead of IDM's 40</sub></td>
-    <td align="center" width="210"><img src="docs/images/icons/free.png" width="76" alt=""><h1>100%</h1><b>Cheaper (free!)</b><br><sub>no licence, no trial, ever</sub></td>
-    <td align="center" width="210"><img src="docs/images/icons/torrent.png" width="76" alt=""><h1>Torrent</h1><b>Supported fully</b><br><sub>magnet links, .torrent files, seeding</sub></td>
-  </tr>
-</table>
-
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-dark.webp">
-    <img src="docs/images/main-light.webp" alt="Mister Download Manager's main window: categories, toolbar and a list of downloads" width="920">
-  </picture>
+  <img src="docs/images/stats.svg" alt="5 times faster: a 1 GB file in 1 s instead of 5.5 s, on a local test server. 47 more languages: 87 instead of IDM's 40. 100% cheaper: free, no licence, no trial, ever. Torrents supported fully: magnet links, .torrent files, seeding." width="880"><br>
+  <sub><b>5× faster:</b> a 1 GB file in 1 s instead of 5.5 s, on a local test server · <b>+47 languages:</b> 87 instead of IDM's 40 · <b>100% cheaper:</b> free, no licence, no trial, ever · <b>Torrents, fully:</b> magnet links, .torrent files, seeding</sub>
 </p>
 
 <p align="center">
@@ -66,6 +59,10 @@
   <a href="https://addons.mozilla.org/firefox/addon/mister-download-manager/"><img src="https://img.shields.io/amo/v/mister-download-manager?logo=firefoxbrowser&label=Firefox%20add-on" alt="Firefox add-on"></a>
   <a href="https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp"><img src="https://img.shields.io/chrome-web-store/v/ejoleppdfgjdndddcjoehopknmlglojp?logo=googlechrome&label=Chrome%20Web%20Store" alt="Chrome Web Store"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/anefzaoui/misterdownloadmanager" alt="GPL-3.0 license"></a>
+</p>
+
+<p align="center">
+  <a href="https://youtu.be/TATDxWuu4Q8"><img src="docs/images/film-thumb.webp" alt="Mister Download Manager film, 1:09, plays on YouTube" width="880"></a>
 </p>
 
 | 🚀 [Download](#download) | ⚡ [Why switch](#why-switch-from-idm) | 🖼️ [Screenshots](#screenshots) | ✨ [Getting started](docs/getting-started.md) | 📜 [Help and tutorials](docs/README.md) |
@@ -100,9 +97,9 @@
 <!-- compare:end -->
 
 Nothing new to learn: the toolbar, the categories, the list of downloads, the progress window and
-the browser button are where you expect them. Measured on the same computer, downloading from a
-test server on that computer (a loopback test: it times the programs, not an internet connection),
-same files, both programs at their default settings ([how we measured](#the-benchmark-in-detail)).
+the browser button are where you expect them. Both programs ran on the same computer, with the same
+files, at their default settings, downloading from a test server on that computer. It is a loopback
+test: it times the programs, not an internet connection ([how it was measured](#the-benchmark-in-detail)).
 
 ## Download
 
@@ -122,7 +119,7 @@ one:
 | `...-x64.zip` | You want the plain programs without an installer. |
 | `...-setup-arm64.exe`, `...-portable-arm64.zip`, `...-arm64.zip` | The same three for **Windows on ARM** (Snapdragon and other ARM PCs). |
 | `...-setup-x86.exe`, `...-portable-x86.zip`, `...-x86.zip` | The same three for **32-bit Windows 10**, MDM's own ffmpeg included. |
-| `...-setup-win7-x64.exe`, `...-setup-win7-x86.exe` and their zips | From a later release (none in 0.5.2): **Windows 7 SP1** (experimental, not yet tried on a real Windows 7 PC): OpenGL only, no browser extension there, your own yt-dlp. See [Windows 7](docs/windows-7.md). |
+| `...-setup-win7-x64.exe`, `...-setup-win7-x86.exe` and their zips | For **Windows 7 SP1**, from a later release (none in 0.5.2). Experimental, not yet tried on a real Windows 7 PC: OpenGL only, no browser extension there, a yt-dlp built for Windows 7. See [Windows 7](docs/windows-7.md). |
 | `...-extension-chromium.zip` | You want to add the browser extension by hand (Chrome, Edge, Brave, Opera, Vivaldi). From the stores is easier: [Add to Chrome](https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp), [Add to Firefox](https://addons.mozilla.org/firefox/addon/mister-download-manager/). |
 
 The ARM64 and 32-bit files come with every release from 0.6.0; **Check for updates** keeps each
@@ -132,12 +129,12 @@ copy on its own processor's files.
 > Windows may say *"Windows protected your PC"* the first time, because this early version isn't
 > code-signed yet. Click **More info**, then **Run anyway**.
 >
-> Your antivirus flags it? See [My antivirus flags MDM](https://misterdownloadmanager.com/help/troubleshooting.html#antivirus): how to check that your copy is ours, and report the false alarm.
+> Your antivirus flags it? See [My antivirus flags MDM](https://misterdownloadmanager.com/help/troubleshooting.html#antivirus): how to check that your copy is genuine, and report the false alarm.
 
 Or with [WinGet](https://learn.microsoft.com/windows/package-manager/winget/), Windows' package
 manager: in a terminal, the first line installs MDM and the second updates it.
 
-```
+```powershell
 winget install AhmedNefzaoui.MisterDownloadManager
 winget upgrade AhmedNefzaoui.MisterDownloadManager
 ```
@@ -191,8 +188,8 @@ Up to version 0.2.4, the files' names end in `-experimental`.
 ### On a Mac? Be the first to try it
 
 Fresh builds for **macOS** (Apple Silicon and Intel) are on the same download page, marked
-`-experimental`: we haven't tried them on a Mac ourselves yet. Give them a go and
-[tell us how it went](https://github.com/anefzaoui/misterdownloadmanager/issues/new/choose); you'll
+`-experimental`: I haven't tried them on a Mac myself yet. Give them a go and
+[tell me how it went](https://github.com/anefzaoui/misterdownloadmanager/issues/new/choose); you'll
 help make them as solid as the Windows and Linux versions.
 
 | File | For |
@@ -206,11 +203,11 @@ MDM runs on Android phones too, with its own interface laid out for a finger, do
 on in the background with their notifications, and links shared to it from other apps. It has
 its own web browser, with tabs, private tabs and an ad and tracker blocker that is on to begin
 with (Brave's adblock-rust over EasyList and EasyPrivacy, a shield per site to turn it off),
-whose downloads and videos go straight to MDM ([docs/android-browser.md](docs/android-browser.md)). It isn't
-in the releases yet, and it's coming soon to Google Play: to try it now, build it from source
-([android/README.md](android/README.md)).
+whose downloads and videos go straight to MDM ([docs/android-browser.md](docs/android-browser.md)).
+It isn't in the releases yet, and it's coming soon to Google Play: to try it now, build it from
+source ([android/README.md](android/README.md)).
 
-## 🌍 In your language
+## In your language
 
 Every language Windows 11 offers, **87 in all**. MDM asks on its first start, and you can change
 it any time in **View → Language**. Arabic, Hebrew, Persian, Urdu and Uyghur get a fully mirrored,
@@ -316,24 +313,24 @@ right-to-left window.
     <td width="50%"><img src="docs/images/video-button-page.webp" alt="The Download video button over a video file playing in Chrome"><br><sub><b>Any video on any page</b>: drag the button where you like, it stays there.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/progress.webp" alt="Progress window"><br><sub><b>Watch it fly</b>: every connection's share of the file, live speed and time left.</sub></td>
-    <td width="50%"><img src="docs/images/main-dark.webp" alt="Dark mode"><br><sub><b>Dark mode</b> that follows Windows.</sub></td>
+    <td width="50%"><img src="docs/images/progress.webp" alt="The progress window of a download: every connection's share of the file, the live speed and the time left"><br><sub><b>Watch it fly</b>: every connection's share of the file, live speed and time left.</sub></td>
+    <td width="50%"><img src="docs/images/main-dark.webp" alt="The main window in dark mode"><br><sub><b>Dark mode</b> that follows Windows.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/images/add-url.webp" alt="Add URL"><br><sub><b>Add a download</b>: paste a link, or let MDM catch it from your browser.</sub></td>
-    <td><img src="docs/images/add-torrent.webp" alt="Add torrent"><br><sub><b>Torrents and magnet links</b>: pick the files you want, skip the rest.</sub></td>
+    <td><img src="docs/images/add-url.webp" alt="The Add URL window"><br><sub><b>Add a download</b>: paste a link, or let MDM catch it from your browser.</sub></td>
+    <td><img src="docs/images/add-torrent.webp" alt="The Add torrent window, with the torrent's files to pick from"><br><sub><b>Torrents and magnet links</b>: pick the files you want and which come first, skip the rest; find them by name, <code>*.srt</code> or a regular expression.</sub></td>
   </tr>
   <tr>
     <td><img src="docs/images/progress-torrent.webp" alt="A torrent's progress window"><br><sub><b>A torrent's progress</b>: its files, peers, trackers and pieces, in tabs.</sub></td>
     <td><img src="docs/images/progress-video.webp" alt="A video's progress window"><br><sub><b>A video's progress</b>: speed and time left while yt-dlp brings it in.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/images/language-picker.webp" alt="Language picker"><br><sub><b>87 languages</b>, chosen by flag on the first start.</sub></td>
-    <td><img src="docs/images/arabic-main.webp" alt="Arabic interface"><br><sub><b>Right to left</b> for Arabic, Hebrew, Persian, Urdu and Uyghur.</sub></td>
+    <td><img src="docs/images/language-picker.webp" alt="The language picker, one flag for each of the 87 languages"><br><sub><b>87 languages</b>, chosen by flag on the first start.</sub></td>
+    <td><img src="docs/images/arabic-main.webp" alt="The main window in Arabic, mirrored to read right to left"><br><sub><b>Right to left</b> for Arabic, Hebrew, Persian, Urdu and Uyghur.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/images/scheduler.webp" alt="Scheduler"><br><sub><b>Download overnight</b>: queues that start and stop on their own.</sub></td>
-    <td><img src="docs/images/options-connection.webp" alt="Options"><br><sub><b>Options</b> where you expect them, every control working.</sub></td>
+    <td><img src="docs/images/scheduler.webp" alt="The Scheduler window with its queues"><br><sub><b>Download overnight</b>: queues that start and stop on their own.</sub></td>
+    <td><img src="docs/images/options-connection.webp" alt="The Options window, on its Connection page"><br><sub><b>Options</b> where you expect them, every control working.</sub></td>
   </tr>
 </table>
 
@@ -344,7 +341,8 @@ right-to-left window.
 - **Resumes** after a crash, a restart or a dropped connection, without starting over. A link
   that expired doesn't stop it either: **Refresh download address** waits for the new one from
   your browser or the clipboard, checks it is the same file first, and goes on
-  ([how](docs/guide-resume-broken-download.md#when-the-link-has-expired)).
+  ([how](docs/guide-resume-broken-download.md#when-the-link-has-expired)). For a video, it reads
+  the page you picked it on for the stream's new address by itself.
 - **Plays a video or song while it downloads**: right-click it → **Preview**, and MDM fetches it
   from the start first ([how](docs/download-list.md#opening-a-download)).
 - **Site rules**: a User-Agent, extra request headers, a number of connections, "connect the
@@ -355,13 +353,14 @@ right-to-left window.
   other addresses of the same file, and parts come from all of them at once, each checked to be
   the same file first ([how](docs/connections-and-speed.md#mirrors)).
 - **Catches downloads from Firefox, Chrome, Edge, Brave, Opera, Vivaldi and Helium** (the
-  extension is on Firefox Add-ons and the Chrome Web Store), and gives them back to the browser
-  when MDM isn't running. Its toolbar button finds **all the images on a page**, at the largest
+  extension is on Firefox Add-ons and the Chrome Web Store; from Chrome and Edge 109 and Firefox
+  ESR 115, Windows 7's last browsers, on), and gives them back to the browser when MDM isn't
+  running. Its toolbar button finds **all the images on a page**, at the largest
   size the page lists, filtered by size and type, and sends them to the Link grabber; the
   right-click menu's **Download all links** brings the page's pictures too, hidden until you ask.
 - **Downloads videos** from web pages (a button appears just above the video, never over the picture, on many pages before it plays, dark or light as the site is; playlists,
   subtitles, also those a page's own player shows, the sound alone), **image galleries** with gallery-dl, and **torrents and magnet links**
-  (sequential order, RSS feeds, your own trackers and an optional public tracker list for more peers; finished torrents share
+  (files picked by search, `*.srt` or a regular expression, each with a priority; sequential order, RSS feeds, your own trackers and an optional public tracker list for more peers; finished torrents share
   only once you say yes, stop at a share ratio of 1.00, use at most half your upload speed and pause on metered connections).
 - **Many links at once**: the Link grabber sorts them into packages and extracts the archives
   (zip, 7z, rar) when they're in. Give it an **FTP folder or a web server's "Index of" page** and it
@@ -376,14 +375,18 @@ right-to-left window.
   download in one folder** if you prefer, the categories still sorting the list; a category can
   take its files **from some sites only**, matched by the page you downloaded from
   ([how](docs/options.md#save-to)).
-- **A list laid out your way**: show, move, resize and sort its columns, **Save To** (the folder
-  each download is in) and optional **Download duration** (active time per download) among them,
+  The installed desktop app prepares missing category folders on its first start and when
+  you add a category, following your saved folder choices and keeping existing files.
+- **A list laid out your way**: show, move, resize and sort its columns (every table in MDM
+  resizes its columns and remembers their widths), **Save To** (the folder
+  each download is in) and optional **Download duration** (active time per download) and
+  **Average speed** among them,
   choose them and their order in the **Columns** window (from the keyboard too), and filter any
   column ([how](docs/download-list.md)). Finished downloads whose file is gone are greyed out,
   and **Delete Missing** clears them from the list after asking
   ([how](docs/download-list.md#downloads-whose-file-is-gone)).
 - **Downloads overnight** with queues and a scheduler that can wake the computer, then shuts it
-  down if you like. Drag files into the order you want on the Scheduler’s **Files in the queue** tab.
+  down if you like. Drag files into the order you want on the Scheduler's **Files in the queue** tab, or select several with a box.
 - **Through your VPN only**, if you want: hold every download to one network adapter, with a kill
   switch, and choose an encrypted DNS. Each download shows its server's country.
 - **From your phone, or on a server**: control MDM from a phone on your home network, or run it
@@ -404,7 +407,7 @@ right-to-left window.
   is locked, **Download complete** and MDM's other pop-ups wait, and show when you're back
   ([how](docs/options.md#downloads)).
 - **Day and dark mode, and themes**: Classic, Native, High contrast, Metro, Adwaita, Breeze,
-  Luna, Aero and Aqua, or your own in a text file ([how](docs/themes.md)). Everything larger, up
+  Luna, Aero, Aqua and Emerald, or your own in a text file ([how](docs/themes.md)). Everything larger, up
   to 200 %, with **View → Interface size**. 87 languages, and a portable version for USB sticks.
 - **Works from the keyboard and with screen readers** (Narrator, NVDA): every window, dialog and
   menu ([the keys](docs/keyboard-shortcuts.md)).
@@ -457,7 +460,7 @@ working, not a copy of anyone's software.
   touched or bypassed.
 - **Learned as a user learns.** What MDM does was learned from IDM's public documentation and
   help pages, its public screenshots, and by using a licensed copy as a black box: downloading
-  test files from our own test server ([labserver](crates/labserver)) and watching what reached
+  test files from MDM's own test server ([labserver](crates/labserver)) and watching what reached
   the network and the screen.
 - **Built on public standards.** The download engine follows the HTTP specifications (RFC 9110,
   RFC 9112) and was designed, tested and measured independently. Its speed comes from its own
@@ -478,7 +481,7 @@ NASM (`winget install Kitware.CMake LLVM.LLVM NASM.NASM`; on Linux `cmake` and
 `cargo build -p mdm-app --no-default-features` builds the app without it (a site that refuses MDM's
 own connection then stays refused).
 
-```
+```sh
 cargo build --release
 cargo test
 ```
@@ -508,7 +511,7 @@ A Cargo workspace (edition 2024); [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e
 pieces fit.
 
 | Crate | What it is |
-|---|---|
+| --- | --- |
 | [`mdm-engine`](crates/engine) | The download engine: segmentation, connections, resume, limits |
 | [`mdm-app`](crates/app) | The desktop app (egui), and `--headless` for servers |
 | [`mdm-cli`](crates/cli) | Headless downloads from the command line |
@@ -553,9 +556,13 @@ pieces fit.
 MDM is young: the engine, the main window and the browser integration are solid on Windows and
 Linux, and some corners are still "good enough for now".
 
-- **Translations are machine-made.** Rows marked `#, machine` in [`i18n/`](i18n) wait for a
-  native speaker; fixing one is a one-line pull request ([how](docs/languages.md)). Malay's
-  menus, toolbar and download-list columns have been reviewed by a native speaker.
+- **Translations are machine-made, and you can fix them on
+  [Weblate](https://hosted.weblate.org/projects/mister-download-manager/).** Every language's texts
+  are there in your browser: machine translations show as Translated and checked ones as
+  Approved, so rewrite a poor one or approve a good one, and Weblate sends the changes here as a
+  pull request. Rows marked `#, machine` in [`i18n/`](i18n) wait for a native speaker;
+  a pull request on the catalog works too ([how](docs/languages.md)). Malay's menus, toolbar and
+  download-list columns have been reviewed by a native speaker.
 - Not yet: code signing. The macOS builds are untested; on Linux, screen readers (Orca) and
   Flatpak browsers aren't supported yet.
 
@@ -605,7 +612,7 @@ shows what each one did.
 </p>
 <!-- contributors:end -->
 
-## ⭐ Star history
+## Star history
 
 If MDM saves you time, a star is the quickest way to say so, and it helps the next person find
 a free download manager. [Star it on GitHub](https://github.com/anefzaoui/misterdownloadmanager/stargazers).

@@ -1,0 +1,3 @@
+### Fixed
+
+- **A server's connection limit is no longer learned too low** (found and fixed by [@Hitsuji-mememe](https://github.com/Hitsuji-mememe) in [#2590](https://github.com/anefzaoui/misterdownloadmanager/pull/2590); thanks to [@Hitsuji-mememe](https://github.com/Hitsuji-mememe) for a really careful trace): when a server refuses extra connections, MDM learns how many it allows. Two connections seen receiving at once before the first refusal were forgotten, so if one of them was then waiting for its first byte when two refusals came, a server that allows 2 was learned as allowing 1, and the second connection stopped for the next 10 minutes. The most connections seen receiving at once now stays the least a server is taken to allow.

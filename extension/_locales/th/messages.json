@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "เพิ่มจาก Chrome Web Store"
   },
+  "popup_access": {
+    "message": "เบราว์เซอร์นี้ยังไม่อนุญาตให้ Mister Download Manager อ่านเว็บไซต์ การดาวน์โหลดจากเว็บไซต์เหล่านั้นจึงยังอยู่กับเบราว์เซอร์"
+  },
+  "popup_access_allow": {
+    "message": "อนุญาตในทุกไซต์"
+  },
   "popup_store_firefox": {
     "message": "เพิ่มจาก addons.mozilla.org"
   },

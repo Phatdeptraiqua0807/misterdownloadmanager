@@ -3,7 +3,8 @@
 //! yt-dlp's OpenPGP signing key (pinned in `keys/yt-dlp.asc`), verify the program against that
 //! list, install it next to earlier versions (`tools/yt-dlp/<version>/`), switch to it
 //! atomically, never downgrade, and keep the previous version for rollback. MDM keeps its own
-//! copies up to date by itself (`autoupdate`, #1544).
+//! copies up to date by itself (`autoupdate`, #1544). Windows 7's build takes the maintainer's
+//! yt-dlp for Windows 7 instead, as MDM's own signed list names it (`win7`).
 
 // The browser identities a video look-up may ask with, and the list that keeps them current (#2559).
 pub mod agents;
@@ -46,6 +47,9 @@ pub mod streams;
 mod system;
 pub mod update;
 pub mod video;
+// yt-dlp and QuickJS for Windows 7's build, from MDM's signed list.
+pub mod win7;
+pub mod winupdate;
 pub mod workdir;
 pub mod youtube;
 
@@ -109,6 +113,9 @@ pub enum Error {
     /// The same list let no build of Mesa's software renderer in (`mesa`, #476).
     #[error("MDM's list of checked software renderers: {0}")]
     MesaList(ffmpeg::ListError),
+    /// The same list let no yt-dlp for Windows 7 in (`win7`).
+    #[error("MDM's list of checked yt-dlp builds for Windows 7: {0}")]
+    YtDlpList(ffmpeg::ListError),
     /// The helpers stay as the app ships them ([`freeze_helpers`]: the Google Play edition):
     /// none is downloaded.
     #[error("this edition's helpers come with the app and are updated with it")]
@@ -144,7 +151,8 @@ impl Error {
             }
             // ffmpeg's list of checked builds, which couldn't be fetched: that server, and why.
             Error::FfmpegList(ffmpeg::ListError::Unavailable(e))
-            | Error::MesaList(ffmpeg::ListError::Unavailable(e)) => e.network(),
+            | Error::MesaList(ffmpeg::ListError::Unavailable(e))
+            | Error::YtDlpList(ffmpeg::ListError::Unavailable(e)) => e.network(),
             _ => None,
         }
     }
@@ -213,7 +221,8 @@ pub fn use_tools_dir(dir: Option<PathBuf>) {
     }
 }
 
-/// yt-dlp's file name for this system and processor in its releases; None where it publishes
+/// yt-dlp's file name for this system and processor in its releases (in Windows 7's build, in the
+/// maintainer's Windows 7 builds, which MDM's signed list names: `win7`); None where there is
 /// none (the system's yt-dlp, or one chosen in Helpers, works there).
 pub fn ytdlp_asset() -> Option<&'static str> {
     ytdlp_asset_for(OS, std::env::consts::ARCH)
@@ -222,9 +231,10 @@ pub fn ytdlp_asset() -> Option<&'static str> {
 /// yt-dlp's file name in its releases for a system and a processor, as Rust names them
 /// (`std::env::consts`). On Windows and macOS, its folder build (why, in `folder`): Windows on
 /// ARM and 32-bit Windows have their own; macOS's is one for both processors. On Linux, the
-/// single program for that processor. None on Windows 7 (`windows7`, [`OS`]): yt-dlp's Windows
-/// builds need Windows 8 or later since 2024.11.04 (Python 3.8, the last Python for Windows 7,
-/// was dropped: yt-dlp's Changelog.md), so one chosen in Helpers is used there.
+/// single program for that processor. On Windows 7 (`windows7`, [`OS`]), whose Windows builds of
+/// yt-dlp's own need Windows 8 or later since 2024.11.04 (Python 3.8, the last Python for
+/// Windows 7, was dropped: yt-dlp's Changelog.md), the maintainer's builds for Windows 7
+/// (anefzaoui/mdm-win7-helpers), installed only as MDM's signed list names them (`win7`).
 fn ytdlp_asset_for(os: &str, arch: &str) -> Option<&'static str> {
     match (os, arch) {
         ("windows", "x86_64") => Some("yt-dlp_win.zip"),
@@ -236,6 +246,8 @@ fn ytdlp_asset_for(os: &str, arch: &str) -> Option<&'static str> {
         // Android: the zipapp, which the APK's own Python runs (android.rs): Android runs no
         // program the app downloaded.
         ("android", _) => Some("yt-dlp"),
+        ("windows7", "x86_64") => Some("yt-dlp.exe"),
+        ("windows7", "x86") => Some("yt-dlp_x86.exe"),
         _ => None,
     }
 }
@@ -322,6 +334,20 @@ pub(crate) async fn fetch_verified(
     net: &mdm_engine::Options,
     progress: Option<&update::Progress>,
 ) -> Result<(), Error> {
+    fetch_verified_sized(url, path, expected, None, net, progress).await
+}
+
+/// [`fetch_verified`] for a file whose size is pinned too (`size`): a server that announces
+/// another size is refused at once, and one that sends more than it is stopped there, both as
+/// [`Error::BadChecksum`] (it can't be the pinned file), nothing kept.
+pub(crate) async fn fetch_verified_sized(
+    url: &str,
+    path: &Path,
+    expected: [u8; 32],
+    size: Option<u64>,
+    net: &mdm_engine::Options,
+    progress: Option<&update::Progress>,
+) -> Result<(), Error> {
     use mdm_engine::verify::{Algo, Hash, Origin};
     if helpers_frozen() {
         return Err(Error::Frozen);
@@ -337,12 +363,18 @@ pub(crate) async fn fetch_verified(
         }),
         ..net.clone()
     };
-    let got = mdm_engine::fetch(url, path, opts, |done, total| {
+    let wrong_size = std::sync::atomic::AtomicBool::new(false);
+    let got = mdm_engine::fetch_while(url, path, opts, |done, total| {
         if let Some(p) = progress {
             use std::sync::atomic::Ordering::Relaxed;
             p.got.store(done, Relaxed);
             p.total.store(total.unwrap_or(0), Relaxed);
         }
+        let within = size.is_none_or(|size| done <= size && total.is_none_or(|t| t == size));
+        if !within {
+            wrong_size.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        within
     })
     .await;
     let state = mdm_engine::state::state_path(path);
@@ -351,6 +383,11 @@ pub(crate) async fn fetch_verified(
         let _ = std::fs::remove_file(mdm_engine::naming::part_path(path));
         let _ = std::fs::remove_file(&state);
     };
+    if wrong_size.load(std::sync::atomic::Ordering::Relaxed) {
+        tracing::warn!("{host}: {} isn't the size pinned for it", path.display());
+        forget();
+        return Err(Error::BadChecksum);
+    }
     match got {
         Ok(_) if sha256_of(path)? == expected => Ok(()),
         Ok(_) | Err(mdm_engine::Error::ChecksumMismatch(_)) => {
@@ -363,16 +400,21 @@ pub(crate) async fn fetch_verified(
 
 /// The SHA-256 of the file at `path`.
 fn sha256_of(path: &Path) -> Result<[u8; 32], Error> {
-    use std::io::Read;
-    let mut file = std::fs::File::open(path)?;
+    Ok(sha256_sized(std::fs::File::open(path)?)?.0)
+}
+
+/// The SHA-256 of what `from` reads, to its end, and how many bytes that was.
+pub(crate) fn sha256_sized(mut from: impl std::io::Read) -> std::io::Result<([u8; 32], u64)> {
     let mut hash = Sha256::new();
     let mut buf = vec![0u8; 1 << 16];
+    let mut len = 0u64;
     loop {
-        let n = file.read(&mut buf)?;
+        let n = from.read(&mut buf)?;
         if n == 0 {
-            return Ok(hash.finalize().into());
+            return Ok((hash.finalize().into(), len));
         }
         hash.update(&buf[..n]);
+        len += n as u64;
     }
 }
 
@@ -453,6 +495,10 @@ pub(crate) async fn install_with(
     progress: Option<&update::Progress>,
     floor: Option<&str>,
 ) -> Result<autoupdate::Got, Error> {
+    // Windows 7's build: the maintainer's yt-dlp for Windows 7, as MDM's signed list names it.
+    if update::WINDOWS_7 {
+        return win7::install_with(dir, net, progress, floor).await;
+    }
     install_from(
         dir,
         net,
@@ -741,10 +787,11 @@ mod tests {
         // No build of yt-dlp's own: the system's, or one chosen in Helpers.
         assert_eq!(ytdlp_asset_for("linux", "riscv64"), None);
         assert_eq!(ytdlp_asset_for("freebsd", "x86_64"), None);
-        // Windows 7's build: none of yt-dlp's Windows builds starts there any more.
-        for arch in ["x86_64", "x86"] {
-            assert_eq!(ytdlp_asset_for("windows7", arch), None);
-        }
+        // Windows 7's build: none of yt-dlp's own Windows builds starts there any more; the
+        // maintainer's builds for Windows 7 are named in MDM's signed list instead (`win7`).
+        assert_eq!(ytdlp_asset_for("windows7", "x86_64"), Some("yt-dlp.exe"));
+        assert_eq!(ytdlp_asset_for("windows7", "x86"), Some("yt-dlp_x86.exe"));
+        assert_eq!(ytdlp_asset_for("windows7", "aarch64"), None);
         assert_eq!(ytdlp_asset(), ytdlp_asset_for(OS, std::env::consts::ARCH));
         assert_eq!(OS == "windows7", update::WINDOWS_7);
     }

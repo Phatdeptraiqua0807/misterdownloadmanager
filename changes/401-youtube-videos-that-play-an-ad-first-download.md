@@ -1,0 +1,3 @@
+### Fixed
+
+- **YouTube videos that play an ad first download through MDM's own downloader too.** Since videos come down through MDM's own downloader, some YouTube videos (Blender's *Sintel*, for one) failed within seconds with *server answered 403 Forbidden*, before a single byte. When YouTube plans an ad before a video, it serves the video's streams only once that ad would have ended, and yt-dlp tells MDM when that is. MDM now waits until then, as yt-dlp's own downloader does, and the download's log says so (*Waiting 5 s before the streams, as the site requires*). Stop ends the wait ([#1655](https://github.com/anefzaoui/misterdownloadmanager/issues/1655)).

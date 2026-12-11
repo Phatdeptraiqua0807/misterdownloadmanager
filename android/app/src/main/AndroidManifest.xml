@@ -14,8 +14,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- The Scheduler's start time, as an alarm clock's (Settings → Alarms & reminders). -->
+    <!-- The Scheduler's start time, as an alarm clock's (Settings → Alarms & reminders), from
+         which Android lets MDM start its download service and the queue while it is closed
+         (Alarms.kt). -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- That alarm set again once the phone has restarted (Android forgets alarms then). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Downloads in the phone's Download folder: Android 10 and older need this to write there. -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
@@ -30,11 +34,17 @@
         </intent>
     </queries>
 
+    <!-- The network security config (res/xml/network_security_config.xml) lets the phone's
+         browser open http:// pages; MDM's downloads are its engine's (Rust), which it doesn't
+         touch. Named here, not only through rustls-platform-verifier's manifest (which names a
+         config of the same name): it stays the app's whatever that library's next version does.
+         With a config, android:usesCleartextTraffic is ignored (Android 7 and later). -->
     <application
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:requestLegacyExternalStorage="true"
         android:extractNativeLibs="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -140,7 +150,8 @@
             android:name=".TransferJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
-        <!-- Android 13 and older: the foreground service that does. -->
+        <!-- Android 13 and older: the foreground service that does; on every version, the one a
+             queue the Scheduler's alarm starts runs in (Alarms.kt). -->
         <service
             android:name=".TransferService"
             android:exported="false"
@@ -149,6 +160,18 @@
         <receiver
             android:name=".StopReceiver"
             android:exported="false" />
+        <!-- The Scheduler's alarm (the app's own pending intent), and the system's news that it
+             must be set again: the phone restarted, the app updated, Alarms & reminders allowed.
+             Not exported: the system reaches it, no other app does. -->
+        <receiver
+            android:name=".AlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <!-- Downloaded files given to other apps (Open, Open with) as content: addresses. -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -1306,6 +1306,32 @@ fn refused_check(refused: &Refused) -> Check {
 mod tests {
     use super::*;
 
+    /// [`worth_asking`] offers the add-on on Windows 7 and 8.1 too, so the add-on must take their
+    /// last browsers, Chrome 109 and Firefox ESR 115 (#2733). Raising either minimum needs the
+    /// Windows 7 build's gate back (#2792), or that first start offers what leads nowhere.
+    #[test]
+    fn the_add_on_takes_windows_7s_last_browsers() {
+        let read_min = |manifest: &str, at: &[&str]| -> u32 {
+            let manifest: serde_json::Value = serde_json::from_str(manifest).unwrap();
+            let value = at.iter().fold(&manifest, |v, key| &v[*key]);
+            let text = value.as_str().unwrap();
+            text.split('.').next().unwrap().parse().unwrap()
+        };
+        let chrome = read_min(
+            include_str!("../../../extension/manifest.json"),
+            &["minimum_chrome_version"],
+        );
+        let firefox = read_min(
+            include_str!("../../../extension/manifest.firefox.json"),
+            &["browser_specific_settings", "gecko", "strict_min_version"],
+        );
+        assert!(chrome <= 109, "Chrome {chrome}: Windows 7's last is 109");
+        assert!(
+            firefox <= 115,
+            "Firefox {firefox}: Windows 7's last is ESR 115"
+        );
+    }
+
     /// #41: Helium says it is Chrome; Zen gives its own name; each row reads its own status.
     #[test]
     fn rows_match_the_names_browsers_report() {

@@ -14,6 +14,11 @@ The rules:
   no information. Two or more such environments: the list stays as it is.
 - A candidate passes when, in every environment that gave information, it passed every video
   that environment's baseline passed (a failure was already retried once by the probe).
+- Except a rate limit: a look-up the site refused with HTTP 429 both times (the runner's shared
+  address asked too often; the baseline, asked first, often still passes) isn't counted against
+  a candidate that passed the same video in another environment that day. A candidate refused
+  so everywhere it was asked still fails: then it may be the User-Agent the site refuses.
+- With a proxy (update.py), a look-up passed when it passed directly or through the proxy.
 - Per browser and system, the newest candidate that passed is published. Fewer than
   MIN_AGENTS published: the list stays as it is.
 - A video whose baseline says it was removed, in no environment found, two days in a row: a
@@ -164,22 +169,34 @@ def judge(candidates, videos, runs, expected, state, day, min_agents=MIN_AGENTS)
         d.alerts.append("No environment gave information: the list was kept as it is.")
         return d
 
+    def result_of(env, key, ua):
+        return ((runs[env]["videos"].get(key) or {}).get("agents") or {}).get(ua)
+
     for cand in candidates:
-        failures = []
+        failures, limited = [], []
+        passed = {env: [] for env in d.informative}
         for env, ok_keys in d.informative.items():
-            agents = {k: (runs[env]["videos"].get(k) or {}).get("agents", {}) for k in ok_keys}
             for key in ok_keys:
-                result = agents[key].get(cand["ua"])
-                if not result or not result.get("ok"):
+                result = result_of(env, key, cand["ua"])
+                if result and result.get("ok"):
+                    passed[env].append(key)
+                elif result and result.get("rate_limited"):
+                    limited.append((env, key, result.get("error") or "HTTP Error 429"))
+                else:
                     failures.append((env, key, (result or {}).get("error") or "not looked up"))
+        name = f"{cand.get('browser', '?')} {cand.get('os', '')}".strip()
+        for env, key, error in limited:
+            elsewhere = [e for e in d.informative if key in passed[e]]
+            if elsewhere:
+                d.notes.append(f"{env}: {key} as {name} rate-limited (HTTP 429), not counted: "
+                               f"it passed in {', '.join(elsewhere)}")
+            else:
+                failures.append((env, key, error))
         if failures:
             d.failed[cand["ua"]] = failures
             continue
         agent = {k: cand[k] for k in ("ua", "browser", "os", "since") if k in cand}
-        agent["tested"] = {
-            "day": day,
-            "passed": {env: list(ok_keys) for env, ok_keys in d.informative.items()},
-        }
+        agent["tested"] = {"day": day, "passed": passed}
         d.passed.append(agent)
 
     d.agents = pick(d.passed)

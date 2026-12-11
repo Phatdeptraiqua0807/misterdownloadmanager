@@ -167,3 +167,71 @@ fn a_password_in_the_proxy_switch_is_refused() {
         assert!(err.contains(says), "{err}");
     }
 }
+
+/// `get` with the proxy variables set to `proxy`, the settings of `data` (none: the defaults,
+/// Use system settings).
+async fn get_with_variables(url: String, data: &Path, proxy: String) -> Output {
+    let data = data.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let out = tempfile::tempdir().unwrap();
+        let mut cmd = Command::new(APP);
+        cmd.arg(mdm_cli::FLAG)
+            .args(["--json", "get", &url, "-c", "2", "-o"])
+            .arg(out.path())
+            .env("MDM_DATA_DIR", &data)
+            .env_remove("NO_PROXY")
+            .env_remove("no_proxy");
+        for name in [
+            "HTTP_PROXY",
+            "HTTPS_PROXY",
+            "ALL_PROXY",
+            "http_proxy",
+            "https_proxy",
+            "all_proxy",
+        ] {
+            cmd.env(name, &proxy);
+        }
+        cmd.output().unwrap()
+    })
+    .await
+    .unwrap()
+}
+
+/// #2228: on Windows, Use system settings is Windows' own settings, as in browsers: a
+/// `HTTP_PROXY` variable left behind by a proxy that no longer runs (here a port that refuses)
+/// turned every download away with "the target computer actively refused it", while the
+/// browser downloaded the same file.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn windows_system_settings_leave_the_proxy_variables_out() {
+    let lab = lab().await;
+    let url = lab.url("/gen/512K?seed=8");
+    // A computer whose Windows settings name a proxy can't show it: that one would be used.
+    if mdm_engine::net::system_proxy(&url::Url::parse(&url).unwrap()).is_some() {
+        eprintln!("skipped: Windows' own proxy settings are on here");
+        return;
+    }
+    let closed = tokio::net::TcpSocket::new_v4().unwrap();
+    closed.bind(([127, 0, 0, 1], 0).into()).unwrap();
+    let dead = format!("http://127.0.0.1:{}", closed.local_addr().unwrap().port());
+    let data = tempfile::tempdir().unwrap();
+    // Straight to the lab: through the variables' proxy it would fail.
+    ok(&get_with_variables(url, data.path(), dead).await);
+    assert!(!lab.log().is_empty());
+}
+
+/// On Linux and macOS, Use system settings takes the proxy variables, as their programs do.
+#[cfg(not(windows))]
+#[tokio::test(flavor = "multi_thread")]
+async fn system_settings_take_the_proxy_variables() {
+    let lab = lab().await;
+    let data = tempfile::tempdir().unwrap();
+    let through = format!("http://127.0.0.1:{}", lab.addr().port());
+    ok(&get_with_variables(
+        format!("http://{SITE}/gen/512K?seed=9"),
+        data.path(),
+        through,
+    )
+    .await);
+    proxied(&lab);
+}

@@ -34,9 +34,11 @@ All in `tools/android/`, plain Node (20.12 or later) with no packages to install
   any Gradle tasks; `release` makes a whole release (below).
 - **`release-meta.mjs`**: `release-name.txt` (`0.6.0 (478192)`) and `release-notes.txt`, from
   [CHANGELOG.md](../CHANGELOG.md): the version's section (a pre-release such as `0.6.0-pre.1`
-  takes `0.6.0`'s, else `[Unreleased]`), its Android entries if it has any, else all, each by
-  its bold title, in Play's 500 characters, whole lines only. Read them before pasting: they
-  are the changelog's words, which the Play listing shows as they are.
+  takes `0.6.0`'s, else `[Unreleased]`, read with the coming release's entries from
+  [`changes/`](../changes) in place, as `tools/release/changelog.py show` prints it), its Android
+  entries if it has any, else all, each by its bold title, in Play's 500 characters, whole lines
+  only. Read them before pasting: they are the changelog's words, which the Play listing shows
+  as they are.
 - **`verify-release.mjs`**: checks a release's files (below).
 
 ## The version

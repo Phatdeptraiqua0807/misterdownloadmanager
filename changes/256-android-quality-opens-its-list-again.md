@@ -1,0 +1,3 @@
+### Fixed
+
+- **Android: Quality opens its list again** ([#2454](https://github.com/anefzaoui/misterdownloadmanager/issues/2454)): in **Download video**, once the list of qualities had been shut (Back, a tap above it, dragged down), tapping **Quality** opened it under the page, where it couldn't be seen, and the page stopped answering taps until Back. It now comes over the page every time, after a pasted link as after a video found in the browser. The cause was in the app's pages themselves: a page put itself on top on every frame, above any sheet of its own that had been shut; it does that only as it opens now, so every page's sheets and dialogs come over it again.

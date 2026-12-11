@@ -1,0 +1,3 @@
+### Changed
+
+- **Large videos with chapters are finished faster, with less written to the disk** ([#2098](https://github.com/anefzaoui/misterdownloadmanager/issues/2098)): once a video's streams are in, yt-dlp joins them and puts the chapters in (and the subtitles, when they go into the file), each a pass over the whole file, and each pass also moved the MP4's index to the front of the file, which writes the whole file once more. Now only the last pass does that. The finished file is the same, byte for byte. For a 3 GB video with chapters, about 8.5 GB are written after the download instead of 11.4 GB; with its subtitles in the file, 11.4 GB instead of 17.1 GB.

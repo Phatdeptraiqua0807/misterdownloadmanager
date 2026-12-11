@@ -604,8 +604,8 @@ id = "resume-properties"
 page = "guide-resume-broken-download.md"
 under = "When the link has expired"
 take = "properties"
-# The address box is named by the address itself.
-ring = ["Edit:http"]
+# The address box is named Address.
+ring = ["Edit:Address"]
 alt = "File Properties with the download's address"
 caption = "Paste the new link into Address, then resume."
 

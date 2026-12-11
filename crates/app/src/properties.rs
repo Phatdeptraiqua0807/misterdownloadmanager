@@ -1474,6 +1474,9 @@ mod tests {
             in_order: false,
             ends_first: false,
             public_list: 0,
+            share: None,
+            idle_secs: 0,
+            priorities: Vec::new(),
         });
         let props = Properties::new(&torrent, crate::debrid::Route::default());
         assert!(!props.address_editable(&torrent));

@@ -1,0 +1,3 @@
+### Fixed
+
+- **macOS: the window follows the system's Dark Mode while MDM runs** ([#2529](https://github.com/anefzaoui/misterdownloadmanager/issues/2529); thanks to [@davidch81-tech](https://github.com/davidch81-tech)): with Appearance set to Auto (or switched by hand), MDM's window stayed light after the system turned dark, until MDM was started again. MDM read the system's appearance through its own window, whose appearance it sets itself; it now reads the application's, which follows the system, and lets the window follow the system whenever MDM's mode is the system's, so the change wakes it at once.

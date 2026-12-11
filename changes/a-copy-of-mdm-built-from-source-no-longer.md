@@ -1,0 +1,3 @@
+### Fixed
+
+- **A copy of MDM built from source no longer freezes its own window to log a file call** ([#2833](https://github.com/anefzaoui/misterdownloadmanager/issues/2833)): debug builds (and any copy started with `MDM_DISK_WATCH=1`) log each file the window's thread opens, with the calls that led to it. Naming those calls loads the program's debug information, which takes seconds for a debug build, and that ran on the window's thread, so the watch itself froze the window and sent a freeze report. The calls are now named on a thread beside the window. Releases don't run the watch and are unchanged.

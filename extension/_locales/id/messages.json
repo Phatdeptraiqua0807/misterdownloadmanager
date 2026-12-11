@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Tambahkan dari Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Browser ini belum mengizinkan Mister Download Manager membaca situs web, jadi unduhannya tetap di browser."
+  },
+  "popup_access_allow": {
+    "message": "Izinkan di semua situs"
+  },
   "popup_store_firefox": {
     "message": "Tambahkan dari addons.mozilla.org"
   },

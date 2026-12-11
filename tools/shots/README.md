@@ -109,3 +109,53 @@ Xvfb has no tray host and no desktop portal (`tools/lab/wsl/README.md`). The Lin
 real desktop in the lab's virtual machines instead: `tools/lab/linux-vm/docs-shots-host.ps1`
 (its header says how), GNOME for the whole list, KDE Plasma, Cinnamon and Xfce for their main
 window.
+
+## The theme matrix
+
+A change to a theme, a caption style or a window's frame is seen in every theme at once, against
+the build it changes (`tools/shots/matrix.py`):
+
+```powershell
+cargo build --release -p mdm-app -p mdm-labserver                 # the change
+# origin/main's build, in a worktree of its own (its own target folder), then:
+python tools/shots/make.py matrix --bin target/release --base-bin <main>\target\release
+```
+
+For each system, renderer and display scale it makes one contact sheet
+(`target/shots/matrix/<system>-<renderer>-z<scale>.png`): a row per theme, light and dark, with
+the main window's top left corner, its caption buttons and its bottom left corner, and a dialog's
+(About) caption buttons, each 4x. With a base, `…-diff.png` holds only the rows that changed, each
+crop as base | change | the differing pixels in magenta, and `summary.txt` lists every crop that
+changed; the contact sheet boxes them in magenta too.
+
+- `--themes luna,aero`, `--modes light`, `--zoom 1,1.25,1.5`, `--renderer default,opengl,llvmpipe`
+  (MDM_RENDERER's names) narrow or widen the run. `--no-shoot` makes the sheets again from the
+  raw pictures (`target/shots/matrix/raw/`); `--base <folder>` compares with an earlier run
+  instead of shooting a base.
+- The host's pictures are taken off the screens (`tools/lab/docs-shots.ps1`: MDM's own instance,
+  its own data folder, nothing clicked or typed). They hold what MDM paints: Windows 10's and 11's
+  border, rounded corners and shadow are the system's, drawn on the screen only.
+- Another system's pictures, with its own frame, come in with `--import <name>=<folder>`, the
+  folder holding `light/` and `dark/`, each with `m-<theme>.png` (the main window) and
+  `d-<theme>.png` (About), as that system's screen shows them: Windows 7 Basic and Classic (no
+  composition: MDM paints the frame), a Linux desktop (its window manager's frame). Each lab
+  machine's own runner takes them; `--import win7-classic=<folder> --no-host` makes its sheets.
+
+- `--states rest,hover:close,pressed:close` adds the caption buttons under the pointer and
+  pressed (`hover:` or `pressed:` with `close`, `maximize`, `minimize` or `tray`): an off-screen
+  window takes no pointer, so those runs set `MDM_TEST_CAPTION_STATE`, which only paints the
+  buttons so; nothing moves the real pointer or clicks.
+- `--compare-renderers` sets each `--renderer`'s pictures beside the first one's, the same build
+  (`host-opengl-vs-default-z125.png` and its `-diff.png`); `summary.txt` lists each crop that
+  differs, with how many pixels and by how much, and how many of them are in the title bar (the
+  crops' first 32 points); the rest is the window's content. The title bars MDM composes on
+  the processor (docs/themes.md) must come out the same from every renderer. `--renderer llvmpipe` needs
+  `--mesa <folder>`, a folder with Mesa's `opengl32.dll` and `libgallium_wgl.dll`: each run's
+  data folder is a new one, which takes that Mesa as its own, and the run stops if MDM draws
+  with anything else (without Mesa, MDM would draw with WARP). Off the screens, though, a
+  window drawn by Mesa on Windows isn't in its pictures after its first frames (the main window
+  stays as it started, a dialog is black): its rows come from a screen, a virtual machine's
+  (`--import`).
+- `--lang en,de,ar` adds a run per language: a long one (German) and a right-to-left one (Arabic,
+  whose crops are mirrored: the buttons at the window's left). The sheet's last column is the
+  dialog's whole title bar at 1x, where a cut title shows.

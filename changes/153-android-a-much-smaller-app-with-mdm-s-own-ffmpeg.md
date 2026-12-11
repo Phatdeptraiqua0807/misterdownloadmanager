@@ -1,0 +1,3 @@
+### Changed
+
+- **Android: a much smaller app, with MDM's own ffmpeg** ([#2349](https://github.com/anefzaoui/misterdownloadmanager/issues/2349)): the app carried a general-purpose ffmpeg of 35 to 45 MB for each phone processor, and unpacked most of it a second time after an install. It now carries MDM's own slim build, made from the same recipe as the Windows one (only what MDM uses, for each processor), so the app is about 40 % smaller to download (76.5 to 43.9 MB on most phones) and nothing more is unpacked on the phone. Joining a video and its sound, MP3, Opus and FLAC, exact parts, subtitles, chapters, covers and live recordings work as before, and each is tested against it in an Android emulator.

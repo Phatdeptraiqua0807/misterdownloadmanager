@@ -1,0 +1,3 @@
+### Fixed
+
+- A PDF a page shows in a frame, an `<embed>` or an `<object>` (as course and document sites show theirs) now goes to MDM like one you open from a link, when PDF is in **Options → File types** and **Also take files the browser would open** is ticked. Until now Chrome, Edge and other Chromium browsers took only a PDF opened in the tab itself, and Firefox missed those in an `<embed>` or an `<object>`. The page stays where it is. A page whose own viewer reads the PDF and draws it (its own page numbers and zoom) keeps it: taking it would leave that page with nothing to show (part of [#1087](https://github.com/anefzaoui/misterdownloadmanager/issues/1087)).

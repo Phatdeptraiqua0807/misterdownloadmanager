@@ -1,0 +1,3 @@
+### Fixed
+
+- **A menu no longer opens and stays on screen after Alt+Tab** ([#2658](https://github.com/anefzaoui/misterdownloadmanager/issues/2658)): switching to another program with Alt+Tab could open MDM's **Tasks** menu as MDM's window lost the focus, and it stayed over the other program, through its clicks, until MDM got Escape. Windows lets go of Alt for a window as it loses the focus, and when the press, that release and the focus loss came in one frame (a slow frame: a software renderer, Windows 7), MDM read them as Alt pressed alone, which opens the menu bar. A release followed by the focus loss no longer counts.

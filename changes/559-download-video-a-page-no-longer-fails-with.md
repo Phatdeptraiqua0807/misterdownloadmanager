@@ -1,0 +1,3 @@
+### Fixed
+
+- Download video: a page no longer fails with `CERTIFICATE_VERIFY_FAILED ... unable to get local issuer certificate` on a computer where an antivirus's web filter or a proxy reads secure (HTTPS) connections. Such a program signs the sites with a certificate of its own, which it adds to the system's: the browser and MDM's own downloads trust it, but yt-dlp checked the sites against its own list only. When yt-dlp refuses a site's certificate this way, MDM now asks it once more with the system's certificates, and keeps that for the video's download and the pages after. When the system doesn't trust the certificate either, the window says so in plain words ([#955](https://github.com/anefzaoui/misterdownloadmanager/issues/955)).

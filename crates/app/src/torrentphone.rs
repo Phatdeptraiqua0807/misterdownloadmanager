@@ -47,6 +47,21 @@ impl TorrentDialog {
             && !busy
             && (!self.can_rename() || self.rename.candidate_error().is_none());
         let modal = self.phone.rename.is_some() || self.phone.files_open;
+        // In the list already with new trackers (#2738): Cancel and Add trackers.
+        let offers = self.offers_trackers();
+        let (left, left_on, right) = if offers {
+            (
+                crate::i18n::t("Cancel"),
+                true,
+                crate::i18n::t("Add trackers"),
+            )
+        } else {
+            (
+                crate::i18n::t("Later"),
+                ready,
+                crate::i18n::t("Download now"),
+            )
+        };
         let out = kit::page(
             ctx,
             id,
@@ -60,11 +75,11 @@ impl TorrentDialog {
                     ui,
                     foot,
                     id.with("buttons"),
-                    crate::i18n::t("Later"),
-                    ready,
-                    crate::i18n::t("Download now"),
+                    left,
+                    left_on,
+                    right,
                     kit::Style::Go,
-                    ready,
+                    ready || offers,
                 )
             },
         );
@@ -75,6 +90,16 @@ impl TorrentDialog {
             ctx.request_repaint_after(Duration::from_millis(500));
         }
         let (later, now) = out.footer;
+        if offers {
+            if now {
+                kit::haptic();
+                self.give_duplicate_trackers();
+            }
+            if now || later || out.back {
+                return Outcome::Closed;
+            }
+            return Outcome::Open;
+        }
         if ready && (now || later) {
             kit::haptic();
             self.start_now = Some(now);
@@ -194,7 +219,13 @@ impl TorrentDialog {
             );
         }
         if let Some(e) = self.error.clone().or(rename_err) {
-            kit::paragraph(ui, &e, Type::BodyMedium.font(), t.error, 8.0, 4.0);
+            // New trackers for the torrent in the list (#2738): a question, not a failure.
+            let ink = if self.offers_trackers() {
+                t.on_surface
+            } else {
+                t.error
+            };
+            kit::paragraph(ui, &e, Type::BodyMedium.font(), ink, 8.0, 4.0);
         }
         let Some(m) = self.meta.clone() else {
             return;
@@ -337,9 +368,9 @@ impl TorrentDialog {
                 }
                 if let Some(m) = self.meta.as_mut() {
                     self.rename.apply_to_meta(m);
-                    self.tree = build_tree(m, self.create_subfolder);
                     self.phone.tree = None;
                 }
+                self.rebuild_files();
                 self.phone.rename = None;
             }
             _ => self.phone.rename = None,
@@ -350,7 +381,7 @@ impl TorrentDialog {
 impl TorrentDialog {
     /// The files' tree, made from the torrent and what is chosen when first needed.
     fn phone_tree(&mut self) -> &mut crate::phonefiletree::FileTree {
-        let (meta, chosen) = (&self.meta, &self.chosen);
+        let (meta, chosen, levels) = (&self.meta, &self.chosen, &self.levels);
         self.phone.tree.get_or_insert_with(|| {
             let files = meta
                 .as_ref()
@@ -365,6 +396,7 @@ impl TorrentDialog {
                         path: f.path.to_string_lossy().into_owned(),
                         size: f.size,
                         chosen: chosen.get(i).copied().unwrap_or(false),
+                        level: levels.get(i).copied().unwrap_or(0),
                         padding: f.padding,
                     }),
                 false,
@@ -397,6 +429,9 @@ impl TorrentDialog {
             for (i, c) in self.chosen.iter_mut().enumerate() {
                 *c = tree.is_chosen(i);
             }
+        }
+        if tree.take_priorities_changed() {
+            self.levels = tree.priorities();
         }
         if back {
             self.phone.files_open = false;

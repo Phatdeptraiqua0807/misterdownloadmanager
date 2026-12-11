@@ -1,0 +1,3 @@
+### Added
+
+- Videos a site sends in pieces (HLS and DASH streams, as many sites other than YouTube do) download several pieces at once, as many as **Options → Connection** gives a file (8 by default), through MDM's own downloader: against a test server that slows each connection, 4 at once took under a third of the time, 8 under a fifth. They keep to the speed limits, a change applying at once; pieces encrypted with AES-128 are decrypted with their playlist's key, and pieces whose addresses expire are asked of yt-dlp again. The command line's `video-get` and `playlist-get` take `-c` for it ([#531](https://github.com/anefzaoui/misterdownloadmanager/issues/531), [#769](https://github.com/anefzaoui/misterdownloadmanager/issues/769)).

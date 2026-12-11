@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Tambahkannya daripada Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Pelayar ini belum membenarkan Mister Download Manager membaca tapak web, jadi muat turunnya kekal dalam pelayar."
+  },
+  "popup_access_allow": {
+    "message": "Benarkan di semua tapak"
+  },
   "popup_store_firefox": {
     "message": "Tambahkannya daripada addons.mozilla.org"
   },

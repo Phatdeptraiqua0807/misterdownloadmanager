@@ -1,0 +1,38 @@
+# Exceptions to tools/ci/lint_rules.py's rules (and english-row, tools/i18n/reviewed_guard.py's).
+# One per line: <rule> | <path glob> | <text found on the line, or empty for the whole file> | <reason>
+# Every entry says why it is safe; one that matches nothing any more fails the check, so remove it.
+# A pull request that adds a line here has it printed for the reviewer, who checks the reason.
+
+# unsafe-code: the files that own unsafe code besides win32.rs and unix.rs.
+unsafe-code | crates/android/src/lib.rs | | Android's FFI (the exported android_main and JNI), as win32.rs is Windows'
+unsafe-code | crates/engine/src/sparse.rs | | the engine's sparse-file and compressed-size calls, documented at the top of the file
+unsafe-code | crates/engine/src/disk.rs | | the free-space probe's calls (two on Windows, one on macOS), each marked where it is allowed
+unsafe-code | crates/engine/src/ram.rs | | the memory-size reads (one Windows call, two macOS sysctl reads)
+unsafe-code | crates/crash/examples/crashy.rs | | test program that crashes on purpose (a null write, the crash handler)
+
+# loopback
+loopback | crates/remote/tests/server.rs | for listen in ["0.0.0.0" | addresses the test makes the server refuse; nothing listens on them
+
+# data-dir
+data-dir | crates/cli/tests/launcher.rs | | the launcher starts this test's own program, copied in as a stand-in for the app; no MDM runs
+data-dir | tools/lab/macos/showcase.sh | | lib.sh's start function gives every copy its own MDM_DATA_DIR (mdm_settings writes it first)
+data-dir | tools/lab/update/upd-win.ps1 | | each copy is portable, with its own data folder beside it (data\ next to the copied program)
+
+# android-exported
+android-exported | android/app/src/main/AndroidManifest.xml | .MainActivity | the launcher activity: Android starts it, and it takes shared links and files (SEND, VIEW)
+
+# debug-code: messages meant for the terminal MDM was started from.
+debug-code | crates/app/src/headless.rs | | the headless mode's (--headless, the command line's server) own messages to its terminal
+debug-code | crates/app/src/lib.rs | eprintln!("Error: {e:?}") | what `main` returning the error would print
+debug-code | crates/app/src/lib.rs | eprintln!("{text}") | a missing X11 library: said on the terminal and in the log (the line after)
+debug-code | crates/app/src/unix.rs | eprintln!("{text}") | the window can't open: said on the terminal, in the log and in a message box
+debug-code | crates/app/src/secrets.rs | sign-in(s) removed from the keychain | --forget-sign-ins (run by the uninstaller): its result on the terminal
+debug-code | crates/app/src/secrets.rs | eprintln!("Error: {f}") | --forget-sign-ins: its failure on the terminal, with its exit code
+debug-code | crates/app/src/i18n.rs | eprintln!("translations: {p}") | a catalog problem found when the catalogs load, for whoever runs MDM from a terminal; the catalog tests keep one from shipping
+debug-code | crates/app/src/pacfetch.rs | eprintln!( | a proxy script that can't be fetched, said on the terminal MDM runs from (an English message for a person, not a debug print); a candidate for the log as well
+
+# private-path
+private-path | CLAUDE.md | @notes/ | the agent guide's include of an optional, git-ignored notes file; it names no computer or person
+
+# english-row: words a language uses as they are in English (a native speaker kept them on Weblate).
+english-row | i18n/it.tsv | Offline | Italian uses "offline" as it is (kept by an Italian translator on Weblate)

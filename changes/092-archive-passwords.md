@@ -1,0 +1,3 @@
+### Added
+
+- **Archive passwords** ([#37](https://github.com/anefzaoui/misterdownloadmanager/issues/37)): **Options → Archives → Archive passwords...** keeps the passwords you use again and again. An archive that turns out to be encrypted is tried with its package's password, then with each saved one, before MDM asks; the saved one that fits moves to the top; a package's password (typed in Link grabber, or sent with the links) is used but never saved by itself. The **Archive password** window can remember what you type (**Remember it for other archives**, unticked at first). The list is kept in the system's keychain.

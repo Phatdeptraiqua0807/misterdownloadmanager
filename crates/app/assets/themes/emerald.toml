@@ -24,6 +24,13 @@ scroll = "overlay"
 caption = "metro"
 focus = "ring"
 
+# Its own title bar: Windows 11's buttons (nothing at rest, no red Close), the title centred.
+[chrome]
+base = "windows11"
+
+[chrome.caption]
+align = "centre"
+
 [sizes]
 radius = 6
 "radius.button" = 6

@@ -1,0 +1,3 @@
+### Fixed
+
+- **No "The window stopped responding" report when the PC goes to sleep** ([#2537](https://github.com/anefzaoui/misterdownloadmanager/issues/2537); thanks to [@sajeewa-Intrinsic](https://github.com/sajeewa-Intrinsic) for the log that showed it): a window that stalled as Windows went to sleep (its disk and MDM's memory going away under it) was reported as a freeze, and the report was sent at the wake, minutes later. MDM now hears from Windows when it goes to sleep and wakes up, and doesn't count that time; a report the PC fell asleep in the middle of isn't sent. A window still stuck a minute after that is reported as before.

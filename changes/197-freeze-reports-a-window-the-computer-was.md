@@ -1,0 +1,3 @@
+### Fixed
+
+- **Freeze reports: a window the computer was reading back from its disk isn't reported as a freeze** ([#2196](https://github.com/anefzaoui/misterdownloadmanager/issues/2196); thanks to [@irwinlahusen](https://github.com/irwinlahusen)): when MDM sits unused, or is out of sight (it gives its memory back then), Windows writes its memory out to the disk; the next frame reads it back, and on a busy or sleeping disk that can take seconds, with MDM's window thread waiting and doing nothing. A stall in which the window thread barely ran while MDM's memory came back from the disk (20 reads or more) is now the computer's for a minute: logged, and reported only if the window is still stuck after that. A stall in which MDM itself works is reported as before.

@@ -198,15 +198,37 @@ fn names_nothing(last: &str) -> bool {
 
 /// A name that says nothing of what the file is, for a page's title to replace (#345, #800): a
 /// script's (`remote_control.php`), none, one without an extension (a bare id, `videoplayback`),
-/// or a long hash (`a3f9…e1.mp4`). The browser extension's `meansNothing` is the same test.
+/// or a long hash (`a3f9…e1.mp4`, [`looks_hashed`]). The browser extension's `meansNothing` is
+/// the same test.
 pub fn means_nothing(name: &str) -> bool {
     let (stem, ext) = split_extension(name);
-    let hash = stem.chars().count() >= 24
+    ext.is_none() || is_script_name(name) || looks_hashed(stem)
+}
+
+/// A stem that is a hash or a random token, not words (#345, #2730): 24 characters or more of
+/// letters, digits and `=`, with at most two `-` or `_`; and either hex digits only
+/// (`5664c3610ae92f1b9c0a3dc88d94ece2`), or letters of which fewer than one in four is a vowel
+/// (a base64 token, `SFp1NUcrZFRk…`). Words carry vowels (about two letters in five), so a long
+/// name run together (`MicrosoftEdgeEnterpriseX64`, `WINDOWS10PROX64ENGLISHISO`) stays a name.
+/// The browser extension's `looksHashed` is the same test.
+fn looks_hashed(stem: &str) -> bool {
+    let shaped = stem.chars().count() >= 24
         && stem
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '=' | '_' | '-'))
         && stem.chars().filter(|c| matches!(c, '-' | '_')).count() <= 2;
-    ext.is_none() || is_script_name(name) || hash
+    if !shaped {
+        return false;
+    }
+    let core = || stem.chars().filter(char::is_ascii_alphanumeric);
+    if core().all(|c| c.is_ascii_hexdigit()) {
+        return true;
+    }
+    let letters = core().filter(char::is_ascii_alphabetic).count();
+    let vowels = core()
+        .filter(|c| matches!(c.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u'))
+        .count();
+    vowels * 4 < letters
 }
 
 /// A page's title as a file's stem: what a file name can't hold becomes a space, spaces are
@@ -586,15 +608,7 @@ pub fn sanitize(name: &str) -> String {
             }
         })
         .collect();
-    let cleaned = clamp(cleaned.trim().trim_end_matches(['.', ' ']));
-    if cleaned.is_empty() {
-        return "download".to_owned();
-    }
-    if is_windows_reserved(&cleaned) {
-        format!("_{cleaned}")
-    } else {
-        cleaned
-    }
+    clamp(cleaned.trim())
 }
 
 /// Whether `name` (with or without an extension) names one of Windows' reserved DOS devices
@@ -827,12 +841,18 @@ fn fit_stem_in(dir: &Path, name: &str, limits: Limits) -> Option<String> {
     if room < MIN_NAME {
         return None;
     }
+    let name = name.trim_end_matches(|c: char| c == '.' || c.is_whitespace());
     let (stem, ext) = stem_and_ext(name);
-    if limits.len(stem) <= room {
-        return Some(name.to_owned());
+    let mut stem = if limits.len(stem) <= room {
+        stem.to_owned()
+    } else {
+        cut(stem, room, limits)
+    };
+    if stem.is_empty() {
+        stem = "download".to_owned();
+    } else if is_windows_reserved(&stem) {
+        stem = cut(&format!("_{stem}"), room, limits);
     }
-    let stem = cut(stem, room, limits);
-    let stem = if stem.is_empty() { "download" } else { &stem };
     Some(format!("{stem}{ext}"))
 }
 
@@ -982,9 +1002,21 @@ fn clamp(name: &str) -> String {
     clamp_to(name, MAX_NAME, Limits::here())
 }
 
-/// `name` within `max` ([`Limits`]' units), its extension kept, without a trailing dot or space.
+/// `name` within `max` ([`Limits`]' units), its extension kept, without a trailing dot or space,
+/// never empty and never a Windows reserved device name.
 fn clamp_to(name: &str, max: usize, limits: Limits) -> String {
-    let name = name.trim_end_matches(['.', ' ']);
+    let out = clamp_raw(name, max, limits);
+    if out.is_empty() {
+        return cut("download", max, limits);
+    }
+    if is_windows_reserved(&out) {
+        return clamp_raw(&format!("_{out}"), max, limits);
+    }
+    out
+}
+
+fn clamp_raw(name: &str, max: usize, limits: Limits) -> String {
+    let name = name.trim_end_matches(|c: char| c == '.' || c.is_whitespace());
     let len = |s: &str| limits.len(s);
     if len(name) <= max {
         return name.to_owned();
@@ -994,7 +1026,7 @@ fn clamp_to(name: &str, max: usize, limits: Limits) -> String {
             if i > 0
                 && len(&name[i..]) > 1
                 && len(&name[i..]) <= 16
-                && !name[i + 1..].contains(' ') =>
+                && !name[i + 1..].contains(char::is_whitespace) =>
         {
             (&name[..i], &name[i..])
         }
@@ -1002,10 +1034,17 @@ fn clamp_to(name: &str, max: usize, limits: Limits) -> String {
     };
     let kept = cut(stem, max.saturating_sub(len(ext)), limits);
     if kept.is_empty() {
-        return cut(name, max, limits);
+        let whole = cut(name, max, limits);
+        if !whole.is_empty() {
+            return whole;
+        }
+        if !ext.is_empty() && len("download") + len(ext) <= max {
+            return format!("download{ext}");
+        }
+        return cut("download", max, limits);
     }
     format!("{kept}{ext}")
-        .trim_end_matches(['.', ' '])
+        .trim_end_matches(|c: char| c == '.' || c.is_whitespace())
         .to_owned()
 }
 
@@ -1471,6 +1510,185 @@ mod tests {
     }
 
     #[test]
+    fn fit_name_never_returns_empty_or_escapes_folder() {
+        let dir = Path::new(r"C:\Users\someone\Downloads");
+        let room = WINDOWS.room(dir, SIDECAR + DUPLICATE).unwrap();
+        assert!(room < MAX_NAME);
+
+        for raw in [
+            format!("{}a.txt", ".".repeat(room + 3)),
+            format!(".{}a.txt", " ".repeat(room + 2)),
+            format!("{}a", ".".repeat(room + 3)),
+        ] {
+            let sanitized = sanitize(&raw);
+            let fitted = fit_name_in(dir, &sanitized, WINDOWS).unwrap();
+            assert!(!fitted.is_empty(), "empty fitted name for {raw:?}");
+            assert!(fitted != "." && fitted != "..", "{fitted:?}");
+            assert!(
+                !fitted.ends_with(|c: char| c == '.' || c.is_whitespace()),
+                "{fitted:?}"
+            );
+            assert!(
+                WINDOWS.fit(&dir.join(&fitted), SIDECAR + DUPLICATE),
+                "{fitted:?}"
+            );
+            assert_eq!(dir.join(&fitted).parent(), Some(dir), "{fitted:?}");
+        }
+
+        // Direct dot/space-only inputs and a tight MIN_NAME budget also stay non-empty and fit.
+        for raw in ["...", ". . .", "   "] {
+            let fitted = fit_name_in(dir, raw, WINDOWS).unwrap();
+            assert!(!fitted.is_empty() && fitted != "." && fitted != "..");
+            assert_eq!(dir.join(&fitted).parent(), Some(dir));
+        }
+        let tight = PathBuf::from(format!(
+            r"C:\{}",
+            "d".repeat(WINDOWS.path - 3 - 1 - SIDECAR - DUPLICATE - MIN_NAME)
+        ));
+        assert_eq!(WINDOWS.room(&tight, SIDECAR + DUPLICATE), Some(MIN_NAME));
+        let tight_raw = sanitize(&format!("{}a.abcdefghijklmno", ".".repeat(MIN_NAME + 5)));
+        let tight_fitted = fit_name_in(&tight, &tight_raw, WINDOWS).unwrap();
+        assert!(!tight_fitted.is_empty(), "{tight_fitted:?}");
+        assert!(
+            WINDOWS.fit(&tight.join(&tight_fitted), SIDECAR + DUPLICATE),
+            "{tight_fitted:?}"
+        );
+        assert_eq!(tight.join(&tight_fitted).parent(), Some(tight.as_path()));
+
+        #[cfg(windows)]
+        if !long_paths() {
+            let escaped = sanitize(&format!("{}a.txt", ".".repeat(room + 3)));
+            let guessed = guess(dir, &escaped);
+            assert_eq!(
+                guessed.parent(),
+                Some(dir),
+                "guess escaped folder: {}",
+                guessed.display()
+            );
+        }
+    }
+
+    #[test]
+    fn fit_name_and_fit_stem_never_produce_windows_reserved_names() {
+        let win_dir = Path::new(r"C:\Users\someone\Downloads");
+        let linux_dir = Path::new("/home/someone/Videos");
+        let name_room = WINDOWS.room(win_dir, SIDECAR + DUPLICATE).unwrap();
+        let linux_stem_room = LINUX.room(linux_dir, DUPLICATE + HELPER_FILES).unwrap();
+
+        for device in [
+            "CON", "PRN", "AUX", "NUL", "COM1", "LPT1", "CONIN$", "CONOUT$", "COM¹", "LPT³",
+        ] {
+            // Passes `sanitize`, then `fit_name_in` trims the spaces after truncation.
+            let raw = format!("{device}{}x.txt", " ".repeat(name_room - 2));
+            let sanitized = sanitize(&raw);
+            assert!(!is_windows_reserved(&sanitized), "{sanitized:?}");
+            let fitted = fit_name_in(win_dir, &sanitized, WINDOWS).unwrap();
+            assert!(
+                !is_windows_reserved(&fitted),
+                "fit_name produced reserved device name {fitted:?}"
+            );
+            assert!(
+                WINDOWS.fit(&win_dir.join(&fitted), SIDECAR + DUPLICATE),
+                "{fitted:?}"
+            );
+
+            // Same through `fit_stem_in` on both Windows and Linux.
+            let raw_vid = format!("{device}{}x.mp4", " ".repeat(linux_stem_room + 3));
+            let sanitized_vid = sanitize(&raw_vid);
+            assert!(!is_windows_reserved(&sanitized_vid), "{sanitized_vid:?}");
+            for (d, limits) in [(win_dir, WINDOWS), (linux_dir, LINUX)] {
+                let fitted_vid = fit_stem_in(d, &sanitized_vid, limits).unwrap();
+                assert!(
+                    !is_windows_reserved(&fitted_vid),
+                    "fit_stem produced reserved device name {fitted_vid:?}"
+                );
+                assert!(every_file_fits(d, &fitted_vid, limits), "{fitted_vid:?}");
+            }
+        }
+
+        // Prefixing `_` at a tight MIN_NAME budget must not exceed the path limit.
+        let tight = PathBuf::from(format!(
+            r"C:\{}",
+            "d".repeat(WINDOWS.path - 3 - 1 - SIDECAR - DUPLICATE - MIN_NAME)
+        ));
+        let tight_raw = sanitize(&format!("COM1{}x.abcdefghijklmno", " ".repeat(25)));
+        let tight_fitted = fit_name_in(&tight, &tight_raw, WINDOWS).unwrap();
+        assert!(!is_windows_reserved(&tight_fitted), "{tight_fitted:?}");
+        assert!(
+            WINDOWS.fit(&tight.join(&tight_fitted), SIDECAR + DUPLICATE),
+            "{tight_fitted:?}"
+        );
+
+        // Word-boundary truncation can also land on a reserved device name.
+        let word_dir = PathBuf::from(format!(
+            r"C:\{}",
+            "d".repeat(WINDOWS.path - 3 - 1 - SIDECAR - DUPLICATE - 22)
+        ));
+        let word_raw = sanitize("CONOUT$ report.abcdefghijkl");
+        assert!(!is_windows_reserved(&word_raw));
+        let word_fitted = fit_name_in(&word_dir, &word_raw, WINDOWS).unwrap();
+        assert!(!is_windows_reserved(&word_fitted), "{word_fitted:?}");
+        assert!(
+            WINDOWS.fit(&word_dir.join(&word_fitted), SIDECAR + DUPLICATE),
+            "{word_fitted:?}"
+        );
+
+        // `fit_stem_in` with a reserved prefix at full stem room stays within every helper limit.
+        let full_stem = format!("CON.{}.mp4", "a".repeat(200));
+        let fitted_full = fit_stem_in(win_dir, &full_stem, WINDOWS).unwrap();
+        assert!(!is_windows_reserved(&fitted_full), "{fitted_full:?}");
+        assert!(
+            every_file_fits(win_dir, &fitted_full, WINDOWS),
+            "{fitted_full:?}"
+        );
+
+        // `sanitize` itself stays within `MAX_NAME` when prefixing `_` to a reserved name.
+        let at_max = format!("CON.{}", "a".repeat(MAX_NAME - 4));
+        let sanitized_max = sanitize(&at_max);
+        assert!(!is_windows_reserved(&sanitized_max), "{sanitized_max:?}");
+        assert!(
+            Limits::here().len(&sanitized_max) <= MAX_NAME,
+            "sanitized len {} > {MAX_NAME}",
+            Limits::here().len(&sanitized_max)
+        );
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn fitted_names_always_preserve_safety_invariants(
+            raw in "[\\. CONPRNAUXL123456789¹²³$a-z\u{00A0}é👍]{0,280}",
+            room in MIN_NAME..=MAX_NAME,
+            use_windows in proptest::bool::ANY,
+        ) {
+            let limits = if use_windows { WINDOWS } else { LINUX };
+            let sanitized = sanitize(&raw);
+
+            let clamped = clamp_to(&sanitized, room, limits);
+            proptest::prop_assert!(!clamped.is_empty());
+            proptest::prop_assert!(clamped != "." && clamped != "..");
+            proptest::prop_assert!(!clamped.ends_with(|c: char| c == '.' || c.is_whitespace()));
+            proptest::prop_assert!(!is_windows_reserved(&clamped));
+            proptest::prop_assert!(limits.len(&clamped) <= room);
+
+            let dir = if use_windows {
+                let pad = WINDOWS.path.saturating_sub(3 + 1 + DUPLICATE + HELPER_FILES + room);
+                PathBuf::from(format!(r"C:\{}", "d".repeat(pad)))
+            } else {
+                PathBuf::from("/home/someone/Videos")
+            };
+            if let Some(fitted_stem) = fit_stem_in(&dir, &sanitized, limits) {
+                let (stem, _) = stem_and_ext(&fitted_stem);
+                proptest::prop_assert!(!fitted_stem.is_empty());
+                proptest::prop_assert!(fitted_stem != "." && fitted_stem != "..");
+                proptest::prop_assert!(!fitted_stem.ends_with(|c: char| c == '.' || c.is_whitespace()));
+                proptest::prop_assert!(!is_windows_reserved(&fitted_stem));
+                proptest::prop_assert!(!stem.is_empty());
+                proptest::prop_assert!(every_file_fits(&dir, &fitted_stem, limits));
+            }
+        }
+    }
+
+    #[test]
     fn all_reserved_device_names() {
         for n in [
             "CONIN$.txt",
@@ -1875,6 +2093,25 @@ mod tests {
         );
         // A real name keeps its own; a blank title is none.
         assert_eq!(named("http://x/clip.mp4", t("Talk")), "clip.mp4");
+        // A hash in hex digits is one; words run together are a name (#2730).
+        assert_eq!(
+            named("http://x/5664c3610ae92f1b9c0a3dc88d94ece2.mp4", t("Talk")),
+            "Talk.mp4"
+        );
+        assert_eq!(
+            named("http://x/MicrosoftEdgeEnterpriseX64Video.mp4", t("Talk")),
+            "MicrosoftEdgeEnterpriseX64Video.mp4"
+        );
+        assert!(means_nothing("5664c3610ae92f1b9c0a3dc88d94ece2.mkv"));
+        for name in [
+            "MicrosoftEdgeEnterpriseX64.msi",
+            "VirtualBoxGuestAdditions7012.iso",
+            "WINDOWS10PROX64ENGLISHISO.iso",
+            "WhatsAppDesktopInstallerX64.exe",
+            "DaVinciResolveStudioSetup.zip",
+        ] {
+            assert!(!means_nothing(name), "{name}");
+        }
         assert_eq!(named("http://x/stream.php", t("  ")), "stream.mp4");
         // Its type unknown: the title, and the script's extension (nothing says it is another).
         let untyped = Answer {

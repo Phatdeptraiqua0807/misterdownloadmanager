@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "آن را از Chrome Web Store اضافه کنید"
   },
+  "popup_access": {
+    "message": "این مرورگر هنوز به Mister Download Manager اجازه نمی‌دهد وب‌سایت‌ها را بخواند، بنابراین بارگیری‌های آن‌ها در مرورگر می‌ماند."
+  },
+  "popup_access_allow": {
+    "message": "اجازه در همه سایت‌ها"
+  },
   "popup_store_firefox": {
     "message": "آن را از addons.mozilla.org اضافه کنید"
   },

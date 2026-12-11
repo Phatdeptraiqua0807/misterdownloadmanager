@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Добавете го от Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Този браузър все още не позволява на Mister Download Manager да чете уеб сайтове, така че изтеглянията от тях остават в браузъра."
+  },
+  "popup_access_allow": {
+    "message": "Разрешаване за всички сайтове"
+  },
   "popup_store_firefox": {
     "message": "Добавете го от addons.mozilla.org"
   },

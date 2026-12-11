@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "أضفه من Chrome Web Store"
   },
+  "popup_access": {
+    "message": "لا يسمح هذا المستعرض لـ Mister Download Manager بقراءة مواقع الويب بعد، لذا تبقى تنزيلاتها مع المستعرض."
+  },
+  "popup_access_allow": {
+    "message": "السماح على كل المواقع"
+  },
   "popup_store_firefox": {
     "message": "أضفه من addons.mozilla.org"
   },

@@ -1,0 +1,3 @@
+### Fixed
+
+- A video stream the browser played (an `.m3u8` from a site's player) is looked up and downloaded as the browser asked for it: the extension keeps the **Referer**, the **Origin** and the **cookies** the browser sent with the stream, and MDM sends them again when it reads the stream and with each of its playlists and pieces. A site's video server that serves its own pages' players only (Dailymotion's, for one) answered MDM with **403 Forbidden**: MDM sent the page's address as the Referer and no Origin at all, and a player in another site's frame can have cookies the browser keeps for that page only, which the extension couldn't list ([#900](https://github.com/anefzaoui/misterdownloadmanager/issues/900)).

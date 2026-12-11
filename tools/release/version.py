@@ -247,9 +247,10 @@ def main(argv: list[str]) -> int:
         if len(rest) != 1:
             raise SystemExit("usage: version.py set <X.Y.Z | X.Y.Z-pre.N>")
         v = set_version(root, rest[0])
-        print(f"Cargo.toml and Cargo.lock now say {v}. By hand: CHANGELOG.md "
-              + ("(## [Unreleased] → ## [" + v + "] - <date>)" if "-" not in v else "(a new ## [Unreleased])")
-              + " and ROADMAP.md; RELEASING.md has the rest.")
+        print(f"Cargo.toml and Cargo.lock now say {v}. "
+              + (f"The changelog: `python tools/release/changelog.py release {v} --date <date>` "
+                 "(changes/ into ## [" + v + "]); " if "-" not in v else "")
+              + "ROADMAP.md by hand; RELEASING.md has the rest.")
     elif cmd == "decode":
         print(decode_addon(rest[0]))
     else:

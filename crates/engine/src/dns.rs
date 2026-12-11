@@ -950,10 +950,17 @@ mod tests {
             fallback: false,
             label: "Dead DNS".into(),
         };
+        // Not github.com: the hosts file is the user's word before any DNS (`use_hosts_file`),
+        // and a machine that pins it there (a sandbox, a proxy, a builder) made this test pass
+        // a system answer off as the dead DNS's. Not `…​.invalid` either: RFC 6761 names
+        // (`.invalid`, `.localhost`, `.local`, `.onion`) are answered without a query, so they
+        // never reach the dead server this test is about. A name under a TLD nobody can hold is
+        // queried like any other.
+        let host = "dead-dns-probe.mdm-test";
         let started = Instant::now();
-        match lookup(&choice, "github.com", 443, &[], &Route::Any).await {
-            Err(DnsError::Unreachable { dns, host, .. }) => {
-                assert_eq!((dns.as_str(), host.as_str()), ("Dead DNS", "github.com"))
+        match lookup(&choice, host, 443, &[], &Route::Any).await {
+            Err(DnsError::Unreachable { dns, host: got, .. }) => {
+                assert_eq!((dns.as_str(), got.as_str()), ("Dead DNS", host))
             }
             other => panic!("{other:?}"),
         }

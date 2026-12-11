@@ -128,13 +128,43 @@ pub fn call(what: &str, path: &dyn Fn() -> String) {
             new
         });
         if first {
-            tracing::warn!(
-                "disk watch: the window thread made a file call ({what} {path}), from:\n{}",
-                our_frames(&std::backtrace::Backtrace::force_capture().to_string())
-            );
+            report(what, &path);
         }
     }
     let _ = INSIDE.try_with(|i| i.set(false));
+}
+
+/// A trace taken by [`report`] is being read beside the window. Rust reads one trace at a time,
+/// taking them included, so the window thread takes no other meanwhile: it would wait for it.
+static READING: AtomicBool = AtomicBool::new(false);
+
+/// Log the window thread's file call (`what` on `path`) with the calls that led to it. The trace
+/// is taken here, on the window's thread (its frames' addresses: quick), and read beside it:
+/// reading names each frame through the system's debug information (dbghelp on Windows), which
+/// is loaded the first time, seconds for a debug build's, and the watch froze the very window it
+/// watches meanwhile (#2833).
+fn report(what: &str, path: &str) {
+    if READING.swap(true, Ordering::AcqRel) {
+        tracing::warn!(
+            "disk watch: the window thread made a file call ({what} {path}); the calls that led to it aren't shown, as another's are being read"
+        );
+        return;
+    }
+    let trace = std::backtrace::Backtrace::force_capture();
+    let (what, path) = (what.to_owned(), path.to_owned());
+    let read = std::thread::Builder::new()
+        .name("disk watch".into())
+        .spawn(move || {
+            let frames = our_frames(&trace.to_string());
+            READING.store(false, Ordering::Release);
+            tracing::warn!(
+                "disk watch: the window thread made a file call ({what} {path}), from:\n{frames}"
+            );
+        });
+    if let Err(e) = read {
+        READING.store(false, Ordering::Release);
+        tracing::warn!("disk watch: no thread to read a trace on: {e}");
+    }
 }
 
 /// A backtrace's lines that are MDM's own (its crates' frames and their places), at most 24: the

@@ -1,0 +1,3 @@
+### Fixed
+
+- Link grabber's **Status** column said a failed look-up in the sentence it was given, and cut it after about 21 characters: the part it cut was the remedy. The failures whose sentence ends in advice now say that advice in the column (**Alt+click the link**, **Open in browser**, **Refresh the address**, **Download it again**, and **Can't resume** where there is nothing to do), with the whole sentence on hover, and the column is as wide as its longest answer. The list, the progress window and Properties keep the whole sentence ([#1110](https://github.com/anefzaoui/misterdownloadmanager/issues/1110)).

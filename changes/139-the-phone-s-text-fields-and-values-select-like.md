@@ -1,0 +1,3 @@
+### Changed
+
+- **The phone's text fields and values select like Android's own** ([#2556](https://github.com/anefzaoui/misterdownloadmanager/issues/2556)): hold a word (or tap it twice) in any field, such as **Page address** in **Download video**, or in a read-only value, such as a download's **Properties**, and it is selected. Drag the two handles to change the selection. Android's own selection toolbar floats above it, in the phone's language: **Cut**, **Copy**, **Paste** and **Select all** in a field (only **Copy** and **Select all** on a read-only value), **Share**, and the apps that work on text, such as Translate or a search. Paste reads the phone's clipboard. A tap elsewhere, Back or typing ends the selection, and typing over a selection replaces it where it is.

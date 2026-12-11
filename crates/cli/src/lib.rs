@@ -86,7 +86,8 @@ enum Cmd {
         #[arg(long)]
         adapter: Option<String>,
         /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
+        /// (the system's settings; outside Windows the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY
+        /// variables first), or
         /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
         /// names up), socks4://, socks4a://. A login: the user name in the address
         /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
@@ -122,10 +123,12 @@ enum Cmd {
         limit: Option<usize>,
     },
     /// Install (or update) yt-dlp for video downloads: its checksum list is verified against
-    /// yt-dlp's signing key, the program against that list.
+    /// yt-dlp's signing key, the program against that list. On Windows 7, a yt-dlp built for
+    /// Windows 7, with QuickJS for YouTube, checked against MDM's signed list.
     InstallYtdlp {
         /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
+        /// (the system's settings; outside Windows the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY
+        /// variables first), or
         /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
         /// names up), socks4://, socks4a://. A login: the user name in the address
         /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
@@ -138,7 +141,8 @@ enum Cmd {
     /// the system's, and on 32-bit Windows one chosen in Helpers).
     InstallFfmpeg {
         /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
+        /// (the system's settings; outside Windows the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY
+        /// variables first), or
         /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
         /// names up), socks4://, socks4a://. A login: the user name in the address
         /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
@@ -150,7 +154,8 @@ enum Cmd {
     /// its author's signing key, the program against that list (Windows and Linux x86-64).
     InstallGalleryDl {
         /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
+        /// (the system's settings; outside Windows the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY
+        /// variables first), or
         /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
         /// names up), socks4://, socks4a://. A login: the user name in the address
         /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
@@ -167,7 +172,8 @@ enum Cmd {
     #[command(alias = "install-deno")]
     InstallJsRuntime {
         /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
+        /// (the system's settings; outside Windows the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY
+        /// variables first), or
         /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
         /// names up), socks4://, socks4a://. A login: the user name in the address
         /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
@@ -199,7 +205,8 @@ enum Cmd {
         #[arg(long)]
         adapter: Option<String>,
         /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
+        /// (the system's settings; outside Windows the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY
+        /// variables first), or
         /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
         /// names up), socks4://, socks4a://. A login: the user name in the address
         /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
@@ -212,7 +219,8 @@ enum Cmd {
         /// The page's address (YouTube, Vimeo, ...).
         url: String,
         /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
+        /// (the system's settings; outside Windows the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY
+        /// variables first), or
         /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
         /// names up), socks4://, socks4a://. A login: the user name in the address
         /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
@@ -265,7 +273,8 @@ enum Cmd {
         #[arg(long)]
         adapter: Option<String>,
         /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
+        /// (the system's settings; outside Windows the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY
+        /// variables first), or
         /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
         /// names up), socks4://, socks4a://. A login: the user name in the address
         /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
@@ -284,7 +293,8 @@ enum Cmd {
         #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
         count: Option<u64>,
         /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
+        /// (the system's settings; outside Windows the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY
+        /// variables first), or
         /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
         /// names up), socks4://, socks4a://. A login: the user name in the address
         /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
@@ -317,7 +327,8 @@ enum Cmd {
         #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
         count: Option<u64>,
         /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
+        /// (the system's settings; outside Windows the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY
+        /// variables first), or
         /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
         /// names up), socks4://, socks4a://. A login: the user name in the address
         /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
@@ -517,7 +528,8 @@ enum Cmd {
         #[arg(long)]
         direct: bool,
         /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
+        /// (the system's settings; outside Windows the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY
+        /// variables first), or
         /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
         /// names up), socks4://, socks4a://. A login: the user name in the address
         /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
@@ -2653,11 +2665,19 @@ async fn watch(dl: Download, json: bool) -> anyhow::Result<()> {
                     algo.name()
                 )
             });
+            // The server never said the file's size, not even asked again (#2222): whether all
+            // of it arrived couldn't be checked.
+            let unchecked = out.size_unchecked.then_some(
+                "the server never said the file's size, so it couldn't be checked that all of it arrived",
+            );
             if json {
                 let mut done =
                     json!({ "event": "done", "path": out.path, "size": out.size, "seconds": secs });
                 if let Some(w) = &warning {
                     done["warning"] = json!(w);
+                }
+                if let Some(u) = unchecked {
+                    done["size_unchecked"] = json!(u);
                 }
                 emit(done);
             } else {
@@ -2666,7 +2686,7 @@ async fn watch(dl: Download, json: bool) -> anyhow::Result<()> {
                     out.path.display(),
                     mb(out.size)
                 );
-                if let Some(w) = &warning {
+                for w in warning.as_deref().into_iter().chain(unchecked) {
                     eprintln!("warning: {w}");
                 }
             }

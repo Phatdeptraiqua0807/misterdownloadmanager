@@ -11,6 +11,14 @@ use crate::{
 };
 
 type FileRow = (usize, mdm_torrent::FileEntry, bool, u64);
+
+/// What Torrent → Files... changed, applied once a change: the files chosen (files, all of
+/// them, bytes), and the files' priorities (#2738; `TorrentSpec::priorities`).
+#[derive(Debug, Default, PartialEq)]
+pub struct FilesChange {
+    pub chosen: Option<(Vec<usize>, bool, u64)>,
+    pub priorities: Option<Vec<u8>>,
+}
 type FileSnapshot = (
     Vec<mdm_torrent::FileEntry>,
     Option<Vec<usize>>,
@@ -39,17 +47,16 @@ pub struct TorrentFiles {
     load: FileLoad,
     base: PathBuf,
     complete: bool,
-    pending: Option<(Vec<usize>, bool, u64)>,
+    pending: Option<FilesChange>,
+    /// The files' priorities as saved (`TorrentSpec::priorities`), for the tree when it is made.
+    levels: Vec<u8>,
     /// The torrent's name, and how many files and bytes it holds (the window's first line).
     heading: String,
     /// On a phone: the files as a folder tree (phonefiletree.rs), made once they are read.
     tree: Option<crate::phonefiletree::FileTree>,
+    /// On the desktop: the same tree with its search (filetreeview.rs), made once they are read.
+    view: Option<crate::filetreeview::FileTreeView>,
 }
-
-/// Rows the list shows at once.
-const SHOWN: usize = 15;
-/// The progress window's table sits at y 273; this window's starts near the top.
-const TABLE_DY: f32 = 36.0 - 273.0;
 
 impl TorrentFiles {
     pub fn new(
@@ -100,7 +107,9 @@ impl TorrentFiles {
             base: root,
             complete,
             pending: None,
+            levels: spec.priorities.clone(),
             tree: None,
+            view: None,
         })
     }
 
@@ -125,11 +134,11 @@ impl TorrentFiles {
         }
     }
 
-    pub fn take_selection(&mut self) -> Option<(Vec<usize>, bool, u64)> {
+    pub fn take_selection(&mut self) -> Option<FilesChange> {
         self.pending.take()
     }
 
-    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<Option<(Vec<usize>, bool, u64)>> {
+    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<Option<FilesChange>> {
         self.poll_load();
         // A phone: a page of rows, a switch each (phone.rs).
         if crate::app::phone::active(ctx) {
@@ -178,91 +187,58 @@ impl TorrentFiles {
                         Outcome::Open
                     };
                 }
-                let table_o = o + egui::vec2(0.0, TABLE_DY);
-                let body_top = table_o.y + 299.0;
-                let body_bottom = body_top + crate::progress::table_body_height(SHOWN);
-                let mut all = self.rows.iter().all(|r| r.2);
-                // i18n: check or uncheck all file rows in the torrent file list
-                let response = winui::checkbox(
-                    ui,
-                    egui::pos2(o.x + 20.0, body_bottom + 12.0),
-                    &mut all,
-                    crate::i18n::t("Select all"),
-                    true,
-                );
-                if response.changed() {
-                    for row in &mut self.rows {
-                        row.2 = all;
-                    }
-                    if !all && let Some(last) = self.rows.last_mut() {
-                        last.2 = true;
-                    }
-                }
-                let table_rows: Vec<Vec<String>> = self
-                    .rows
-                    .iter()
-                    .map(|(_, f, on, done)| {
-                        vec![
-                            f.path.display().to_string(),
-                            crate::model::size(f.size),
-                            if !on {
-                                // i18n: status of a torrent file the user chose not to download
-                                crate::i18n::t("Skipped").into()
-                            } else {
-                                crate::i18n::percent(
-                                    if f.size == 0 {
-                                        1.0
-                                    } else {
-                                        *done as f64 / f.size as f64
-                                    },
-                                    1,
-                                )
-                            },
-                        ]
-                    })
-                    .collect();
-                let ticks: Vec<bool> = self.rows.iter().map(|r| r.2).collect();
-                if let Some(row) = crate::progress::files_table(
-                    ui,
-                    &p,
-                    table_o,
-                    "torrent-files",
-                    &table_rows,
-                    &ticks,
-                    SHOWN,
-                ) {
-                    self.rows[row].2 = !self.rows[row].2;
-                    if !self.rows.iter().any(|row| row.2) {
-                        self.rows[row].2 = true;
-                    }
-                }
-                let double = ui.input(|i| {
-                    i.pointer
-                        .button_double_clicked(egui::PointerButton::Primary)
-                        .then(|| i.pointer.interact_pos())
-                        .flatten()
+                // The files as a tree (filetreeview.rs): the search over it, the tree with each
+                // file's progress, Select all / none (or these, while searching).
+                let id = self.id;
+                let view = self.view.get_or_insert_with(|| {
+                    let mut view = crate::filetreeview::FileTreeView::new(
+                        phone_tree(&self.rows, &self.levels),
+                        format!("torrent-files-{id}"),
+                    );
+                    view.tree.open_to(2);
+                    view.priorities = true;
+                    view
                 });
-                if self.complete
-                    && let Some(pos) = double
-                {
-                    let viewport = ui.ctx().viewport_id();
-                    let table_id = egui::Id::unique(("torrent-table", "torrent-files", viewport));
-                    let first = ui
-                        .ctx()
-                        .data(|d| d.get_temp::<usize>(table_id))
-                        .unwrap_or(0);
-                    let row = ((pos.y - body_top) / 17.0).floor() as isize + first as isize;
-                    // Past the row's check box and short of the scroll bar.
-                    let on_a_name = pos.x >= o.x + 42.0 && pos.x < o.x + 511.0;
-                    if on_a_name
-                        && pos.y >= body_top
-                        && pos.y < body_bottom
-                        && row >= 0
-                        && let Some((_, file, _, _)) = self.rows.get(row as usize)
-                    {
-                        dialogs::open_file(&self.base.join(&file.path));
+                view.double_click_opens = self.complete;
+                view.search(ui, o, 18.0, 40.0, 510.0, self.rows.len() > 1);
+                let rows = &self.rows;
+                let cell = |i: usize, on: bool| file_state(rows, i, on);
+                let done = crate::filetreeview::Column {
+                    // i18n: column title in a torrent's files: how much of each file is downloaded
+                    title: crate::i18n::t("Done"),
+                    width: 80.0,
+                    cell: &cell,
+                };
+                let list = r(o, 18.0, 67.0, 510.0, 293.0);
+                let (body, cols) = crate::filetreeview::FileTreeView::frame(
+                    ui,
+                    list,
+                    Some(&done),
+                    true,
+                    Some(&view.tree),
+                );
+                let opened = view.list(ui, body, Some(&done), &cols);
+                let end = view.buttons(ui, o, 18.0, 368.0, true);
+                // What an action had to keep (one file stays chosen).
+                if let Some(note) = view.tree.note() {
+                    let (rect, cut) = winui::text_fit(
+                        &p,
+                        o.x + end + 12.0,
+                        o.y + 382.0,
+                        note,
+                        winui::MUTED(),
+                        o.x + 528.0,
+                    );
+                    if cut {
+                        winui::full_on_hover(ui, rect, "torrent-files-note", note);
                     }
                 }
+                if let Some(i) = opened
+                    && let Ok(k) = rows.binary_search_by_key(&i, |r| r.0)
+                {
+                    dialogs::open_file(&self.base.join(&rows[k].1.path));
+                }
+                changed = phone_update(&mut view.tree, &mut self.rows);
                 // A phone: big buttons across the page (drawn to fit, as the table is).
                 let (open_r, folder_r, close_r) = if crate::app::phone::active(ui.ctx()) {
                     let (b, _) = crate::app::phone::button_rects(o, 407.0, 548.0, 3, false);
@@ -321,15 +297,6 @@ impl TorrentFiles {
                 .clicked();
                 if winui::escape_pressed(ui) || close {
                     Outcome::Closed
-                } else if response.changed()
-                    || !ticks.iter().zip(&self.rows).all(|(a, b)| *a == b.2)
-                {
-                    let chosen = self.rows.iter().filter(|r| r.2);
-                    let files = chosen.clone().map(|r| r.0).collect::<Vec<_>>();
-                    let all = files.len() == self.rows.len();
-                    let size = chosen.map(|r| r.1.size).sum();
-                    changed = Some((files, all, size));
-                    Outcome::Open
                 } else {
                     Outcome::Open
                 }
@@ -348,9 +315,10 @@ impl TorrentFiles {
     /// The phone's Torrent files: a page with the torrent's name and size, Open folder (and Open
     /// for a finished one-file torrent), then its files as a folder tree (phonefiletree.rs:
     /// a search, kinds, Select all / none / Invert, a check per folder and file, a file's size
-    /// and how far it is, or Skipped), what is chosen in a bar at the bottom. A change applies
-    /// at once, one update an action (one file always stays). Back closes it.
-    fn phone_show(&mut self, ctx: &egui::Context) -> Outcome<Option<(Vec<usize>, bool, u64)>> {
+    /// and how far it is, or Skipped, and each one's priority), what is chosen in a bar at the
+    /// bottom. A change applies at once, one update an action (one file always stays). Back
+    /// closes it.
+    fn phone_show(&mut self, ctx: &egui::Context) -> Outcome<Option<FilesChange>> {
         use crate::app::phone::Ico;
         use crate::phonefiletree as files;
         use crate::phonekit::{self as kit, Row};
@@ -358,7 +326,7 @@ impl TorrentFiles {
         crate::crash::window(&key);
         let rid = |s: &str| egui::Id::unique(("phone-torrent-files", self.id, s));
         if self.tree.is_none() && matches!(self.load, FileLoad::Ready) {
-            self.tree = Some(phone_tree(&self.rows));
+            self.tree = Some(phone_tree(&self.rows, &self.levels));
         }
         let (rows, base, complete) = (&self.rows, &self.base, self.complete);
         let summary = |i: usize, on: bool| file_summary(rows, i, on);
@@ -412,9 +380,10 @@ impl TorrentFiles {
     }
 }
 
-/// The phone's tree of `rows` (padding files are left out when the rows are read); one file
-/// always stays chosen.
-fn phone_tree(rows: &[FileRow]) -> crate::phonefiletree::FileTree {
+/// The tree of `rows`, the phone's and the desktop's (padding files are left out when the rows
+/// are read), each chosen file with its priority level from `levels`; one file always stays
+/// chosen.
+fn phone_tree(rows: &[FileRow], levels: &[u8]) -> crate::phonefiletree::FileTree {
     crate::phonefiletree::FileTree::new(
         rows.iter()
             .map(|(i, f, on, _)| crate::phonefiletree::Entry {
@@ -422,6 +391,7 @@ fn phone_tree(rows: &[FileRow]) -> crate::phonefiletree::FileTree {
                 path: f.path.to_string_lossy().into_owned(),
                 size: f.size,
                 chosen: *on,
+                level: levels.get(*i).copied().unwrap_or(0),
                 padding: f.padding,
             }),
         true,
@@ -433,8 +403,21 @@ fn file_summary(rows: &[FileRow], index: usize, on: bool) -> String {
     let Ok(k) = rows.binary_search_by_key(&index, |r| r.0) else {
         return String::new();
     };
+    format!(
+        "{} · {}",
+        crate::i18n::ltr(&crate::model::size(rows[k].1.size)),
+        file_state(rows, index, on)
+    )
+}
+
+/// How far a file is (its Done column on the desktop), or Skipped.
+fn file_state(rows: &[FileRow], index: usize, on: bool) -> String {
+    let Ok(k) = rows.binary_search_by_key(&index, |r| r.0) else {
+        return String::new();
+    };
     let (_, f, _, done) = &rows[k];
-    let state = if !on {
+    if !on {
+        // i18n: status of a torrent file the user chose not to download
         crate::i18n::t("Skipped").to_owned()
     } else {
         crate::i18n::percent(
@@ -445,31 +428,27 @@ fn file_summary(rows: &[FileRow], index: usize, on: bool) -> String {
             },
             1,
         )
-    };
-    format!(
-        "{} · {}",
-        crate::i18n::ltr(&crate::model::size(f.size)),
-        state
-    )
+    }
 }
 
-/// What the tree's last action chose, as the one update it sends (files, all of them, bytes),
-/// with `rows` following it; None when nothing changed. A folder of 2,000 files left out is one
-/// update, not 2,000.
+/// What the tree's last action changed, as the one update it sends: what is chosen (files,
+/// all of them, bytes), with `rows` following it, and the priorities; None when nothing
+/// changed. A folder of 2,000 files left out (or given a priority) is one update, not 2,000.
 fn phone_update(
     tree: &mut crate::phonefiletree::FileTree,
     rows: &mut [FileRow],
-) -> Option<(Vec<usize>, bool, u64)> {
-    if !tree.take_changed() {
-        return None;
-    }
-    for row in rows.iter_mut() {
-        row.2 = tree.is_chosen(row.0);
-    }
-    let files = tree.chosen_files();
-    let all = files.len() == rows.len();
-    let size = tree.chosen().1;
-    Some((files, all, size))
+) -> Option<FilesChange> {
+    let chosen = tree.take_changed().then(|| {
+        for row in rows.iter_mut() {
+            row.2 = tree.is_chosen(row.0);
+        }
+        let files = tree.chosen_files();
+        let all = files.len() == rows.len();
+        let size = tree.chosen().1;
+        (files, all, size)
+    });
+    let priorities = tree.take_priorities_changed().then(|| tree.priorities());
+    (chosen.is_some() || priorities.is_some()).then_some(FilesChange { chosen, priorities })
 }
 
 fn read_snapshot(
@@ -493,7 +472,8 @@ fn file_rows(
         .filter(|(_, file)| !file.padding)
         .map(|(i, file)| {
             let selected = chosen.as_ref().is_none_or(|indices| indices.contains(&i));
-            let done = if complete {
+            // A finished torrent has its ticked files whole (#2800: not the unticked ones).
+            let done = if complete && selected {
                 file.size
             } else if let Some(file_done) = &known_done {
                 file_done.get(i).copied().unwrap_or(0).min(file.size)
@@ -593,12 +573,14 @@ mod tests {
                 (i, file, true, 0)
             })
             .collect();
-        let mut tree = phone_tree(&rows);
+        let mut tree = phone_tree(&rows, &[]);
         assert_eq!(phone_update(&mut tree, &mut rows), None);
         // Album 00: the first of five folders of 2,000.
         let album = tree.rows()[0];
         tree.toggle(album);
-        let (files, all, size) = phone_update(&mut tree, &mut rows).unwrap();
+        let change = phone_update(&mut tree, &mut rows).unwrap();
+        assert_eq!(change.priorities, None);
+        let (files, all, size) = change.chosen.unwrap();
         assert_eq!(files.len(), 8_000);
         assert_eq!(files[0], 2_000);
         assert!(!all);
@@ -611,9 +593,23 @@ mod tests {
         );
         // Select none: one update, and the first file it would have left out stays.
         tree.select_none();
-        let (files, _, _) = phone_update(&mut tree, &mut rows).unwrap();
+        let (files, _, _) = phone_update(&mut tree, &mut rows).unwrap().chosen.unwrap();
         assert_eq!(files, [2_000]);
         assert!(tree.note().is_some());
+        // #2738: a folder of 2,000 given a priority is one update of the priorities alone.
+        tree.select_all();
+        let _ = phone_update(&mut tree, &mut rows);
+        let album = tree.rows()[1];
+        tree.set_priority(&[album], crate::phonefiletree::FilePriority::High);
+        let change = phone_update(&mut tree, &mut rows).unwrap();
+        assert_eq!(change.chosen, None);
+        let levels = change.priorities.unwrap();
+        assert_eq!(levels.len(), 4_000);
+        assert!(levels[2_000..].iter().all(|l| *l == 1) && levels[..2_000].iter().all(|l| *l == 0));
+        assert_eq!(phone_update(&mut tree, &mut rows), None);
+        // Saved priorities come back with the tree.
+        let again = phone_tree(&rows, &levels);
+        assert_eq!(again.priorities(), levels);
     }
 
     /// No map (or one not of this torrent): nothing from it; the window falls back to what is on

@@ -37,12 +37,14 @@ import java.io.File
  */
 class MainActivity : GameActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        if (detached) {
-            // Opened again while the downloads went on without a screen (onDestroy): the app
-            // closes as Exit does (they stop and save where they are) and starts again in a new
-            // process, where they go on at once. Before GameActivity's onCreate, which would wait
-            // for the destroyed activity's native side to end, which it can't (no window to close).
-            Log.i("mdm", "opened again after its screen was closed: starting the app again")
+        if (detached || Headless.running) {
+            // Opened again while the downloads went on without a screen (onDestroy), or while
+            // the Scheduler's alarm runs the app without one (Headless, #2515): the app closes
+            // as Exit does (they stop and save where they are, the running queues noted) and
+            // starts again in a new process, where they go on at once. Before GameActivity's
+            // onCreate, which would wait for the native side to end, which it can't (no window
+            // to close), or would start a second one.
+            Log.i("mdm", "opened while the app ran without a screen: starting the app again")
             nativeEnding()
             Notices.clearRunning(applicationContext)
             Transfers.stop(applicationContext)
@@ -63,7 +65,23 @@ class MainActivity : GameActivity() {
         // whose window background is the app's own page colour too: no grey between the launch
         // screen and the first frame.
         setTheme(R.style.Theme_Mdm)
-        super.onCreate(savedInstanceState)
+        // The launch, watched from before libmdm.so is loaded (Startup): the launch screen may
+        // never be the last thing a person sees. A throw from GameActivity's onCreate below is
+        // logged; one before it called Activity's own onCreate (a libmdm.so that won't load)
+        // still ends the launch in Android's SuperNotCalledException.
+        Startup.begin(this)
+        Startup.reached(StartupMachine.State.NATIVE_LIBRARY)
+        try {
+            super.onCreate(savedInstanceState)
+        } catch (t: Throwable) {
+            // GameActivity loads libmdm.so and starts its native thread in its onCreate: a
+            // library that won't load (another ABI, a broken file) or glue that throws must say
+            // so, with the reason, instead of leaving the launch screen in place for good.
+            Log.e("mdm", "the activity couldn't be created", t)
+            Startup.fromActivityFailure(t)
+            return
+        }
+        Startup.reached(StartupMachine.State.ENGINE_STARTING)
         keepLaunchScreen()
         // The keystore, alarms, locks and the downloads' service, for the app (libmdm.so).
         Platform.init(this)
@@ -105,7 +123,16 @@ class MainActivity : GameActivity() {
         // does on the desktop; with nothing in front, the app goes to the background (Platform's
         // toBack, as the app decides).
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() = nativeBack()
+            override fun handleOnBackPressed() {
+                // The engine never started (Startup's error screen): Back closes the app, as
+                // Back closes any screen that can't go on, rather than asking an engine that
+                // isn't there.
+                if (Startup.isFailed) {
+                    finishAndRemoveTask()
+                    return
+                }
+                nativeBack()
+            }
         })
     }
 
@@ -354,6 +381,20 @@ class MainActivity : GameActivity() {
      * torrent.
      */
     private fun links(intent: Intent?) {
+        // A queue's due notice tapped (Android didn't let MDM start it by itself, #2515): the
+        // queue starts, once, as its own Start starts it. Any app may send this intent, so it
+        // counts only for the queue whose notice MDM posted, at its time (Alarms.dueQueue).
+        if (intent?.action == Alarms.ACTION_START_QUEUE) {
+            val queue = intent.getStringExtra(Alarms.EXTRA_QUEUE)
+            intent.action = Intent.ACTION_MAIN
+            if (queue != null && Alarms.dueQueue(this, queue)) {
+                Alarms.clearNotice(this)
+                nativeStartQueue(queue)
+            } else {
+                Log.w("mdm", "a request to start a queue that isn't due: ignored")
+            }
+            return
+        }
         // The emulator's smoke test (android/README.md): a debug build downloads the address it
         // is given at once. Never in a release build.
         if (BuildConfig.DEBUG) {
@@ -458,14 +499,17 @@ class MainActivity : GameActivity() {
     /**
      * The launch screen (Android 12 and later: the system's, from Theme.Mdm.Starting; before:
      * the window's background, the app's colour with its icon) stays until the app has drawn
-     * its first frame ([Platform]'s `ready`): the window's views don't draw until then. It then
-     * fades out.
+     * its first frame ([Startup]): the window's views don't draw until then. It then fades out.
+     * The wait has a deadline, and a failure to show ([StartupMachine]): it never stays for good.
      */
     private fun keepLaunchScreen() {
         val content = findViewById<View>(android.R.id.content)
         content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
-                if (!ready) return false
+                // Startup: false until the first frame, or until the error screen must show —
+                // never for ever, which is what an engine that stops without a word used to
+                // leave on screen (a plain window in the page's colour).
+                if (!Startup.allowsFirstDraw) return false
                 content.viewTreeObserver.removeOnPreDrawListener(this)
                 return true
             }
@@ -478,16 +522,31 @@ class MainActivity : GameActivity() {
         }
     }
 
-    /** The app's first frame is drawn ([Platform]'s `ready`): the launch screen goes. */
+    /**
+     * The app's first frame is drawn ([Platform]'s `ready`, and libmdm.so's own report): the
+     * launch screen goes, or the error screen it replaced does.
+     */
     fun firstFrame() {
         runOnUiThread {
-            if (!ready) {
-                ready = true
-                Log.i("mdm", "first frame: the launch screen goes")
-                findViewById<View>(android.R.id.content).invalidate()
-            }
+            Startup.firstFrame()
+            findViewById<View>(android.R.id.content)?.invalidate()
         }
     }
+
+    /**
+     * libmdm.so reached a stage of its start-up (crates/android, [Startup]): the error screen can
+     * say where a launch stopped, instead of "it didn't work".
+     */
+    fun startupStage(stage: String) = Startup.fromNativeStage(stage)
+
+    /** libmdm.so drew its first frames (crates/android): the launch screen may go. */
+    fun startupReady() = Startup.fromNativeReady()
+
+    /**
+     * libmdm.so stopped before its first frame (crates/android): the activity shows why, with the
+     * log, instead of the launch screen waiting for an engine that has ended.
+     */
+    fun startupFailed(stage: String, why: String) = Startup.fromNativeFailure(stage, why)
 
     /** The system bars' icons drawn for a dark page (light icons) or a light one (dark icons). */
     fun barsFor(dark: Boolean) {
@@ -507,16 +566,22 @@ class MainActivity : GameActivity() {
     /** In front: the window draws, and does the app's work again. */
     override fun onStart() {
         super.onStart()
+        Startup.onStart()
+        inFront = true
         nativeVisible(1)
     }
 
     /** In the background: the app's work (queues, a download's end) goes on without a window. */
     override fun onStop() {
+        Startup.onStop()
+        inFront = false
         nativeVisible(0)
         super.onStop()
     }
 
     override fun onDestroy() {
+        // Nothing is left to watch: this screen is going, and the process may go on without it.
+        Startup.stop()
         if (!isChangingConfigurations && Transfers.wanted && keepNative()) {
             // The screen closes (the app swiped away from Recents, or Android reclaiming the
             // activity) while downloads run: they go on, the app's process with them, kept by the
@@ -587,6 +652,9 @@ class MainActivity : GameActivity() {
 
     private external fun nativeFile(path: String)
 
+    /** A queue's due notice tapped: the queue starts (#2515). */
+    private external fun nativeStartQueue(name: String)
+
     private external fun nativeTestDownload(url: String)
 
     private external fun nativeTestQueue(urls: String)
@@ -602,14 +670,19 @@ class MainActivity : GameActivity() {
     /** 1 in front, 0 not (an Int: libmdm.so reads it the same with any JNI binding). */
     private external fun nativeVisible(visible: Int)
 
-    private companion object {
+    companion object {
         /** An activity has started the native side in this process (once per process). */
         @Volatile
         private var started = false
 
-        /** The app has drawn its first frame: the launch screen may go. */
+        /** Whether an activity started the native side in this process ([Headless]). */
+        val nativeStarted: Boolean
+            get() = started
+
+        /** The activity is in front (started): its window ticks the Scheduler ([Alarms]). */
         @Volatile
-        private var ready = false
+        var inFront = false
+            private set
 
         /**
          * The activity was destroyed while downloads ran and the app goes on without a screen

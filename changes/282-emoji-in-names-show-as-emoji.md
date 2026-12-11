@@ -1,0 +1,3 @@
+### Fixed
+
+- **Emoji in names show as emoji** ([#2240](https://github.com/anefzaoui/misterdownloadmanager/issues/2240); thanks to [@KyawSoeW1n](https://github.com/KyawSoeW1n)). A video whose title has emoji showed empty boxes for them in the download list on macOS. An emoji MDM's fonts don't have is now drawn in colour with the system's emoji font: Apple Color Emoji on macOS, Segoe UI Emoji on Windows, and on Linux the colour emoji font fontconfig names (Noto Color Emoji where it is installed). On Windows the emoji Segoe UI Symbol has keep its black-and-white shapes, as that font also draws MDM's own marks.

@@ -1,0 +1,3 @@
+### Fixed
+
+- **The window no longer waits for the disk to write MDM's log.** A line logged while a frame was drawn (*a slow frame*, for one) was written to the log file there and then, and a disk that didn't answer for 8 seconds held the window as long ([#1354](https://github.com/anefzaoui/misterdownloadmanager/issues/1354)). Every line now goes to the log's own thread; when the disk holds so many that 10,000 wait, the next ones are left out rather than waited for, and the log says how many once the disk answers. A crash or freeze report made while the disk still holds the last lines shows them all the same: MDM keeps its last 150 in memory and sends them with the report.

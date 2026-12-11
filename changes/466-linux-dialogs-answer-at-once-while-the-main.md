@@ -1,0 +1,3 @@
+### Fixed
+
+- **Linux: dialogs answer at once while the main window is out of sight.** Started without a Wayland display in a Wayland session (Hyprland's apps started from an environment that lacks `WAYLAND_DISPLAY`), MDM took XWayland for an X11 desktop and let the main window wait for the screen's refresh before each frame. XWayland gives that refresh to a window on another workspace only once a second, and every dialog is drawn with the main window, so **Download File Info** and **Download complete** showed what a click did one to two seconds later, unless the main window was open on the same workspace. MDM now asks the X server whether it is XWayland, paces its windows as on XWayland, and the log says `X11 (XWayland)`.

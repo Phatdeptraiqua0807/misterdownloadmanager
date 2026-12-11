@@ -249,6 +249,8 @@ dependencies {
     // them (private tabs' own profile, the cosmetic filter's document-start script, dark pages).
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("org.rustls:rustls-platform-verifier:$verifierVersion")
+    // The launch's state machine (StartupMachine) on the JVM, with no phone: StartupMachineTest.
+    testImplementation("junit:junit:4.13.2")
 }
 
 /** `full` → `Full`, as AGP names a flavor's tasks. */
@@ -568,9 +570,13 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders"
 }
 
 // The licences the APK carries: MDM's own; 7-Zip's comes from its source (build7zip), ffmpeg's
-// and its libraries' with its build (slimFfmpeg).
+// and its libraries' with its build (slimFfmpeg); the bundled programs' and libraries' texts are
+// kept in android/licenses, with a README saying which component each one covers.
 val noticeAssets by tasks.registering(Copy::class) {
     from(repoRoot.resolve("LICENSE")) { rename { "GPL-3.0.txt" } }
+    from(repoRoot.resolve("android/licenses")) {
+        exclude("README.md")
+    }
     into(layout.buildDirectory.dir("generated/noticeAssets/licenses"))
 }
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {

@@ -60,6 +60,10 @@ object Transfers {
     @Volatile
     private var stopLabel: String? = null
 
+    /** Whether [line] is the Scheduler's alarm's waiting line, which the app's own replaces. */
+    @Volatile
+    private var waits = false
+
     fun channels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -73,10 +77,18 @@ object Transfers {
 
     /** Downloads run: keep the app running (`why` is the app's reason, for the log). */
     fun start(context: Context, why: String) {
-        if (line == null) line = why
+        if (line == null || waits) line = why
+        waits = false
         wanted = true
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            if (TransferService.foreground) {
+                // The service the Scheduler's alarm started keeps them (#2515): Android lets no
+                // transfer job start from the background, and two notifications would say one
+                // thing. Its notification now says what runs, no longer what it waited for.
+                context.getSystemService(NotificationManager::class.java)
+                    ?.notify(ONGOING_ID, ongoing(context))
+                return
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 schedule(context)
             } else {
                 ContextCompat.startForegroundService(context, Intent(context, TransferService::class.java))
@@ -92,17 +104,26 @@ object Transfers {
     fun stop(context: Context) {
         wanted = false
         line = null
+        waits = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             TransferJob.finish()
             context.getSystemService(JobScheduler::class.java)?.cancel(JOB_ID)
-        } else {
-            context.stopService(Intent(context, TransferService::class.java))
         }
+        // Android 13 and older's service, or the one the Scheduler's alarm started (any version).
+        context.stopService(Intent(context, TransferService::class.java))
+    }
+
+    /** The Scheduler's alarm's service, before the queue starts: what it waits for. */
+    fun waiting(context: Context) {
+        if (wanted) return
+        line = Alarms.waitingLine(context)
+        waits = true
     }
 
     /** How the downloads go, in the ongoing notification while it shows. */
     fun status(context: Context, text: String, stop: String) {
         line = text
+        waits = false
         stopLabel = stop
         if (!wanted) return
         context.getSystemService(NotificationManager::class.java)
@@ -173,24 +194,54 @@ class TransferJob : JobService() {
 }
 
 /**
- * Android 13 and older: the foreground service that keeps the app running while its downloads go
- * on ([Transfers]), of the data sync type (no time limit before Android 15, which runs
- * [TransferJob] instead).
+ * The foreground service, of the data sync type, that keeps the app running while its downloads
+ * go on ([Transfers]): on Android 13 and older for every download (Android 14 and later run
+ * [TransferJob] instead), and on every version for a queue the Scheduler's alarm starts with MDM
+ * closed or in the background ([Alarms], #2515): Android lets an app that may set exact alarms
+ * start one from its alarm, and no transfer job. It then waits for the start, the queue's
+ * downloads go on in it, and it ends with them. Android 15 and later give a data sync service 6
+ * hours a day: past them it ends ([onTimeout]), and the downloads go on when MDM is opened.
  */
 class TransferService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val alarm = intent?.action == Alarms.ACTION_ALARM
+        if (alarm) Transfers.waiting(this)
         try {
             ServiceCompat.startForeground(
                 this, Transfers.ONGOING_ID, Transfers.ongoing(this),
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
             )
+            foreground = true
         } catch (e: Exception) {
             Log.w("mdm", "foreground refused", e)
+            if (alarm) Alarms.dueNotice(this)
             stopSelf()
+            return START_NOT_STICKY
         }
+        if (alarm) Alarms.inService(this)
         return START_NOT_STICKY
+    }
+
+    /** Android 15 and later: the day's time for data sync is spent; the service must end. */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w("mdm", "Android ended the downloads' service (its daily time for data sync is spent)")
+        foreground = false
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        foreground = false
+        Alarms.letSleep()
+        super.onDestroy()
+    }
+
+    companion object {
+        /** In the foreground now: the downloads are kept by it ([Transfers.start]). */
+        @Volatile
+        var foreground = false
+            private set
     }
 }
 

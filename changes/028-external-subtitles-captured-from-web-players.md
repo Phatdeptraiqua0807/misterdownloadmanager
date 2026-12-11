@@ -1,0 +1,3 @@
+### Added
+
+- **External subtitles captured from web players** ([#2284](https://github.com/anefzaoui/misterdownloadmanager/issues/2284); thanks to [@Sami-Uysal](https://github.com/Sami-Uysal)): the browser add-on picks up subtitle tracks declared in a video element (`<track>`) and subtitle files fetched by the page (`.vtt`, `.srt`, `.ass`, `.ssa`, `.ttml`, excluding sprite/thumbnail tracks), offers them as **Subtitles** chips in the **Download video** button's menu and in **Download video**, converts them to `.srt` with ffmpeg, and embeds the chosen track into MP4, M4V, MOV, MKV or WebM files (or leaves it beside the file when **Embed** is off or ffmpeg isn't there).

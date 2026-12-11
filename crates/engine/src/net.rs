@@ -196,13 +196,100 @@ pub fn check_url(route: &Route, url: &url::Url) -> Result<(), NetError> {
     }
 }
 
-/// The system's proxy for `url` (Windows' or macOS' settings, or the environment's
-/// `HTTPS_PROXY`…), as reqwest would use it; None: straight to the server.
+/// The system's proxy for `url`; None: straight to the server.
+///
+/// On Windows, Windows' own settings only (Settings → Network → Proxy: the manual proxy and the
+/// addresses it skips), as browsers and other download managers read them. The `HTTP_PROXY`,
+/// `HTTPS_PROXY` and `ALL_PROXY` variables are left out there: one left behind by a proxy that
+/// no longer runs turned every download away while the browser downloaded the same files
+/// (#2228). On Linux and macOS, those variables and macOS' settings, as reqwest reads them.
 pub fn system_proxy(url: &url::Url) -> Option<String> {
     let uri: http::Uri = url.as_str().parse().ok()?;
-    hyper_util::client::proxy::matcher::Matcher::from_system()
+    system_matcher()
         .intercept(&uri)
         .map(|i| i.uri().to_string())
+}
+
+#[cfg(not(windows))]
+fn system_matcher() -> hyper_util::client::proxy::matcher::Matcher {
+    hyper_util::client::proxy::matcher::Matcher::from_system()
+}
+
+#[cfg(windows)]
+fn system_matcher() -> hyper_util::client::proxy::matcher::Matcher {
+    let settings = windows_registry::CURRENT_USER
+        .open(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings")
+        .ok();
+    let get = |name: &str| settings.as_ref()?.get_string(name).ok();
+    let on = settings
+        .as_ref()
+        .and_then(|s| s.get_u32("ProxyEnable").ok())
+        .is_some_and(|v| v != 0);
+    windows_matcher(
+        on.then(|| get("ProxyServer")).flatten().as_deref(),
+        get("ProxyOverride").as_deref(),
+    )
+}
+
+/// The matcher for Windows' manual proxy: `server` is its `ProxyServer` value (None: off) and
+/// `bypass` its `ProxyOverride`, read as hyper-util reads them, the environment left out.
+#[cfg(any(windows, test))]
+fn windows_matcher(
+    server: Option<&str>,
+    bypass: Option<&str>,
+) -> hyper_util::client::proxy::matcher::Matcher {
+    let builder = hyper_util::client::proxy::matcher::Matcher::builder();
+    let Some(server) = server.map(str::trim).filter(|s| !s.is_empty()) else {
+        return builder.build();
+    };
+    builder
+        .http(server.to_owned())
+        .https(server.to_owned())
+        .no(bypass.map(windows_bypass).unwrap_or_default())
+        .build()
+}
+
+/// Windows' `ProxyOverride` (`a.example;*.b.example;10.*;<local>`) as a `NO_PROXY` list: `*.`
+/// dropped (a domain covers its names), `10.*` made `10.0.0.0/8`.
+#[cfg(any(windows, test))]
+fn windows_bypass(value: &str) -> String {
+    let cidr = |entry: &str| -> Option<String> {
+        let parts: Vec<&str> = entry.split('.').collect();
+        let wild = parts.iter().position(|p| *p == "*")?;
+        if wild == 0 || wild > 3 || parts[wild..].iter().any(|p| *p != "*") {
+            return None;
+        }
+        let mut octets = [0u8; 4];
+        for (i, p) in parts[..wild].iter().enumerate() {
+            octets[i] = p.parse().ok()?;
+        }
+        let [a, b, c, d] = octets;
+        Some(format!("{a}.{b}.{c}.{d}/{}", wild * 8))
+    };
+    value
+        .split(';')
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+        .map(|e| cidr(e).unwrap_or_else(|| e.to_owned()))
+        .collect::<Vec<_>>()
+        .join(",")
+        .replace("*.", "")
+}
+
+/// `builder` going through the system's proxy as [`system_proxy`] finds it, for every address
+/// the client asks (its redirects too). On Linux and macOS that is reqwest's default; on
+/// Windows reqwest's default would take the environment's variables too (#2228).
+pub fn with_system_proxy(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    #[cfg(windows)]
+    {
+        builder
+            .no_proxy()
+            .proxy(reqwest::Proxy::custom(system_proxy))
+    }
+    #[cfg(not(windows))]
+    {
+        builder
+    }
 }
 
 /// `builder` with its connections held to `route`: a reqwest client anywhere in MDM goes through
@@ -256,8 +343,8 @@ pub(crate) fn bind_route(
 }
 
 /// A client builder for MDM's own requests to `url`'s server (release lists, the update check),
-/// with the chosen DNS and adapter as downloads have them, and the system's proxy (reqwest's
-/// default). With an adapter chosen, that proxy is looked up now and checked; one on this
+/// with the chosen DNS and adapter as downloads have them, and the system's proxy
+/// ([`with_system_proxy`]). With an adapter chosen, that proxy is looked up now and checked; one on this
 /// computer carries the requests unbound.
 pub fn client_builder(
     dns: &crate::dns::DnsChoice,
@@ -266,7 +353,7 @@ pub fn client_builder(
 ) -> Result<reqwest::ClientBuilder, NetError> {
     let builder = reqwest::Client::builder().dns_resolver(crate::dns::client_resolver(dns, route));
     if route.is_any() {
-        return Ok(builder);
+        return Ok(with_system_proxy(builder));
     }
     let url = url::Url::parse(url).map_err(|_| NetError::Down {
         label: route.label().unwrap_or_default().to_owned(),
@@ -502,6 +589,41 @@ pub(crate) const CONNECT: Duration = Duration::from_secs(10);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #2228: Windows' manual proxy and the addresses it skips, as Windows writes them; nothing
+    /// when it is off.
+    #[test]
+    fn windows_proxy_settings_are_read_as_windows_writes_them() {
+        let goes = |m: &hyper_util::client::proxy::matcher::Matcher, url: &str| {
+            m.intercept(&url.parse().unwrap())
+                .map(|i| i.uri().to_string())
+        };
+        let off = windows_matcher(None, Some("*.example"));
+        assert_eq!(goes(&off, "https://files.example.org/a.zip"), None);
+        let on = windows_matcher(
+            Some("127.0.0.1:7890"),
+            Some("*.intranet.example;10.*;192.168.1.*;<local>"),
+        );
+        assert_eq!(
+            goes(&on, "https://files.example.org/a.zip").as_deref(),
+            Some("http://127.0.0.1:7890/")
+        );
+        assert_eq!(
+            goes(&on, "http://files.example.org/a.zip").as_deref(),
+            Some("http://127.0.0.1:7890/")
+        );
+        for skipped in [
+            "https://wiki.intranet.example/a",
+            "http://10.1.2.3/a",
+            "http://192.168.1.20/a",
+        ] {
+            assert_eq!(goes(&on, skipped), None, "{skipped}");
+        }
+        assert_eq!(
+            windows_bypass("*.a.example; 10.*;b.example;"),
+            "a.example,10.0.0.0/8,b.example"
+        );
+    }
 
     fn nic(name: &str, v4: &[&str], v6: &[&str], local: &[&str]) -> Adapter {
         Adapter {

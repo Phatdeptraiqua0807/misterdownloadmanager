@@ -1,0 +1,3 @@
+### Changed
+
+- **Builds between releases say so: 0.6.0-pre.1** ([#2471](https://github.com/anefzaoui/misterdownloadmanager/issues/2471)): MDM built from the code between two releases now names itself after the coming release, `0.6.0-pre.1`, in About, the title bar, crash reports and its files' names, instead of the last release's number. The update check offers it 0.6.0 once it's out and nothing older, and a release is never offered a pre-release. Its Linux packages are `0.6.0~pre.1`, so apt and dnf upgrade them to 0.6.0, and its browser add-on shows `0.6.0-pre.1` too. A pre-release is never published as a release. The version is now written in one place; [RELEASING.md](RELEASING.md) says how a release sets it.

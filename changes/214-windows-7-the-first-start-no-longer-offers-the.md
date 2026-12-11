@@ -1,0 +1,3 @@
+### Fixed
+
+- **Windows 7: the first start no longer offers the browser extension** ([#2733](https://github.com/anefzaoui/misterdownloadmanager/issues/2733)): the Windows 7 build's first start, and the window "Catch downloads from your browser" at later starts, offered to add the extension to Google Chrome and Mozilla Firefox, but the extension needs Chrome 116 or Firefox 140, newer than the last versions for Windows 7 and 8.1 (Chrome 109, Firefox ESR 115), so the offer led nowhere. On Windows 7 and 8.1 it isn't offered until the extension works with those browsers; a Windows 7 copy started on Windows 10 or 11 still offers it.

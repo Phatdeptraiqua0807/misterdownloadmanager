@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Pievienot no Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Šī pārlūkprogramma vēl neļauj Mister Download Manager lasīt tīmekļa vietnes, tāpēc to lejupielādes paliek pārlūkprogrammā."
+  },
+  "popup_access_allow": {
+    "message": "Atļaut visās vietnēs"
+  },
   "popup_store_firefox": {
     "message": "Pievienot no addons.mozilla.org"
   },

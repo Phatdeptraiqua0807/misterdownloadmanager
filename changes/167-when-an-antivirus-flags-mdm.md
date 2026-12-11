@@ -1,0 +1,3 @@
+### Changed
+
+- **When an antivirus flags MDM:** the FAQ and the help's [Troubleshooting](https://misterdownloadmanager.com/help/troubleshooting.html#antivirus) say why a new, not yet code-signed program is sometimes taken for malware by an antivirus's guess (detection names such as `Malware.AI`, `Gen:` or `Heur`), how to check that your copy is ours (its SHA-256 against the release's signed `SHA256SUMS.txt`, with the command for Windows, Linux and macOS), and where to report the false alarm to Microsoft Defender, Malwarebytes, Avast, AVG, Bitdefender, Kaspersky and ESET; the README's download part links to it.

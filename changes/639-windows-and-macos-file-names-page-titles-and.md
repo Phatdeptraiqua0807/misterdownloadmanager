@@ -1,0 +1,3 @@
+### Fixed
+
+- Windows and macOS: file names, page titles and addresses in a script MDM has no font listed for show their letters instead of boxes, whatever the interface language: Thaana, Mongolian, N'Ko, Tifinagh, Canadian syllabics or Yi on Windows, Myanmar or Sinhala on macOS, and any other script a font installed on the computer has. MDM asks the system for the font it would use itself, the first time such a letter shows, and maps that font's file instead of reading it into memory; the scripts MDM lists (Arabic, Hebrew, Chinese, Japanese, Korean, the Indian scripts, Thai...) keep the fonts they had. Linux already asked the system for any script ([#1125](https://github.com/anefzaoui/misterdownloadmanager/issues/1125)).

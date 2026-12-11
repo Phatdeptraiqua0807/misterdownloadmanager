@@ -1,0 +1,73 @@
+# Windows 8's title bar: the title centred, the buttons tiles 21 points high hung from the bar's
+# top, Close a red tile at rest on the active window (#c75050, #e04343 under the pointer, #993d3d
+# pressed; as measured on Windows 8's own windows), the glyphs heavier.
+
+[caption]
+align = "centre"
+icon = true
+bold = false
+
+[buttons]
+place = "hung"
+shape = "flat"
+width = 46
+close-width = 46
+end = 0
+face-width = 0
+face-height = 21
+glyph-width = 1.6
+
+[buttons.rest]
+face = "none"
+glyph = "caption.text"
+[buttons.hover]
+face = "caption.hot"
+[buttons.pressed]
+face = "caption.pressed"
+[buttons.disabled]
+face = "none"
+glyph = "caption.text.inactive"
+[buttons.inactive.rest]
+glyph = "caption.text.inactive"
+[buttons.inactive.hover]
+glyph = "caption.text.inactive"
+[buttons.inactive.pressed]
+glyph = "caption.text.inactive"
+[buttons.close.rest]
+face = "#c75050"
+glyph = "#ffffff"
+[buttons.close.hover]
+face = "#e04343"
+glyph = "#ffffff"
+[buttons.close.pressed]
+face = "#993d3d"
+glyph = "#ffffff"
+[buttons.close.disabled]
+face = "none"
+glyph = "caption.text.inactive"
+# While the window isn't the active one, Close is no longer red at rest.
+[buttons.close.inactive.rest]
+face = "none"
+glyph = "caption.text.inactive"
+[buttons.close.inactive.hover]
+face = "caption.close"
+glyph = "caption.close.text"
+[buttons.close.inactive.pressed]
+face = "fade(caption.close, 0.9)"
+glyph = "fade(caption.close.text, 0.7)"
+
+[frame]
+# The tiles show at rest: inside Windows 11's one-pixel border, as Windows' own caption buttons
+# (under it, Close lost its top row and looked a pixel higher than Minimize and Maximize).
+clear-system-border = true
+# Windows 8's frame: one ring in the bar's colour, where MDM draws the frame.
+width = 1
+[frame.rings]
+active = ["caption"]
+inactive = ["caption.inactive"]
+
+# Windows 8 never rounded a window: square everywhere, Windows 11 included.
+[corners]
+top = 0
+bottom = 0
+fallback = "square"

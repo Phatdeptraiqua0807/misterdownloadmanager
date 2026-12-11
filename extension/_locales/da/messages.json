@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Tilføj den fra Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Denne browser lader endnu ikke Mister Download Manager læse websteder, så deres downloads bliver i browseren."
+  },
+  "popup_access_allow": {
+    "message": "Tillad på alle websteder"
+  },
   "popup_store_firefox": {
     "message": "Tilføj den fra addons.mozilla.org"
   },

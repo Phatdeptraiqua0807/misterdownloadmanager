@@ -1,0 +1,3 @@
+### Fixed
+
+- When a video's picture and sound can't be joined into one file (ffmpeg fails on a damaged stream, a full disk), the progress window says so in full under **Error**: why, and that what was downloaded stays in the folder (`Talk.f1280.mp4`, `Talk.faud-English.mp4`, named in the message) so **Resume** joins it again without downloading it; deleting the download with **Also delete the file from disk** now removes those parts too. Before, the window showed yt-dlp's bare words cut at its edge (`yt-dlp failed: Postprocessing: Error opening input files: Invalid data found whe…`), and deleting the download left the parts in the folder. What ffmpeg half wrote, if anything, is removed. While a video is joined, its percentage also never goes back.

@@ -1,0 +1,3 @@
+### Fixed
+
+- **macOS: the keyboard goes back to the app you were in when a dialog closes.** A window MDM brought up in front of another app (**Download File Info** from the browser, the video button’s **Download video**, a progress window) left MDM active when it closed, so macOS brought MDM’s main window up over the browser and kept the keyboard there. Closed while it is still in front, it now hands the keyboard back to that app, and the main window stays where it was. If you turned to another app or another MDM window meanwhile, or the window opened another of MDM's as it closed (**Start Download**'s progress window), nothing changes, and a window opened from MDM's own main window leaves the keyboard in MDM (thanks to [@naimbh](https://github.com/naimbh)).

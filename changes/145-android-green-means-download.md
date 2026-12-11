@@ -1,0 +1,3 @@
+### Changed
+
+- **Android: green means download** ([#2466](https://github.com/anefzaoui/misterdownloadmanager/issues/2466)): MDM's green now fills only buttons that start a download (Add link, Start download, Download now, Resume, a failed look-up's Try again). Other main buttons (Move, Save, Get started, Add to queue) are MDM's blue, and **Pause all** / **Resume all** and a queue's **Start** / **Stop** keep the same quiet colour whichever they show. **New queue** is blue. In the list, the Pause, Resume and Retry buttons are grey like the folder button, so the colour no longer competes with the progress bars.

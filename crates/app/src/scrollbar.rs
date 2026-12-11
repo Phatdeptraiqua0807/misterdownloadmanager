@@ -51,6 +51,23 @@ const CAP: [[u8; 6]; 4] = [
     [0x95, 0x95, 0x95, 0x95, 0x95, 0x95],
 ];
 
+/// The smallest thumb a pointer can hold.
+const MIN_THUMB: f32 = 8.0;
+
+/// The thumb's length in a track with `avail` pixels between the arrows. Win32:
+/// MulDiv(avail, page, total), rounded, never smaller than a usable grip; and none at all when the
+/// track has no room for one (a short bar, as a list two rows high, has its arrows only, as
+/// Windows draws it, not a one-pixel thumb).
+fn thumb_len(avail: f32, total: f32, page: f32) -> f32 {
+    if total <= 0.0 {
+        avail
+    } else if avail < MIN_THUMB {
+        0.0
+    } else {
+        (avail * page / total).round().clamp(MIN_THUMB, avail)
+    }
+}
+
 /// A scroll bar over `track` (its full 17 px band). Units are whatever the caller scrolls in:
 /// items for vertical lists (Win32 list views), pixels for horizontal. `page` is how many
 /// units are fully visible, `total` the content size, `line` one arrow click. Returns true
@@ -75,14 +92,7 @@ pub fn bar(
     };
     let max = (total - page).max(0.0);
     let avail = (len - 2.0 * THICK).max(0.0);
-    // Win32: MulDiv(avail, page, total), rounded; never smaller than a usable grip.
-    let thumb = if total > 0.0 {
-        (avail * page / total)
-            .round()
-            .clamp(8.0_f32.min(avail), avail)
-    } else {
-        avail
-    };
+    let thumb = thumb_len(avail, total, page);
     let start = |pos: f32| {
         THICK
             + if max > 0.0 {
@@ -265,9 +275,10 @@ pub fn bar(
     // Windows 8's and the classic bars: arrows always shown, a square thumb the bar's width.
     let classic = look == crate::palette::ScrollLook::Classic;
     let expanded = classic || resp.hovered() || resp.dragged();
-    if thumb > 0.0 {
-        if expanded {
-            let ink = ink_of(Part::Thumb);
+    // The arrows show with the bar expanded even when the track has no room for a thumb.
+    if expanded {
+        let ink = ink_of(Part::Thumb);
+        if thumb > 0.0 {
             if classic {
                 span(at(s, 2.0), at(e, THICK - 3.0), ink);
             } else {
@@ -280,27 +291,27 @@ pub fn bar(
                 }
                 span(at(s + 4.0, 6.0), at(e - 4.0, 11.0), ink);
             }
-            // Arrows: up/left tip at u 6 (left: 5), down/right tip at len − 6.
-            let first = if vertical { 6.0 } else { 5.0 };
-            for (i, row) in UP.iter().enumerate() {
-                for (j, g) in row.iter().enumerate() {
-                    dot(first + i as f32, 5.0 + j as f32, *g, ink_of(Part::First));
-                    dot(
-                        len - 6.0 - i as f32,
-                        5.0 + j as f32,
-                        *g,
-                        ink_of(Part::Second),
-                    );
-                }
+        }
+        // Arrows: up/left tip at u 6 (left: 5), down/right tip at len − 6.
+        let first = if vertical { 6.0 } else { 5.0 };
+        for (i, row) in UP.iter().enumerate() {
+            for (j, g) in row.iter().enumerate() {
+                dot(first + i as f32, 5.0 + j as f32, *g, ink_of(Part::First));
+                dot(
+                    len - 6.0 - i as f32,
+                    5.0 + j as f32,
+                    *g,
+                    ink_of(Part::Second),
+                );
             }
-        } else {
-            // 2 px line at v 8..9, one #85 pixel at each end.
-            let ink = INK_C();
-            span(at(s, 8.0), at(e, 9.0), ink);
-            for v in [8.0, 9.0] {
-                dot(s, v, 0x85, ink);
-                dot(e, v, 0x85, ink);
-            }
+        }
+    } else if thumb > 0.0 {
+        // 2 px line at v 8..9, one #85 pixel at each end.
+        let ink = INK_C();
+        span(at(s, 8.0), at(e, 9.0), ink);
+        for v in [8.0, 9.0] {
+            dot(s, v, 0x85, ink);
+            dot(e, v, 0x85, ink);
         }
     }
     *pos != before
@@ -357,4 +368,28 @@ pub fn corner(ui: &Ui, x: f32, y: f32) {
         y + THICK - 1.0,
         CORNER(),
     );
+}
+
+#[cfg(test)]
+mod thumb_tests {
+    use super::*;
+
+    #[test]
+    fn the_thumb_is_in_proportion_and_never_smaller_than_a_grip() {
+        // 100 px between the arrows, a quarter of the content in view.
+        assert_eq!(thumb_len(100.0, 400.0, 100.0), 25.0);
+        // Long content: the grip's minimum.
+        assert_eq!(thumb_len(100.0, 100_000.0, 10.0), MIN_THUMB);
+        // Nothing to scroll: the whole track.
+        assert_eq!(thumb_len(100.0, 0.0, 0.0), 100.0);
+    }
+
+    #[test]
+    fn a_track_too_short_for_a_grip_has_no_thumb() {
+        // A list 37 px high: 35 inside, 17 px arrows, 1 px between them (Options → General's
+        // browsers): no thumb, as Windows draws it, where it was a one-pixel dash.
+        assert_eq!(thumb_len(35.0 - 2.0 * THICK, 12.0, 2.0), 0.0);
+        assert_eq!(thumb_len(MIN_THUMB - 1.0, 12.0, 2.0), 0.0);
+        assert_eq!(thumb_len(MIN_THUMB, 12.0, 2.0), MIN_THUMB);
+    }
 }

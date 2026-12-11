@@ -1732,6 +1732,122 @@ fn remuxed(
     made
 }
 
+/// Whether `f` is a fragmented MP4: a `moof` box among its top-level boxes (looked at up to the
+/// first 64), as HLS of fMP4 pieces (`#EXT-X-MAP`) joined as they came makes it: an empty `moov`
+/// (no sample tables), then `moof`/`mdat` pairs. It plays, but a player has no index to seek by
+/// and guesses at every jump (VLC shows a glitch each time, #2775). Only the boxes' headers are
+/// read.
+fn fragmented_mp4(f: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut file) = std::fs::File::open(f) else {
+        return false;
+    };
+    let len = file.metadata().map_or(0, |m| m.len());
+    let mut at = 0u64;
+    for _ in 0..64 {
+        let mut head = [0u8; 16];
+        if at + 8 > len
+            || file.seek(SeekFrom::Start(at)).is_err()
+            || file.read_exact(&mut head[..8]).is_err()
+        {
+            return false;
+        }
+        let kind = &head[4..8];
+        if kind == b"moof" {
+            return true;
+        }
+        let size = match u32::from_be_bytes(head[..4].try_into().unwrap()) {
+            // A 64-bit size after the type.
+            1 => {
+                if file.read_exact(&mut head[8..16]).is_err() {
+                    return false;
+                }
+                u64::from_be_bytes(head[8..16].try_into().unwrap())
+            }
+            // The last box, to the end of the file.
+            0 => return false,
+            n => u64::from(n),
+        };
+        if size < 8 {
+            return false;
+        }
+        at = at.saturating_add(size);
+    }
+    false
+}
+
+/// `f`, a fragmented MP4 ([`fragmented_mp4`]), made a regular one with its index in front:
+/// every stream copied as it is by `ffmpeg` (`-c copy`: no quality lost, at the disk's speed)
+/// into a name nothing in the folder has (`<stem>.index-temp.<ext>`, numbered when taken) with
+/// `-movflags +faststart`, which then takes `f`'s place once it
+/// holds all of it ([`whole`]). Whatever fails, the temporary file goes and `f` stays as it came
+/// (it plays; only seeking is worse). The file the download is: `f` either way (#2775).
+fn defragmented(f: PathBuf, ffmpeg: &Path, progress: &Mutex<Progress>) -> PathBuf {
+    let (Some(dir), Some(stem), Some(ext)) = (f.parent(), f.file_stem(), f.extension()) else {
+        return f;
+    };
+    // A name nothing in the folder has, as the subtitles' ([`mux_sidecars`]): ffmpeg's `-y` and
+    // the clean-up below only ever touch a file this run made, never one of the person's own (a
+    // `Talk.temp.mp4` of theirs).
+    let (stem, ext) = (stem.to_string_lossy(), ext.to_string_lossy());
+    let Some(temp) = (0..100u32)
+        .map(|n| {
+            dir.join(if n == 0 {
+                format!("{stem}.index-temp.{ext}")
+            } else {
+                format!("{stem}.index-temp-{n}.{ext}")
+            })
+        })
+        .find(|p| !p.exists())
+    else {
+        return f;
+    };
+    let len = std::fs::metadata(&f).map_or(0, |m| m.len());
+    note(
+        progress,
+        format!(
+            "{} came as a fragmented MP4: giving it an index, so players can seek in it",
+            name_of(&f)
+        ),
+    );
+    let mut cmd = crate::proc::program(ffmpeg);
+    cmd.args(["-nostdin", "-y", "-i"])
+        .arg(ff_file(&f))
+        .args([
+            "-map",
+            "0",
+            "-dn",
+            "-ignore_unknown",
+            "-c",
+            "copy",
+            "-movflags",
+            "+faststart",
+            "-f",
+            "mp4",
+        ])
+        .arg(ff_file(&temp));
+    // A copy, written twice (the index moved to the front): ten minutes, and a second a MB.
+    let timeout = Duration::from_secs(600 + len / (1 << 20));
+    let made = proc::output(cmd, "ffmpeg", timeout)
+        .map_err(|e| e.to_string())
+        .and_then(|_| {
+            if whole(ffprobe_of(ffmpeg).as_deref(), &temp, &[(f.clone(), len)]) {
+                Ok(())
+            } else {
+                Err("the copy doesn't hold all of it".to_owned())
+            }
+        })
+        .and_then(|()| retrying(|| std::fs::rename(&temp, &f)).map_err(|e| e.to_string()));
+    if let Err(why) = made {
+        let _ = retrying(|| removed(&temp));
+        note(
+            progress,
+            format!("It couldn't be given an index ({why}); it is kept as it came"),
+        );
+    }
+    f
+}
+
 /// ffprobe beside `ffmpeg` (MDM's ffmpeg comes with it): its name with `ffprobe` for `ffmpeg`,
 /// else `ffprobe` there. None when it isn't there.
 fn ffprobe_of(ffmpeg: &Path) -> Option<PathBuf> {
@@ -2535,6 +2651,15 @@ fn supervise(
                 let f = match &live {
                     Some(run) => finished_live(run, f, quality.as_deref(), recorder, progress),
                     None => f,
+                };
+                // HLS of fMP4 pieces, joined as they came: a fragmented MP4 that players can't
+                // seek in well, made a regular one (#2775). yt-dlp's own fix-up (`FixupM3u8`)
+                // only remakes MPEG-TS pieces.
+                let f = match recorder.ffmpeg.as_deref() {
+                    Some(ffmpeg) if live.is_none() && fragmented_mp4(&f) => {
+                        defragmented(f, ffmpeg, progress)
+                    }
+                    _ => f,
                 };
                 // A sound alone gets the video's thumbnail as its cover (#1962); a live
                 // stream's recording is left as it is.
@@ -4278,6 +4403,25 @@ const QUALITY: &str = "video:MDMQ %(format_id)s %(resolution)s";
 /// The longest line of yt-dlp's read as one ([`proc::Output`]); its lines are a path at most.
 const MAX_LINE: usize = 1024 * 1024;
 
+/// MDM's own helpers among `helpers` (yt-dlp's program, ffmpeg's) and its own JavaScript
+/// runtime, held for a whole video download (#1544): none is switched to a new version (nor its
+/// old Deno removed, #1570) between its runs. File calls (the runtime's `current.json`, each
+/// helper's lock file opened and locked, waiting while a switch writes `current.json`): made on
+/// the job's own thread, before its first run, never where the job is started (the window's
+/// thread, where a slow disk or an antivirus that checks each file held the window).
+fn hold_helpers(helpers: &[PathBuf]) -> crate::autoupdate::Hold {
+    let runtime = crate::tools_dir()
+        .as_deref()
+        .and_then(crate::jsruntime::own)
+        .map(|r| r.exe);
+    crate::autoupdate::Hold::of(
+        helpers
+            .iter()
+            .map(PathBuf::as_path)
+            .chain(runtime.as_deref()),
+    )
+}
+
 impl VideoJob {
     /// Download `url` in format `selector` to `dir/<stem>.<ext>`; when yt-dlp downloads it by
     /// itself, at most `rate` bytes/s ([`limit_args`]). `ffmpeg` (its exe) merges separate video and audio into an MP4. `expected`: the size the
@@ -4325,7 +4469,8 @@ impl VideoJob {
     /// mark that they came from the internet, written before the file is announced, opened or
     /// renamed (a rename keeps the mark), and never on the window's thread. `part`: only that
     /// part of it (#1662, [`crate::part`]), without subtitles or chapters (they'd be the whole
-    /// video's, out of step with the part); it needs `ffmpeg`.
+    /// video's, out of step with the part); it needs `ffmpeg`. The helpers are held on the job's
+    /// own thread ([`hold_helpers`]): the start never waits for their lock files.
     #[allow(clippy::too_many_arguments)]
     pub fn start_with(
         exe: &Path,
@@ -4544,17 +4689,13 @@ impl VideoJob {
             choose,
             current: current.clone(),
         });
-        // MDM's own yt-dlp, ffmpeg and JavaScript runtime, held for the whole download (#1544): none
-        // is switched to a new version (nor its old Deno removed, #1570) between its runs.
-        let runtime = crate::tools_dir()
-            .as_deref()
-            .and_then(crate::jsruntime::own)
-            .map(|r| r.exe);
-        let hold = crate::autoupdate::Hold::of(
-            [Some(exe), ffmpeg, runtime.as_deref()]
-                .into_iter()
-                .flatten(),
-        );
+        // MDM's own yt-dlp and ffmpeg (and its JavaScript runtime), held by the job's own thread
+        // before its first run ([`hold_helpers`]).
+        let helpers: Vec<PathBuf> = [Some(exe), ffmpeg]
+            .into_iter()
+            .flatten()
+            .map(Path::to_owned)
+            .collect();
         let ext_subs = ExternalSubsRun {
             page: browser.referer.clone().unwrap_or_else(|| url.to_owned()),
             browser: browser.clone(),
@@ -4566,9 +4707,10 @@ impl VideoJob {
             let (progress, child, recorder) = (progress.clone(), child.clone(), recorder.clone());
             let (exe, url) = (exe.to_owned(), url.to_owned());
             std::thread::spawn(move || {
-                // The cookie file lives as long as the run, and so do the helpers held.
+                // The cookie file lives as long as the run, and so do the helpers held: taken
+                // here, before anything runs.
                 let _cookies = cookies;
-                let _hold = hold;
+                let _hold = hold_helpers(&helpers);
                 // A panic in here must not leave the download "running" forever.
                 let run = std::panic::AssertUnwindSafe(|| {
                     supervise(
@@ -6037,6 +6179,82 @@ mod tests {
         }
     }
 
+    /// MDM's own yt-dlp at `version`, current in the tools folder `d`: its program.
+    fn own_ytdlp(d: &Path, version: &str) -> PathBuf {
+        let root = crate::autoupdate::Tool::YtDlp.root(d);
+        let folder = root.join(version);
+        std::fs::create_dir_all(&folder).unwrap();
+        // Not a program: its run fails at once, after the hold.
+        let exe = folder.join("yt-dlp.exe");
+        std::fs::write(&exe, b"not a program").unwrap();
+        crate::make_current(
+            &root,
+            crate::Installed {
+                version: version.into(),
+                exe: exe.clone(),
+            },
+        )
+        .unwrap();
+        exe
+    }
+
+    /// The start of a video (on the app's window thread) never opens or locks its helpers' lock
+    /// files: the job's own thread holds them, before its first run. Opening one waits on the
+    /// disk (a slow drive, an antivirus that checks each file), and locking it waits while a
+    /// switch to a new version holds it alone; the window waited with it. Here a switch holds
+    /// yt-dlp alone: the start returns all the same, and the job runs nothing until the switch is
+    /// done, then goes on.
+    #[test]
+    fn a_start_leaves_the_helpers_locks_to_its_own_thread() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = own_ytdlp(&dir.path().join("tools"), "2026.01.01");
+        let root = crate::autoupdate::Tool::YtDlp.root(&dir.path().join("tools"));
+        let switch = crate::autoupdate::alone(&root).expect("nothing holds it yet");
+        let out = dir.path().join("videos");
+        std::fs::create_dir_all(&out).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let job = VideoJob::start(
+                &exe,
+                "https://video.example/talk",
+                "b",
+                &out,
+                "talk",
+                None,
+                None,
+                None,
+                &Default::default(),
+                &Subs::default(),
+                None,
+            );
+            let _ = tx.send(job);
+        });
+        // A deadline for a failure only: the start returns at once. Before, it waited on the
+        // switch's lock for as long as the switch held it (here, for ever).
+        let job = match rx.recv_timeout(Duration::from_secs(120)) {
+            Ok(Ok(job)) => job,
+            Ok(Err(e)) => panic!("refused: {e}"),
+            Err(_) => {
+                drop(switch);
+                panic!("the start waited for the helper's lock");
+            }
+        };
+        // Its thread waits for the switch: nothing ran.
+        assert_eq!(job.progress().state, State::Running);
+        drop(switch);
+        // Then it goes on (yt-dlp here isn't a program: its run fails).
+        let until = Instant::now() + Duration::from_secs(120);
+        while job.progress().state == State::Running {
+            assert!(Instant::now() < until, "the job never went on");
+            std::thread::sleep(Duration::from_millis(10)); // sleep-ok: polls the job's thread, with a deadline
+        }
+        assert!(
+            matches!(job.progress().state, State::Failed(_)),
+            "{:?}",
+            job.progress().state
+        );
+    }
+
     /// A live stream's download as yt-dlp's output name says it: `<dir>/Talk.%(ext)s`.
     fn template(dir: &Path) -> Vec<String> {
         template_named(dir, "Talk")
@@ -6686,6 +6904,110 @@ mod tests {
         "-c:a",
         "mp2",
     ];
+
+    /// A fragmented MP4 (HLS of fMP4 pieces joined, #2775) is told by its top-level boxes: a
+    /// `moof` after the `moov`; a regular MP4, an MPEG-TS or a short file isn't one.
+    #[test]
+    fn fragmented_mp4s_are_told_by_their_boxes() {
+        let dir = tempfile::tempdir().unwrap();
+        let boxed = |kind: &[u8; 4], body: usize| {
+            let mut b = ((body + 8) as u32).to_be_bytes().to_vec();
+            b.extend(kind);
+            b.extend(std::iter::repeat_n(0u8, body));
+            b
+        };
+        let file = |name: &str, boxes: &[Vec<u8>]| {
+            let p = dir.path().join(name);
+            std::fs::write(&p, boxes.concat()).unwrap();
+            p
+        };
+        let frag = file(
+            "frag.mp4",
+            &[
+                boxed(b"ftyp", 16),
+                boxed(b"moov", 300),
+                boxed(b"moof", 40),
+                boxed(b"mdat", 1000),
+                boxed(b"moof", 40),
+            ],
+        );
+        assert!(fragmented_mp4(&frag));
+        // A 64-bit size before it.
+        let mut large = 1u32.to_be_bytes().to_vec();
+        large.extend(b"mdat");
+        large.extend(24u64.to_be_bytes());
+        large.extend([0u8; 8]);
+        let frag64 = file("frag64.mp4", &[boxed(b"ftyp", 8), large, boxed(b"moof", 8)]);
+        assert!(fragmented_mp4(&frag64));
+        let plain = file(
+            "plain.mp4",
+            &[
+                boxed(b"ftyp", 16),
+                boxed(b"moov", 300),
+                boxed(b"mdat", 1000),
+            ],
+        );
+        assert!(!fragmented_mp4(&plain));
+        let ts = file("ts.mp4", &[vec![0x47; 188 * 3]]);
+        assert!(!fragmented_mp4(&ts));
+        assert!(!fragmented_mp4(&file("short.mp4", &[vec![0, 0, 0]])));
+        assert!(!fragmented_mp4(&dir.path().join("none.mp4")));
+    }
+
+    /// Real ffmpeg (see [`ffmpeg_made`]): a fragmented MP4, as HLS of fMP4 pieces makes it, is
+    /// made a regular MP4 in its place, with its index in front and every frame counted (#2775).
+    #[test]
+    #[ignore]
+    fn real_fragmented_mp4_gets_its_index() {
+        let (ffmpeg, probe) = real_ffmpeg();
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("Talk.mp4");
+        let mut args = vec![
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=duration=20:size=160x120:rate=10",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=duration=20:sample_rate=22050",
+            "-c:v",
+            "libx264",
+            "-g",
+            "20",
+            "-c:a",
+            "aac",
+        ];
+        args.extend(["-movflags", "frag_keyframe+empty_moov", "-f", "mp4"]);
+        ffmpeg_made(&ffmpeg, &args, &f);
+        assert!(fragmented_mp4(&f));
+        // The person's own files under yt-dlp's and the step's first temporary names stay as
+        // they are: the step takes a name nothing in the folder has.
+        let theirs = [
+            dir.path().join("Talk.temp.mp4"),
+            dir.path().join("Talk.index-temp.mp4"),
+        ];
+        for t in &theirs {
+            std::fs::write(t, b"theirs").unwrap();
+        }
+        let progress = Mutex::new(Progress::default());
+        let out = defragmented(f.clone(), &ffmpeg, &progress);
+        assert_eq!(out, f);
+        assert!(!fragmented_mp4(&f), "a regular MP4 now");
+        for t in &theirs {
+            assert_eq!(std::fs::read(t).unwrap(), b"theirs", "{}", t.display());
+        }
+        assert!(!dir.path().join("Talk.index-temp-1.mp4").exists());
+        let frames = std::process::Command::new(&probe)
+            .args(["-v", "error", "-select_streams", "v:0", "-show_entries"])
+            .args(["stream=nb_frames", "-of", "csv=p=0"])
+            .arg(&f)
+            .output()
+            .unwrap();
+        let frames = String::from_utf8_lossy(&frames.stdout).trim().to_owned();
+        println!("frames counted in the index: {frames}");
+        assert_eq!(frames, "200");
+    }
 
     fn real_ffmpeg() -> (PathBuf, PathBuf) {
         let ffmpeg = PathBuf::from(std::env::var("MDM_LIVE_FFMPEG").expect("MDM_LIVE_FFMPEG"));

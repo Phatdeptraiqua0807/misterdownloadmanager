@@ -165,6 +165,12 @@ pub struct Validators {
     /// another copy answers with the whole file, and each answer must carry the same digest.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub by_digest: bool,
+    /// The dates of the other copies behind the address whose bytes were compared with the
+    /// download's own copy's and found the same (#2730: a CDN whose origins each keep their own
+    /// copy of an upload, made seconds apart, and no ETag). Ranges are then asked without
+    /// `If-Range`, and an answer is taken only under one of these dates or `last_modified`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub same_dates: Vec<String>,
 }
 
 impl Validators {
@@ -211,12 +217,27 @@ impl Validators {
     }
 
     /// The `If-Range` value for a request to `host`: the ETag only to the host that issued it,
-    /// else the date.
+    /// else the date; none once copies under other dates are known to be the same file
+    /// (`same_dates`), which an `If-Range` by one date would have answered in full.
     pub fn if_range(&self, host: Option<&str>) -> Option<&str> {
+        if !self.same_dates.is_empty() {
+            return None;
+        }
         self.etag
             .as_deref()
             .filter(|_| self.etag_host.as_deref() == host)
             .or(self.last_modified.as_deref())
+    }
+
+    /// Whether `date` (a Last-Modified) is the download's own copy's or one of the copies found
+    /// the same (`same_dates`): compared as times, whatever way each is written.
+    pub fn knows_date(&self, date: &str) -> bool {
+        let at = |d: &str| httpdate::parse_http_date(d.trim()).ok();
+        let theirs = at(date);
+        self.last_modified
+            .iter()
+            .chain(&self.same_dates)
+            .any(|d| d.trim() == date.trim() || (theirs.is_some() && at(d) == theirs))
     }
 
     /// From the single value older versions stored.
@@ -639,6 +660,27 @@ mod tests {
         assert_eq!(same_second.if_range(Some("h")), None);
         let no_date = Validators::from_response(None, Some(LM), None, Some("h"));
         assert_eq!(no_date.if_range(Some("h")), None);
+    }
+
+    /// #2730: copies under other dates found the same are known by their time however it is
+    /// written; once there are any, ranges go without `If-Range`, and they are kept.
+    #[test]
+    fn dates_of_copies_found_the_same() {
+        let mut v = Validators::from_response(None, Some(LM), Some(LATER), Some("h"));
+        assert!(v.knows_date(LM) && v.knows_date(" Wed, 21 Oct 2015 07:28:00 GMT "));
+        assert!(!v.knows_date(LATER) && !v.knows_date("not a date"));
+        assert_eq!(v.if_range(Some("h")), Some(LM));
+        v.same_dates.push(LATER.to_owned());
+        assert!(v.knows_date(LATER));
+        assert!(
+            v.knows_date("Wednesday, 21-Oct-15 07:28:01 GMT"),
+            "RFC 850's form"
+        );
+        assert_eq!(v.if_range(Some("h")), None);
+        let json = serde_json::to_string(&v).unwrap();
+        assert_eq!(serde_json::from_str::<Validators>(&json).unwrap(), v);
+        let plain = serde_json::to_string(&Validators::default()).unwrap();
+        assert!(!plain.contains("same_dates"), "{plain}");
     }
 
     #[test]

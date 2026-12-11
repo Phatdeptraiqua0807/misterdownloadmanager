@@ -7,7 +7,10 @@
 #    and Android's zipapp under a plain Python with no curl_cffi), each test video of
 #    tools/useragents/videos.json is looked up as yt-dlp's own User-Agent (the baseline) and as
 #    each candidate, metadata only (`-J`), never a download; one environment at a time, a few
-#    seconds between look-ups;
+#    seconds between look-ups; with the MDM_TEST_PROXY secret (a residential proxy, a home
+#    connection's address as MDM's users have), each look-up is made directly and through it, and
+#    either passing is a pass (GitHub's data-centre addresses get YouTube's "sign in to confirm
+#    you're not a bot" and Instagram's 429s); a 429 that passed elsewhere isn't counted;
 # 3. gate: a candidate is published when it passed every video each environment's baseline
 #    passed; at least two, or the list stays as it is;
 # 4. propose (main only): a changed list is pushed to a `user-agents/<day>` branch, and one
@@ -93,7 +96,7 @@ jobs:
             zipapp: true
     name: probe (${{ matrix.env }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 75
     permissions:
       contents: read
     defaults:
@@ -126,8 +129,17 @@ jobs:
             echo "yt-dlp checksum $got, expected $SUM" >&2
             exit 1
           fi
+          # unzip where the runner has it: it keeps the programs' executable bits and symlinks,
+          # which macOS's yt-dlp_macos.zip needs. The Windows runner's Git Bash stopped shipping
+          # unzip (12-10: "unzip: command not found"); there the job's own Python unpacks it
+          # (Windows needs neither).
           case "$ASSET" in
-            *.zip) unzip -q "$dir/$ASSET" -d "$dir" ;;
+            *.zip)
+              if command -v unzip >/dev/null; then
+                unzip -q "$dir/$ASSET" -d "$dir"
+              else
+                "$PY" -I -m zipfile -e "$dir/$ASSET" "$dir"
+              fi ;;
             *) chmod +x "$dir/$ASSET" ;;
           esac
 
@@ -145,6 +157,8 @@ jobs:
       - name: Look the test videos up
         env:
           ENV_NAME: ${{ matrix.env }}
+          # Empty when the secret isn't set: then every look-up is direct, as before.
+          MDM_UA_PROXY: ${{ secrets.MDM_TEST_PROXY }}
           PROGRAM: ${{ matrix.program }}
           PY: ${{ matrix.py }}
           ZIPAPP: ${{ matrix.zipapp }}

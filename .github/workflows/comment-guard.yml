@@ -1,0 +1,126 @@
+# Hides comments that try to make people run a program from the internet. Spam accounts post
+# "paste this into PowerShell" lures under bug reports, dressed up as a fix (one built its address
+# from pieces and piped it into Invoke-Expression). Every new or edited issue, discussion and
+# comment from outside the maintainers is read by tools/comment-guard/guard.mjs; a comment that
+# breaks one of its rules is hidden as spam (minimized, still there for the maintainer to delete
+# and report), and a note under it tells readers not to run it and what to do if they did. An
+# issue or discussion whose own text is a lure gets the note and a label. The maintainer still
+# deletes the comment and blocks the account by hand: a workflow's token can do neither.
+#
+# Safety: the text is only ever data to the script, never put into a shell or an expression. The
+# guard's code comes from the default branch (these events always run it), never from a fork.
+name: Comment guard
+
+on:
+  issue_comment:
+    types: [created, edited]
+  issues:
+    types: [opened, edited]
+  discussion:
+    types: [created, edited]
+  discussion_comment:
+    types: [created, edited]
+  # Its tests, on every change to it.
+  push:
+    branches: [main]
+    paths:
+      - "tools/comment-guard/**"
+      - ".github/workflows/comment-guard.yml"
+  pull_request:
+    paths:
+      - "tools/comment-guard/**"
+      - ".github/workflows/comment-guard.yml"
+
+permissions: {}
+
+jobs:
+  test:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Test the guard
+        run: node --test tools/comment-guard/test/*.test.mjs
+
+  guard:
+    if: >-
+      github.event_name != 'push' && github.event_name != 'pull_request' &&
+      !endsWith(github.actor, '[bot]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write # hide an issue comment, note under it, label the issue
+      pull-requests: write # the same for a comment on a pull request's conversation
+      discussions: write # hide a discussion comment, note under it
+    concurrency:
+      group: comment-guard-${{ github.event.issue.number || github.event.discussion.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/comment-guard
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url');
+            const path = require('node:path');
+            const guard = await import(pathToFileURL(path.join(process.env.GITHUB_WORKSPACE, 'tools/comment-guard/guard.mjs')).href);
+            const { owner, repo } = context.repo;
+            const ev = context.eventName;
+            const p = context.payload;
+            const isComment = ev === 'issue_comment' || ev === 'discussion_comment';
+            const subject = isComment ? p.comment : ev === 'issues' ? p.issue : p.discussion;
+            const where = subject.html_url;
+            if (guard.isTrusted(subject.user, subject.author_association)) {
+              core.info(`${where}: by a maintainer or a bot, not checked`);
+              return;
+            }
+            const text = isComment ? subject.body : `${subject.title ?? ''}\n${subject.body ?? ''}`;
+            const hit = guard.findLure(text);
+            if (!hit) {
+              core.info(`${where}: nothing found`);
+              return;
+            }
+            // The log is public: name the rule, never repeat the lure itself.
+            core.warning(`${where}: ${hit.rule} (${hit.why})`);
+            if (isComment) {
+              await github.graphql(
+                'mutation($id: ID!) { minimizeComment(input: { subjectId: $id, classifier: SPAM }) { minimizedComment { isMinimized } } }',
+                { id: subject.node_id },
+              );
+              core.info(`${where}: hidden as spam`);
+            }
+            // One note per flagged comment or post, even if it is edited again.
+            const tag = `<!-- mdm:comment-guard:${subject.node_id} -->`;
+            const note = `${guard.warning(isComment ? 'comment' : 'post', hit.why)}\n${tag}`;
+            if (ev === 'issue_comment' || ev === 'issues') {
+              const n = p.issue.number;
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner, repo, issue_number: n, per_page: 100,
+              });
+              if (!comments.some((c) => (c.body ?? '').includes(tag))) {
+                await github.rest.issues.createComment({ owner, repo, issue_number: n, body: note });
+              }
+              await github.rest.issues.addLabels({ owner, repo, issue_number: n, labels: ['unsafe comment hidden'] });
+            } else {
+              const q = await github.graphql(
+                'query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { discussion(number: $n) { id comments(last: 100) { nodes { body } } } } }',
+                { o: owner, r: repo, n: p.discussion.number },
+              );
+              const d = q.repository.discussion;
+              if (!d.comments.nodes.some((c) => (c.body ?? '').includes(tag))) {
+                await github.graphql(
+                  'mutation($id: ID!, $b: String!) { addDiscussionComment(input: { discussionId: $id, body: $b }) { comment { url } } }',
+                  { id: d.id, b: note },
+                );
+              }
+            }
+            core.info(`${where}: note posted (or already there)`);

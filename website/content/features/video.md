@@ -111,6 +111,16 @@ show. It is on by default.
 A video's picture and sound come down through MDM's own downloader: many connections at once,
 under your speed limit, and sites that send a video in small pieces too.
 
+<!--@coming 0.6.0-->
+
+## A video whose link expired
+
+A site's video link often works for a few hours only. Right-click the stopped video and choose
+**Refresh download address**: MDM reads the page you picked it on for the video's new link by
+itself, and the download goes on from what it has. When the page doesn't give one, pick the same
+video there again in the same quality, or paste its page's link, and the waiting download takes
+it instead of starting over.
+
 ## Tools that keep themselves current
 
 yt-dlp, gallery-dl and ffmpeg update themselves in the background, each new version checked

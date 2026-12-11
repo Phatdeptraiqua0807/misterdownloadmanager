@@ -1,0 +1,3 @@
+### Fixed
+
+- The notification-area icon looked blocky beside other apps' icons on Windows: MDM gave Windows its 256 px picture and Windows shrank it to the area's size. The icon is now the hand-made picture of the size the taskbar draws it at (16 px at 100 % scale, 20 at 125 %, 24 at 150 %, 32 at 200 %; other scales from the next larger one, scaled down smoothly), and is drawn again when the display's scale changes or Explorer restarts. The menu bar on macOS and the tray on Linux get a small picture made for their size too ([#1161](https://github.com/anefzaoui/misterdownloadmanager/issues/1161)).

@@ -44,7 +44,8 @@ APPDATA=/data/user/0/$PKG/files/mdm
 ACTIVITY=com.misterdownloadmanager.android.MainActivity
 TEST=com.misterdownloadmanager.android.TEST_DOWNLOAD
 TEST_QUEUE=com.misterdownloadmanager.android.TEST_QUEUE
-# 48 MB at 256 KB/s over one connection: still running for the whole test. The lab server's rate
+# 48 MB at 256 KB/s over one connection: still running for the steps that look at it (the
+# notification, the turned and tablet screens), and over before the queue starts. The lab server's rate
 # is per connection, so without max_conns MDM's several connections finished it in ~20 s, before
 # the second look at the notification (CI run 46209215041). Its `&` must reach the device's shell
 # quoted (`device_arg`): unquoted, that shell ended the command there and the address lost
@@ -505,7 +506,21 @@ now=$(adb shell pidof "$PKG" | tr -d '\r')
 sleep 3
 shot 08-phone-density
 
-echo "== a queue, finished with the app in the background"
+echo "== the long download finishes on its own, then a queue, finished with the app in the background"
+# The queue starts only once the long download is over. The lab server counts `max_conns` per
+# client, not per file: while the queue's files were being served, the long download's next
+# segment was refused ("server busy (503)") on every try, and after its fifth try the download
+# failed and kept its `.mdm.part`, which Android leaves in the Download folder after an uninstall,
+# as it does every file there (CI run 48680349563, Android 16: the Play edition's check found it).
+# Whether a segment's end fell inside the queue's time was luck. Nothing else is asked of the long
+# download from here on, so it is allowed to end first, as a user's would.
+long_done() { in_downloads smoke.bin; }
+wait_for 240 long_done || {
+  dl_files > "$OUT/long-download-folder.txt"
+  app_log | tail -n 20 > "$OUT/long-download-app.log"
+  fail "the long download didn't finish: $(tr '\n' ' ' < "$OUT/long-download-folder.txt")"
+}
+echo "the long download finished: smoke.bin under its name"
 urls=""
 for n in $(seq "$QUEUE_FILES"); do
   urls="$urls http://10.0.2.2:8090/gen/4M/queue$n.bin?rate=64K"
@@ -531,11 +546,11 @@ cat "$OUT/full-download-folder.txt"
 for n in $(seq "$QUEUE_FILES"); do
   in_downloads "queue$n.bin" || fail "queue$n.bin isn't in the Download folder under its name"
 done
-left=$(leftovers 'smoke\.bin')
+left=$(leftovers)
 [ -z "$left" ] || fail "a finished download left its files in the Download folder: $left"
-# Their resume states (in the app's own storage) went with them; the long download still runs.
+# Their resume states (in the app's own storage) went with them.
 states > "$OUT/full-states.txt"
-left=$(grep -v '^smoke\.bin\.' "$OUT/full-states.txt" || true)
+left=$(cat "$OUT/full-states.txt")
 [ -z "$left" ] || fail "a finished download left its resume state in the app's storage: $left"
 echo "queue: every file in $DL under its own name, nothing left beside them"
 adb shell cmd statusbar expand-notifications

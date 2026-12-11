@@ -1,0 +1,118 @@
+# Windows XP: the icon and a bold title, 21-point rounded tiles with a light edge, centred in the
+# bar, on a deep bar shaded row by row; a 4-point frame with its top corners rounded. Each tile
+# is shaded from its face toward the theme's gloss (a light top falling to the face), under a
+# one-pixel edge; the glyphs are XP's shapes, in whole pixels. While the window isn't the active
+# one, the theme's own inactive colours where it has them, else the face faded into the bar.
+
+[caption]
+align = "start"
+icon = true
+bold = true
+
+# The bar, top to bottom: each stop a place in its height (0 its top edge, 1 its bottom edge)
+# and a colour; between two stops the colour changes evenly, one colour per row of pixels.
+[bar]
+# Windows XP's active bar, row by row (#1612; measured from XP's own screens, in the bar's 32
+# rows at 100 %, each stop on a row's centre): a light band under the window's top edge, back to
+# the bar's colour by the seventh row, then lighter and more vivid again toward the bottom and a
+# dark bottom edge. Each row's colour comes from the bar's own (on Luna's #0054e3: band #3d95ff,
+# lighter to #0069ff, bottom #0041ce), so the dark side is shaded the same way. XP's top row, a
+# rim of about the bar's colour, is the window's edge: Windows 11 draws its own one-pixel border
+# over that row, so the band is first, as XP's light top edge.
+active = [
+    [0.046875, "chroma(caption, 0.204, 1.11)"],
+    [0.078125, "chroma(caption, 0.204, 1.24)"],
+    [0.109375, "chroma(caption, 0.12, 1.23)"],
+    [0.140625, "chroma(caption, 0.031, 1.04)"],
+    [0.171875, "chroma(caption, 0.014, 1.02)"],
+    [0.234375, "caption"],
+    [0.421875, "caption"],
+    [0.609375, "chroma(caption, 0.017, 1.04)"],
+    [0.734375, "chroma(caption, 0.041, 1.07)"],
+    [0.796875, "chroma(caption, 0.084, 1.17)"],
+    [0.859375, "chroma(caption, 0.084, 1.17)"],
+    [0.890625, "chroma(caption, 0.069, 1.14)"],
+    [0.921875, "chroma(caption, 0.043, 1.08)"],
+    [0.953125, "chroma(caption, -0.015, 1.04)"],
+    [0.984375, "chroma(caption, -0.057, 0.99)"],
+]
+# While the window isn't the active one: a bright rim along the top, the bar's colour, lighter
+# again toward the bottom, then a dark bottom edge.
+inactive = [
+    [0.0, "shade(caption.inactive, 0.1)"],
+    [0.06, "shade(caption.inactive, 0.13)"],
+    [0.12, "shade(caption.inactive, 0.05)"],
+    [0.2, "caption.inactive"],
+    [0.55, "caption.inactive"],
+    [0.88, "shade(caption.inactive, 0.05)"],
+    [0.94, "shade(caption.inactive, 0.02)"],
+    [1.0, "shade(caption.inactive, -0.1)"],
+]
+
+[buttons]
+place = "centred"
+shape = "rounded"
+width = 23
+close-width = 23
+end = 5
+face-width = 21
+face-height = 21
+glyph-width = 2
+
+# XP's tiles: a lighter blue, Close red-orange, with a white edge (the gloss) and a white glyph;
+# lighter toward the gloss under the pointer, darker pressed; greyed, faded into the bar.
+[buttons.rest]
+face = "caption.button"
+glyph = "caption.close.text"
+edge = "gloss"
+[buttons.hover]
+face = "mix(caption.button, gloss, 0.3)"
+[buttons.pressed]
+face = "shade(caption.button, -0.1)"
+[buttons.disabled]
+face = "mix(caption.button, caption, 0.55)"
+glyph = "fade(caption.close.text, 0.7)"
+edge = "gloss"
+# While the window isn't the active one, XP shows the tiles half-faded into the paler bar, their
+# edge pale and their glyphs still solid: the theme's own colours for it, where it has them
+# (`caption.button.inactive` and the others), else the tile's own faded into the bar.
+[buttons.inactive.rest]
+face = "or(caption.button.inactive, mix(caption.button, caption.inactive, 0.55))"
+glyph = "or(caption.glyph.inactive, fade(caption.close.text, 0.7))"
+edge = "or(caption.edge.inactive, gloss)"
+[buttons.inactive.hover]
+face = "mix(or(caption.button.inactive, mix(caption.button, caption.inactive, 0.55)), gloss, 0.3)"
+[buttons.inactive.pressed]
+face = "shade(or(caption.button.inactive, mix(caption.button, caption.inactive, 0.55)), -0.1)"
+[buttons.close.rest]
+face = "caption.close"
+[buttons.close.hover]
+face = "mix(caption.close, gloss, 0.3)"
+[buttons.close.pressed]
+face = "shade(caption.close, -0.1)"
+[buttons.close.disabled]
+face = "mix(caption.close, caption, 0.55)"
+[buttons.close.inactive.rest]
+face = "or(caption.close.inactive, mix(caption.close, caption.inactive, 0.55))"
+[buttons.close.inactive.hover]
+face = "mix(or(caption.close.inactive, mix(caption.close, caption.inactive, 0.55)), gloss, 0.3)"
+[buttons.close.inactive.pressed]
+face = "shade(or(caption.close.inactive, mix(caption.close, caption.inactive, 0.55)), -0.1)"
+
+[frame]
+# Outlined buttons: under Windows 11's border their top edge would show as a second line.
+clear-system-border = false
+# XP's frame: 4 points of the bar's blue round the window, a darker line outermost. Drawn by MDM
+# where the system leaves the frame to it; Windows 10 and 11 draw their own.
+width = 4
+[frame.rings]
+active = ["shade(caption, -0.3)", "caption"]
+inactive = ["shade(caption.inactive, -0.3)", "caption.inactive"]
+
+# The window's top corners rounded by 8 points, its bottom ones square. Where the system can't
+# round them (Windows 10, a desktop without a compositor), they stay square: nothing is painted
+# outside the window.
+[corners]
+top = 8
+bottom = 0
+fallback = "square"

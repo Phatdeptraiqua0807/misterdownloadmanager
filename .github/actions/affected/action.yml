@@ -25,6 +25,12 @@ outputs:
   android:
     description: "true when the Android app is affected"
     value: ${{ steps.decide.outputs.android }}
+  phone_shots:
+    description: "true when the phone's screens can change (Android's screenshots job)"
+    value: ${{ steps.decide.outputs.phone_shots }}
+  store:
+    description: "true when Android's store compliance job runs (its manifests and Gradle files)"
+    value: ${{ steps.decide.outputs.store }}
   fuzz:
     description: "true when a crate the fuzz targets read, or the targets, changed"
     value: ${{ steps.decide.outputs.fuzz }}

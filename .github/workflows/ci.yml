@@ -130,6 +130,14 @@ jobs:
         if: matrix.target
         run: rustup target add ${{ matrix.target }}
 
+      # Linux's copy is kept per Ubuntu release (the runner's ImageOS, e.g. ubuntu24): the C code
+      # and build scripts compiled there ask for its glibc, and so do the programs linked from them,
+      # so a copy from a newer Ubuntu would make the programs need that one (the artifact below).
+      - name: The runner's system, in the cache's name
+        id: image
+        shell: bash
+        run: if [ "$RUNNER_OS" = Linux ] && [ -n "${ImageOS:-}" ]; then echo "tag=-$ImageOS" >> "$GITHUB_OUTPUT"; fi
+
       # Restored everywhere, saved from main only (the step after the tests): a pull request's
       # own copy (up to 6 GB on Windows) counted against the repository's 10 GB as well.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -139,8 +147,22 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}-cargo-${{ hashFiles('Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}-cargo-
+          key: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}${{ steps.image.outputs.tag }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}${{ steps.image.outputs.tag }}-cargo-
+
+      # The compiled-code cache (.github/actions/sccache): read by pull requests, written by main,
+      # the nightly and manual runs; without its secrets, nothing. Every leg, each with its own
+      # folder in the bucket. It serves what GitHub's `target` cache above misses (a changed
+      # Cargo.lock, a stale copy) and doesn't replace it: on x64 Windows without `target`, a warm
+      # run with 99.8 % hits still took 32 minutes, against 28 with it (#2821).
+      - id: sccache
+        uses: ./.github/actions/sccache
+        with:
+          account-id: ${{ secrets.SCCACHE_R2_ACCOUNT_ID }}
+          access-key-id: ${{ github.ref == 'refs/heads/main' && secrets.SCCACHE_R2_ACCESS_KEY_ID || secrets.SCCACHE_R2_RO_ACCESS_KEY_ID }}
+          secret-access-key: ${{ github.ref == 'refs/heads/main' && secrets.SCCACHE_R2_SECRET_ACCESS_KEY || secrets.SCCACHE_R2_RO_SECRET_ACCESS_KEY }}
+          bucket: ${{ secrets.SCCACHE_R2_BUCKET }}
+          prefix: ci-${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}/
 
       # BoringSSL, under the browser-like connection (#668, crates/engine/src/browserlike.rs),
       # and AWS-LC are built with NASM on x64 and 32-bit Windows; the runner has CMake and LLVM's
@@ -178,8 +200,43 @@ jobs:
       - name: Clippy
         run: cargo clippy ${{ needs.plan.outputs.cargo_args }} --all-targets ${{ env.TARGET_ARGS }} -- -D warnings
 
+      # What clippy took from the compiled-code cache (counted apart from the tests').
+      - name: The compiled-code cache's hits in clippy
+        if: always() && steps.sccache.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          & $env:RUSTC_WRAPPER --show-stats
+          & $env:RUSTC_WRAPPER --zero-stats
+
       - name: Tests
         run: cargo test ${{ needs.plan.outputs.cargo_args }} ${{ env.TARGET_ARGS }}
+
+      - name: The compiled-code cache's hits in the tests
+        if: always() && steps.sccache.outputs.enabled == 'true'
+        shell: pwsh
+        run: '& $env:RUSTC_WRAPPER --show-stats'
+
+      # A pull request's programs as the tests above built them (debug; nothing compiled again),
+      # for a reviewer's test VM to download instead of building the pull request in it
+      # (tools/ci/pr-programs.sh: only those whose crate this run built; their sizes and SHA-256
+      # in the summary). Kept 3 days. The pull request's code: never run outside a test VM.
+      - name: The app's programs, for review in a test VM
+        id: programs
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          CARGO_ARGS: ${{ needs.plan.outputs.cargo_args }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash tools/ci/pr-programs.sh runner debug target/debug
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.programs.outputs.name != ''
+        with:
+          name: ${{ steps.programs.outputs.name }}
+          path: ${{ steps.programs.outputs.dir }}
+          if-no-files-found: error
+          retention-days: 3
 
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name != 'pull_request' && steps.cargo-cache.outputs.cache-hit != 'true'
@@ -188,7 +245,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}-cargo-${{ hashFiles('Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}${{ steps.image.outputs.tag }}-cargo-${{ hashFiles('Cargo.lock') }}
 
       # Safari's extension (macOS): its native half relays to the helper from inside the
       # sandbox Safari makes it run in. Safari itself isn't needed.
@@ -244,6 +301,18 @@ jobs:
         # nasm.us at a pinned SHA256, Chocolatey's feed only if that download fails.
         uses: ./.github/actions/nasm
 
+      # No compiled `target` cache here (GitHub's 10 GB): the compiled-code cache in R2 instead
+      # (.github/actions/sccache), read by pull requests, written by main, the nightly and manual
+      # runs; without its secrets, nothing. release.yml's Windows 7 builds never use it.
+      - id: sccache
+        uses: ./.github/actions/sccache
+        with:
+          account-id: ${{ secrets.SCCACHE_R2_ACCOUNT_ID }}
+          access-key-id: ${{ github.ref == 'refs/heads/main' && secrets.SCCACHE_R2_ACCESS_KEY_ID || secrets.SCCACHE_R2_RO_ACCESS_KEY_ID }}
+          secret-access-key: ${{ github.ref == 'refs/heads/main' && secrets.SCCACHE_R2_SECRET_ACCESS_KEY || secrets.SCCACHE_R2_RO_SECRET_ACCESS_KEY }}
+          bucket: ${{ secrets.SCCACHE_R2_BUCKET }}
+          prefix: win7-${{ matrix.arch }}/
+
       - name: Build
         shell: pwsh
         run: ./tools/win7/cargo.ps1 -Arch ${{ matrix.arch }} build --release --no-default-features -p mdm-app -p mdm-nmhost -p mdm-cli -p mdm-mcp
@@ -256,6 +325,27 @@ jobs:
           python tools/win7/imports.py check @programs
           if ($LASTEXITCODE) { throw "a program imports a function Windows 7 doesn't have" }
 
+      # A pull request's Windows 7 programs (release, as built above), for a reviewer's Windows
+      # test VM, as the rust job's (tools/ci/pr-programs.sh). They run on Windows 7 SP1 to 11.
+      - name: The app's programs, for review in a test VM
+        id: programs
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          CARGO_ARGS: -p mdm-app -p mdm-cli
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ARCH: ${{ matrix.arch }}
+        run: bash tools/ci/pr-programs.sh "windows7-$ARCH" release-win7 "target/$TARGET/release"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.programs.outputs.name != ''
+        with:
+          name: ${{ steps.programs.outputs.name }}
+          path: ${{ steps.programs.outputs.dir }}
+          if-no-files-found: error
+          retention-days: 3
+
       # The checker itself: its PE reader against every program, as LLVM's reader lists them.
       - name: The import check's own tests
         run: python tools/win7/test_imports.py
@@ -265,6 +355,11 @@ jobs:
         shell: pwsh
         run: ./tools/win7/cargo.ps1 -Arch ${{ matrix.arch }} test --workspace --no-default-features --features mdm-crash/native-symbols
 
+      - name: The compiled-code cache's hits
+        if: always() && steps.sccache.outputs.enabled == 'true'
+        shell: pwsh
+        run: '& $env:RUSTC_WRAPPER --show-stats'
+
       # One copy for both processors (x86's run saves it if x64's hasn't).
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: github.event_name != 'pull_request'
@@ -273,12 +368,13 @@ jobs:
           path: ~/.cargo/registry
           key: ${{ runner.os }}-win7-cargo-registry-${{ hashFiles('Cargo.lock') }}
 
-  # The windows-link copies patched into every build for Windows 7's (Cargo.toml [patch.crates-io],
-  # tools/win7/windows-link): the published crates, checked against the checksums Cargo.lock had,
-  # with only their Windows 7 change. Cargo.lock carries no checksum for a patched path.
-  vendored:
-    name: vendored windows-link
-    # The copies are compiled into every Rust build: checked whenever the Rust jobs run.
+  # windows-link patched into every build for Windows 7's (Cargo.toml [patch.crates-io]): the owner's
+  # fork anefzaoui/windows-link, pinned by commit. Cargo.lock carries no checksum for a git source:
+  # the pinned commit's crate is checked against the published crate (the checksum Cargo.lock had),
+  # with only its Windows 7 change, and Cargo.toml and Cargo.lock against the commit.
+  windows-link:
+    name: windows-link fork
+    # The crate is compiled into every Rust build: checked whenever the Rust jobs run.
     needs: plan
     if: needs.plan.outputs.rust == 'true'
     runs-on: ubuntu-latest
@@ -287,11 +383,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: The published crates with only the Windows 7 change
+      - name: The pinned commit holds the published crate with only the Windows 7 change
         run: python3 tools/win7/check_windows_link.py
+      - name: The check's own tests
+        run: python3 -I tools/win7/test_check_windows_link.py
 
-  # Every run, whatever it affects: the formatting, the English catalog against the code, and the
-  # analyzer's own tests (every tracked file classified, every file a crate reads mapped to it).
+  # Every run, whatever it affects: the formatting, the English catalog against the code, the
+  # review catches checked by script, and the analyzer's own tests (every tracked file
+  # classified, every file a crate reads mapped to it).
   checks:
     name: format, catalog and CI analyzer
     runs-on: ubuntu-latest
@@ -300,6 +399,23 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          # A pull request's merge commit and its first parent, the base the lint's diff rules
+          # compare with.
+          fetch-depth: 2
+
+      # What review kept asking for, as rules (tools/ci/lint_rules.py; exceptions, each with its
+      # reason, in tools/ci/lint_allowlist.txt or a `<rule>-ok:` comment): every tracked file, and
+      # on a pull request the lines it adds (a fixed sleep in a test). Python only, so it runs
+      # first and fails fast.
+      - name: Review catches
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            python3 -I tools/ci/lint_rules.py --base HEAD^1
+          else
+            python3 -I tools/ci/lint_rules.py
+          fi
 
       - name: Toolchain
         run: rustup show active-toolchain || rustup toolchain install
@@ -314,6 +430,7 @@ jobs:
           python3 tools/i18n/extract.py
           git diff --exit-code -- i18n/en.tsv
 
+      # The analyzer's, the review catches' and the PR description check's tests.
       - name: The CI analyzer's tests
         run: python3 -I -m unittest discover -s tools/ci/tests -v
 
@@ -330,18 +447,87 @@ jobs:
         run: python3 -I -m unittest discover -s tools/useragents/tests -v
 
   # A translator's reviewed rows (no "#, machine" line) must survive every pull request: no
-  # tool or merge may drop them or hand them back to machine translation.
+  # tool or merge may drop them or hand them back to machine translation. Weblate's PO files
+  # (i18n/po/, tools/i18n/po.py) are the catalogs' copy: a change to one carries the other.
   translations:
     needs: plan
     if: github.event_name == 'pull_request' && needs.plan.outputs.translations == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           fetch-depth: 0
+      # Weblate's own pull request (its `weblate` branch here) brings PO edits only; weblate.yml
+      # then commits them into the catalogs. Weblate's commits are checked here converted the
+      # same way, so this run judges what the pull request will hold.
+      - name: Weblate's edits in the catalogs (Weblate's branch only)
+        if: github.head_ref == 'weblate' && github.event.pull_request.head.repo.full_name == github.repository
+        run: python3 -I tools/i18n/po.py import
+      - name: Weblate's PO files match the catalogs
+        run: python3 -I tools/i18n/po.py check
       - name: Reviewed translations kept
         run: python3 tools/i18n/reviewed_guard.py --base "origin/${{ github.base_ref }}"
+      - name: The PO bridge's tests (real catalogs both ways)
+        run: python3 -I -m unittest discover -s tools/i18n/tests -v
+
+  # The Rust tests a pull request adds or edits, each run 10 times in a row on Linux
+  # (tools/ci/changed_tests.py): a test that passes by luck fails here, named with its run, before
+  # it is merged. Only those tests (a helper's change alone runs nothing), one job, a time cap;
+  # nothing is ever retried, and one failure fails the job. Without changed tests it stops after
+  # the checkout and one Python step.
+  flaky:
+    name: changed tests, 10 runs
+    needs: plan
+    if: github.event_name == 'pull_request' && needs.plan.outputs.rust == 'true'
+    # The Linux test job's system (tools/ci/affected.py's LINUX), whose cache it restores.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # The pull request's merge commit and its first parent, the base it is compared with.
+          fetch-depth: 2
+
+      - name: The tests this pull request adds or edits
+        id: tests
+        run: python3 -I tools/ci/changed_tests.py --base HEAD^1 --find --github-output
+
+      - name: Toolchain
+        if: steps.tests.outputs.count != '0'
+        run: rustup show active-toolchain || rustup toolchain install
+
+      # The Linux test job's cache (saved from main), restored only; named as there.
+      - name: The runner's system, in the cache's name
+        id: image
+        if: steps.tests.outputs.count != '0'
+        run: if [ -n "${ImageOS:-}" ]; then echo "tag=-$ImageOS" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.tests.outputs.count != '0'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-${{ runner.arch }}${{ steps.image.outputs.tag }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}${{ steps.image.outputs.tag }}-cargo-
+
+      - name: Linux libraries
+        if: steps.tests.outputs.count != '0'
+        timeout-minutes: 20
+        run: |
+          echo 'Acquire::Retries "3"; Acquire::http::Timeout "30"; Acquire::https::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/80-mdm-ci >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev cmake libclang-dev
+
+      # 10 runs within 25 minutes (a run over 5 minutes is a hang: a failure); the table of
+      # tests and runs is in the run's summary.
+      - name: Each changed test, 10 times
+        if: steps.tests.outputs.count != '0'
+        run: python3 -I tools/ci/changed_tests.py --base HEAD^1 --runs 10 --cap-minutes 25 --run-timeout-minutes 5
 
   extension:
     name: browser extension
@@ -389,7 +575,7 @@ jobs:
   ci-ok:
     name: CI passed
     if: always()
-    needs: [plan, rust, checks, translations, extension, windows-7, vendored]
+    needs: [plan, rust, checks, translations, flaky, extension, windows-7, windows-link]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

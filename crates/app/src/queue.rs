@@ -11,6 +11,18 @@ use serde::{Deserialize, Serialize};
 /// with 30 seconds interval".
 pub const RETRY_DELAY: Duration = Duration::from_secs(30);
 
+/// A running torrent that got no data for this long (no peers, or none that send) stops holding
+/// its queue's place (#2738): it goes on looking, and the next download starts meanwhile.
+pub const STALL_AFTER: Duration = Duration::from_secs(5 * 60);
+
+/// [`STALL_AFTER`], or MDM_TEST_TORRENT_STALL_SECS's seconds (a test's run of the real app).
+pub fn stall_after() -> Duration {
+    std::env::var("MDM_TEST_TORRENT_STALL_SECS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .map_or(STALL_AFTER, Duration::from_secs)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Schedule {
@@ -69,6 +81,21 @@ impl Schedule {
         match self.once {
             Some(d) => d == date,
             None => self.days[weekday % 7],
+        }
+    }
+
+    /// A start time still to come (#2487): "Once at" a date and time not reached yet on
+    /// `date` at `now_s` seconds past midnight, or a daily start on any ticked day.
+    pub fn start_to_come(&self, date: (i32, u32, u32), now_s: u32) -> bool {
+        let Some((h, m, s)) = self.start_at else {
+            return false;
+        };
+        match self.once {
+            Some(d) => {
+                d > date
+                    || (d == date && u32::from(h) * 3600 + u32::from(m) * 60 + u32::from(s) > now_s)
+            }
+            None => self.days.iter().any(|&d| d),
         }
     }
 }
@@ -142,6 +169,10 @@ pub enum Member {
     /// Stopped by hand while the queue runs: left alone until started again (#341).
     Held,
     Running,
+    /// A torrent running without getting data for [`STALL_AFTER`] (#2738): it goes on, but
+    /// doesn't count against `files_at_once`, so the next download starts; once data comes, it
+    /// counts again.
+    Stalled,
     Complete,
     /// Failed `tries` times, last at `at`.
     Failed {
@@ -170,7 +201,7 @@ pub fn to_start(q: &Queue, member: impl Fn(u64) -> Member, now: Instant) -> Vec<
                 q.schedule.retries.is_none_or(|max| tries < max)
                     && now.duration_since(at) >= RETRY_DELAY
             }
-            Member::Running | Member::Complete | Member::Held => false,
+            Member::Running | Member::Stalled | Member::Complete | Member::Held => false,
         };
         if ready {
             out.push(*id);
@@ -186,7 +217,7 @@ pub fn finished(q: &Queue, member: impl Fn(u64) -> Member) -> bool {
     q.items.iter().all(|id| match member(*id) {
         Member::Complete => true,
         Member::Failed { tries, .. } => q.schedule.retries.is_some_and(|max| tries >= max),
-        Member::Waiting | Member::Held | Member::Running => false,
+        Member::Waiting | Member::Held | Member::Running | Member::Stalled => false,
     })
 }
 
@@ -238,6 +269,22 @@ mod tests {
         assert_eq!(to_start(&q(2, &[1, 2, 3]), st, now), vec![2]);
         assert_eq!(to_start(&q(3, &[1, 2, 3]), st, now), vec![2, 3]);
         assert!(to_start(&q(1, &[1, 2, 3]), st, now).is_empty());
+    }
+
+    /// #2738: a torrent that gets no data doesn't hold its place: the next download starts, and
+    /// the queue isn't over while it still runs.
+    #[test]
+    fn a_stalled_torrent_lets_the_next_download_start() {
+        let now = Instant::now();
+        let st = |id| match id {
+            1 => Member::Stalled,
+            2 => Member::Running,
+            _ => Member::Waiting,
+        };
+        assert_eq!(to_start(&q(1, &[1, 3]), st, now), vec![3]);
+        assert!(to_start(&q(1, &[1, 2, 3]), st, now).is_empty());
+        assert_eq!(to_start(&q(2, &[1, 2, 3, 4]), st, now), vec![3]);
+        assert!(!finished(&q(1, &[1]), st));
     }
 
     /// #341: Stop in a running queue is left alone, and the queue isn't over because of it.

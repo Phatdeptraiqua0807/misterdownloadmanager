@@ -11,6 +11,14 @@ publish.workspace = true
 # None: every crate (and the app's build script) can depend on it for free.
 [dependencies]
 
+[features]
+# A Windows program's icon and version info, embedded by its build script (winres.rs). Only
+# build-dependencies turn it on, so no program links the resource compiler.
+winres = ["dep:winresource"]
+
+[target.'cfg(windows)'.dependencies]
+winresource = { version = "0.1", optional = true }
+
 [dev-dependencies]
 # Reads tools/release/version-cases.json, the shared truth table.
 serde_json.workspace = true

@@ -4,16 +4,20 @@
 # language page (never the desktop's setup window), downloads from the lab server with the app in
 # the background while its notification moves, turns and takes a tablet's screen, finishes a queue
 # in the background, and the Play edition refuses YouTube addresses and downloads a video (its
-# pieces merged and its sound made an MP3 by the APK's own ffmpeg); neither edition crashes. Then the phone's screens
-# (tools/shots/android.sh): each in light and dark, in English, German and Arabic, at Android's
-# font size 1.3 too (English at 2.0 as well), and on a tablet's screen. The smoke test runs again in an Android 16 emulator (API 36). The APKs, the
+# pieces merged and its sound made an MP3 by the APK's own ffmpeg); neither edition crashes. The
+# smoke test runs in an Android 16 emulator (API 36) too, beside it. The phone's screens
+# (tools/shots/android.sh) in two more emulators, beside both, the languages shared between them:
+# each in light and dark, in English, German and Arabic, at Android's font size 1.3 too (English
+# at 2.0 as well), and on a tablet's screen. Each edition's APK is built once, on a runner of its
+# own (`apk`), and the emulator jobs install them. The APKs, the
 # screenshots, the notifications and the logs are the run's artifacts. The release pipeline runs
 # too, unsigned (the `release` job; the maintainer signs releases on their own computer,
 # android/RELEASING.md).
 #
 # A pull request runs it only when the Android app is affected (the `plan` job,
-# tools/ci/affected.py: mdm-android or a crate it builds with, android/, its tools); main and
-# manual runs always do.
+# tools/ci/affected.py: mdm-android or a crate it builds with, android/, its tools), and takes the
+# phone's screens only when what they show can change (phone_shots); main and manual runs always
+# run everything.
 name: Android
 
 on:
@@ -31,6 +35,14 @@ on:
   # Every pull request: the plan job decides (a workflow-level paths list can't follow the crate
   # graph).
   pull_request:
+    # A change to the website or the docs only (as ci.yml): nothing here to build or check.
+    paths-ignore:
+      - "website/**"
+      - "tools/website/**"
+      - "tools/contributors.py"
+      - "i18n/site/**"
+      - "docs/**"
+      - "**/*.md"
   workflow_dispatch:
 
 concurrency:
@@ -56,6 +68,8 @@ jobs:
     timeout-minutes: 10
     outputs:
       android: ${{ steps.affected.outputs.android }}
+      phone_shots: ${{ steps.affected.outputs.phone_shots }}
+      store: ${{ steps.affected.outputs.store }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -71,11 +85,14 @@ jobs:
   # those manifests. That tool is under its own licence, not GPL-compatible: it is fetched at a
   # pinned commit into the runner's temporary folder, outside this tree, and only its audit
   # script runs (never its installer or hooks); nothing of it is kept here. Advisory for now:
-  # its report is an artifact, its verdict doesn't fail the run.
+  # its report is an artifact, its verdict doesn't fail the run. Main and manual runs always run
+  # it; a pull request only when it changes what the merged manifests are made of or this job
+  # (the plan's `store`: the app's manifest, the Gradle files, the dependency list, res/xml).
   compliance:
     name: Store compliance (advisory)
     needs: plan
-    if: needs.plan.outputs.android == 'true'
+    # `!= 'false'`: a base branch whose analyzer has no `store` yet runs it.
+    if: needs.plan.outputs.android == 'true' && needs.plan.outputs.store != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -148,12 +165,94 @@ jobs:
           path: ${{ runner.temp }}/compliance
           if-no-files-found: warn
 
-  apk:
-    name: APKs and emulator
+  # The Android side's own tests, on this system (the `android-core` feature): the notifications'
+  # thread with no frames drawn, the links shared to the app, the Play edition's refusals. And the
+  # lab server the emulators download from, built here once for the emulator jobs below.
+  host:
+    name: Android core tests and lab server
     needs: plan
     if: needs.plan.outputs.android == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # The host's libraries for the desktop build of mdm-app (its tests), CMake and libclang for
+      # BoringSSL.
+      - name: Linux libraries
+        timeout-minutes: 20
+        run: |
+          echo 'Acquire::Retries "3"; Acquire::http::Timeout "30"; Acquire::https::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/80-mdm-ci >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev cmake libclang-dev
+
+      - name: Rust
+        run: rustup show active-toolchain || rustup toolchain install
+
+      # Cargo's downloads: read here; saved by main's apk job only (a pull request's copy
+      # only took GitHub's 10 GB from the Gradle caches, ~470 MB each).
+      - id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: android-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: android-cargo-
+
+      # The compiled-code cache (.github/actions/sccache): read by pull requests, written by main
+      # and manual runs; without its secrets, nothing.
+      - id: sccache
+        uses: ./.github/actions/sccache
+        with:
+          account-id: ${{ secrets.SCCACHE_R2_ACCOUNT_ID }}
+          access-key-id: ${{ github.ref == 'refs/heads/main' && secrets.SCCACHE_R2_ACCESS_KEY_ID || secrets.SCCACHE_R2_RO_ACCESS_KEY_ID }}
+          secret-access-key: ${{ github.ref == 'refs/heads/main' && secrets.SCCACHE_R2_SECRET_ACCESS_KEY || secrets.SCCACHE_R2_RO_SECRET_ACCESS_KEY }}
+          bucket: ${{ secrets.SCCACHE_R2_BUCKET }}
+          prefix: android-host/
+
+      - name: Android core tests
+        run: "cargo test -p mdm-app --features android-core --lib -- android:: edition::"
+
+      - name: Lab server
+        run: cargo build -p mdm-labserver
+
+      - name: The compiled-code cache's hits
+        if: always() && steps.sccache.outputs.enabled == 'true'
+        run: '"$RUSTC_WRAPPER" --show-stats'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-labserver
+          path: target/debug/labserver
+          if-no-files-found: error
+          retention-days: 1
+
+  # Each edition on a runner of its own, side by side: their Rust is compiled apart anyway (each
+  # edition's features, each in its own target folder: android/app/build.gradle.kts), and one
+  # after the other on one runner they took 18.6 of the job's 27.6 minutes without the
+  # compiled-code cache (a fork's pull request, run 48502630649). The checks that read no APK
+  # (design tokens, Play release notes, Kotlin unit tests) and main's cache save run in the full
+  # edition's job only.
+  apk:
+    name: Debug APK (${{ matrix.edition }})
+    needs: plan
+    if: needs.plan.outputs.android == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - edition: full
+            variant: FullDebug
+          - edition: play
+            variant: PlayDebug
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      EDITION: ${{ matrix.edition }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -171,11 +270,14 @@ jobs:
       # Android's own views (the browser's chrome, the launch screen) take the phone's colours
       # from mdm_tokens.xml: it must be what phonekit.rs's palettes say.
       - name: Design tokens
+        if: matrix.edition == 'full'
         run: python3 -I tools/android/phone-tokens.py --check
 
       # The Play release notes built from CHANGELOG.md (release-meta.mjs): Play's limit, whole
-      # entries only, nothing the Play edition doesn't do (#2552).
+      # entries only, nothing the Play edition doesn't do (#2552); the coming release's entries
+      # read from changes/ as tools/release/changelog.py reads them (changelog-cases.json).
       - name: Play release notes
+        if: matrix.edition == 'full'
         run: node --test tools/android/release-meta.test.mjs
 
       - name: Rust for Android
@@ -194,18 +296,16 @@ jobs:
         with:
           abis: x86_64
 
-      # The host's libraries for the desktop build of mdm-app (its tests, below) and CMake and
-      # libclang for BoringSSL, built from source for Android too; ffprobe for the smoke test's
-      # look at the video it downloads.
-      - name: Linux libraries
+      # CMake and libclang for BoringSSL, built from source for Android.
+      - name: Linux packages
         timeout-minutes: 20
         run: |
           echo 'Acquire::Retries "3"; Acquire::http::Timeout "30"; Acquire::https::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/80-mdm-ci >/dev/null
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
-            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev cmake libclang-dev ffmpeg
+          sudo apt-get install -y cmake libclang-dev
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -213,52 +313,141 @@ jobs:
           key: android-cargo-${{ hashFiles('Cargo.lock') }}
           restore-keys: android-cargo-
 
-      # The Android side's own tests, on this system (the `android-core` feature): the
-      # notifications' thread with no frames drawn, the links shared to the app, the Play
-      # edition's refusals.
-      - name: Android core tests
-        run: "cargo test -p mdm-app --features android-core --lib -- android:: edition::"
+      # The launch state machine (StartupMachine) and the activity's other JVM tests: no phone,
+      # no native library; the start-up fix's unit gate. skipCargo: this job's libraries are
+      # built for the emulator below, and the tests need none of them. (The Android core tests,
+      # Rust's, run in `host`.)
+      - name: Kotlin unit tests
+        if: matrix.edition == 'full'
+        run: gradle -p android testFullDebugUnitTest -Pmdm.abis=x86_64 -Pmdm.cargoProfile=android-ci -Pmdm.skipCargo=true --no-daemon
 
-      # Both editions, for the emulator (x86_64), optimised without the release build's
+      # The compiled-code cache, as in `host` (Gradle's cargo-ndk runs take RUSTC_WRAPPER). Not in
+      # the release job: main's unsigned release builds its libraries without it (a pull request's
+      # packs these, as it packs nothing shipped); android-release.yml never uses it.
+      - id: sccache
+        uses: ./.github/actions/sccache
+        with:
+          account-id: ${{ secrets.SCCACHE_R2_ACCOUNT_ID }}
+          access-key-id: ${{ github.ref == 'refs/heads/main' && secrets.SCCACHE_R2_ACCESS_KEY_ID || secrets.SCCACHE_R2_RO_ACCESS_KEY_ID }}
+          secret-access-key: ${{ github.ref == 'refs/heads/main' && secrets.SCCACHE_R2_SECRET_ACCESS_KEY || secrets.SCCACHE_R2_RO_SECRET_ACCESS_KEY }}
+          bucket: ${{ secrets.SCCACHE_R2_BUCKET }}
+          prefix: android-apk/
+
+      # This job's edition, for the emulator (x86_64), optimised without the release build's
       # whole-program optimisation (the android-ci profile, Cargo.toml).
-      - name: Debug APKs (full and play)
-        run: gradle -p android assembleFullDebug assemblePlayDebug -Pmdm.abis=x86_64 -Pmdm.cargoProfile=android-ci --no-daemon
+      - name: Debug APK
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: gradle -p android "assemble$VARIANT" -Pmdm.abis=x86_64 -Pmdm.cargoProfile=android-ci --no-daemon
 
-      - name: APKs' contents
+      - name: The compiled-code cache's hits
+        if: always() && steps.sccache.outputs.enabled == 'true'
+        run: '"$RUSTC_WRAPPER" --show-stats'
+
+      - name: APK's contents
         run: |
-          for f in full play; do
-            apk=android/app/build/outputs/apk/$f/debug/app-$f-debug.apk
-            ls -l "$apk"
-            unzip -l "$apk" | grep -E 'lib/|AndroidManifest' | sort -k4
+          apk=android/app/build/outputs/apk/$EDITION/debug/app-$EDITION-debug.apk
+          ls -l "$apk"
+          unzip -l "$apk" | grep -E 'lib/|AndroidManifest' | sort -k4
+          # Both editions carry the helpers, MDM's own ffmpeg among them (no zip of it, nor its
+          # licences missing); only the Play edition carries its frozen yt-dlp.
+          unzip -l "$apk" | grep -q "/libmdm.so" || { echo "$apk lacks libmdm.so" >&2; exit 1; }
+          for lib in libpython.so libqjs.so lib7zz.so; do
+            unzip -l "$apk" | grep -q "/$lib" || echo "::warning::$apk lacks $lib"
           done
-          # Both carry the helpers, MDM's own ffmpeg among them (no zip of it, nor its licences
-          # missing); only the Play edition carries its frozen yt-dlp.
-          play=android/app/build/outputs/apk/play/debug/app-play-debug.apk
-          full=android/app/build/outputs/apk/full/debug/app-full-debug.apk
-          for apk in "$play" "$full"; do
-            unzip -l "$apk" | grep -q "/libmdm.so" || { echo "$apk lacks libmdm.so" >&2; exit 1; }
-            for lib in libpython.so libqjs.so lib7zz.so; do
-              unzip -l "$apk" | grep -q "/$lib" || echo "::warning::$apk lacks $lib"
-            done
-            for f in lib/x86_64/libffmpeg.so lib/x86_64/libffprobe.so lib/x86_64/libavcodec.so \
-                     lib/x86_64/libavformat.so assets/licenses/ffmpeg/LICENSE-ffmpeg.txt; do
-              unzip -l "$apk" | grep -q " $f\$" || { echo "$apk lacks $f" >&2; exit 1; }
-            done
-            if unzip -l "$apk" | grep -q "libffmpeg.zip.so"; then
-              echo "$apk carries the old zip of ffmpeg's libraries" >&2
-              exit 1
-            fi
+          for f in lib/x86_64/libffmpeg.so lib/x86_64/libffprobe.so lib/x86_64/libavcodec.so \
+                   lib/x86_64/libavformat.so assets/licenses/ffmpeg/LICENSE-ffmpeg.txt; do
+            unzip -l "$apk" | grep -q " $f\$" || { echo "$apk lacks $f" >&2; exit 1; }
           done
-          unzip -l "$play" | grep -q "/libytdlp.zip.so" || { echo "the Play edition lacks its yt-dlp" >&2; exit 1; }
-          if unzip -l "$full" | grep -q "/libytdlp.zip.so"; then
+          if unzip -l "$apk" | grep -q "libffmpeg.zip.so"; then
+            echo "$apk carries the old zip of ffmpeg's libraries" >&2
+            exit 1
+          fi
+          if [ "$EDITION" = play ]; then
+            unzip -l "$apk" | grep -q "/libytdlp.zip.so" || { echo "the Play edition lacks its yt-dlp" >&2; exit 1; }
+          elif unzip -l "$apk" | grep -q "/libytdlp.zip.so"; then
             echo "the full edition carries a frozen yt-dlp" >&2
             exit 1
           fi
 
+      # One copy, from the full edition's job (both download the same crates).
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name != 'pull_request' && matrix.edition == 'full' && steps.cargo-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: android-cargo-${{ hashFiles('Cargo.lock') }}
+
+      # The emulator jobs below install these (<edition>/debug/app-<edition>-debug.apk, the
+      # editions' artifacts merged).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-debug-apk-${{ matrix.edition }}
+          path: android/app/build/outputs/apk/*/debug/*.apk
+          if-no-files-found: error
+
+      # The edition's libmdm.so (and libc++_shared.so) as cargo-ndk left them for Gradle
+      # (build/generated/rust/<edition>/x86_64): a pull request's release job packs these instead
+      # of compiling the same again.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: android-native-x86_64-${{ matrix.edition }}
+          path: android/app/build/generated/rust/*/x86_64/*.so
+          if-no-files-found: error
+          retention-days: 1
+
+  # The smoke test (tools/android/smoke.sh) on Android 14 (API 34) and on Android 16 (API 36, what
+  # Google Play's new apps target: its MediaProvider and its relaunches differ from Android 14's,
+  # and a phone's first start of the app is often there), side by side, each in its own emulator
+  # with the debug APKs above. Every Android run.
+  smoke:
+    name: Emulator smoke test, Android ${{ matrix.android }}
+    needs: [plan, apk, host]
+    if: needs.plan.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - android: 14
+            api: 34
+            out: smoke
+          - android: 16
+            api: 36
+            out: smoke-36
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Both editions' APKs, merged back into <edition>/debug/.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: android-debug-apk-*
+          merge-multiple: true
+          path: android/app/build/outputs/apk
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-labserver
+          path: ${{ runner.temp }}/labserver
+
+      # ffprobe, for the smoke test's look at the video it downloads.
+      - name: ffprobe
+        timeout-minutes: 20
+        run: |
+          echo 'Acquire::Retries "3"; Acquire::http::Timeout "30"; Acquire::https::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/80-mdm-ci >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Lab server
         run: |
-          cargo build -p mdm-labserver
-          ./target/debug/labserver --bind 127.0.0.1:8090 > "$RUNNER_TEMP/labserver.log" 2>&1 &
+          chmod +x "$RUNNER_TEMP/labserver/labserver"
+          "$RUNNER_TEMP/labserver/labserver" --bind 127.0.0.1:8090 > "$RUNNER_TEMP/labserver.log" 2>&1 &
           for i in $(seq 30); do curl -fs http://127.0.0.1:8090/ > /dev/null && exit 0; sleep 1; done
           echo "the lab server didn't answer" >&2
           cat "$RUNNER_TEMP/labserver.log" >&2
@@ -275,7 +464,7 @@ jobs:
         timeout-minutes: 40
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           # A phone of today's density (Pixel 6: 1080 x 2400, 420 dpi), where text must be drawn
@@ -283,74 +472,122 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          # Then the phone's screens, each in light and dark, in en, de and ar (also at font size
-          # 1.3, en at 2.0), and a tablet's.
-          script: |
-            bash tools/android/smoke.sh android/app/build/outputs/apk/full/debug/app-full-debug.apk android/app/build/outputs/apk/play/debug/app-play-debug.apk "$RUNNER_TEMP/smoke"
-            bash tools/shots/android.sh android/app/build/outputs/apk/full/debug/app-full-debug.apk "$RUNNER_TEMP/phone-shots"
+          script: bash tools/android/smoke.sh android/app/build/outputs/apk/full/debug/app-full-debug.apk android/app/build/outputs/apk/play/debug/app-play-debug.apk "$RUNNER_TEMP/${{ matrix.out }}"
 
-      # The smoke test again on Android 16 (API 36, what Google Play's new apps target): its
-      # MediaProvider and its relaunches differ from Android 14's, and a phone's first start of
-      # the app is often there (the debug APKs as above, the screens not taken again).
-      - name: Emulator smoke test, Android 16
+      - name: Lab server's log
+        if: always()
+        run: cp "$RUNNER_TEMP/labserver.log" "$RUNNER_TEMP/${{ matrix.out }}/" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-emulator-${{ matrix.out }}
+          path: ${{ runner.temp }}/${{ matrix.out }}
+          if-no-files-found: warn
+
+  # The phone's screens (tools/shots/android.sh) in an Android 14 emulator of their own, beside the
+  # smoke tests: each in light and dark, in English, German and Arabic, at font size 1.3 too
+  # (English at 2.0 as well), a tablet's, and what TalkBack reads. A pull request takes them only
+  # when what they show can change (the plan's phone_shots: the app's and the Android project's
+  # files, the catalogs, this script; not a change to the engine or the build tools alone); main
+  # and manual runs always do. Two emulators side by side, the languages shared between them
+  # (SHOT_LANGS): English with its font size 2.0, the tablet and TalkBack in one, German and Arabic
+  # in the other, each about half of the 20.4 minutes one emulator took for all three (run
+  # 48502630649: English 8.4 with the tablet, German 4.7, Arabic 5.3 with TalkBack).
+  shots:
+    name: Phone screens (${{ matrix.shard }})
+    needs: [plan, apk, host]
+    # `!= 'false'`: a base branch whose analyzer has no phone_shots yet takes them.
+    if: needs.plan.outputs.android == 'true' && needs.plan.outputs.phone_shots != 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: en
+            langs: en
+          - shard: de-ar
+            langs: de ar
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-debug-apk-full
+          path: android/app/build/outputs/apk
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-labserver
+          path: ${{ runner.temp }}/labserver
+
+      - name: Lab server
+        run: |
+          chmod +x "$RUNNER_TEMP/labserver/labserver"
+          "$RUNNER_TEMP/labserver/labserver" --bind 127.0.0.1:8090 > "$RUNNER_TEMP/labserver.log" 2>&1 &
+          for i in $(seq 30); do curl -fs http://127.0.0.1:8090/ > /dev/null && exit 0; sleep 1; done
+          echo "the lab server didn't answer" >&2
+          cat "$RUNNER_TEMP/labserver.log" >&2
+          exit 1
+
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Phone screens
         timeout-minutes: 40
+        env:
+          SHOT_LANGS: ${{ matrix.langs }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 36
+          api-level: 34
           arch: x86_64
           target: google_apis
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash tools/android/smoke.sh android/app/build/outputs/apk/full/debug/app-full-debug.apk android/app/build/outputs/apk/play/debug/app-play-debug.apk "$RUNNER_TEMP/smoke-36"
+          script: bash tools/shots/android.sh android/app/build/outputs/apk/full/debug/app-full-debug.apk "$RUNNER_TEMP/phone-shots"
 
       - name: Lab server's log
         if: always()
-        run: cp "$RUNNER_TEMP/labserver.log" "$RUNNER_TEMP/smoke/" 2>/dev/null || true
+        run: cp "$RUNNER_TEMP/labserver.log" "$RUNNER_TEMP/phone-shots/" 2>/dev/null || true
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: android-emulator-smoke
-          path: ${{ runner.temp }}/smoke
-          if-no-files-found: warn
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: android-emulator-smoke-36
-          path: ${{ runner.temp }}/smoke-36
-          if-no-files-found: warn
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: android-phone-screens
+          name: android-phone-screens-${{ matrix.shard }}
           path: ${{ runner.temp }}/phone-shots
           if-no-files-found: warn
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: android-debug-apks
-          path: android/app/build/outputs/apk/*/debug/*.apk
-          if-no-files-found: error
 
   # The release pipeline the maintainer signs with (android/RELEASING.md), run here without the
   # key: the Play edition's AAB and the full edition's APKs, unsigned, through the same script
   # (tools/android/build-android.mjs release --unsigned), then checked as the stores read them
   # (tools/android/verify-release.mjs: bundletool validate, API 36, no REQUEST_INSTALL_PACKAGES,
   # no locked orientation, no updater in the Play edition). The signing key never comes here: no
-  # secret holds it. A pull request builds the emulator's ABI; main and a manual run all three.
-  # Both with the android-ci profile (no whole-program optimisation): the release's own is the
-  # maintainer's signed build.
+  # secret holds it. Both with the android-ci profile (no whole-program optimisation): the
+  # release's own is the maintainer's signed build.
+  #
+  # Main and a manual run build all three ABIs here, libmdm.so included. A pull request builds the
+  # emulator's ABI only, and its libmdm.so is the `apk` job's (`--native`): the same cargo-ndk
+  # build (crates/android, each edition's features, the android-ci profile, x86_64, API 26) that
+  # job's Gradle run made for the debug APKs, so it is compiled once. Everything after it (the
+  # Gradle release runs, the AAB, the APKs, their checks) is as before.
   release:
     name: Release build (unsigned)
-    needs: plan
-    if: needs.plan.outputs.android == 'true'
+    needs: [plan, apk]
+    # Main waits for the APKs too, but builds its own libraries even when they failed.
+    if: ${{ !cancelled() && needs.plan.outputs.android == 'true' && (github.event_name != 'pull_request' || needs.apk.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
       ABIS: ${{ github.event_name == 'pull_request' && 'x86_64' || 'arm64-v8a,armeabi-v7a,x86_64' }}
+      # The apk job's libmdm.so (pull requests), else built here.
+      NATIVE: ${{ github.event_name == 'pull_request' && 'prebuilt' || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -366,6 +603,7 @@ jobs:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
       - name: Rust for Android
+        if: env.NATIVE == ''
         run: |
           rustup show active-toolchain || rustup toolchain install
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
@@ -378,6 +616,7 @@ jobs:
 
       # CMake and libclang for BoringSSL, built from source for Android.
       - name: Linux packages
+        if: env.NATIVE == ''
         timeout-minutes: 20
         run: |
           echo 'Acquire::Retries "3"; Acquire::http::Timeout "30"; Acquire::https::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/80-mdm-ci >/dev/null
@@ -389,7 +628,9 @@ jobs:
         with:
           abis: ${{ env.ABIS }}
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: env.NATIVE == ''
         with:
           path: |
             ~/.cargo/registry
@@ -397,11 +638,25 @@ jobs:
           key: android-cargo-${{ hashFiles('Cargo.lock') }}
           restore-keys: android-cargo-
 
+      # <edition>/x86_64/{libmdm.so,libc++_shared.so}, as build-android.mjs --native takes them
+      # (the editions' artifacts merged).
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.NATIVE != ''
+        with:
+          pattern: android-native-x86_64-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/native
+
       - name: Preflight
+        if: env.NATIVE == ''
         run: node tools/android/preflight.mjs --abis="$ABIS"
 
+      # (build-android.mjs runs the preflight itself too; with --native, without Rust's checks.)
       - name: Release build (unsigned)
-        run: node tools/android/build-android.mjs release --unsigned --abis "$ABIS" --cargo-profile android-ci --out "$RUNNER_TEMP/release"
+        run: |
+          find "$RUNNER_TEMP/native" -type f -exec ls -l {} + 2>/dev/null || true
+          node tools/android/build-android.mjs release --unsigned --abis "$ABIS" --cargo-profile android-ci \
+            ${NATIVE:+--native "$RUNNER_TEMP/native"} --out "$RUNNER_TEMP/release"
 
       - name: Release checks
         run: node tools/android/verify-release.mjs "$RUNNER_TEMP/release" --unsigned --abis "$ABIS"

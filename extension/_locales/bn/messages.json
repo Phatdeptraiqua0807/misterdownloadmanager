@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Chrome Web Store থেকে যোগ করুন"
   },
+  "popup_access": {
+    "message": "এই ব্রাউজার এখনও Mister Download Manager-কে ওয়েবসাইট পড়তে দেয় না, তাই সেগুলোর ডাউনলোড ব্রাউজারেই থেকে যায়।"
+  },
+  "popup_access_allow": {
+    "message": "সব সাইটে অনুমতি দিন"
+  },
   "popup_store_firefox": {
     "message": "addons.mozilla.org থেকে যোগ করুন"
   },

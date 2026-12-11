@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Aggiungila dal Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Questo browser non consente ancora a Mister Download Manager di leggere i siti web, quindi i loro download restano nel browser."
+  },
+  "popup_access_allow": {
+    "message": "Consenti su tutti i siti"
+  },
   "popup_store_firefox": {
     "message": "Aggiungila da addons.mozilla.org"
   },
@@ -558,7 +564,7 @@
     "message": "Completati"
   },
   "popup_dl_just_now": {
-    "message": "ora"
+    "message": "poco fa"
   },
   "popup_dl_failed": {
     "message": "Non riusciti"
@@ -630,7 +636,7 @@
     }
   },
   "popup_list_remote_unreachable_text": {
-    "message": "Verifica che sia in esecuzione e che questo browser accetti il suo certificato (Impostazioni → Invia download a → Apri).",
+    "message": "Verifica che sia in esecuzione e che questo browser accetti il suo certificato (Impostazioni → Invia download a → Aprilo).",
     "placeholders": {
       "server": {
         "content": "$1",
@@ -777,7 +783,7 @@
     }
   },
   "popup_said_again": {
-    "message": "Download di $file$ di nuovo in corso",
+    "message": "Nuovo download di $file$ in corso",
     "placeholders": {
       "file": {
         "content": "$1",

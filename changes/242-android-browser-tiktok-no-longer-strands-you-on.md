@@ -1,0 +1,3 @@
+### Fixed
+
+- **Android browser: TikTok no longer strands you on an "open in the app" page** ([#2608](https://github.com/anefzaoui/misterdownloadmanager/issues/2608)): TikTok's mobile site sent MDM's browser to its "open the app" page (`snssdk1233.onelink.me`), which then tried to open the TikTok app; the browser rightly opens an app only for a tap, so you were left on that page. As in Chrome, a page that moves the tab by itself to an "open in app" link service (AppsFlyer, Branch, Firebase, Adjust, Singular), or a server's redirect to one, is now stopped and the tab stays where it was; a link to one that you tap still goes. A link to an app that isn't opened (no tap, or no app for it) goes to its own web page when it names one.

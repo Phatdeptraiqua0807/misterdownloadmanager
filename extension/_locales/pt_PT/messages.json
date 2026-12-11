@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Adicione-o a partir da Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Este navegador ainda não deixa o Mister Download Manager ler sites, por isso as transferências deles ficam no navegador."
+  },
+  "popup_access_allow": {
+    "message": "Permitir em todos os sites"
+  },
   "popup_store_firefox": {
     "message": "Adicione-o a partir de addons.mozilla.org"
   },

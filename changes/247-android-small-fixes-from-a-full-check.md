@@ -1,0 +1,3 @@
+### Fixed
+
+- **Android: small fixes from a full check** ([#2481](https://github.com/anefzaoui/misterdownloadmanager/issues/2481)): while **Undo** is offered after deleting the last download, the list says "No downloads yet", not that a category is empty; the summary card counts downloads waiting in a queue as waiting, not paused, and **Unfinished** counts failed downloads too; a download's page writes sizes as the list does ("40.00 MB (75.66%)"); **Add a link** shows a long message whole (the Google Play edition's YouTube one was cut); **Add torrent** shows a .torrent opened from the phone by its name, not the app's internal path; **New queue** asks for the name over the Queues tab, then opens the queue.

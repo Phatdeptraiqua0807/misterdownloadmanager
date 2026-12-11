@@ -633,11 +633,12 @@ impl GalleryJob {
         let (sh, ch, folder) = (shared.clone(), child.clone(), folder);
         let (cur, helper) = (current.clone(), on_helper.clone());
         let (tool, url) = (tool.clone(), url.to_owned());
-        // MDM's own gallery-dl, held for the whole download (#1544).
-        let hold = crate::autoupdate::Hold::of([tool.exe.as_path()]);
         std::thread::spawn(move || {
             let _cookies = cookies;
-            let _hold = hold;
+            // MDM's own gallery-dl, held for the whole download (#1544): its lock file opened and
+            // locked here, before anything runs, never where the job is started (the window's
+            // thread, which a slow disk or an antivirus held meanwhile).
+            let _hold = crate::autoupdate::Hold::of([tool.exe.as_path()]);
             if let Some(engine) = engine {
                 let by_engine = ByEngine {
                     engine,
@@ -1210,5 +1211,69 @@ mod tests {
         .unwrap();
         assert_eq!(installed(dir.path()), Some(now));
         assert!(crate::own_ytdlp(dir.path()).is_none(), "not yt-dlp's");
+    }
+
+    /// As a video's (video.rs): a gallery's start (on the app's window thread) never opens or
+    /// locks gallery-dl's lock file; the job's own thread holds it before it runs anything. Here
+    /// a switch holds gallery-dl alone: the start returns all the same, the job runs nothing
+    /// until the switch is done, then goes on.
+    #[test]
+    fn a_start_leaves_the_helpers_lock_to_its_own_thread() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = crate::autoupdate::Tool::GalleryDl.root(&dir.path().join("tools"));
+        let folder = root.join("1.32.19");
+        std::fs::create_dir_all(&folder).unwrap();
+        // Not a program: its run fails at once, after the hold.
+        let exe = folder.join("gallery-dl.exe");
+        std::fs::write(&exe, b"not a program").unwrap();
+        let tool = crate::make_current(
+            &root,
+            Installed {
+                version: "1.32.19".into(),
+                exe,
+            },
+        )
+        .unwrap();
+        let switch = crate::autoupdate::alone(&root).expect("nothing holds it yet");
+        let out = dir.path().join("gallery");
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let ask = Ask {
+                limit: None,
+                rate: None,
+            };
+            let job = GalleryJob::start(
+                &tool,
+                "https://gallery.example/album",
+                &out,
+                &ask,
+                &FromBrowser::default(),
+                None,
+                None,
+            );
+            let _ = tx.send(job);
+        });
+        // A deadline for a failure only: the start returns at once. Before, it waited on the
+        // switch's lock for as long as the switch held it (here, for ever).
+        let job = match rx.recv_timeout(Duration::from_secs(120)) {
+            Ok(Ok(job)) => job,
+            Ok(Err(e)) => panic!("refused: {e}"),
+            Err(_) => {
+                drop(switch);
+                panic!("the start waited for the helper's lock");
+            }
+        };
+        assert_eq!(job.progress().state, State::Running, "nothing ran");
+        drop(switch);
+        let until = Instant::now() + Duration::from_secs(120);
+        while job.progress().state == State::Running {
+            assert!(Instant::now() < until, "the job never went on");
+            std::thread::sleep(Duration::from_millis(10)); // sleep-ok: polls the job's thread, with a deadline
+        }
+        assert!(
+            matches!(job.progress().state, State::Failed(_)),
+            "{:?}",
+            job.progress().state
+        );
     }
 }

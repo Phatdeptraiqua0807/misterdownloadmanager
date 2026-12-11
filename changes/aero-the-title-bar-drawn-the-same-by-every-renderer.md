@@ -1,0 +1,3 @@
+### Changed
+
+- **Aero: the title bar drawn the same by every graphics renderer** (part of [#2729](https://github.com/anefzaoui/misterdownloadmanager/issues/2729)): MDM now composes Aero's title bar itself, as it does Windows 11's and Metro's: the glass, the strip of caption buttons with its rounded corners, the glyphs' dark outline and the title's soft glow. Direct3D and OpenGL used to draw its gradients and soft edges each in their own way, a little apart. The buttons' colours are now in the theme file too (`[chrome.buttons]`, with `edge` and `outline`), so a theme built on Aero can change them.

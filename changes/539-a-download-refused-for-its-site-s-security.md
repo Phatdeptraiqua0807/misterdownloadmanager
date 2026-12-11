@@ -1,0 +1,3 @@
+### Fixed
+
+- A download refused for its site's security certificate says so, in Download File Info, the progress window and the list, instead of a bare **Error** or a connection error: the certificate has expired, isn't trusted (self-signed or from an unknown issuer), is for another site name, isn't made for websites, isn't valid yet or was revoked. Download File Info now shows beside **Server** why any address didn't answer, where only **Error** showed. Such a download stops at once instead of trying again; there is still no way around a refused certificate (follows [#762](https://github.com/anefzaoui/misterdownloadmanager/issues/762)).

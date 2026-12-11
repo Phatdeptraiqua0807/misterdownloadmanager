@@ -1,0 +1,3 @@
+### Fixed
+
+- Windows: MDM's windows are no longer drawn as garbage on a graphics card whose OpenGL is older than 3.0 and that has no Direct3D 12 driver (Intel's first HD Graphics, whose OpenGL is 2.1). MDM fell back from Direct3D 12 to OpenGL there, which can't draw it. It now reads OpenGL's version as it starts: one older than 3.0 is passed over, and MDM starts again with Direct3D 12 on Windows' own software renderer (WARP), which draws it right. That is remembered, so the next starts go straight to WARP, with OpenGL as the last way should WARP fail. **View → Draw with** says that WARP draws and why; choosing **OpenGL** there tries it again. Other graphics cards draw as before ([#835](https://github.com/anefzaoui/misterdownloadmanager/issues/835)).

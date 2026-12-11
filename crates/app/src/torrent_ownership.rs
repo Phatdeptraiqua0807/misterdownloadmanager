@@ -111,6 +111,8 @@ use crate::win32::{
 
 /// Resolve existing ancestors too, so aliases and case differences cannot evade a claim.
 pub fn key(path: &Path) -> PathBuf {
+    #[cfg(test)]
+    tests::LOOKS.with(|n| n.set(n.get() + 1));
     let mut ancestor = path.to_owned();
     let mut tail = Vec::new();
     while !ancestor.exists() {
@@ -1205,6 +1207,11 @@ pub fn delete_outer_folder(bytes: &[u8], folder: &Path, protected: &[PathBuf]) -
 mod tests {
     use super::*;
 
+    thread_local! {
+        /// How many paths [`key`] resolved on the disk on this thread (each test is a thread).
+        pub(super) static LOOKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
     fn owner(paths: &[&str]) -> Ownership {
         Ownership {
             token: mdm_ipc::random_token(),
@@ -2000,14 +2007,15 @@ mod tests {
         let own = owner(&refs);
         let paths: Vec<PathBuf> = names.iter().map(|n| root.join(n)).collect();
         let existing = consent_for(&paths);
-        let started = std::time::Instant::now();
+        LOOKS.with(|n| n.set(0));
         own.initialize(tmp.path(), &root, &root, &existing).unwrap();
         // Comparing every pair (each with its own look at the disk) took about 8 s at this
-        // size; looking each path up once takes a fraction of a second.
+        // size; looking each path up once takes a fraction of a second. Counted, not timed: a
+        // busy computer made the one look per path take over the 4 s this was once given.
+        let looks = LOOKS.with(std::cell::Cell::get);
         assert!(
-            started.elapsed() < std::time::Duration::from_secs(4),
-            "{:?}",
-            started.elapsed()
+            looks <= names.len(),
+            "{looks} paths resolved for 1500 files"
         );
         // Every one handed over: the first few open, the others closed, by identity.
         let p = own

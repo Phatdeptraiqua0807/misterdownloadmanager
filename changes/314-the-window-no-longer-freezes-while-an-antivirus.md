@@ -1,0 +1,3 @@
+### Fixed
+
+- The window no longer freezes while an antivirus scans a file MDM opens ([#1292](https://github.com/anefzaoui/misterdownloadmanager/issues/1292); thanks to [@seifmoustafa](https://github.com/seifmoustafa) and [@fernandopeguero](https://github.com/fernandopeguero)). Bitdefender held a file open on MDM's window for 8 seconds, and the window stopped answering meanwhile. The fonts for text in another script, the archive test after a download finishes, Options' look for 7-Zip and HatchZip, a theme file picked in View → Theme, the download sounds and the files MDM's graphics start leaves are now read beside the window, which goes on drawing with what it has until they are in.

@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Lisa see Chrome Web Store'ist"
   },
+  "popup_access": {
+    "message": "See brauser ei luba Mister Download Manageril veel veebisaite lugeda, seega jäävad nende allalaadimised brauserisse."
+  },
+  "popup_access_allow": {
+    "message": "Luba kõigil saitidel"
+  },
   "popup_store_firefox": {
     "message": "Lisa see saidilt addons.mozilla.org"
   },

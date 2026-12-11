@@ -1,0 +1,77 @@
+# A pull request's description and file list against what review kept asking for
+# (tools/ci/pr_body.py): a `Verified:` and a `Not verified:` line; ROADMAP.md moved for a change
+# users see, or a `Roadmap: none (<why>)` line; a changelog entry (a file in changes/) likewise,
+# as a warning; no local private path in the description. A pull request from a fork is only
+# warned, a bot's is skipped. Also the conflict-marker, secret, private-path and changelog rules
+# of tools/ci/lint_rules.py, for the docs-only pull requests CI skips (a changelog entry alone is
+# one).
+#
+# Its own workflow, apart from CI: editing the description runs this job again and nothing else
+# (in ci.yml an edit would restart every build), and it runs for a change to the docs alone too.
+# The checker is the BASE branch's copy, as the supply-chain scan's: a pull request can't loosen
+# the check that judges it. It reads the event's JSON and the merge commit's file list; nothing
+# of the pull request runs, and the job has no secrets and a read-only token.
+name: PR description
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-description-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  description:
+    name: description, roadmap and changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # The pull request's merge commit and its first parent, the base: its file list.
+          fetch-depth: 2
+
+      - name: The base branch's checkers
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --quiet --depth=1 origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          # lint_rules.py reads the changelog's fragments with tools/release/changelog.py (and its
+          # version.py), taken beside it from the base as well.
+          for f in ci/pr_body.py ci/lint_rules.py release/changelog.py release/version.py; do
+            if git cat-file -e "origin/$BASE_REF:tools/$f" 2>/dev/null; then
+              git show "origin/$BASE_REF:tools/$f" > "$RUNNER_TEMP/$(basename "$f")"
+            else
+              # Only while the base has none (the pull request that adds it).
+              echo "::warning::the base branch has no tools/$f yet: this run uses the pull request's own copy."
+              cp "tools/$f" "$RUNNER_TEMP/$(basename "$f")"
+            fi
+          done
+
+      - name: Description and file list
+        run: |
+          git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/files.txt"
+          python3 -I "$RUNNER_TEMP/pr_body.py" --event "$GITHUB_EVENT_PATH" --files-from "$RUNNER_TEMP/files.txt"
+
+      # CI skips a pull request of docs alone (ci.yml's paths-ignore), so the rules that matter
+      # there run here as well: no conflict marker, no secret-shaped string, no local private
+      # path, and the changelog's fragments well formed. Only those the base's copy has (a rule
+      # arrives with the pull request adding it), and so the allowlist's lines for rules the base's
+      # copy doesn't have yet are left out of this run's copy of the list (they can't excuse
+      # anything here; CI's full run reads them all).
+      - name: Conflict markers, secrets, private paths and the changelog, in every file
+        run: |
+          known=$(python3 -I "$RUNNER_TEMP/lint_rules.py" --list | sed 's/[ :].*//')
+          rules=$(printf '%s\n' "$known" | grep -xE 'conflict-marker|secret|private-path|changelog' | paste -sd, -)
+          list=tools/ci/lint_allowlist.txt
+          if [ -f "$list" ]; then
+            keep="^[[:space:]]*($(printf '%s\n' "$known" english-row | paste -sd'|' -))[[:space:]]*[|]"
+            grep -E "^[[:space:]]*(#|$)|$keep" "$list" > "$RUNNER_TEMP/allowlist.txt" || true
+            cp "$RUNNER_TEMP/allowlist.txt" "$list"
+          fi
+          python3 -I "$RUNNER_TEMP/lint_rules.py" --root "$GITHUB_WORKSPACE" --only "$rules"

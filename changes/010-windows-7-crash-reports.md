@@ -1,0 +1,3 @@
+### Added
+
+- **Windows 7: crash reports** ([#2649](https://github.com/anefzaoui/misterdownloadmanager/issues/2649)): on Windows 7 (and 8.x) MDM's crash monitor stopped as MDM started, so a crash, panic or freeze went unreported. The monitor and MDM met on a kind of local connection Windows has only from Windows 10 version 1803. Where Windows lacks it, they now meet on a connection inside the computer (127.0.0.1) that only MDM can use: the monitor picks a free port and a random secret, kept in your own temporary folder, and closes any connection that doesn't send that secret first. Windows 10 before version 1803 gets the same. Windows 10 (1803 and later) and 11, Linux and macOS are unchanged.

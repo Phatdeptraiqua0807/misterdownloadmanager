@@ -1,0 +1,3 @@
+### Fixed
+
+- **The same video picked again from another tab is a duplicate.** A video a page plays as a stream (HLS, DASH) is often fetched from an address signed for each load of the page, so the same video picked from the quality menu in a second tab of the same page was downloaded again without a word. It is now known by its page and its stream: its address but for the signature, or, when the signature is in the address's path, a stream of the same kind as long (10 seconds or more). As it is then only most likely the same video, MDM asks, whatever Options → Downloads → "If a duplicate download link is added" says: it never overwrites or skips it unasked. A video listed before this version is still known by its address only.

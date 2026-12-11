@@ -1,0 +1,3 @@
+### Fixed
+
+- **Less memory on Windows: the system's fonts are read from the disk, not copied** ([#2448](https://github.com/anefzaoui/misterdownloadmanager/issues/2448), from [discussion #2441](https://github.com/anefzaoui/misterdownloadmanager/discussions/2441), thanks to [@abdazez01](https://github.com/abdazez01)): MDM copied Segoe UI, Tahoma, Arial Bold and Segoe UI Symbol into its own memory as it started, some 6 MB, and a language's own fonts (Chinese, Japanese, Korean...) with them, many MB more. It now draws from the font files themselves, which Windows keeps in memory once for every program. A font file can't be changed while MDM uses it this way; one an update replaces is taken at the next change of language or font. Linux and macOS read their fonts as before.

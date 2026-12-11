@@ -4,4 +4,7 @@
 <paths>
     <external-path name="storage" path="." />
     <files-path name="files" path="." />
+    <!-- The start-up diagnostics a person shares (Startup.kt): that folder only, never the
+         cache's other files (a shared .torrent waits there too). -->
+    <cache-path name="diagnostics" path="diagnostics/" />
 </paths>

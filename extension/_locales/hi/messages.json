@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "इसे Chrome वेब स्टोर से जोड़ें"
   },
+  "popup_access": {
+    "message": "यह ब्राउज़र अभी Mister Download Manager को वेबसाइटें पढ़ने नहीं देता, इसलिए उनके डाउनलोड ब्राउज़र में ही रहते हैं।"
+  },
+  "popup_access_allow": {
+    "message": "सभी साइटों पर अनुमति दें"
+  },
   "popup_store_firefox": {
     "message": "इसे addons.mozilla.org से जोड़ें"
   },

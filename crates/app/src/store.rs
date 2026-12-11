@@ -24,13 +24,21 @@ struct ListFile {
     items: Vec<Item>,
     #[serde(default)]
     columns: Option<Layout>,
-    #[serde(default)]
+    #[serde(default = "earlier_settings")]
     settings: Settings,
     #[serde(default)]
     queues: Vec<Queue>,
     /// The list format: 2 since queues default to 4 files at once (D-012).
     #[serde(default)]
     version: u32,
+}
+
+/// A list without settings is an earlier version's: no first start (category folders).
+fn earlier_settings() -> Settings {
+    Settings {
+        category_folders_initialized: true,
+        ..Settings::default()
+    }
 }
 
 /// The list format written now.
@@ -98,8 +106,22 @@ fn blocked() -> &'static Mutex<HashSet<PathBuf>> {
     BLOCKED.get_or_init(Default::default)
 }
 
-fn load_from(p: &Path, empty: Loaded) -> Loaded {
+fn load_from(p: &Path, mut empty: Loaded) -> Loaded {
     let p = p.to_owned();
+    // A list that is there, readable or not, or a generation of one: an earlier start's. Even
+    // when none of them reads, this isn't a first start (category folders, `Settings`).
+    let there = |q: &Path| {
+        !matches!(std::fs::symlink_metadata(q),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+    };
+    empty.settings.category_folders_initialized |= there(&p)
+        || [
+            backup_path(&p),
+            generation_path(&p, 1),
+            generation_path(&p, 2),
+        ]
+        .iter()
+        .any(|g| there(g));
     let parsed = match std::fs::read(&p) {
         Ok(bytes) => parse_bytes(&bytes).or_else(|| {
             // Damaged: keep it aside (never overwrite an earlier one) and use a generation.
@@ -587,9 +609,16 @@ mod tests {
 
     /// #69: a playlist of thousands, one download each: the list is encoded (on the window's
     /// thread, at most once a second) and read back quickly. Measured, printed with
-    /// `--nocapture`; the bound is loose for debug builds.
+    /// `--nocapture`; the bound is loose for debug builds. The bound is on the processor time
+    /// the encoding used, the work it costs the window's thread: the clock also counts the time
+    /// a busy computer kept the thread waiting for a processor (0.12 s of work took 5.3 s by the
+    /// clock beside 512 busy threads and other tests).
     #[test]
     fn a_list_of_thousands_saves_and_loads_quickly() {
+        #[cfg(unix)]
+        use crate::unix::thread_cpu_time;
+        #[cfg(windows)]
+        use crate::win32::thread_cpu_time;
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("downloads.json");
         let layout = crate::list::ListState::default().layout();
@@ -617,8 +646,10 @@ mod tests {
             })
             .collect();
         let t = std::time::Instant::now();
+        let work = thread_cpu_time();
         let json = encode(&p, 6001, &items, &layout, &Settings::default(), &[]).unwrap();
         let encoded = t.elapsed();
+        let encoding_work = thread_cpu_time() - work;
         write(&p, &json).unwrap();
         let written = t.elapsed() - encoded;
         let t = std::time::Instant::now();
@@ -633,10 +664,13 @@ mod tests {
         println!("first read of the new file (an antivirus may scan it): {first_read:?}");
         assert_eq!(back.items.len(), 6000);
         println!(
-            "6000 downloads: {} KB, encoded in {encoded:?}, written in {written:?}; parsed in {parsed:?}, loaded (parse and checks) in {loaded:?}",
+            "6000 downloads: {} KB, encoded in {encoded:?} ({encoding_work:?} of processor time), written in {written:?}; parsed in {parsed:?}, loaded (parse and checks) in {loaded:?}",
             json.len() / 1024
         );
-        assert!(encoded < Duration::from_secs(3), "{encoded:?}");
+        assert!(
+            encoding_work < Duration::from_secs(3),
+            "{encoding_work:?} of processor time ({encoded:?} by the clock)"
+        );
     }
 
     fn save_n(p: &Path, n: u64) {
@@ -795,6 +829,45 @@ mod tests {
         let edited = format!("{old} NZB");
         std::fs::write(&p, list(&edited)).unwrap();
         assert_eq!(load_from(&p, empty()).settings.auto_types, edited);
+    }
+
+    /// An update keeps the category folders it never made (the user may have deleted them);
+    /// only a first start, with no list yet, prepares them.
+    #[test]
+    fn an_existing_list_counts_as_past_the_first_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("downloads.json");
+        assert!(!load_from(&p, empty()).settings.category_folders_initialized);
+        for list in [
+            serde_json::json!({ "next_id": 1, "items": [], "settings": { "language": "de" } }),
+            serde_json::json!({ "next_id": 1, "items": [] }),
+        ] {
+            std::fs::write(&p, list.to_string()).unwrap();
+            assert!(load_from(&p, empty()).settings.category_folders_initialized);
+        }
+        let list = serde_json::json!({
+            "next_id": 1, "items": [], "settings": { "category_folders_initialized": false },
+        });
+        std::fs::write(&p, list.to_string()).unwrap();
+        assert!(!load_from(&p, empty()).settings.category_folders_initialized);
+    }
+
+    /// A list that doesn't read, with no generation that does, is still an earlier start's: it
+    /// is kept aside and the empty list that replaces it makes no category folders.
+    #[test]
+    fn a_damaged_list_counts_as_past_the_first_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("downloads.json");
+        std::fs::write(&p, b"{ not a list").unwrap();
+        let loaded = load_from(&p, empty());
+        assert!(loaded.items.is_empty());
+        assert!(loaded.settings.category_folders_initialized);
+        assert!(!p.exists(), "the damaged list is kept aside");
+        // No list, only a generation that doesn't read: not a first start either.
+        let other = tempfile::tempdir().unwrap();
+        let q = other.path().join("downloads.json");
+        std::fs::write(backup_path(&q), b"{ not a list either").unwrap();
+        assert!(load_from(&q, empty()).settings.category_folders_initialized);
     }
 
     /// Loading the list reads nothing in the downloads' folders (their resume states are read

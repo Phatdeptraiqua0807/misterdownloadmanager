@@ -369,3 +369,123 @@ class TheVideos(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+TOO_MANY = ("ERROR: [Instagram] i1: Unable to download webpage: HTTP Error 429: Too Many Requests "
+            "(caused by <HTTPError 429: Too Many Requests>)")
+
+
+def limited():
+    return {"ok": False, "tries": 2, "error": TOO_MANY, "rate_limited": True}
+
+
+class RateLimits(unittest.TestCase):
+    def judge(self, runs):
+        return gate.judge(CANDS, VIDEOS, runs, ENVS, {}, DAY)
+
+    def test_the_6_december_run_publishes(self):
+        # https://github.com/anefzaoui/misterdownloadmanager/issues/2656: three candidates got a
+        # 429 from Instagram on the macOS runner only, after the baseline (asked first) passed.
+        # Each passed the same video on the other systems: not counted.
+        mac = run()
+        for ua, key in [(CHROME_W["ua"], "instagram:i1"), (CHROME_W["ua"], "instagram:i2"),
+                        (CHROME_M["ua"], "instagram:i2"), (FIREFOX_W["ua"], "instagram:i1")]:
+            mac["videos"][key]["agents"][ua] = limited()
+        d = self.judge(all_ok(macos=mac))
+        self.assertTrue(d.publish)
+        self.assertEqual(self.uas(d.agents), self.uas(CANDS))
+        self.assertEqual(d.failed, {})
+        self.assertTrue(any("macos: instagram:i1 as Chrome 160 Windows rate-limited (HTTP 429), "
+                            "not counted: it passed in windows, linux, android" in n
+                            for n in d.notes))
+        # What it passed is what it was proven on: not the rate-limited video on macOS.
+        chrome = next(a for a in d.agents if a["ua"] == CHROME_W["ua"])
+        self.assertNotIn("instagram:i1", chrome["tested"]["passed"]["macos"])
+        self.assertIn("instagram:i1", chrome["tested"]["passed"]["windows"])
+
+    def test_a_429_everywhere_is_a_failure(self):
+        # Refused so in every environment: it may be the User-Agent the site refuses.
+        runs = {}
+        for env in ENVS:
+            r = run()
+            r["videos"]["instagram:i1"]["agents"][FIREFOX_M["ua"]] = limited()
+            runs[env] = r
+        d = self.judge(runs)
+        self.assertNotIn(FIREFOX_M["ua"], self.uas(d.agents))
+        self.assertEqual(d.failed[FIREFOX_M["ua"]][0][1], "instagram:i1")
+
+    def test_any_other_failure_still_drops(self):
+        mac = run(agent_fails={(CHROME_W["ua"], "tiktok:t1"): "status code 0"})
+        d = self.judge(all_ok(macos=mac))
+        self.assertNotIn(CHROME_W["ua"], self.uas(d.agents))
+
+    def uas(self, agents):
+        return [a["ua"] for a in agents]
+
+
+class Proxy(unittest.TestCase):
+    PROXY = "http://user-acct42-type-residential-session-{session}:s3cretpass@gw.example:10080"
+
+    def test_a_429_waits_longer_and_is_marked(self):
+        slept, logged = [], []
+        answers = iter([(False, TOO_MANY), (False, TOO_MANY)])
+        r = update.look_up(["yt-dlp"], "u", None, None, logged.append, slept.append,
+                           once=lambda *a: next(answers))
+        self.assertEqual(slept, [update.RATE_LIMIT_PAUSE])
+        self.assertTrue(r["rate_limited"])
+        answers = iter([(False, TOO_MANY), (False, "status code 0")])
+        r = update.look_up(["yt-dlp"], "u", None, None, logged.append, slept.append,
+                           once=lambda *a: next(answers))
+        self.assertNotIn("rate_limited", r)
+
+    def test_the_proxys_own_failure_isnt_retried(self):
+        slept, asked = [], []
+
+        def once(*a):
+            asked.append(a)
+            return False, "ERROR: Unable to download webpage: Tunnel connection failed: 402 Payment Required"
+        r = update.look_up(["yt-dlp"], "u", None, None, lambda s: None, slept.append,
+                           once=once, proxy=self.PROXY)
+        self.assertTrue(r["proxy_failed"])
+        self.assertEqual((len(asked), slept), (1, []))
+        self.assertEqual(asked[0][4], self.PROXY)
+
+    def test_either_passing_is_a_pass_and_the_table_says_which(self):
+        ok, bad = {"ok": True, "tries": 1}, {"ok": False, "tries": 2, "error": "x"}
+        self.assertEqual(update.mark(update.either(ok, ok)), "pass")
+        self.assertEqual(update.mark(update.either(ok, bad)), "pass (direct only)")
+        self.assertEqual(update.mark(update.either(bad, ok)), "pass (proxy only)")
+        self.assertEqual(update.mark(update.either(bad, bad)), "FAIL")
+        self.assertEqual(update.mark(update.either(limited(), limited())), "429")
+        self.assertFalse(update.either(limited(), bad).get("rate_limited"))
+
+    def test_probe_asks_both_ways_and_gives_up_on_a_dead_proxy(self):
+        asked = []
+
+        def once(program, url, ua, js, proxy=None):
+            asked.append(proxy)
+            if proxy:
+                return False, "ERROR: Tunnel connection failed: 402 Payment Required"
+            return True, ""
+        saved, update.ytdlp_version = update.ytdlp_version, lambda program: "2026.11.23"
+        try:
+            out = update.probe("macos", [CHROME_W], VIDEOS, ["yt-dlp"], "node", log=lambda s: None,
+                               sleep=lambda s: None, once=once, proxy=self.PROXY)
+        finally:
+            update.ytdlp_version = saved
+        self.assertTrue(out["proxy"])
+        self.assertEqual(asked.count(self.PROXY), update.PROXY_GIVE_UP)
+        self.assertEqual(asked.count(None), 6 + 6)
+        self.assertIn("402", out["proxy_failed"])
+        self.assertTrue(out["videos"]["tiktok:t1"]["baseline"]["ok"])
+        self.assertNotIn("s3cretpass", json.dumps(out))
+
+    def test_the_proxy_never_shows(self):
+        used = self.PROXY.replace("{session}", "ab12cd34")
+        for text in [f"ERROR: Unable to connect to proxy {used}",
+                     "ERROR: 407 for user-acct42-type-residential-session-ab12cd34 at gw.example",
+                     "ERROR: bad password s3cretpass"]:
+            out = update.scrub(text, used)
+            for secret in ("s3cretpass", "acct42", "gw.example"):
+                self.assertNotIn(secret, out)
+        self.assertEqual(update.scrub("ERROR: HTTP Error 429", used), "ERROR: HTTP Error 429")

@@ -1,0 +1,47 @@
+# KDE's Breeze: the icon, the title centred, 18-point round buttons shown only under the pointer:
+# a circle in the title's colour (Close's red) with the glyph in the bar's colour.
+
+[caption]
+align = "centre"
+icon = true
+bold = false
+
+[buttons]
+place = "centred"
+shape = "circle"
+width = 26
+close-width = 26
+end = 4
+face-width = 18
+face-height = 18
+glyph-width = 1
+
+[buttons.rest]
+face = "none"
+glyph = "caption.text"
+[buttons.hover]
+face = "caption.hot"
+glyph = "caption"
+[buttons.pressed]
+face = "caption.pressed"
+glyph = "caption"
+[buttons.disabled]
+face = "none"
+glyph = "caption.text.inactive"
+# While the window isn't the active one the glyphs are dimmed at rest; under the pointer they
+# keep the bar's colour on the circle.
+[buttons.inactive.rest]
+glyph = "caption.text.inactive"
+[buttons.close.hover]
+face = "caption.close"
+[buttons.close.pressed]
+face = "fade(caption.close, 0.9)"
+
+[frame]
+clear-system-border = false
+
+# KDE's Breeze: small rounded top corners, square bottom ones.
+[corners]
+top = 3
+bottom = 0
+fallback = "square"

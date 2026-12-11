@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Thêm từ Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Trình duyệt này chưa cho phép Mister Download Manager đọc các trang web, nên các bản tải xuống của chúng vẫn ở lại trình duyệt."
+  },
+  "popup_access_allow": {
+    "message": "Cho phép trên mọi trang"
+  },
   "popup_store_firefox": {
     "message": "Thêm từ addons.mozilla.org"
   },

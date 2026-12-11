@@ -1,0 +1,3 @@
+### Added
+
+- **The browser add-on works on Windows 7's last browsers**: Chrome and Edge 109 and Firefox ESR 115 (and Supermium, r3dfox and Thorium for Windows 7, built on them) take the add-on now; before, it needed Chrome 116 and Firefox 140. MDM for Windows 7 offers it again at its first start on Windows 7 and 8.1. Its popup and the video button look the same there, and in Chrome 109 a download handed to MDM is no longer cut off when the browser stops the add-on's background part after 30 seconds. Firefox before 127 gives an add-on no access to web sites until you allow it: the toolbar button's popup then says so, and its **Allow on all sites** button asks Firefox once.

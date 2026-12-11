@@ -1,0 +1,3 @@
+### Fixed
+
+- Linux: the window no longer freezes where the session bus doesn't answer (a session started without D-Bus, some minimal window managers, a bus that hangs). MDM made its tray icon on the window's own thread, and the tray library waits for the bus as the icon is made, so the window waited too, and reported "The window stopped responding". The icon is now set up beside the window, which opens at once and behaves meanwhile as it does with no tray (closing quits). A bus that answers later, however late, still brings the icon, and closing then hides the window in it ([#828](https://github.com/anefzaoui/misterdownloadmanager/issues/828)).

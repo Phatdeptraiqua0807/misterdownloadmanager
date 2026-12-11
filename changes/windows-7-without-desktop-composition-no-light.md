@@ -1,0 +1,3 @@
+### Fixed
+
+- **Windows 7 without desktop composition: no light band round the windows whose title bar MDM draws** (part of [#2733](https://github.com/anefzaoui/misterdownloadmanager/issues/2733)): with Windows 7's Basic or Classic theme (every virtual machine and many older PCs), the main window and the Link grabber in a theme that draws its own title bar (Aero, Luna, Metro and the others) had a light band 7 pixels wide down their left, right and bottom, between a white and a dark edge: Windows painted its old flat sizing frame there, where Windows 10 and 11 keep it invisible. They now have the one-pixel border they have there, and still resize from every edge and corner. Windows 10 and 11 are unchanged.

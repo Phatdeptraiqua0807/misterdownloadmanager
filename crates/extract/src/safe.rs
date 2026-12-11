@@ -526,8 +526,8 @@ fn scan(root: &Path, depth: usize) -> io::Result<Vec<(PathBuf, String, &'static 
             let e = e?;
             let path = e.path();
             let t = fs::symlink_metadata(&path)?.file_type();
-            let rel = path
-                .strip_prefix(root)
+            let rel_os = path.strip_prefix(root).ok();
+            let rel = rel_os
                 .map(|r| r.to_string_lossy().into_owned())
                 .unwrap_or_default();
             let bad = if t.is_symlink() {
@@ -535,15 +535,9 @@ fn scan(root: &Path, depth: usize) -> io::Result<Vec<(PathBuf, String, &'static 
             } else if !t.is_dir() && !t.is_file() {
                 Some("not a file")
             } else {
-                match rel_path(&rel, depth) {
-                    Ok(p)
-                        if p.to_string_lossy()
-                            == rel.replace('/', std::path::MAIN_SEPARATOR_STR) =>
-                    {
-                        None
-                    }
-                    Ok(_) => Some("unsafe name"),
-                    Err(why) => Some(why),
+                match rel_os {
+                    Some(r) => check_extracted_rel(r, depth),
+                    None => Some("not a plain path"),
                 }
             };
             match bad {
@@ -554,6 +548,54 @@ fn scan(root: &Path, depth: usize) -> io::Result<Vec<(PathBuf, String, &'static 
         }
     }
     Ok(out)
+}
+
+/// Validate an entry path already written under `root` by an external tool.
+/// Unlike [`rel_path`], this does not compare against [`mdm_engine::naming::sanitize`]'s
+/// length clamp (`MAX_NAME = 230`), so valid 231..255-unit names already on disk are kept.
+pub(crate) fn check_extracted_rel(rel: &Path, depth: usize) -> Option<&'static str> {
+    let mut parts = 0;
+    for c in rel.components() {
+        let Component::Normal(os) = c else {
+            return Some(match c {
+                Component::ParentDir => "goes outside the folder",
+                Component::RootDir | Component::Prefix(_) => "absolute path",
+                Component::CurDir => "not a plain path",
+                Component::Normal(_) => unreachable!(),
+            });
+        };
+        let Some(part) = os.to_str() else {
+            return Some("unsafe name");
+        };
+        if part.is_empty() || part == "." {
+            return Some("unsafe name");
+        }
+        if part == ".." {
+            return Some("goes outside the folder");
+        }
+        if part.contains(':') {
+            return Some("drive or stream name");
+        }
+        if part.trim() != part
+            || part.ends_with('.')
+            || part.chars().any(|ch| {
+                mdm_engine::naming::is_format_char(ch)
+                    || ch.is_control()
+                    || r#"<>:"/\|?*"#.contains(ch)
+            })
+            || mdm_engine::naming::is_windows_reserved(part)
+        {
+            return Some("unsafe name");
+        }
+        parts += 1;
+        if parts > depth {
+            return Some("folders too deep");
+        }
+    }
+    if parts == 0 {
+        return Some("empty name");
+    }
+    None
 }
 
 /// What [`move_out`] did.

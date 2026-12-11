@@ -1,0 +1,3 @@
+### Fixed
+
+- **A menu's underlined letter no longer types into the box under it:** with a text box's right-click menu open (Undo, Cut, Copy, Paste, Delete, Select all), pressing **P** pasted *and* typed a "p" into the box; the arrow keys that moved in the menu moved the box's caret too. While a menu is open (a right-click menu, the menu bar's), every key is now the menu's, as in Windows. The underlined letters of languages written in another script (Arabic, Russian...) now choose their item too, from a keyboard in that language. And in a dialog, **Alt** with a button's underlined letter no longer types that letter into the box that has the focus (not on macOS, where Option types letters).

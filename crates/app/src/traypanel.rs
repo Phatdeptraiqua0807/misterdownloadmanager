@@ -170,8 +170,8 @@ impl Panel {
             let p = ui.painter().clone();
             crate::chrome::floating_frame(&p, Rect::from_min_size(o, size), false);
             draw(ui, &p, o, &rows, &mut events);
-            // Escape, or the system asked it to close (Alt+F4, a test closing its windows).
-            if winui::escape_pressed(ui) || ui.ctx().input(|i| i.viewport().close_requested()) {
+            // Escape, macOS Cmd+W, or the system asked it to close (Alt+F4, a test closing its windows).
+            if winui::escape_pressed(ui) || crate::dialogs::close_requested(ui) {
                 events.push(Event::Close);
             }
         });

@@ -1,0 +1,3 @@
+### Fixed
+
+- Downloads: a checksum announced by the server that doesn't match no longer fails the download; it's kept with a warning. Checksums you enter still must match. The list says **Checksum warning**, with the whole story in its tip, its log, **Properties** and **Download complete**, and **Verify checksum...** with a checksum you trust clears it. A `Content-MD5` sent beside a body the server says it changed on the way (a compressed answer, or an object stored encoded, as PikPak's downloads are) isn't checked at all ([#2064](https://github.com/anefzaoui/misterdownloadmanager/issues/2064); thanks to [@asasass](https://github.com/asasass) for the excellent diagnosis).

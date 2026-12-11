@@ -1,0 +1,3 @@
+### Fixed
+
+- **Browser add-on:** Downloads that redirect through other sites now keep the cookies each site needs. When a link goes through a sign-in step or on to a file host's download server, the add-on hands MDM the browser's cookies for every address the browser went through, the one the download ended at included (and the partitioned cookies of the page it started from), and MDM keeps the cookies a server sets along the way, as a browser does. Each site only ever gets its own cookies, and none go from a secure (https) address down to a plain http one ([#1540](https://github.com/anefzaoui/misterdownloadmanager/issues/1540); thanks to [@solovyov-jenya2004](https://github.com/solovyov-jenya2004)).

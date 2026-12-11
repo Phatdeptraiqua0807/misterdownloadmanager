@@ -24,6 +24,8 @@ craft-libs), laid out the way Internet Download Manager users expect. Start by r
    check by what a diff touches: [REVIEW.md](REVIEW.md). Every PR says `Verified:` and `Not verified:`.
 5. Every PR updates [ROADMAP.md](ROADMAP.md): move its item to done (or add it), keep the
    statuses true. Public file: no security details beyond CHANGELOG's wording, no private notes.
+   Its changelog entry is a file of its own, `changes/<branch>.md` (CONTRIBUTING.md, "Changelog
+   entries"), never an edit of CHANGELOG.md, whose released sections only a release writes.
 6. Every PR description shows what it changed in screenshots, as many as it takes: each changed
    window and state, before and after, light and dark, a long language (de) and right to left (ar);
    phone width for the website. The images live on the `pr-shots` branch (`<pr>/<name>.png`, never

@@ -1,0 +1,3 @@
+### Fixed
+
+- **A video download no longer stays at its last progress after yt-dlp has finished.** When yt-dlp ended but a program it had started (ffmpeg, or a part of yt-dlp itself) still held its output open, MDM waited for that program instead of yt-dlp: the download showed **Running** with its last numbers for as long as the program ran, possibly for good. MDM now reads yt-dlp's output on its own and, once yt-dlp has ended, waits only two more seconds for its last lines, then finishes the download (or says why it failed) and ends what yt-dlp left running. Video look-ups, playlists and galleries (gallery-dl) wait the same way ([#1521](https://github.com/anefzaoui/misterdownloadmanager/issues/1521)).

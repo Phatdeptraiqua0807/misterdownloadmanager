@@ -1,0 +1,3 @@
+### Fixed
+
+- Options: longer translations stay inside their page. The notes at the bottom of **Remote**, **Save to** and **Sites Logins** wrap and, where they would run past it, end with “…” (the whole note on hover) instead of drawing over the buttons, and **Archives**' HatchZip check box ends inside its group box instead of at the window's edge ([#1845](https://github.com/anefzaoui/misterdownloadmanager/issues/1845)). The note under **Temporary directory** in **Save to** also wraps inside its group box now: in Chinese its first line reached the window's edge and was drawn over the group box's and the page's borders (part of [#192](https://github.com/anefzaoui/misterdownloadmanager/issues/192)).

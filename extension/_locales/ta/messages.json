@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Chrome Web Store இலிருந்து சேர்க்கவும்"
   },
+  "popup_access": {
+    "message": "இந்த உலாவி இன்னும் Mister Download Manager-ஐ இணையதளங்களைப் படிக்க அனுமதிக்கவில்லை, எனவே அவற்றின் பதிவிறக்கங்கள் உலாவியிலேயே இருக்கும்."
+  },
+  "popup_access_allow": {
+    "message": "எல்லா தளங்களிலும் அனுமதி"
+  },
   "popup_store_firefox": {
     "message": "addons.mozilla.org இலிருந்து சேர்க்கவும்"
   },

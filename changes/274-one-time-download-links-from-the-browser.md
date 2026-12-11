@@ -1,0 +1,3 @@
+### Fixed
+
+- **One-time download links from the browser download again** ([#2358](https://github.com/anefzaoui/misterdownloadmanager/issues/2358)): a link that works only once and leads on to the file, as some ebook sites' are, is used up by the browser's own request before the add-on can know it is a download. MDM already went on from where the browser's download ended when such a link was refused, but only for a few answers (403, 404, 410...): a site answering its own code (*517*) failed at 0%, and **Download File Info** showed a name made from the address (`redirection.pdf`). Now any answer that isn't the file sends MDM there once, and **Download File Info** looks there too, so it shows the file's own name and the download reads that answer instead of asking again.

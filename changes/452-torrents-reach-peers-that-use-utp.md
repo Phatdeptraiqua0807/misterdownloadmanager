@@ -1,0 +1,3 @@
+### Fixed
+
+- **Torrents reach peers that use uTP.** MDM's torrent engine connected over TCP only, so the many peers that take only uTP (BitTorrent over UDP, as qBittorrent, µTorrent, Transmission and others use it) were out of reach: a torrent found fewer peers than in other clients and could download much more slowly. MDM now connects over TCP and uTP, on the port it listens on. **Torrent settings** has **Connect over uTP too (UDP)**, on by default, to turn it off; it needs **Accept incoming connections**, and it is off with **Use the proxy**, since a SOCKS5 proxy carries only TCP. A chosen network adapter holds uTP's connections too ([#1384](https://github.com/anefzaoui/misterdownloadmanager/issues/1384)).

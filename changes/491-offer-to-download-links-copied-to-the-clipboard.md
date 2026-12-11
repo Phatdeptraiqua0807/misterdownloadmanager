@@ -1,0 +1,3 @@
+### Fixed
+
+- **Offer to download links copied to the clipboard** no longer offers the same link again by itself: a moment when another program had the clipboard open was taken for an empty clipboard, so the link still on it came back as newly copied the next time the clipboard changed (Windows' clipboard history, a clipboard manager, Remote Desktop), and Download File Info opened for it over and over. A clipboard MDM can't read now is read again a second later, and only a link copied since is offered ([#1157](https://github.com/anefzaoui/misterdownloadmanager/issues/1157); thanks to [@ADNM0](https://github.com/ADNM0) for finding it in the code).

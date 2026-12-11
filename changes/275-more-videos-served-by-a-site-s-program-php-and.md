@@ -1,0 +1,3 @@
+### Fixed
+
+- **More videos served by a site's program (`.php` and the like) download.** A video whose address is a program on the server (`play.php?id=…`) with no file name in it, and whose quality yt-dlp names `720p` or `hd` rather than by its type, still failed with *The extracted extension ('php') is unusual and will be skipped*: MDM gave such a video its real type only from a `file=` in the address or from a type-named quality. It now also takes it from what yt-dlp says of the video, its picture's or sound's own extension, an HLS stream, its codecs, or a picture size, so the file is saved as `.mp4`, `.webm`, `.m4a` and so on (more of [#695](https://github.com/anefzaoui/misterdownloadmanager/issues/695); thanks to [@dngoyb](https://github.com/dngoyb)).

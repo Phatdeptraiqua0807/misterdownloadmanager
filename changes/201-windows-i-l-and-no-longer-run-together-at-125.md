@@ -1,0 +1,3 @@
+### Fixed
+
+- **Windows: i, l and ı no longer run together at 125 %** ([#2594](https://github.com/anefzaoui/misterdownloadmanager/issues/2594); thanks to [@yildirimkursat](https://github.com/yildirimkursat)): with the classic text (View → Text), at 125 % MDM's dialog text is 14 px, a size where Tahoma's own hinting makes i, l, ı, I and İ only two pixels wide beside an n of eight, so Turkish words such as "Bağlanılıyor..." and "Veri alınıyor..." looked squeezed (English's "il" too). A narrow letter that the hinting makes a whole pixel narrower than the font's own width now keeps that width; at 100 % and every other size the text is drawn as before.

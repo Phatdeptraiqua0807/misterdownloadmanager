@@ -36,7 +36,7 @@ fn through_a_missing_proxy() -> (Held, mdm_engine::Options) {
     (held, net)
 }
 
-/// Windows 7's build downloads no yt-dlp (its Windows builds no longer start there): below.
+/// Windows 7's build takes its yt-dlp from MDM's signed list instead: below.
 #[cfg(not(target_vendor = "win7"))]
 #[tokio::test]
 async fn ytdlp_names_the_server_and_the_failure() {
@@ -83,16 +83,22 @@ async fn ffmpeg_names_the_server_and_the_failure() {
     );
 }
 
-/// Windows 7's build: no yt-dlp of MDM's (none of yt-dlp's Windows builds starts there since
-/// 2024.11.04), said at once, without asking a server; one chosen in Helpers is used instead.
+/// Windows 7's build: its yt-dlp (none of yt-dlp's own Windows builds starts there since
+/// 2024.11.04) comes from the maintainer's Windows 7 builds as MDM's signed list names them, so
+/// its first request is for that list, on github.com, as ffmpeg's is.
 #[cfg(target_vendor = "win7")]
 #[tokio::test]
-async fn ytdlp_on_windows_7_says_it_has_none() {
+async fn ytdlp_on_windows_7_names_the_server_and_the_failure() {
     let dir = tempfile::tempdir().unwrap();
     let (_held, net) = through_a_missing_proxy();
     let e = mdm_tools::install_latest(dir.path(), &net, None)
         .await
-        .expect_err("no build");
-    assert!(matches!(e, mdm_tools::Error::Missing(_)), "{e}");
-    assert_eq!(mdm_tools::ytdlp_asset(), None);
+        .expect_err("no proxy there");
+    assert!(matches!(e, mdm_tools::Error::YtDlpList(_)), "{e}");
+    assert_eq!(
+        e.network(),
+        Some(("github.com".to_owned(), Fault::Refused)),
+        "{e}"
+    );
+    assert!(mdm_tools::ytdlp_asset().is_some());
 }

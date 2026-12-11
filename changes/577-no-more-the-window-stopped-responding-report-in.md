@@ -1,0 +1,3 @@
+### Fixed
+
+- No more **The window stopped responding** report in the first minutes after MDM starts with Windows (or with the session on Linux and macOS). A window started with the computer didn't answer for 8 seconds a minute after its start, while its thread did nothing at all and was back waiting by the time the crash monitor took its snapshot: everything else the login starts had the computer, not MDM. As after a wake, the freeze watchdog now leaves the first three minutes of a start with the session to the computer: a stall then is written to the log, with what the window was doing, and reported only if it lasts past them. A start by hand is watched as before ([#1126](https://github.com/anefzaoui/misterdownloadmanager/issues/1126)).

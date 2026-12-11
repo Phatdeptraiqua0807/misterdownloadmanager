@@ -97,6 +97,15 @@ for pair in "${targets[@]}"; do
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <!-- macOS asks once before MDM reaches the local network (Local Network privacy, macOS 15 and
+       later; #2735): this reason is shown in that question instead of macOS's generic text.
+       What reaches it: downloads from addresses on the network, Torrent settings' "Find peers
+       on the local network" (on by default, so a first torrent asks), and Send to device and
+       the remote control, which look for other MDMs over Bonjour (crates/remote/src/discovery.rs,
+       the one service type listed below). Answering no costs only those: downloads from the
+       internet go on. -->
+  <key>NSLocalNetworkUsageDescription</key><string>Mister Download Manager uses the local network to download from computers and devices on it (such as a NAS), to find torrent peers nearby, and to reach your phones and computers for Send to device and the remote control. Downloads from the internet work without it.</string>
+  <key>NSBonjourServices</key><array><string>_mdm._tcp</string></array>
   <!-- MDM opens .torrent files and magnet links (#698): Finder offers it for them, and hands
        them over as Apple events (crates/app/src/unix.rs open_events). The .torrent type is
        imported: an app that knows it better (one that exports it) keeps its description. -->

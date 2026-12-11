@@ -1,0 +1,3 @@
+### Fixed
+
+- **Screen readers and MDM's windows:** the window toolkit MDM is drawn with (egui) is now the same copy the Craft suite's libraries use, with MDM's own fixes kept on top. Every window, a menu included, gets its accessibility connection before it first shows, also those opened already visible (Linux's menus), and accessibility stays on while a screen reader reads any of MDM's windows: when one window stopped being read, it went off for all of them. A picture a window stops using while a dialog draws is let go only after that window's frame is drawn, as before. Nothing else changes in how MDM looks or works: the windows were compared pixel for pixel before and after.

@@ -1,0 +1,3 @@
+### Fixed
+
+- Screen readers read the **Get ready for video downloads** window whole: its headline, each helper's name and description, the status line under the bar (*Downloading yt-dlp (1 of 2)... 45%*, a failure's wording) and the advice under it were painted text a reader never saw, and the window opened with the focus on its frame, so a reader said only the title; the text is now there to read, **Yes, download them (recommended)** takes the focus on open and **Close** takes it when Yes goes away ([#1407](https://github.com/anefzaoui/misterdownloadmanager/issues/1407); thanks to [@Seyamalam](https://github.com/Seyamalam)).

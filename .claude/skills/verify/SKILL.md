@@ -29,10 +29,25 @@ the PR. Check what the diff touches against [REVIEW.md](../../../REVIEW.md) as w
 
 ## 1. Cheap checks (before any push)
 
+Run `tools/dev/verify.ps1` first (`tools/dev/verify.sh` on Linux and macOS): one command that does
+the steps below for the crates the diff touches, takes a build slot, runs the add-on and website checks
+when their files changed, makes a real download through the lab server and the real program, and
+prints a `Verified:` / `Not verified:` block to paste into the PR. `-Base <ref>` (default
+`origin/main`), `-Fast` (no tests, no smoke test), `-Only <step>` (changes, fmt, clippy, test, rules,
+catalog, addon, website, smoke). It stops at the first failure and never leaves a server or MDM
+running. What it cannot do stays manual, in section 2 and after: a window or dialog in the app,
+screenshots, the Linux test machine and the macOS runner, real browsers (`tools/extension/e2e.mjs`),
+installers, Android. Its summary names those under `Not verified:`; add what you ran by hand.
+
+The steps one by one, when you need to run one yourself:
+
 ```
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
 cargo test -p <every crate the diff touches>
+python tools/ci/lint_rules.py --base origin/main   # review catches as rules (CI runs it too)
+typos website docs README.md CHANGELOG.md   # docs and website spelling (the Docs workflow; words in .typos.toml)
+python tools/release/changelog.py check   # the changelog entry: a file in changes/, never CHANGELOG.md
 python tools/i18n/extract.py            # after any new user-visible text; then translate
 python tools/extension/locales.py       # after any add-on text; git diff --exit-code -- extension/_locales
 node tools/extension/test.mjs           # any change under extension/
@@ -40,7 +55,9 @@ tools/dev/check-cross.ps1               # clippy for Linux and macOS from Window
 ```
 
 A test that fails now and then is a bug: never rerun it until it passes, never add a sleep or
-skip it. Find why, or delete it and say why in the PR.
+skip it. Find why, or delete it and say why in the PR. A new or changed test is run 10 times
+before the push, as CI's `flaky` job will (it runs on Linux):
+`python tools/ci/changed_tests.py --base origin/main --runs 10`.
 
 ## 2. Run it for real
 
@@ -55,13 +72,14 @@ Pick what the diff touches:
 | videos, live streams | a local stream (ffmpeg to HLS, a local http server) through the real yt-dlp and ffmpeg |
 | the aria2 RPC (`crates/aria2`, the app's `aria2.rs`) | `cargo test -p mdm-aria2` and `cargo test -p mdm-app --test aria2_rpc` (a headless MDM driven over HTTP and WebSocket); then real clients against an off-screen copy with it on: AriaNg's release files served from `127.0.0.1` and an aria2 add-on (unpacked, `Extensions.loadUnpacked`) in headless Chrome with a profile of their own. Real local network binding on the Linux test machine |
 | the website | `python tools/website/build.py --serve`, checked at phone width and desktop |
-| anything the window runs (a frame, a window, a command it handles) | a debug build logs each file call the window thread makes after its first frame (`disk watch: the window thread made a file call`, Windows); `MDM_TEST_SLOW_DISK=1500 MDM_TEST_FRAME_STATS=1` in an off-screen copy makes every file call slow and logs the frames' times; `cargo test -p mdm-app --test disk_beside_window -- --ignored`. Linux: the app under `strace -f -ff -e trace=%file`, the main thread's file after the first frame |
+| anything the window runs (a frame, a window, a command it handles) | a debug build logs each file call the window thread makes after its first frame (`disk watch: the window thread made a file call`, Windows); `MDM_TEST_SLOW_DISK=1500 MDM_TEST_FRAME_STATS=1` in an off-screen copy makes every file call slow and logs the frames' times (`MDM_TEST_SLOW_HELPERS=8000` holds the first read of the helpers back, for a browser look-up or a window that comes before it); `cargo test -p mdm-app --test disk_beside_window -- --ignored`. Linux: the app under `strace -f -ff -e trace=%file`, the main thread's file after the first frame |
 | the website's lightbox or dialogs (`website/vitrine/`) | they are Vitrine: change them upstream ([anefzaoui/vitrine](https://github.com/anefzaoui/vitrine), [anefzaoui/vitrine-modal](https://github.com/anefzaoui/vitrine-modal)), where `node test/e2e.mjs` runs them in Chromium and Firefox; then `python tools/website/vitrine.py fetch --lightbox=<sha> --modal=<sha>` and the built site in both browsers |
 
 Write down what you ran and what you saw: commands, numbers, log lines, before and after.
 
 | The change touches | Run |
 |---|---|
+| the changelog's tools (`tools/release/changelog.py`, `changes/`, their readers) | `python -I -m unittest discover -s tools/release/tests` and `node --test tools/android/release-meta.test.mjs` (both against `changelog-cases.json`); `changelog.py show` before and after compared; `changelog.py release <X.Y.Z> --root <a scratch copy>` on a copy of the repository's `CHANGELOG.md` and `changes/`, never the checkout; the website (`MDM_SITE_PREVIEW=1 python tools/website/build.py`), its news page |
 | the version, the installers, the packages (`tools/release/`, `tools/installer/`, `Cargo.toml`'s version) | the sections below: the installer, the Linux packages, the add-on, Android and the update check, each with the version it should say (`python tools/release/version.py json`) |
 | the update check, Update now | a fake release feed (below) |
 | the Android app | an emulator (below) |
@@ -174,6 +192,10 @@ The PR body ends its verification part with two lines:
 Verified: <how: real window / e2e in Chrome, Firefox / Linux test machine / labserver / tests only>
 Not verified: <what wasn't: an OS, a setup, a screen reader, a real site> (or "nothing left")
 ```
+
+An agent's PR names its issues with `Refs #N`, never `Fixes #N`, `Closes #N` or `Resolves #N`:
+those close the issue at the merge, before the fix is checked with its reporter. The maintainer
+closes it after merging, with a note. CI fails an agent's PR that uses them (`pr-refs`).
 
 ## 5. Three strikes
 

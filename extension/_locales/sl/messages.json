@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Dodajte ga iz trgovine Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Ta brskalnik Mister Download Managerju še ne dovoli branja spletnih mest, zato njihovi prenosi ostanejo v brskalniku."
+  },
+  "popup_access_allow": {
+    "message": "Dovoli na vseh spletnih mestih"
+  },
   "popup_store_firefox": {
     "message": "Dodajte ga iz addons.mozilla.org"
   },

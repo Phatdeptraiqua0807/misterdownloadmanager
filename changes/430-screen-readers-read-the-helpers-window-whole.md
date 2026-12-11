@@ -1,0 +1,3 @@
+### Fixed
+
+- Screen readers read the **Helpers** window whole: each row's name (yt-dlp, ffmpeg, gallery-dl, the JavaScript runtime's) and its status line were painted text a reader never saw, and the buttons that repeat on every row all said the same thing — every **Use another program...**, **Use MDM's own copy**, **Update** and **Go back to ...** now says which helper it is for ("Update yt-dlp", "Use MDM's own copy of ffmpeg", "Use another program for gallery-dl...") ([#1407](https://github.com/anefzaoui/misterdownloadmanager/issues/1407); thanks to [@Seyamalam](https://github.com/Seyamalam)).

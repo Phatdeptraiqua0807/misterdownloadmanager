@@ -1,0 +1,41 @@
+# Spelling of the docs and the website (crate-ci/typos; the Docs workflow, .github/workflows/docs.yml).
+# Run locally: `typos website docs README.md CHANGELOG.md`. A word typos takes for a typo but
+# that is right here goes below, with what it is.
+
+[files]
+extend-exclude = [
+  "website/vendor/",
+  # People's own words, quoted as they wrote them.
+  "website/content/quotes.tsv",
+  # Crate names and their licences, as published (flate2, writeable).
+  "website/content/third-party.tsv",
+]
+
+[default]
+extend-ignore-re = [
+  # CSS unicode-range values (U+0100-02BA).
+  "U\\+[0-9A-Fa-f?-]+",
+  # GitHub user names (thanks to @name) and their profile addresses.
+  "@[A-Za-z0-9-]+",
+  "github\\.com/[A-Za-z0-9-]+",
+  # A truncated error message quoted as the program wrote it ("found whe…").
+  "\\bwhe…",
+  # German: Windows' "Speichern unter" (Save as).
+  "Speichern unter",
+  # A file name in an example header (filename*=ISO-8859-1'fr'caf%E9.pdf).
+  "filename\\*=[^`\\s]+",
+]
+
+[default.extend-identifiers]
+# Universal Plug and Play (typos splits it into U, Pn, P).
+UPnP = "UPnP"
+
+[default.extend-words]
+# yt-dlp's format selectors: ba = best audio (`bv+ba/b`).
+ba = "ba"
+# Chrome OS in a user-agent test (/linux|x11|cros|bsd/).
+cros = "cros"
+# Hewlett Packard Enterprise.
+HPE = "HPE"
+# tools/extension's proxy-optin.mjs (a file name).
+optin = "optin"

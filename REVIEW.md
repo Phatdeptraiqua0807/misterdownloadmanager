@@ -6,13 +6,60 @@ under review. A PR that changes this file, CI workflows, tests or the verify ski
 (`.claude/skills/verify`) is reviewed against `main`'s copy, and more strictly.
 
 An item is added when the same kind of miss has shown up in two pull requests and can be seen
-from a diff. Items that stop earning their place are removed.
+from a diff. Items that stop earning their place are removed. An item a script can decide
+becomes a CI rule instead (below), and leaves this list.
+
+## Checked by CI
+
+These no longer need a reviewer's eye; CI fails (or warns) with the place, the reason and the
+fix. Exceptions are a `<rule>-ok: <reason>` comment on the line or the line above, or a line in
+`tools/ci/lint_allowlist.txt`.
+
+- `tools/ci/pr_body.py` (the PR description workflow, run from the base branch's copy): the
+  description has `Verified:` and `Not verified:` lines; a change users see moves ROADMAP.md or
+  says `Roadmap: none (<why>)`; a changelog entry (a file in `changes/`) likewise, as a warning;
+  the description holds no local private path (`pr-private-path`); an agent's PR (Claude Code's
+  footer) names issues with `Refs #N`, never `Fixes/Closes/Resolves #N` (`pr-refs`). A fork's PR
+  is warned only.
+- `tools/ci/lint_rules.py` (the `checks` job): a fixed sleep added to test code (`sleep`); a
+  Windows API call outside `win32.rs` or a libc call outside `unix.rs` in the app
+  (`platform-calls`); `allow(unsafe_code)` outside the files that own it (`unsafe-code`); a test
+  or tool server listening beyond 127.0.0.1 (`loopback`); a script or test starting MDM without
+  `MDM_DATA_DIR` (`data-dir`); a delete by a relative path or a wildcard (`delete-path`); a
+  PowerShell function named after a built-in alias (`ps-alias`); a secret-shaped string
+  (`secret`); an exported Android component not on the list (`android-exported`); a
+  merge-conflict marker (`conflict-marker`); a changelog fragment in `changes/` that isn't one
+  section's heading and one entry, or an entry written in CHANGELOG.md's `[Unreleased]`
+  (`changelog`); a translation whose placeholders differ from its
+  English (`translation-placeholders`: `i18n/*.tsv`, `extension/_locales`); `dbg!`, `todo!`,
+  `unimplemented!`, or a `println!`/`eprintln!` outside a program's entry point in a crate that
+  logs through tracing, in the crates' non-test code (`debug-code`); a local private path in a
+  tracked file (`private-path`); a dead link to another page, heading or picture inside the docs
+  and the website (`doc-links`); a CHANGELOG line or changelog fragment that names an attack
+  (`security-wording`, a warning only); a new `format!` in the app that joins translated text
+  to another value, unisolated, which turns in a right-to-left language (`bidi-join`).
+- The Docs workflow (`.github/workflows/docs.yml`, for changes to the docs and the website):
+  spelling with typos (MDM's words in `.typos.toml`) and the `doc-links` rule; links to other
+  sites weekly, as a report that never fails.
+- `tools/ci/changed_tests.py` (the `flaky` job, pull requests): every Rust test the pull
+  request adds or edits (`#[test]`, `#[tokio::test]`; not a helper's change alone) runs 10 times
+  in a row on Linux; one failure fails the job, named with its run number, and nothing is
+  retried.
+- `tools/i18n/reviewed_guard.py` (the translations job): a new or rewritten row of a
+  non-English catalog that is the English text without `#, machine` (`english-row`).
+
+What is left to judge:
+
+- **Triggered by:** a new `<rule>-ok:` comment or a new line in `tools/ci/lint_allowlist.txt`
+  (CI prints the allowlist lines a PR adds).
+  - [ ] Its reason is true, and the exception is as narrow as it can be (a line, not a file).
 
 ## Every PR
 
-- [ ] It was run the way a user runs it, as the verify skill says, and the PR says how
-      (`Verified:`) and what wasn't (`Not verified:`).
-- [ ] ROADMAP.md moves its item; CHANGELOG.md says what changed for users, in public-safe words.
+- [ ] It was run the way a user runs it, as the verify skill says, and its `Verified:` and
+      `Not verified:` lines say truly what was and wasn't.
+- [ ] Its ROADMAP.md line and its changelog entry (`changes/<branch>.md`) say what changed for
+      users, in public-safe words, and a `Roadmap: none` or `Changelog: none` reason holds.
 - [ ] Every visible change has screenshots (light, dark, de, ar).
 - [ ] The review and the merge are for the same commit (merge with that commit's SHA).
 - **Triggered by:** a new feature or a new thing users can do.
@@ -40,9 +87,9 @@ from a diff. Items that stop earning their place are removed.
         `python tools/extension/locales.py` leaves no diff.
 - **Triggered by:** a diff to any non-English `i18n/*.tsv`.
   - [ ] It only adds the PR's own new rows (marked `#, machine` when machine-made), or changes
-        rows the PR is about (a translation fix); it never removes or rewrites another row, and
-        a new row never carries the English text as its "translation". After a merge of `main`,
-        compare each catalog with `main`'s: rows `main` has must still be there.
+        rows the PR is about (a translation fix); it never removes or rewrites another row.
+        After a merge of `main`, compare each catalog with `main`'s: rows `main` has must still
+        be there.
 
 ## Windows and their sizes
 
@@ -50,18 +97,28 @@ from a diff. Items that stop earning their place are removed.
   - [ ] The size is measured on the real window, not only worked out: check a theme that draws
         its own title bar as well as Classic, at more than 100% display scale, and on Windows 10
         frames if the code differs by version.
+- **Triggered by:** a theme file, a caption style, the title bar's or the window frame's painting.
+  - [ ] The theme matrix (`python tools/shots/make.py matrix`, tools/shots/README.md) was run
+        against origin/main's build, for every theme, light and dark, at 100% and 125%, and with
+        the systems whose frame the change touches imported (Windows 7 Basic and Classic for a
+        frame drawn without composition); every crop it lists as changed is meant, and the PR
+        shows its sheets.
 
 ## Merges and conflicts
 
 - **Triggered by:** a merge of `main` into a branch with conflicts.
-  - [ ] Only CHANGELOG.md and ROADMAP.md are resolved by keeping both sides; code conflicts are
-        resolved by hand, compared with `main`, and CI compiles the result before the merge.
+  - [ ] Only ROADMAP.md is resolved by keeping both sides; code conflicts are resolved by hand,
+        compared with `main`, and CI compiles the result before the merge. A branch that still
+        wrote its line in CHANGELOG.md's `[Unreleased]` keeps both sides there, then
+        `python tools/release/changelog.py adopt` moves the line into `changes/`.
 
 ## Tests
 
 - **Triggered by:** a new or changed test that waits on time, a process or the network.
-  - [ ] It doesn't pass by luck: no fixed sleeps, a margin that holds on a slow CI runner, and it
-        was run several times. A flaky test is fixed or removed with the reason, never retried.
+  - [ ] It doesn't pass by luck: it waits for the thing itself (a `sleep-ok:` pause is a poll
+        interval or the point of the test), and a margin that holds on a slow CI runner. CI's
+        `flaky` job runs it 10 times on Linux; a Windows- or macOS-only test was run several
+        times by hand. A flaky test is fixed or removed with the reason, never retried.
 
 ## CI scope
 

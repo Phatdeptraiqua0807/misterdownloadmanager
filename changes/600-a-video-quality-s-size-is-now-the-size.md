@@ -1,0 +1,3 @@
+### Fixed
+
+- A video quality's size is now the size of what downloads. The list showed one stream's size and downloaded another of the same resolution: for a portrait 4K video on YouTube, **3840p 60fps MP4** said 3.79 GB (an estimate from the peak bitrate of a stream in pieces) and the download was 532 MB (AV1 and Opus, the formats yt-dlp picked). Each quality is now the very video and sound streams it was sized from, sized from their bytes, and a size that is only an estimate shows as about ("~532 MB"), in the Download video window, the menu over a video and the command line's `video-info` ([#801](https://github.com/anefzaoui/misterdownloadmanager/issues/801)).

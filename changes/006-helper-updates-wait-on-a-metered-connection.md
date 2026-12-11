@@ -1,0 +1,3 @@
+### Added
+
+- **Helper updates wait on a metered connection** ([#2486](https://github.com/anefzaoui/misterdownloadmanager/issues/2486), from [#2440](https://github.com/anefzaoui/misterdownloadmanager/discussions/2440)): MDM's automatic checks for newer yt-dlp, gallery-dl, ffmpeg and Node.js wait while the system says the connection is metered (Windows, and NetworkManager on Linux, as for torrents' sharing) (a phone's hotspot, a capped plan), so a large ffmpeg isn't fetched over it. **Helpers → Also on a metered connection** lets them go on there too. **Update**, **Check for updates** and the check a failing video makes go on any connection. See [Video](docs/video.md).

@@ -433,7 +433,9 @@ mod tests {
     fn output_within_reads_the_output_and_gives_up_on_a_hang() {
         let dir = temp("output");
         let say = script(&dir, "say", "echo blue");
-        let out = output_within(&mut sh(&say), Duration::from_secs(5)).unwrap();
+        // Waited for as long as anything comes on a slow runner: a program that ends isn't
+        // judged by its time (5 s was too short for 7-Zip at Idle priority on a busy machine).
+        let out = output_within(&mut sh(&say), STUCK).unwrap();
         assert!(out.status.success());
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "blue");
         // A program that runs for an hour: given up on (ended) long before. Any bound far under

@@ -42,14 +42,21 @@ winget, AUR or any other package.
 ## Releasing X.Y.Z
 
 1. A pull request "Version X.Y.Z": `python tools/release/version.py set X.Y.Z` changes the
-   `Cargo.toml` line and `Cargo.lock`. In [CHANGELOG.md](CHANGELOG.md), `## [Unreleased]`
-   becomes `## [X.Y.Z] - YYYY-MM-DD`; [ROADMAP.md](ROADMAP.md) moves the version to done. The
-   website's "Coming with version X.Y.Z" notes go by themselves.
+   `Cargo.toml` line and `Cargo.lock`. `python tools/release/changelog.py release X.Y.Z --date
+   YYYY-MM-DD [--summary "<the release in a sentence or two>"]` writes `## [X.Y.Z] - YYYY-MM-DD`
+   into [CHANGELOG.md](CHANGELOG.md), under `## [Unreleased]`, from the files in
+   [`changes/`](changes) (one per change, [CONTRIBUTING.md](CONTRIBUTING.md#changelog-entries)),
+   and deletes them: its sections in the order Added, Changed, Deprecated, Removed, Fixed,
+   Security, and each section's entries in their files' names' order (rename a file to move its
+   entry). Read the section through before merging. [ROADMAP.md](ROADMAP.md) moves the version
+   to done. The website's "Coming with version X.Y.Z" notes go by themselves.
 2. Once it is merged and verified, the tag `vX.Y.Z` on that commit. The release workflow checks
    the tag (`version.py check`), then builds, signs and publishes as before.
 
 ## Opening the next cycle
 
 Right after the release: a pull request "Main is X.Y.(Z+1)-pre.1" (or the next minor version's)
-with `python tools/release/version.py set X.Y.Z-pre.1` and a new `## [Unreleased]` in the
-changelog. A later test build of the same cycle is `-pre.2`, and so on.
+with `python tools/release/version.py set X.Y.Z-pre.1`. The changelog's `## [Unreleased]` stays
+where it is (its note now names the coming version), and the cycle's changes gather in
+`changes/` again. A later test build of the same
+cycle is `-pre.2`, and so on.

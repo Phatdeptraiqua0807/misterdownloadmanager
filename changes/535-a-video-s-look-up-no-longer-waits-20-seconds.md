@@ -1,0 +1,3 @@
+### Fixed
+
+- A video's look-up no longer waits 20 seconds on a server that doesn't answer ([#1053](https://github.com/anefzaoui/misterdownloadmanager/issues/1053)). Where a network drops one of a site's servers without a word (YouTube's HLS manifest server where it is blocked, or a dead IPv6 address), yt-dlp waited 20 s on it before going on without it, at every look-up: the menu over a video, the Download video window. MDM's look-ups now give a server 5 s, and list the qualities the other servers gave. A look-up that fails because a server was too slow is made once more with yt-dlp's usual 20 s, so a slow site still gets its time. Measured here with that YouTube server dropped: about 8.5 s from the click to the qualities instead of 23 to 25 s.

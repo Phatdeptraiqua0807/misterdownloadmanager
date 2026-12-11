@@ -1,0 +1,3 @@
+### Added
+
+- Windows: a yt-dlp, ffmpeg or gallery-dl installed on the system (winget, Scoop, Chocolatey, pip, a program's own installer) is found and used when MDM has none of its own, as on Linux and macOS; **Helpers** can switch to MDM's own copy, and the first-start offer only asks for what's missing. yt-dlp is also told about a JavaScript runtime beside its own copy, and of QuickJS (Bun, deprecated in yt-dlp, only as a last resort). A bgutil YouTube PO-token provider the person already runs (a server on 127.0.0.1:4416, a `bgutil-pot` program, an installed yt-dlp plugin) is detected; MDM never downloads or starts one ([#452](https://github.com/anefzaoui/misterdownloadmanager/issues/452), [#571](https://github.com/anefzaoui/misterdownloadmanager/issues/571)).

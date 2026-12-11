@@ -1,11 +1,9 @@
-# MDM's own ffmpeg for Windows (#2316): built from ffmpeg's source with only what MDM uses
-# (tools/ffmpeg/build.sh, tools/ffmpeg/components.txt) for x64, ARM64 and 32-bit, then tested on
-# each processor's own Windows (tools/ffmpeg/test.py: every command line MDM and yt-dlp run with
-# it, against local media served on 127.0.0.1). The zips are this run's artifacts.
-#
-# release.yml calls it and publishes the zips with the release, named in the signed
-# ffmpeg-builds.txt (tools/release/ffmpeg_list.py slim). A build is cached by its recipe: main's
-# run builds it, and a release made from the same recipe ships those very bytes.
+# The Windows targets of tools/ffmpeg's recipe (the one the APK's ffmpeg is built from), built for
+# x64, ARM64 and 32-bit and tested on each processor's own Windows (tools/ffmpeg/test.py: every
+# command line MDM and yt-dlp run with it, against local media served on 127.0.0.1): a check of
+# the recipe, whose zips are this run's artifacts only. The ffmpeg MDM installs on Windows (and
+# Windows 7) is built and published by github.com/anefzaoui/mdm-ffmpeg, from the same
+# components, and named in the signed ffmpeg-builds.txt (tools/release/ffmpeg_list.py own).
 name: ffmpeg
 
 on:
@@ -18,7 +16,6 @@ on:
     paths:
       - "tools/ffmpeg/**"
       - ".github/workflows/ffmpeg.yml"
-  workflow_call:
   workflow_dispatch:
 
 concurrency:

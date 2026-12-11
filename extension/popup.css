@@ -33,6 +33,17 @@
   --shadow: 0 8px 16px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.12);
   --r: 4px;
   --r-lg: 8px;
+  /* Mixes of the colours above, worked out here (Chrome 109 and 110 have no color-mix(), and a
+     rule with it would lose its colour there): tools/extension/test.mjs checks each still is its
+     mix after a colour above changes. */
+  --btn-under: #c7c7c7; /* --control 70 % into --control-under */
+  --btn-hover: #ededed; /* --surface 92 % into --text */
+  --btn-press: #e4e4e4; /* --surface 88 % into --text */
+  --bad-line: rgba(196, 43, 28, 0.3); /* --bad at 30 % */
+  --bad-hover: #ac2619; /* --bad 88 % into black */
+  --thumb-rest: rgba(93, 93, 93, 0.55); /* --text-2 at 55 % */
+  --thumb-hover: rgba(93, 93, 93, 0.85); /* --text-2 at 85 % */
+  --name-line: rgba(27, 27, 27, 0.4); /* --text at 40 % */
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -58,6 +69,14 @@
     --track: #3d3d3d;
     --focus: #ffffff;
     --shadow: 0 8px 16px rgba(0, 0, 0, 0.4), 0 0 2px rgba(0, 0, 0, 0.5);
+    --btn-under: #5a5a5a;
+    --btn-hover: #3c3c3c;
+    --btn-press: #444444;
+    --bad-line: rgba(255, 153, 164, 0.3);
+    --bad-hover: #e08790;
+    --thumb-rest: rgba(200, 200, 200, 0.55);
+    --thumb-hover: rgba(200, 200, 200, 0.85);
+    --name-line: rgba(255, 255, 255, 0.4);
     color-scheme: dark;
   }
 }
@@ -107,7 +126,7 @@ button, input { font: inherit; color: inherit; }
 .conn.ok .dot { background: var(--ok); }
 .conn.bad .dot { background: var(--bad); }
 .conn.warn .dot { background: var(--warn); }
-.problem { margin: 0 12px 8px; padding: 8px 10px; border-radius: var(--r); background: var(--bad-soft); border: 1px solid color-mix(in srgb, var(--bad) 30%, transparent); font-size: 12px; }
+.problem { margin: 0 12px 8px; padding: 8px 10px; border-radius: var(--r); background: var(--bad-soft); border: 1px solid var(--bad-line); font-size: 12px; }
 .problem p { margin: 0 0 2px; }
 
 /* ---- buttons ----------------------------------------------------------------------------- */
@@ -115,17 +134,17 @@ button, input { font: inherit; color: inherit; }
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 30px; padding: 4px 12px;
   background: var(--surface); color: var(--text);
-  border: 1px solid var(--control); border-bottom-color: color-mix(in srgb, var(--control) 70%, var(--control-under));
+  border: 1px solid var(--control); border-bottom-color: var(--btn-under);
   border-radius: var(--r);
   cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.btn:hover { background: color-mix(in srgb, var(--surface) 92%, var(--text)); }
-.btn:active { background: color-mix(in srgb, var(--surface) 88%, var(--text)); color: var(--text-2); }
+.btn:hover { background: var(--btn-hover); }
+.btn:active { background: var(--btn-press); color: var(--text-2); }
 .btn.accent { background: var(--accent); color: var(--on-accent); border-color: transparent; border-bottom-color: rgba(0, 0, 0, 0.25); }
 .btn.accent:hover { background: var(--accent-hover); }
 .btn.accent:active { background: var(--accent-press); color: rgba(255, 255, 255, 0.8); }
 .btn.danger { background: var(--bad); color: #fff; border-color: transparent; }
-.btn.danger:hover { background: color-mix(in srgb, var(--bad) 88%, #000); }
+.btn.danger:hover { background: var(--bad-hover); }
 .btn.subtle { background: transparent; border-color: transparent; color: var(--text); }
 .btn.subtle:hover { background: var(--hover); }
 .btn.small { min-height: 26px; padding: 2px 10px; font-size: 12px; }
@@ -271,7 +290,7 @@ button, input { font: inherit; color: inherit; }
   border-radius: 13px; border: 1px solid var(--control); background: var(--surface); color: var(--text);
   cursor: pointer; font-size: 12px;
 }
-.chip:hover { background: color-mix(in srgb, var(--surface) 92%, var(--text)); }
+.chip:hover { background: var(--btn-hover); }
 .chip[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .chip .n { font-variant-numeric: tabular-nums; color: var(--text-2); font-size: 11px; }
 .chip .n:empty { display: none; }
@@ -285,10 +304,10 @@ button, input { font: inherit; color: inherit; }
 
 .dl-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 6px 6px; scrollbar-gutter: stable; }
 /* Every list that scrolls, one scrollbar in the popup's own ink (as the video button's menu):
-   thin, no track, a muted thumb that firms up while the pointer is on the list. Chrome 116 to 120
+   thin, no track, a muted thumb that firms up while the pointer is on the list. Chrome 109 to 120
    (the oldest this add-on takes) have no scrollbar-color: the same from its own parts. */
-.panel .scroll, .dl-scroll { --thumb: color-mix(in srgb, var(--text-2) 55%, transparent); scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
-.panel .scroll:hover, .dl-scroll:hover { --thumb: color-mix(in srgb, var(--text-2) 85%, transparent); }
+.panel .scroll, .dl-scroll { --thumb: var(--thumb-rest); scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
+.panel .scroll:hover, .dl-scroll:hover { --thumb: var(--thumb-hover); }
 @supports not (scrollbar-color: auto) {
   .panel .scroll::-webkit-scrollbar, .dl-scroll::-webkit-scrollbar { width: 8px; background: transparent; }
   .panel .scroll::-webkit-scrollbar-thumb, .dl-scroll::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background: var(--thumb) padding-box; }
@@ -311,7 +330,7 @@ button, input { font: inherit; color: inherit; }
 /* Right to left, a name in Latin letters still starts at the row's start, as its status does. */
 [dir="rtl"] .dl-name { text-align: right; }
 button.dl-name { cursor: pointer; }
-button.dl-name:hover { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--text) 40%, transparent); text-underline-offset: 2px; }
+button.dl-name:hover { text-decoration: underline; text-decoration-color: var(--name-line); text-underline-offset: 2px; }
 .dl-status { font-size: 12px; line-height: 16px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .dl-status.ok { color: var(--ok); }
 .dl-status.bad { color: var(--bad); }

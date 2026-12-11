@@ -1,0 +1,3 @@
+### Fixed
+
+- **Resizable windows with a drawn title bar keep the size asked for** ([#2728](https://github.com/anefzaoui/misterdownloadmanager/issues/2728)): on Windows, with Metro and the other themes that draw their own title bar, a resizable window (Download video from a page and the other resizable dialogs, and the main window) couldn't be dragged down to its least size. It stopped taller by the top sizing border (7 px at 100 %), and without desktop composition (Windows 7's Basic and Windows Classic themes) wider and taller by the sizing border (12 px with Basic, 4 px with Windows Classic). On Windows 11 a dialog that opens at its least size also opened that much taller than in the Classic look.

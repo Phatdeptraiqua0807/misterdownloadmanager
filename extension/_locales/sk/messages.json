@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Pridať z obchodu Chrome Web Store"
   },
+  "popup_access": {
+    "message": "Tento prehliadač zatiaľ nedovoľuje Mister Download Manager čítať webové stránky, takže ich sťahovania zostávajú v prehliadači."
+  },
+  "popup_access_allow": {
+    "message": "Povoliť na všetkých weboch"
+  },
   "popup_store_firefox": {
     "message": "Pridať z addons.mozilla.org"
   },

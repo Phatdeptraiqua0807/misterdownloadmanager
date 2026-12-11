@@ -1,0 +1,3 @@
+### Added
+
+- **A Download duration column in the download list** ([#2116](https://github.com/anefzaoui/misterdownloadmanager/issues/2116), from [discussion #2082](https://github.com/anefzaoui/misterdownloadmanager/discussions/2082); thanks to [@Negmfore](https://github.com/Negmfore)): shows how long each download was active (`MM:SS`, or `HH:MM:SS` from one hour up), leaving out paused, stopped, closed and torrent seeding time. It starts hidden so existing layouts stay unchanged. Tick **Download duration** in the column header's right-click menu or **Columns...** to show it, and click its title to sort (downloads without a recorded duration stay at the bottom in both directions).

@@ -1,0 +1,3 @@
+### Fixed
+
+- **Linux on native Wayland: dialogs open and answer while the main window is out of sight** (found and fixed by [@madratzz](https://github.com/madratzz) in [anefzaoui/egui#3](https://github.com/anefzaoui/egui/pull/3); thanks to [@madratzz](https://github.com/madratzz)!): with MDM's main window on another workspace, **Download File Info**, **Download complete** and the other dialogs didn't open, or didn't answer a click, until the main window was shown again. Every dialog is drawn with the main window, and a Wayland compositor doesn't let a window it isn't showing redraw, so the dialogs waited for a frame that never came. A dialog's own redraw now draws them at once. XWayland, X11, Windows and macOS draw as before.

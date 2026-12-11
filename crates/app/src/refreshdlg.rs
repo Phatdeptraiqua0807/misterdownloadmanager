@@ -23,6 +23,8 @@ const BASE_H: f32 = 176.0;
 pub enum Source {
     Browser(Box<mdm_ipc::Command>),
     Clipboard,
+    /// Found by MDM itself on the page the download came from ([`RefreshDialog::look_on_page`]).
+    Page,
 }
 
 /// A verified fresh address ready to replace the waiting download's address and resume.
@@ -192,6 +194,64 @@ impl RefreshDialog {
         });
         self.checking = Some(Checking {
             url,
+            abort: handle.abort_handle(),
+            slot,
+        });
+    }
+
+    /// Look on `page`, the page a video was picked on, for its stream's new address (the old one
+    /// under a new key, the first link `same` confirms: another video's stream listed before it
+    /// is passed over), and take it as soon as it is found; else say so, and the window waits for
+    /// the browser or a copied link as before.
+    pub fn look_on_page(
+        &mut self,
+        rt: &tokio::runtime::Handle,
+        ctx: &egui::Context,
+        page: Url,
+        headers: HeaderMap,
+        opts: mdm_engine::Options,
+        same: impl Fn(&Url) -> bool + Send + 'static,
+    ) {
+        self.error = None;
+        let slot: Arc<Mutex<Option<CheckOutcome>>> = Arc::new(Mutex::new(None));
+        let (out, old, at, ui_ctx, gone) = (
+            slot.clone(),
+            self.old_url.clone(),
+            page.clone(),
+            ctx.clone(),
+            self.gone.clone(),
+        );
+        let handle = rt.spawn(async move {
+            let found = mdm_engine::fresh_link_on_page(at, &old, headers, &opts, same).await;
+            let outcome = match found {
+                Ok(Some(url)) => CheckOutcome::Matched {
+                    url,
+                    kept: None,
+                    source: Source::Page,
+                },
+                Ok(_) => CheckOutcome::Rejected(
+                    crate::i18n::t(
+                        // i18n: in the Refresh download address window, after MDM looked on the video's page for its new address by itself and found none
+                        "Its page has no new link for it. Open the page and pick it again, or copy the new link.",
+                    )
+                    .to_owned(),
+                ),
+                Err(mdm_engine::Error::Cancelled) => return,
+                Err(e) => CheckOutcome::Rejected(crate::i18n::fmt(
+                    // i18n: in the Refresh download address window, when MDM couldn't read the video's page to look for its new address; {error} = the reason
+                    crate::i18n::t("Could not read its page: {error}"),
+                    &[("error", &crate::errors::describe(&e))],
+                )),
+            };
+            if gone.load(Ordering::Relaxed) {
+                return;
+            }
+            *out.lock().unwrap() = Some(outcome);
+            ui_ctx.request_repaint();
+            ui_ctx.request_ui_pass(egui::ViewportId::ROOT);
+        });
+        self.checking = Some(Checking {
+            url: page,
             abort: handle.abort_handle(),
             slot,
         });

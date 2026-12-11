@@ -1,0 +1,3 @@
+### Added
+
+- **The speed limit shows where the speed does:** while the Speed Limiter holds a download back, its progress window's **Transfer rate** says by how much, `511.998 KB/sec (limit: 512 KB/sec)`, or `(limit for all downloads: 1024 KB/sec)` when the limit for all downloads together is the tighter one for it; in the list, the Transfer rate's tip says the same. The status bar and the tray icon's tip say **Speed Limiter: 512 KB/sec per download** (and the limit for all downloads, when on) for as long as it is on, so a limiter left on is no longer forgotten. It names the limit rather than saying "limited": a download slower than its limit (a slow server) is under it all the same ([#1191](https://github.com/anefzaoui/misterdownloadmanager/issues/1191)).

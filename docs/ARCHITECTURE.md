@@ -24,6 +24,7 @@ How Mister Download Manager's pieces fit together.
 | `crates/labserver` | `mdm-labserver` | An HTTP Range server with a request log and fault injection, and an FTP/FTPS server with its own faults, for tests and benchmarks |
 | `extension/` | — | The Chromium (MV3) and Firefox extension |
 | `docs/` | — | The user guide and tutorials, this file, the benchmark data; the website makes the guide its help pages, which Help opens |
+| `changes/` | — | The next release's changelog entries, one file per change (CONTRIBUTING.md); `tools/release/changelog.py` puts them in CHANGELOG.md's `[Unreleased]` where it is read, and the release moves them into its section |
 | `website/` | — | misterdownloadmanager.com's own pages (home, download, features, themes, FAQ); `tools/website/build.py` adds the help from `docs/` and the news from the CHANGELOG, in 22 languages, and GitHub Pages publishes it |
 
 Dependencies point inward: `app`, `cli`, `mcp`, `nmhost` and `remote` use `engine` and `ipc`; the engine knows
@@ -59,6 +60,14 @@ and may never end (an internet radio, a camera feed: `Snapshot::endless`). `Down
 it where it is, and what arrived is finished as if the server had ended it there (#1780); only
 the progress window's Stop and keep calls it (`App::keep_by_hand`, `Job::keep`). Every other
 stop cancels it, as any download a server can't resume.
+
+Such an answer that ends by itself (a clean close or its last chunk) may have been cut by a
+proxy or the server's time limit (#2222): `check_end` asks once more for the bytes from the last
+one that arrived (`end_says`). A size past what arrived fails it with `ShortBody`: a 206's
+Content-Range, or a 200's Content-Length only when both answers carry the same strong ETag or
+Last-Modified (a 200 is the file sent again, and a file made on the fly may differ in length).
+The same size finishes it; nothing to go by finishes it with `Outcome::size_unchecked` and a line
+in its log. A form (POST) isn't asked again, nor an answer kept with Stop and keep.
 
 A finished file whose archive test found damage it could place (a ZIP's entries, #1661: the app's
 `archtest.rs`) is made a part file again (`repair.rs`): its last resume state, handed back by a
@@ -196,7 +205,10 @@ every system (`crates/app/src/renderer.rs`): when the chosen one can't start, th
 tried, so the windows always open. A watched start with the system's API leaves a marker until
 its first frame is drawn: a start that ends before it (a crash inside the driver), one whose
 first frame doesn't come within 10 seconds (MDM then starts again with OpenGL), or a graphics
-card lost twice in 10 minutes is remembered with its reason, which the menu shows. A way that
+card lost twice in 10 minutes is remembered with its reason, which the menu shows. While the
+processors are saturated by other programs, that wait counts a sixth (up to a minute), and a
+first frame late then is tried again at the next start rather than passed over for a week
+(#2729: beside 64 busy threads, a healthy card's Direct3D 12 took more than 10 seconds). A way that
 can't start within 10 minutes of a lost card isn't remembered: its driver may still be resetting
 (#1974: Direct3D 12 then finds only WARP), so the next start tries it again. With OpenGL,
 a window eframe can't paint (its context can't be made current on it, its frame can't be shown)

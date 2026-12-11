@@ -120,7 +120,11 @@ orientation or resizing, on every release ([RELEASING.md](RELEASING.md)).
       (`ytDlpVersion` and `ytDlpSha256` in `app/build.gradle.kts`).
 - [ ] **Background work**: Android 14 and later keep downloads going with a user-initiated data
       transfer job (`RUN_USER_INITIATED_JOBS`); Android 13 and older with a `dataSync`
-      foreground service, declared in the Play Console with a short video if asked.
+      foreground service, declared in the Play Console with a short video if asked. A queue
+      the user scheduled runs in that `dataSync` service on every version, started from its
+      exact alarm (`SCHEDULE_EXACT_ALARM`, the user's own start time) with MDM closed
+      (`Alarms.kt`, #2515): Android lets no transfer job start from the background. Its alarm
+      is set again after a restart (`RECEIVE_BOOT_COMPLETED`).
 - [ ] **No `specialUse` foreground service, on purpose**: torrents *download* in the
       background as every download does (the transfer job, as long as one runs), and MDM keeps
       nothing running for *sharing* a completed torrent: once nothing downloads, the job ends and
@@ -154,9 +158,13 @@ orientation or resizing, on every release ([RELEASING.md](RELEASING.md)).
 
 - The phone's own layout (`crates/app/src/phone.rs`), in MDM's colours as the theme gives them
   (`palette.rs`'s `phone.*` roles and its green `go`: Windows 11's light window, MDM's navy
-  board in dark, following the phone's light or dark setting): a bottom bar of four pages,
-  Downloads, Browser (the phone's own browser, below), Queues and Settings, the
-  chosen one underlined in the accent. Downloads: a card of how the downloads go (their speed,
+  board in dark, following the phone's light or dark setting): a bottom bar of five pages,
+  Downloads (where the app opens), Home (the dashboard), Browser (the phone's own browser,
+  below), Queues and Settings, the chosen one underlined in the accent. Home: the dashboard — the speed of
+  everything running with **Pause all**, four counts (downloading, unfinished, finished, failed)
+  that open the downloads they count, the free space left, the connection and whether it is
+  metered, when the next scheduled queue starts and the torrents' upload, all read from what the app
+  already holds. Downloads: a card of how the downloads go (their speed,
   **Pause all**, a meter of them together, how many run and are paused, how far, how long),
   the categories as chips with their counts, then rows for a finger with the file type's tile,
   the name and its Web or Torrent chip, a progress bar and the figures, each with its own Pause,

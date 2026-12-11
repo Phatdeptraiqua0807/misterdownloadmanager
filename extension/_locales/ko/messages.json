@@ -125,6 +125,12 @@
   "popup_store_chrome": {
     "message": "Chrome 웹 스토어에서 추가"
   },
+  "popup_access": {
+    "message": "이 브라우저는 아직 Mister Download Manager가 웹사이트를 읽도록 허용하지 않으므로 해당 다운로드는 브라우저에 남습니다."
+  },
+  "popup_access_allow": {
+    "message": "모든 사이트에서 허용"
+  },
   "popup_store_firefox": {
     "message": "addons.mozilla.org에서 추가"
   },

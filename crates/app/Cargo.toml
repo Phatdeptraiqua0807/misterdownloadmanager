@@ -123,7 +123,7 @@ wgpu = { version = "30.0", default-features = false, features = ["dx12", "wgsl"]
 
 # The notification-area icon and its menu (tray.rs); Android has none (tray/none.rs).
 [target.'cfg(not(any(target_os = "linux", target_os = "android")))'.dependencies]
-tray-icon = "0.26.1"
+tray-icon = "0.27.0"
 # Windows and macOS: the system's font for a script MDM's font lists don't name (theme.rs,
 # #1125). Linux asks fontconfig for any script already (`fc-match :charset=`).
 egui_system_font_provider.workspace = true
@@ -138,13 +138,14 @@ wgpu = { version = "30.0", default-features = false, features = ["vulkan", "wgsl
 # Choosing X11 (XWayland) over Wayland when both are there (unix.rs prefer_x11, #50); the
 # workspace's patched winit, as eframe's.
 winit = { version = "0.30.13", default-features = false, features = ["x11"] }
-tray-icon = { version = "0.26.1", default-features = false, features = ["ksni"] }
+tray-icon = { version = "0.27.0", default-features = false, features = ["ksni"] }
 # The desktop's light or dark preference from the freedesktop portal (unix.rs); already in the
 # tree through the tray (ksni) and AccessKit, with the same features.
 zbus = { version = "5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
 # The settings daemon's theme name (XSETTINGS) when the portal can't say dark or light (unix.rs,
-# #156); already in the tree through winit. Its pure-Rust connection; RandR supplies monitor bounds for menu placement.
-x11rb = { version = "0.14.0", default-features = false, features = ["randr"] }
+# #156); already in the tree through winit. Its pure-Rust connection; RandR supplies monitor bounds for menu placement;
+# SHAPE and XFIXES a drawn frame's shadow margin and the compositor watch (unix.rs csd).
+x11rb = { version = "0.14.0", default-features = false, features = ["randr", "shape", "xfixes"] }
 # Whether a Wayland screen is scaled, for the windows' system MDM chooses (unix.rs x11_fit,
 # #624); already in the tree through winit.
 wayland-client = "0.31.15"
@@ -191,9 +192,8 @@ libc = "0.2.191"
 brotli = "9.1.1"
 
 [target.'cfg(windows)'.build-dependencies]
-# Embeds the exe icon and version info (build.rs): Windows' four numbers from mdm-version.
-winresource = "0.1"
-mdm-version.workspace = true
+# Embeds the exe icon and version info (build.rs, mdm-version's winres).
+mdm-version = { workspace = true, features = ["winres"] }
 
 [dev-dependencies]
 rcgen.workspace = true
