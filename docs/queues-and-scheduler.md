@@ -17,6 +17,7 @@ You can add your own queues in the Scheduler, or with **Create new queue** in a 
 
 - In **Download File Info**, click **Download Later** and pick the queue.
 - Or select downloads in the list, right-click and choose **Add to queue**, then the queue. A download that is already in a queue shows **Move to queue** instead.
+- Or drag them from the list onto a queue under **Queues** in the categories pane. The queue you can drop on is highlighted, and a tip says how many downloads move there; let go anywhere else, or press **Escape**, and nothing changes. Hold the pointer over a closed **Queues** for a moment to open it. Dragging works like **Move to queue**: a download in another queue leaves it, a running download keeps running, and finished downloads go only to a synchronization queue. The downloads join the end of the queue in the order the list shows them.
 - To take a download out of its queue, right-click it and choose **Delete from queue**. The download stays in the list.
 
 The **Q** column shows which downloads are in a queue. Under **Queues** in the categories pane, select a queue to see only its downloads.

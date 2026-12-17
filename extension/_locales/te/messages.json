@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "పాజ్ చేయబడింది: డౌన్‌లోడ్‌లు బ్రౌజర్‌లోనే ఉంటాయి"
   },
+  "status_site_paused": {
+    "message": "ఈ సైట్‌లో పాజ్ చేయబడింది: దాని డౌన్‌లోడ్‌లు బ్రౌజర్‌లోనే ఉంటాయి"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager ఇన్‌స్టాల్ చేయబడలేదు లేదా దాని బ్రౌజర్ అనుసంధానం సెటప్ చేయబడలేదు"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "$site$లో పాజ్ చేయండి",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "మీరు దీన్ని ఆఫ్ చేసే వరకు లేదా బ్రౌజర్‌ను మూసే వరకు దాని డౌన్‌లోడ్‌లు బ్రౌజర్‌కు వెళ్తాయి"
   },
   "popup_open": {
     "message": "Mister Download Managerని తెరవండి"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "పూర్తి స్క్రీన్‌లో డౌన్‌లోడ్ బటన్‌ను దాచండి"
+  },
+  "popup_video_miniplayer": {
+    "message": "YouTube మినీప్లేయర్‌పై డౌన్‌లోడ్ బటన్‌ను చూపించండి"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "పేజీ పూర్తి స్క్రీన్‌లో ఉన్నప్పుడు, దాని వీడియోలపై డౌన్‌లోడ్ వీడియో బటన్ కనిపించదు"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "ఆడియో మాత్రమే"
   },
+  "video_filter_silent": {
+    "message": "వీడియో మాత్రమే, ధ్వని లేకుండా"
+  },
   "video_filter_kind": {
     "message": "చూపించు"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "ఏవీ లేవు"
+  },
+  "popup_video_qualities": {
+    "message": "ఈ పేజీలోని వీడియో"
   }
 }

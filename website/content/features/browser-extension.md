@@ -108,8 +108,16 @@ link, and the same download goes on from where it stopped.
 A magnet link you click in a page reaches MDM and opens **Add torrent**. The add-on's popup lists
 MDM's newest downloads with their progress and a search, and remembers the servers you paired.
 
+## Pause one site, for now
+
+Some sites only let a browser download: a bot check, a one-time link. Switch on **Pause on**
+the site at the top of the add-on's popup, and that site's downloads go to the browser's own
+download manager straight away, without reloading the page. The toolbar button shows **II** on
+that site's tabs. Click again to resume; closing the browser ends the pause too, and the site
+never lands on MDM's excluded sites.
+
 ## More browsers
 
 Cra, Dia and Helium are recognised, each with its own logo and set-up. Helium's delivery depends
-on that browser's own services. On the experimental macOS builds, say so where it matters:
-they haven't been tried on a real Mac by us yet.
+on that browser's own services. On macOS, they haven't been tried on a real Mac by
+me yet.

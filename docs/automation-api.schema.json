@@ -1227,6 +1227,10 @@
             "null"
           ]
         },
+        "silent": {
+          "description": "The picture alone, without its sound (#1735: \"Video only, no sound\"), in its own file\n(`ext`). Sent only to a menu that asked for them ([`crate::VideoLookup::silent`]), after\nevery other choice.",
+          "type": "boolean"
+        },
         "size": {
           "default": null,
           "description": "Bytes, exact or estimated (`approx`); null when unknown.",
@@ -1247,6 +1251,10 @@
           "default": "",
           "description": "What yt-dlp looks up: the video's own file or its stream's manifest when the page plays\none, else the page.",
           "type": "string"
+        },
+        "silent": {
+          "description": "The asking menu lists the picture without its sound (#1735, \"Video only, no sound\"): its\nlines follow the others in the answer's `choices` ([`api::VideoChoice::silent`]). An older\nextension doesn't ask, and gets the list it always had.",
+          "type": "boolean"
         },
         "store_id": {
           "default": null,

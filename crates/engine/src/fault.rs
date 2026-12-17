@@ -69,6 +69,85 @@ pub fn of_http(e: &reqwest::Error) -> Fault {
     }
 }
 
+/// What stopped a download's request, read once for every wording of it (#2730): the engine's
+/// English (its log, the command line) and the app's, in the interface language. Instead of a
+/// bare "network error", it names the server and what happened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HttpFailure {
+    pub what: HttpWhat,
+    /// The server asked: its name or address, with the port when the address gives one. Never
+    /// a path or a query, which may hold a signed link's token.
+    pub host: Option<String>,
+    /// The system's own words for the deepest cause, without "(os error N)"; None when there
+    /// are none, or when they quote an address (which may hold a query).
+    pub cause: Option<String>,
+}
+
+/// What happened to a request, as [`HttpFailure`] says it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HttpWhat {
+    /// The server stayed silent: no connection, or no answer, within the time allowed.
+    TimedOut,
+    /// The server's name has no address.
+    NoSuchHost,
+    /// The server, or something on the way, refused the connection.
+    Refused,
+    /// The connection was reset before the answer came.
+    Reset,
+    /// No route to the server.
+    Unreachable,
+    /// The answer had begun and its connection broke.
+    Lost,
+    /// The secure connection failed (a certificate refused has its own error).
+    Secure,
+    /// The connection didn't open, for no reason the system named.
+    CannotConnect,
+    /// Redirects without end.
+    Redirects,
+    /// Anything else.
+    Other,
+}
+
+/// What stopped the request whose error is `e`, by kind, server and cause.
+pub fn http_failure(e: &reqwest::Error) -> HttpFailure {
+    let what = if e.is_redirect() {
+        HttpWhat::Redirects
+    } else if e.is_timeout() {
+        HttpWhat::TimedOut
+    } else if e.is_body() || e.is_decode() {
+        HttpWhat::Lost
+    } else {
+        match of_causes(e) {
+            Fault::NoSuchHost => HttpWhat::NoSuchHost,
+            Fault::Refused => HttpWhat::Refused,
+            Fault::Reset => HttpWhat::Reset,
+            Fault::Unreachable => HttpWhat::Unreachable,
+            Fault::TimedOut => HttpWhat::TimedOut,
+            Fault::Secure => HttpWhat::Secure,
+            Fault::CutShort => HttpWhat::Lost,
+            _ if e.is_connect() => HttpWhat::CannotConnect,
+            _ => HttpWhat::Other,
+        }
+    };
+    let host = e.url().and_then(|u| {
+        let host = u.host_str()?;
+        Some(match u.port() {
+            Some(port) => format!("{host}:{port}"),
+            None => host.to_owned(),
+        })
+    });
+    let mut cause = None;
+    let mut source = StdError::source(e);
+    while let Some(s) = source {
+        cause = Some(s.to_string());
+        source = s.source();
+    }
+    let cause = cause
+        .map(|c| crate::download::strip_os_error_code(&c))
+        .filter(|c| !c.is_empty() && !c.contains("://"));
+    HttpFailure { what, host, cause }
+}
+
 /// What the causes of `e` (itself included) say: a TLS failure, a name that wasn't found, the
 /// system's word for a connection that failed. `Other` when none of them says.
 pub fn of_causes(e: &(dyn StdError + 'static)) -> Fault {

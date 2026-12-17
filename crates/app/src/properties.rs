@@ -119,7 +119,7 @@ impl Properties {
     /// A download whose own request settings can be changed here: a file MDM's engine
     /// downloads (not a video's or gallery's helper, a torrent or a service's transfer), not
     /// finished. While it runs they show, greyed: they apply as it starts.
-    fn request_editable(item: &Item) -> bool {
+    pub(crate) fn request_editable(item: &Item) -> bool {
         item.status != Status::Complete
             && item.video.is_none()
             && item.gallery.is_none()
@@ -616,6 +616,39 @@ impl Properties {
             );
             fit(ui, 11.0, 396.0, &last_try, LIGHT_TEXT());
         }
+        // A finished download: how long it took and how fast on average (#2433), in the Last try
+        // and Result lines' places (it has none). Nothing for one from before the time was kept.
+        if complete && let Some(time) = item.time_taken() {
+            let x1 = o.x + if phone { w - 11.0 } else { 250.0 };
+            let lines = [
+                Some(crate::i18n::fmt(
+                    // i18n: Properties of a finished download, a line in the place of "Last try": how long it took (only the time it was receiving data: pauses, queues and waits to retry don't count). {duration} like "6 min 12 sec"
+                    crate::i18n::t("Time taken  {duration}"),
+                    &[("duration", &time)],
+                )),
+                item.average_rate().map(|bps| {
+                    crate::i18n::fmt(
+                        // i18n: Properties of a finished download, under "Time taken": its average speed over the time it took. {rate} like "11.300 MB/sec"
+                        crate::i18n::t("Average speed  {rate}"),
+                        &[("rate", &crate::model::rate(bps))],
+                    )
+                }),
+            ];
+            for (k, line) in lines.iter().enumerate() {
+                if let Some(line) = line {
+                    winui::select_fit(
+                        ui,
+                        o.x + 11.0,
+                        o.y + 396.0 + 19.0 * k as f32,
+                        line,
+                        LIGHT_TEXT(),
+                        x1,
+                        false,
+                        ("props-taken", k),
+                    );
+                }
+            }
+        }
         // The dialog's own error (a bad address) takes the Result line's place while it lasts.
         // Both selected and copied like the values above (D2527).
         if let Some(e) = self.error.clone() {
@@ -910,6 +943,15 @@ impl Properties {
             crate::i18n::t("known once it has run").to_owned()
         };
         kit::info_row(ui, no_colon(crate::i18n::t("Server:")), &server, None);
+        // A finished download's time and average speed (#2433), when they are known.
+        if complete && let Some(time) = item.time_taken() {
+            // i18n: the phone's Properties of a finished download: the label before how long it took (only the time it was receiving data)
+            kit::info_row(ui, crate::i18n::t("Time taken"), &time, None);
+            if let Some(bps) = item.average_rate() {
+                let speed = crate::i18n::ltr(&crate::model::rate(bps));
+                kit::info_row(ui, crate::i18n::t("Average speed"), &speed, None);
+            }
+        }
         if !complete {
             let last = item.last_try.clone().unwrap_or_default();
             let last_try = crate::i18n::fmt(crate::i18n::t("Last try  {last}"), &[("last", &last)]);
@@ -1476,6 +1518,7 @@ mod tests {
             public_list: 0,
             share: None,
             idle_secs: 0,
+            other_seeds: 0,
             priorities: Vec::new(),
         });
         let props = Properties::new(&torrent, crate::debrid::Route::default());

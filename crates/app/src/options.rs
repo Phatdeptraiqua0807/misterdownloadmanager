@@ -191,6 +191,23 @@ const TRANSFER: &str = crate::i18n::mark("Export / Import...");
 
 /// Options → Remote's page number (the tabs' numbers).
 const REMOTE_PAGE: usize = 11;
+
+/// The most tries Options → Connection's "Retries when a download fails" allows (#2694).
+const RETRIES_MAX: u32 = 20;
+
+/// Where General's checkboxes start, and how far apart they are (#2434: 15, were 16; on
+/// macOS, a row more, 14 from y 90, were 15 from y 94): Send crash reports automatically, the
+/// last, still ends before the shortcut's row.
+const GENERAL_TOP: f32 = if cfg!(target_os = "macos") {
+    90.0
+} else {
+    94.0
+};
+const GENERAL_STEP: f32 = if cfg!(target_os = "macos") {
+    14.0
+} else {
+    15.0
+};
 /// Test browser integration: from a check's line to the path under it (#818).
 const DETAIL_H: f32 = 18.0;
 /// What the Sites Logins list shows in place of a password: the same for every one; nothing
@@ -395,6 +412,8 @@ pub struct OptionsDialog {
     cat_dir: String,
     /// Connection → "Default max. conn. number", as typed.
     conns: String,
+    /// Connection → "Retries when a download fails" (#2694), as typed.
+    retries: String,
     mb: String,
     /// File types → "Don't take files smaller than", as typed (KB).
     min_kb: String,
@@ -411,6 +430,10 @@ pub struct OptionsDialog {
     cat_edit: Option<crate::categories::CategoryDialog>,
     /// Save to → Restore the built-in categories: its question (#93).
     restore_ask: Option<crate::dialogs::Confirm>,
+    /// General → Keep download statistics unticked: whether to delete what is kept (#2434).
+    stats_ask: Option<crate::dialogs::Confirm>,
+    /// Its answer was Yes: the record is deleted when OK closes Options with it off.
+    delete_stats: bool,
     /// Connection caps the engine learned, shown as "(auto)" rows under Exceptions.
     learned: Vec<(String, u32)>,
     /// 7-Zip's program (Archives: RAR goes through it): the one chosen there, else the one
@@ -641,6 +664,7 @@ impl OptionsDialog {
             browser_rows: Default::default(),
             cat_dir: display_dir(&s.category_dir(Category::General, downloads)),
             conns: s.max_connections.clamp(1, s.connection_limit()).to_string(),
+            retries: s.retry_failed.min(RETRIES_MAX).to_string(),
             mb: s.limits_mb.to_string(),
             min_kb: s.capture_min_kb.to_string(),
             hours: s.limits_hours.to_string(),
@@ -656,6 +680,8 @@ impl OptionsDialog {
             sub: None,
             cat_edit: None,
             restore_ask: None,
+            stats_ask: None,
+            delete_stats: false,
             learned,
             seven_zip: None,
             checking_7zip: None,
@@ -730,7 +756,10 @@ impl OptionsDialog {
             self.crash_was = was;
             self.crash_send = was.unwrap_or(false);
         }
-        let modal = self.sub.is_some() || self.cat_edit.is_some() || self.restore_ask.is_some();
+        let modal = self.sub.is_some()
+            || self.cat_edit.is_some()
+            || self.restore_ask.is_some()
+            || self.stats_ask.is_some();
         if modal || self.page != 0 {
             self.recording_hotkey = false;
         }
@@ -869,6 +898,20 @@ impl OptionsDialog {
                 }
             }
         }
+        // Keep download statistics unticked: Yes deletes the record on OK, No keeps it.
+        if let Some(d) = &mut self.stats_ask {
+            match d.show(ctx) {
+                Outcome::Open => {}
+                Outcome::Closed => {
+                    self.stats_ask = None;
+                    self.delete_stats = false;
+                }
+                Outcome::Done(()) => {
+                    self.stats_ask = None;
+                    self.delete_stats = true;
+                }
+            }
+        }
         if let Some(d) = &mut self.restore_ask {
             match d.show(ctx) {
                 Outcome::Open => {}
@@ -914,6 +957,11 @@ impl OptionsDialog {
             .parse()
             .unwrap_or(8)
             .clamp(1, s.connection_limit());
+        s.retry_failed = self
+            .retries
+            .parse()
+            .unwrap_or(s.retry_failed)
+            .min(RETRIES_MAX);
         s.limits_mb = self.mb.parse().unwrap_or(s.limits_mb).max(1);
         s.capture_min_kb = self.min_kb.parse().unwrap_or(0);
         s.limits_hours = self.hours.parse().unwrap_or(s.limits_hours).max(1);
@@ -944,6 +992,7 @@ impl OptionsDialog {
         tick_manual_protocols(&mut self.s);
         let s = &self.s;
         self.conns = s.max_connections.clamp(1, s.connection_limit()).to_string();
+        self.retries = s.retry_failed.min(RETRIES_MAX).to_string();
         self.mb = s.limits_mb.to_string();
         self.min_kb = s.capture_min_kb.to_string();
         self.hours = s.limits_hours.to_string();
@@ -979,6 +1028,20 @@ impl OptionsDialog {
             }
             _ => {}
         }
+        self
+    }
+
+    /// Export / Import settings with `text` (settings as Export writes them) being read, as an
+    /// import of its file would be: a download list backup's settings, "Also import the
+    /// settings" ticked in Import download list (#2723). Its review comes up when it is read.
+    pub fn with_import_text(mut self, ctx: &egui::Context, text: String) -> Self {
+        self.sub = Some(Sub::Transfer);
+        self.transfer.pending = Some(crate::settingsio::start_review(
+            ctx,
+            &self.resolved(),
+            Some(text),
+            None,
+        ));
         self
     }
 
@@ -1459,6 +1522,7 @@ impl OptionsDialog {
             return;
         }
         let portable = mdm_ipc::portable_dir().is_some();
+        let was_on = self.s.stats_record;
         let s = &mut self.s;
         if portable {
             s.launch_on_startup = false;
@@ -1488,6 +1552,19 @@ impl OptionsDialog {
                 &mut s.confirm_delete,
                 crate::i18n::mark("Confirm before deleting downloads"),
             ),
+            // MDM's (#2661): a finished file deleted with its download goes for good instead of
+            // to the system's bin. Under the confirmation, which says where the files go; every
+            // row after it, and the rest of the page, a row lower.
+            (
+                &mut s.delete_for_good,
+                if cfg!(windows) {
+                    // i18n: checkbox, Options → General (Windows): a finished file deleted with its download is deleted for good, not moved to the Recycle Bin (unticked: it goes to the Recycle Bin where its drive has one)
+                    crate::i18n::mark("Delete files for good, without the Recycle Bin")
+                } else {
+                    // i18n: checkbox, Options → General (macOS, Linux): a finished file deleted with its download is deleted for good, not moved to the Trash (unticked: it goes to the Trash where its drive has one)
+                    crate::i18n::mark("Delete files for good, without the Trash")
+                },
+            ),
             // MDM's: a private window's downloads saved in the list like any other (off: memory
             // only, gone when MDM closes). The rows below, and the browsers' group, a row lower,
             // its list a row shorter again (it scrolls).
@@ -1495,6 +1572,15 @@ impl OptionsDialog {
                 &mut s.keep_private_downloads,
                 // i18n: checkbox: downloads started from a browser's private (incognito) window are saved in MDM's download list like any other, so they are still there after MDM restarts
                 crate::i18n::mark("Keep private-window downloads in the list"),
+            ),
+            // MDM's (#2434): the statistics record (stats.rs) kept, or not: beside the private
+            // window's, the other setting about what MDM keeps of past downloads. Turning it
+            // off asks whether to delete what is kept (`stats_ask`). The rows 15 apart since
+            // (were 16; 14 on macOS, were 15) and on macOS from y 90, to end where they did.
+            (
+                &mut s.stats_record,
+                // i18n: checkbox, Options → General: MDM keeps its statistics record (one line for each download that finishes, fails or is removed before finishing, read by Downloads → Statistics...); unticked, nothing is recorded
+                crate::i18n::mark("Keep download statistics"),
             ),
             // MDM's (#63): Minimize hides the main window and progress windows in the tray too.
             // The browsers' group starts a row lower again, its list a row shorter (it scrolls).
@@ -1527,22 +1613,18 @@ impl OptionsDialog {
         // Greyed where no tray shows MDM's icon (some Linux desktops): nothing could bring the
         // window back from there.
         let tray = crate::tray::available();
-        // One row each, 16 apart (15 on macOS, a row more): the last is Send crash reports
+        // One row each, GENERAL_STEP apart from GENERAL_TOP: the last is Send crash reports
         // automatically (#2707), whose answer has a file of its own.
-        let row_step = if cfg!(target_os = "macos") {
-            15.0
-        } else {
-            16.0
-        };
+        let row_step = GENERAL_STEP;
         let rows = checks.len();
         for (i, (v, label)) in checks.into_iter().enumerate() {
-            let y = 94.0 + row_step * i as f32;
+            let y = GENERAL_TOP + row_step * i as f32;
             // Portable: nothing is written to the registry, so no start with Windows. Manifest 2
             // extensions: an IDM-era Chrome policy with no meaning for MDM's extension (MV3):
             // shown as IDM has it, greyed (D-021).
-            let enabled = !(portable && i == 0) && i != 2 && (i < 6 || tray);
+            let enabled = !(portable && i == 0) && i != 2 && (i < 8 || tray);
             #[cfg(target_os = "macos")]
-            let enabled = enabled && (i != 9 || can_hide_dock);
+            let enabled = enabled && (i != 11 || can_hide_dock);
             let check = winui::checkbox_light(ui, o + vec2(30.0, y), v, label, enabled);
             // Where a start with the session leaves the window (#226).
             if i == 0 && enabled && check.hovered() {
@@ -1556,25 +1638,56 @@ impl OptionsDialog {
                     )
                 });
             } else if i == 5 && check.hovered() {
+                check.on_hover_text(if cfg!(windows) {
+                    // i18n: tooltip of "Delete files for good, without the Recycle Bin" (Windows)
+                    crate::i18n::t(
+                        "Checked, a finished file deleted with its download is deleted for good and can't be restored; unchecked, it goes to the Recycle Bin where its drive has one. The question before deleting says which",
+                    )
+                } else {
+                    // i18n: tooltip of "Delete files for good, without the Trash" (macOS, Linux)
+                    crate::i18n::t(
+                        "Checked, a finished file deleted with its download is deleted for good and can't be restored; unchecked, it goes to the Trash where its drive has one. The question before deleting says which",
+                    )
+                });
+            } else if i == 6 && check.hovered() {
                 // i18n: tooltip of "Keep private-window downloads in the list": checked, downloads from a browser's private (incognito) window are saved in the list and survive MDM closing or restarting; unchecked, they are kept in memory only and are gone when MDM closes. Their cookies are never saved.
                 check.on_hover_text(crate::i18n::t(
                     "Checked, downloads from a browser's private window are saved in the list and are still there when MDM restarts; unchecked, they are kept in memory only and are gone when MDM closes. Their cookies are never saved",
                 ));
-            } else if i == 8 && check.hovered() {
+            } else if i == 7 && check.hovered() {
+                // i18n: tooltip of "Keep download statistics": what the statistics record keeps and what happens when it is unticked
+                check.on_hover_text(crate::i18n::t(
+                    "Checked, each download that finishes, fails or is removed before finishing is counted in Downloads → Statistics: its size, time, site name and outcome, kept on this computer only. Unchecked, nothing is counted",
+                ));
+            } else if i == 10 && check.hovered() {
                 // i18n: tooltip of "Show downloads when the notification area icon is clicked": what the click on MDM's tray icon does when it is ticked and when not
                 check.on_hover_text(crate::i18n::t(
                     "Checked, a click on MDM's icon shows what is downloading, with Pause and Cancel, and a double click opens the window; unchecked, a click shows or hides the window",
                 ));
-            } else if i == 7 && check.hovered() {
+            } else if i == 9 && check.hovered() {
                 // i18n: tooltip of the close-setting: checked keeps MDM running when the window closes, in the notification area when available or else the taskbar; downloads continue; unchecked closing quits
                 check.on_hover_text(crate::i18n::t(
                     "Checked, closing the window keeps MDM running: it hides in the notification area when available, or minimizes to the taskbar otherwise, and downloads continue; unchecked, closing quits MDM",
                 ));
             }
         }
+        // Unticked: whether the statistics kept so far go too (they do on OK, if so).
+        if was_on && !s.stats_record {
+            self.stats_ask = Some(crate::dialogs::Confirm::new(
+                // i18n: the title of the question that comes when "Keep download statistics" is unticked in Options → General
+                crate::i18n::mark("Download statistics"),
+                // i18n: the question when "Keep download statistics" is unticked: Yes deletes the statistics record now kept (when OK closes Options), No keeps it
+                crate::i18n::t(
+                    "New downloads won't be counted any more. Delete the statistics kept so far as well? Yes deletes them when you press OK; No keeps them.",
+                )
+                .to_owned(),
+            ));
+        } else if s.stats_record {
+            self.delete_stats = false;
+        }
         // MDM's (#2707): the answer to the crash report window's "Send crash reports
         // automatically?", changed here; the last report filed, to follow on GitHub.
-        let y = 94.0 + row_step * rows as f32;
+        let y = GENERAL_TOP + row_step * rows as f32;
         let last = crate::crashsend::last_issue()
             .filter(|_| self.crash_read)
             .map(|n| {
@@ -1605,6 +1718,8 @@ impl OptionsDialog {
         {
             crate::launch::open(mdm_crash::auto::issue_url(n));
         }
+        // The rest of the page a row lower, for "Delete files for good" (#2661).
+        let o = o + vec2(0.0, GENERAL_STEP);
         // MDM's (#558): global keyboard shortcut (2-key or 3-key combination) to show or hide
         // the main window (Windows and macOS).
         let hk_supported = cfg!(any(windows, target_os = "macos"));
@@ -1885,6 +2000,9 @@ impl OptionsDialog {
         {
             self.sub = Some(Sub::Keys(self.s.capture_opened));
         }
+        // The last two rows only 7 px lower, not a whole row: the gap under Keys gives the rest,
+        // so the panels row keeps its space above OK (#2661).
+        let o = o - vec2(0.0, 8.0);
         // Its button as the panels' below it: as wide as its label, the caption ending 6 px before
         // it (a fixed 103 px button at 289 ran 24 px over the end of the caption).
         let menu_at = fit_right("Edit...");
@@ -2603,7 +2721,8 @@ impl OptionsDialog {
             63.0,
             399.0,
         );
-        group(ui, o, 21.0, 102.0, 380.0, 195.0, "Max. connections number");
+        // 27 px shorter than it was (its list 28 px shorter), for Retries under it (#2694).
+        group(ui, o, 21.0, 102.0, 380.0, 168.0, "Max. connections number");
         let label = crate::i18n::t("Default max. conn. number");
         let (rect, cut) = winui::label_into(
             &p,
@@ -2700,7 +2819,7 @@ impl OptionsDialog {
         let (dbl, del_key) = report(
             ui,
             o,
-            r(o, 30.0, 184.0, col_x - 8.0 - 30.0, 100.0),
+            r(o, 30.0, 184.0, col_x - 8.0 - 30.0, 72.0),
             // i18n: column titles: the server, and the number of connections allowed to it
             &[
                 (crate::i18n::mark("Server"), 241.0),
@@ -2718,7 +2837,7 @@ impl OptionsDialog {
             .filter(|i| *i < self.s.conn_exceptions.len());
         let new = winui::button_light(
             ui,
-            r(o, col_x, 195.0, col_w, 21.0),
+            r(o, col_x, 186.0, col_w, 21.0),
             // i18n: button: create a new item
             "New",
             ButtonKind::Normal,
@@ -2731,12 +2850,12 @@ impl OptionsDialog {
             ButtonKind::Disabled
         };
         // i18n: verb: delete the item
-        let del = winui::button_light(ui, r(o, col_x, 224.0, col_w, 21.0), "Delete", kind, false)
+        let del = winui::button_light(ui, r(o, col_x, 212.0, col_w, 21.0), "Delete", kind, false)
             .clicked()
             || del_key;
         let edit =
             // i18n: verb: edit the item
-            winui::button_light(ui, r(o, col_x, 254.0, col_w, 21.0), "Edit", kind, false)
+            winui::button_light(ui, r(o, col_x, 238.0, col_w, 21.0), "Edit", kind, false)
                 .clicked();
         if new {
             self.sub = Some(Sub::Exception(None, String::new(), "1".into()));
@@ -2750,6 +2869,7 @@ impl OptionsDialog {
                 self.sub = Some(Sub::Exception(Some(i), server, n.to_string()));
             }
         }
+        self.retries_row(ui, o);
         // Download limits (shared with the Scheduler's page).
         let gp = r(o, 21.0, 315.0, 380.0, 82.0);
         let gap = winui::caption_gap(&p, o.x + 37.0, o.x + 132.0, "Download limits", true);
@@ -2879,6 +2999,41 @@ impl OptionsDialog {
                 editing: None,
             })));
         }
+    }
+
+    /// Connection → "Retries when a download fails" (#2694): how many times a download that
+    /// failed for a reason that may pass starts again by itself (0: never), its box where the
+    /// default number of connections has its own.
+    fn retries_row(&mut self, ui: &mut Ui, o: Pos2) {
+        let p = ui.painter().clone();
+        // i18n: Options → Connection (#2694): label before a number box: how many times a download that failed for a reason that may pass (the network, a busy server) starts again by itself; 0 = never
+        let label = crate::i18n::t("Retries when a download fails:");
+        let (rect, cut) = winui::label_into(
+            &p,
+            o.x + 21.0,
+            o.y + 291.0,
+            label,
+            LIGHT_TEXT(),
+            o.x + 260.0,
+            o.x + 21.0,
+        );
+        if cut {
+            winui::full_on_hover(ui, rect, "opt-retries-label", label);
+        }
+        let spin = winui::spin_box(
+            ui,
+            r(o, 268.0, 278.0, 101.0, 21.0),
+            &mut self.retries,
+            0,
+            u64::from(RETRIES_MAX),
+            true,
+            "opt-retries",
+        );
+        winui::name(&spin, label);
+        spin.on_hover_text(crate::i18n::t(
+            // i18n: tooltip of Options → Connection's "Retries when a download fails:" (#2694)
+            "A download that fails because of the network, a busy or unreachable server or a timeout starts again by itself this many times, a short wait apart, and goes on from where it stopped. It keeps its place in its queue meanwhile. Never for a missing file, a refused password or a full disk. 0: off",
+        ));
     }
 
     fn proxy(&mut self, ui: &mut Ui, o: Pos2) {
@@ -3557,7 +3712,7 @@ impl OptionsDialog {
         let (dbl, del_key) = report(
             ui,
             o,
-            r(o, 21.0, 93.0, 383.0, 140.0),
+            r(o, 21.0, 93.0, 383.0, 120.0),
             &[
                 // i18n: column title: the site (and path) a login is for
                 (crate::i18n::mark("Site/path"), 262.0),
@@ -3587,7 +3742,7 @@ impl OptionsDialog {
         };
         let new = winui::button_light(
             ui,
-            r(o, new_at.0, 241.0, new_at.1, 21.0),
+            r(o, new_at.0, 221.0, new_at.1, 21.0),
             // i18n: button: create a new item
             "New",
             ButtonKind::Normal,
@@ -3601,11 +3756,11 @@ impl OptionsDialog {
         };
         let edit =
             // i18n: verb: edit the item
-            winui::button_light(ui, r(o, edit_at.0, 241.0, edit_at.1, 21.0), "Edit", kind, false).clicked();
+            winui::button_light(ui, r(o, edit_at.0, 221.0, edit_at.1, 21.0), "Edit", kind, false).clicked();
         // i18n: verb: remove the item
         let remove = winui::button_light(
             ui,
-            r(o, remove_at.0, 241.0, remove_at.1, 21.0),
+            r(o, remove_at.0, 221.0, remove_at.1, 21.0),
             "Remove",
             kind,
             false,
@@ -3636,26 +3791,32 @@ impl OptionsDialog {
         }
     }
 
-    /// Sites Logins → Cookies for video sites (#229): Off, or the browser whose cookies yt-dlp
+    /// Sites Logins → Cookies for video sites (#229): Off, the browser whose cookies yt-dlp
     /// reads on this computer (`--cookies-from-browser`) when the extension passed none, and its
-    /// profile (a name, or a folder: a Chromium fork's).
+    /// profile (a name, or a folder: a Chromium fork's), or a cookie file of the person's own
+    /// (#2691, [`mdm_tools::cookiefile`]).
     fn video_cookies(&mut self, ui: &mut Ui, o: Pos2) {
         let p = ui.painter().clone();
         // i18n: Options → Sites Logins: group box title: yt-dlp signs in to video sites with a browser's cookies
-        group(ui, o, 16.0, 270.0, 392.0, 130.0, "Cookies for video sites");
+        group(ui, o, 16.0, 250.0, 392.0, 150.0, "Cookies for video sites");
         let browsers = mdm_tools::proc::cookie_browsers();
         let at = self.cookie_browser.min(browsers.len() - 1);
-        let on = !self.s.video_cookies.is_empty();
+        let from_file = self.s.video_cookies == crate::settings::VIDEO_COOKIES_FILE;
+        let on = !self.s.video_cookies.is_empty() && !from_file;
         // i18n: Options → Sites Logins → Cookies for video sites: the tooltip of its choices
         let tip = crate::i18n::t(
             "yt-dlp signs in to video sites with this browser's cookies, read from its files on this computer only. Used when the browser's extension didn't pass the page's own: a pasted address, a playlist.",
         );
+        // i18n: Options → Sites Logins → Cookies for video sites → From a file: the tooltip of the choice and of its box
+        let file_tip = crate::i18n::t(
+            "A cookie file you exported from your browser (cookies.txt, or a JSON export). MDM only reads it, again each time, and gives each video's site only that site's cookies. Used when the browser's extension didn't pass the page's own.",
+        );
         // i18n: Options → Sites Logins → Cookies for video sites: don't read any browser's cookies (the default)
-        let off =
-            winui::radio_light(ui, o + vec2(30.0, 288.0), !on, "Off", true).on_hover_text(tip);
+        let off = winui::radio_light(ui, o + vec2(30.0, 268.0), !on && !from_file, "Off", true)
+            .on_hover_text(tip);
         let from = winui::radio_light_until(
             ui,
-            o + vec2(30.0, 314.0),
+            o + vec2(30.0, 294.0),
             on,
             // i18n: Options → Sites Logins → Cookies for video sites: read the cookies of the browser chosen in the list after it
             "From browser:",
@@ -3663,15 +3824,30 @@ impl OptionsDialog {
             Some(194.0),
         )
         .on_hover_text(tip);
+        let file = winui::radio_light_until(
+            ui,
+            o + vec2(30.0, 346.0),
+            from_file,
+            // i18n: Options → Sites Logins → Cookies for video sites: read the cookies of the file named in the box after it
+            "From a file:",
+            true,
+            Some(194.0),
+        )
+        .on_hover_text(file_tip);
         let choose = |s: &mut Settings, i: usize| s.video_cookies = browsers[i].to_owned();
-        match winui::radio_keys(ui, &[off.clone(), from.clone()]) {
+        let choose_file =
+            |s: &mut Settings| s.video_cookies = crate::settings::VIDEO_COOKIES_FILE.to_owned();
+        match winui::radio_keys(ui, &[off.clone(), from.clone(), file.clone()]) {
             Some(0) => self.s.video_cookies.clear(),
-            Some(_) => choose(&mut self.s, at),
+            Some(1) => choose(&mut self.s, at),
+            Some(_) => choose_file(&mut self.s),
             None if off.clicked() => self.s.video_cookies.clear(),
             None if from.clicked() => choose(&mut self.s, at),
+            None if file.clicked() => choose_file(&mut self.s),
             None => {}
         }
-        let on = !self.s.video_cookies.is_empty();
+        let from_file = self.s.video_cookies == crate::settings::VIDEO_COOKIES_FILE;
+        let on = !self.s.video_cookies.is_empty() && !from_file;
         let names: Vec<&str> = browsers
             .iter()
             .map(|b| crate::videodlg::browser_label(b))
@@ -3683,7 +3859,7 @@ impl OptionsDialog {
             .collect();
         if let Some(i) = winui::combo_light_icons(
             ui,
-            r(o, 200.0, 311.0, 192.0, 21.0),
+            r(o, 200.0, 291.0, 192.0, 21.0),
             &names,
             &logos,
             at,
@@ -3699,13 +3875,13 @@ impl OptionsDialog {
         // i18n: Options → Sites Logins → Cookies for video sites: label before the browser profile's name or folder (may stay empty)
         let label = crate::i18n::t("Profile (optional):");
         let (rect, cut) =
-            winui::text_right_within(&p, o.x + 194.0, o.y + 354.0, label, ink, o.x + 30.0);
+            winui::text_right_within(&p, o.x + 194.0, o.y + 334.0, label, ink, o.x + 30.0);
         if cut {
             winui::full_on_hover(ui, rect, "cookie-profile", label);
         }
         winui::edit_light_on(
             ui,
-            r(o, 200.0, 338.0, 160.0, 23.0),
+            r(o, 200.0, 318.0, 160.0, 23.0),
             &mut self.s.video_cookies_profile,
             on,
             false,
@@ -3722,7 +3898,7 @@ impl OptionsDialog {
         } else {
             ButtonKind::Disabled
         };
-        if winui::button_light(ui, r(o, 365.0, 339.0, 27.0, 21.0), "...", kind, false)
+        if winui::button_light(ui, r(o, 365.0, 319.0, 27.0, 21.0), "...", kind, false)
             .on_hover_text(pick_title)
             .clicked()
         {
@@ -3734,10 +3910,53 @@ impl OptionsDialog {
         if let Some(dir) = winui::picked(ui.ctx(), "options-cookie-profile") {
             self.s.video_cookies_profile = dir.display().to_string();
         }
+        // The cookie file: typed, or chosen with "...".
+        winui::edit_light_on(
+            ui,
+            r(o, 200.0, 343.0, 160.0, 23.0),
+            &mut self.s.video_cookies_file,
+            from_file,
+            false,
+            LIGHT_PAGE(),
+        )
+        .on_hover_text(file_tip);
+        // i18n: Options → Sites Logins → Cookies for video sites → From a file: the title of the window, and the tooltip of the button, that pick the cookie file
+        let file_title = crate::i18n::t("Choose the cookie file");
+        let file_kind = if from_file {
+            ButtonKind::Normal
+        } else {
+            ButtonKind::Disabled
+        };
+        if winui::button_light(ui, r(o, 365.0, 344.0, 27.0, 21.0), "...", file_kind, false)
+            .on_hover_text(file_title)
+            .clicked()
+        {
+            let title = file_title.to_owned();
+            // i18n: Options → Sites Logins → Cookies for video sites → From a file: the file type in its window
+            let kinds = crate::i18n::t("Cookie files").to_owned();
+            let all = crate::i18n::t("All files").to_owned();
+            winui::start_pick(ui.ctx(), "options-cookie-file", move || {
+                crate::winui::file_dialog(&title)
+                    .add_filter(kinds, &["txt", "json"])
+                    .add_filter(all, &["*"])
+                    .pick_file()
+            });
+        }
+        if let Some(path) = winui::picked(ui.ctx(), "options-cookie-file") {
+            self.s.video_cookies_file = path.display().to_string();
+        }
         // What to expect: Chrome-family browsers on Windows lock their cookies (Chrome 127 and
         // later's app-bound encryption); yt-dlp says so when it meets it, Options says so first.
         let chromium = on && !matches!(self.s.video_cookies.as_str(), "firefox" | "safari");
-        let (note, ink) = if cfg!(windows) && chromium {
+        // Whether the file is there isn't looked at here: the window never waits on the disk.
+        let no_file = from_file && self.s.video_cookies_file.trim().is_empty();
+        let (note, ink) = if no_file {
+            (
+                // i18n: Options → Sites Logins → Cookies for video sites: From a file chosen, no file named yet
+                crate::i18n::t("Choose the cookie file: until then, no cookies are used."),
+                winui::ERROR(),
+            )
+        } else if cfg!(windows) && chromium {
             (
                 // i18n: Options → Sites Logins → Cookies for video sites, a Chrome-like browser chosen on Windows
                 crate::i18n::t(
@@ -3759,14 +3978,14 @@ impl OptionsDialog {
             ui,
             &p,
             o.x + 30.0,
-            o.y + 380.0,
+            o.y + 372.0,
             crate::icons::Mark::of_ink(ink),
         );
         winui::paragraph_until(
             ui,
             &p,
             x,
-            o.y + 380.0,
+            o.y + 372.0,
             note,
             ink,
             o.x + 400.0,
@@ -4214,7 +4433,7 @@ impl OptionsDialog {
             406.0,
         );
         let reg = &mut self.s.regional;
-        group(ui, o, 16.0, 92.0, 392.0, 250.0, "Write dates and times");
+        group(ui, o, 16.0, 92.0, 392.0, 222.0, "Write dates and times");
         let system = winui::radio_light(
             ui,
             o + vec2(30.0, 112.0),
@@ -4308,13 +4527,13 @@ impl OptionsDialog {
         let sample = crate::regional::format_with(crate::regional::effective(reg), now);
         // i18n: label before an example date and time written the chosen way
         let label = crate::i18n::t("Example:");
-        text(&p, o.x + 48.0, o.y + 290.0, label, LIGHT_TEXT());
+        text(&p, o.x + 48.0, o.y + 268.0, label, LIGHT_TEXT());
         let lw = winui::text_width(&p, label);
         winui::text_in_window(
             ui,
             &p,
             o.x + 48.0 + lw + 8.0,
-            o.y + 290.0,
+            o.y + 268.0,
             &crate::i18n::ltr(&sample),
             LIGHT_TEXT(),
         );
@@ -4323,9 +4542,18 @@ impl OptionsDialog {
             ui,
             &p,
             o.x + 30.0,
-            o.y + 320.0,
+            o.y + 294.0,
             crate::i18n::t("Used by the list of downloads and the Scheduler."),
             LIGHT_DISABLED(),
+        );
+        // #2674: speeds as internet lines are sold (Mbit/s), everywhere a speed shows.
+        winui::checkbox_light(
+            ui,
+            o + vec2(24.0, 326.0),
+            &mut self.s.speed_bits,
+            // i18n: checkbox, Options → Regional: every download speed shown (the list, the progress window, the tray) in Kbit/s, Mbit/s or Gbit/s instead of KB/sec and MB/sec; sizes and speed limits stay in bytes
+            "Show download speeds in bits per second (Mbit/s)",
+            true,
         );
         self.sound_language(ui, o);
     }
@@ -7706,6 +7934,12 @@ const PHONE_ROW: f32 = 52.0;
 const PHONE_PAGE_SHIFT: f32 = 9.0;
 
 impl OptionsDialog {
+    /// Whether Keep download statistics was unticked and its question answered Yes: the
+    /// record is to be deleted, as Options closes with OK (#2434).
+    pub fn take_delete_stats(&mut self) -> bool {
+        std::mem::take(&mut self.delete_stats)
+    }
+
     /// Whether the phone's list asked for the Helpers window since the last call.
     pub fn take_programs_asked(&mut self) -> bool {
         std::mem::take(&mut self.programs_asked)
@@ -8972,9 +9206,10 @@ mod tests {
         let ctx = context();
         let settings = Settings::default();
         let mut dlg = OptionsDialog::new(&settings, std::path::Path::new("."), Vec::new());
-        // The rows are 15 apart on macOS from y 94: the tray panel's is the 9th, the Dock's the
-        // 10th (then Send crash reports automatically, #2707).
-        let (panel, dock) = (94.0 + 15.0 * 8.0 + 6.0, 94.0 + 15.0 * 9.0 + 6.0);
+        // The tray panel's row is the 11th, the Dock's the 12th (then Send crash reports
+        // automatically, #2707), after Delete files for good (#2661).
+        let row = |k: f32| GENERAL_TOP + GENERAL_STEP * k + 6.0;
+        let (panel, dock) = (row(10.0), row(11.0));
         frame(&ctx, Vec::new(), |ui| dlg.general(ui, Pos2::ZERO));
         click(&ctx, pos2(36.0, dock), |ui| dlg.general(ui, Pos2::ZERO));
         assert!(dlg.s.hide_dock_on_close);

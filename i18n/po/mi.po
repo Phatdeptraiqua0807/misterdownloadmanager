@@ -64,6 +64,14 @@ msgid "Are you sure you want to delete {n} download from Mister Download Manager
 msgid_plural "Are you sure you want to delete these {n} downloads from Mister Download Manager list of downloads?"
 msgstr[0] "Kei te hiahia muku koe i ēnei {n} tikiake mai i te rārangi tikiake a Mister Download Manager?"
 
+#. count in a download's progress window
+#. a connection closed because the user lowered the download's number of connections while it ran (what it received is kept)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "Closed: {n} connection wanted"
+msgid_plural "Closed: {n} connections wanted"
+msgstr[0] "Kua katia: {n} hononga e hiahiatia ana"
+
 #. count in the Add torrent window
 #. while a magnet link's file list is fetched; {n} = peers that answered
 #. {n} = a number (keep the braces as they are)
@@ -106,6 +114,14 @@ msgid "Found {n} peer, connecting..."
 msgid_plural "Found {n} peers, connecting..."
 msgstr[0] "Kua kitea te {n} hoa, e hono ana..."
 
+#. count in listbackup.rs
+#. Import download list: how many downloads Import adds to the list
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "Import adds {n} download to the list."
+msgid_plural "Import adds {n} downloads to the list."
+msgstr[0] "Mā te kawemai e tāpiri ngā tikiake e {n} ki te rārangi."
+
 #. count in rssdlg.rs
 #. RSS feeds window, Download rules: how many articles the feeds hold now that the rule matches (it adds only new ones)
 #. {n} = a number (keep the braces as they are)
@@ -113,6 +129,14 @@ msgctxt "@plural"
 msgid "Matches {n} article now (it adds new ones only):"
 msgid_plural "Matches {n} articles now (it adds new ones only):"
 msgstr[0] "E ōrite ana ki ngā tuhinga {n} ināianei (ka tāpiri noa i ngā mea hōu):"
+
+#. count in the main window
+#. tip beside the pointer while downloads are dragged onto a queue in the Categories pane: what letting go does; {queue} is the queue's name
+#. {n} = a number; {queue} = a queue name such as "Main queue" (keep the braces as they are)
+msgctxt "@plural"
+msgid "Move {n} download to {queue}"
+msgid_plural "Move {n} downloads to {queue}"
+msgstr[0] "Nekehia ngā tikiake e {n} ki {queue}"
 
 #. count in a dialog box
 #. confirmation dialog for Delete Missing; {n} = number of missing completed list entries
@@ -139,12 +163,52 @@ msgid_plural "There are {n} more downloads waiting. Cancel them too?"
 msgstr[0] "E {n} anō ngā tikiake e tatari ana. Me whakakore hoki ēnei?"
 
 #. count in a dialog box
-#. under "Also delete the files from disk", while it is ticked: how many of the downloads being deleted are finished, whose complete files are deleted from the disk too
+#. under "Also delete the files from disk", while it is ticked: how many finished files are deleted for good, with no way to restore them (Options → General → "Delete files for good" is ticked)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also deletes {n} finished file for good."
+msgid_plural "This also deletes {n} finished files for good."
+msgstr[0] "Mā tēnei hoki e muku pūmau ngā kōnae oti e {n}."
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked (Windows): how many finished files are deleted for good, with no way to restore them, because the Recycle Bin can't take them (their drive has none, such as a network share or a USB stick, or the bin is turned off or too small for them)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also deletes {n} finished file for good: the Recycle Bin can't take it."
+msgid_plural "This also deletes {n} finished files for good: the Recycle Bin can't take them."
+msgstr[0] "Mā tēnei hoki e muku pūmau ngā kōnae oti e {n}: kāore e taea te tuku ki te Ipu Para."
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked (macOS, Linux): how many finished files are deleted for good, with no way to restore them, because the Trash can't take them (their drive has none, such as a network drive or one other than the home folder's)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also deletes {n} finished file for good: the Trash can't take it."
+msgid_plural "This also deletes {n} finished files for good: the Trash can't take them."
+msgstr[0] "Mā tēnei hoki e muku pūmau ngā kōnae oti e {n}: kāore e taea te tuku ki te Para."
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked: how many of the downloads being deleted are finished, whose complete files are deleted from the disk too (for good: their drive has no Recycle Bin or Trash)
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
 msgid "This also deletes {n} finished file."
 msgid_plural "This also deletes {n} finished files."
 msgstr[0] "Ka mukua hoki ngā kōnae {n} kua oti."
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked (Windows): how many finished files go to the Recycle Bin, where they can be restored from
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also moves {n} finished file to the Recycle Bin."
+msgid_plural "This also moves {n} finished files to the Recycle Bin."
+msgstr[0] "Mā tēnei hoki e neke ngā kōnae oti e {n} ki te Ipu Para."
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked (macOS, Linux): how many finished files go to the Trash, where they can be restored from
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also moves {n} finished file to the Trash."
+msgid_plural "This also moves {n} finished files to the Trash."
+msgstr[0] "Mā tēnei hoki e neke ngā kōnae oti e {n} ki te Para."
 
 #. count in the Options window; count in phonesettings.rs
 #. Import settings: above the list of changes; {n} is how many settings Apply changes
@@ -185,6 +249,14 @@ msgctxt "@plural"
 msgid "{chosen} of {n} file · {size}"
 msgid_plural "{chosen} of {n} files · {size}"
 msgstr[0] "{chosen} o ngā {n} kōnae · {size}"
+
+#. count in listbackup.rs
+#. Import download list: what the file holds; {file} = its name; {version} = the MDM that saved it (like 0.6.0); {n} = how many downloads
+#. {version} = a version number; {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{file} was saved by Mister Download Manager {version} and holds {n} download."
+msgid_plural "{file} was saved by Mister Download Manager {version} and holds {n} downloads."
+msgstr[0] "I tiakina a {file} e Mister Download Manager {version}, ā, e {n} ngā tikiake kei roto."
 
 #. count in a download's progress window
 #. a connection closed because the server allows only that many
@@ -248,6 +320,14 @@ msgid "{n} download"
 msgid_plural "{n} downloads"
 msgstr[0] "{n} tikiake"
 
+#. count in listbackup.rs
+#. Import download list is done: how many downloads were added to the list
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} download added to the list."
+msgid_plural "{n} downloads added to the list."
+msgstr[0] "E {n} ngā tikiake kua tāpirihia ki te rārangi."
+
 #. count in android.rs
 #. a notification's title over several downloads that completed at once; {n} = how many
 #. {n} = a number (keep the braces as they are)
@@ -264,6 +344,14 @@ msgid "{n} download finished"
 msgid_plural "{n} downloads finished"
 msgstr[0] "Kua oti ngā tikiake e {n}."
 
+#. count in listbackup.rs
+#. Import download list: downloads of the file that are already in the list (same address, same file): not added again
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} download is in the list already and stays as it is."
+msgid_plural "{n} downloads are in the list already and stay as they are."
+msgstr[0] "Kei te rārangi kē ngā tikiake e {n}, ā, ka waiho tonu."
+
 #. count in phonekit.rs
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
@@ -271,12 +359,36 @@ msgid "{n} download paused"
 msgid_plural "{n} downloads paused"
 msgstr[0] "E {n} ngā tikiake kua okioki"
 
+#. count in listbackup.rs
+#. Export download list saved the file; {n} = how many downloads; {file} = the file's name
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} download saved to {file}, with the queues, categories and settings (no passwords or sign-ins)."
+msgid_plural "{n} downloads saved to {file}, with the queues, categories and settings (no passwords or sign-ins)."
+msgstr[0] "E {n} ngā tikiake kua tiakina ki {file}, me ngā rārangi tatari, ngā wāhanga me ngā tautuhinga (kore kupuhipa, takiurunga rānei)."
+
 #. count in preview.rs
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
 msgid "{n} download selected"
 msgid_plural "{n} downloads selected"
 msgstr[0] "{n} tikiake kua tīpakohia"
+
+#. count in listbackup.rs
+#. Import download list: rows of a newer MDM's list this version can't read: left out
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} download was saved by a newer MDM in a way this version can't read: it is left out."
+msgid_plural "{n} downloads were saved by a newer MDM in a way this version can't read: they are left out."
+msgstr[0] "I tiakina ngā tikiake e {n} e tētahi MDM hōu ake i runga i te āhua e kore e taea e tēnei putanga te pānui: kua waiho i waho."
+
+#. count in listbackup.rs
+#. Import download list: downloads whose folder in the file isn't on this computer or is a system folder or a startup folder: they save to their category's folder on this computer instead
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} download will save to its category's folder on this computer instead: its folder in the file isn't here or isn't one downloads may go to."
+msgid_plural "{n} downloads will save to their category's folder on this computer instead: their folders in the file aren't here or aren't ones downloads may go to."
+msgstr[0] "Ka tiakina kē ngā tikiake e {n} ki te kōpaki o tōna wāhanga i tēnei rorohiko: kāore tōna kōpaki i roto i te kōnae i konei, ehara rānei i te mea e āhei ana ngā tikiake ki te haere ki reira."
 
 #. count in android/notices.rs; count in the main window; count in phone.rs; count in phonesystem.rs
 #. {n} = a number (keep the braces as they are)
@@ -302,9 +414,10 @@ msgid "{n} failed"
 msgid_plural "{n} failed"
 msgstr[0] "I rahua te {n}"
 
-#. count in the main window; count in the Batch download window; count in batchphone.rs; count in a dialog box; count in the Link grabber window; count in the Add torrent window; count in torrentfiles.rs; count in torrentphone.rs; count in zipphone.rs; count in zippreview.rs
+#. count in the main window; count in the Batch download window; count in batchphone.rs; count in a dialog box; count in the Link grabber window; count in statswin.rs; count in the Add torrent window; count in torrentfiles.rs; count in torrentphone.rs; count in zipphone.rs; count in zippreview.rs
 #. how many files the pattern gives in all
 #. Link grabber: a package's row: {n} is its number of links
+#. Statistics window: how many downloads finished, in a list's row
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
 msgid "{n} file"
@@ -403,6 +516,14 @@ msgctxt "@plural"
 msgid "{n} peer"
 msgid_plural "{n} peers"
 msgstr[0] "{n} hoa"
+
+#. count in the main window
+#. event log entry: Add peers: the torrent connects to the peers typed
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} peer added"
+msgid_plural "{n} peers added"
+msgstr[0] "E {n} ngā hoa kua tāpirihia"
 
 #. count in phoneoptions.rs
 #. the phone's Settings → Connection: how many site rules there are
@@ -506,6 +627,14 @@ msgid "{n} waiting in a queue"
 msgid_plural "{n} waiting in a queue"
 msgstr[0] "E {n} e tatari ana i te rārangi tatari"
 
+#. count in listbackup.rs
+#. Import download list is done: how many of the file's downloads were in the list already (not added twice)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} was in the list already."
+msgid_plural "{n} were in the list already."
+msgstr[0] "Kei te rārangi kē ngā tikiake e {n}."
+
 #. count in the main window
 #. the tip of MDM's notification area (tray) icon: {n} windows of MDM (Download complete...) wait while a full-screen game, app or presentation is on, and show when the user is back
 #. {n} = a number (keep the braces as they are)
@@ -571,11 +700,24 @@ msgstr "Ka tatari ngā matapihi \"Kua oti te tikiake\" me ētahi atu matapihi ka
 msgid "\"{what}\" isn't an IP address."
 msgstr "Ehara \"{what}\" i te wāhitau IP."
 
+#. text in a download's progress window
+#. a torrent's Trackers tab, right-click menu: opens the Add trackers window
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it is still going on: keep it
+msgid "&Add trackers..."
+msgstr "&Tāpiri kairapu..."
+
 #. text in the Scheduler window
 #. verb: save the changes
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&Apply"
 msgstr "&Hoatu"
+
+#. text in a download's progress window
+#. a torrent's Peers tab, right-click menu: never connect to this peer's address again (any torrent)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgid "&Ban this peer"
+msgstr "&Āraia tēnei hoa"
 
 #. text in the Link grabber window
 #. Link grabber, right-click menu of the highlighted rows: tick them (their links will be downloaded)
@@ -595,6 +737,13 @@ msgstr "&Katia"
 msgid "&Delete"
 msgstr "&Muku"
 
+#. text in a download's progress window
+#. a torrent's Trackers tab, right-click menu: change this tracker's address
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it is still going on: keep it
+msgid "&Edit tracker..."
+msgstr "&Whakatika kairapu..."
+
 #. text in the Scheduler window
 #. noun: button that opens the help
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -605,7 +754,13 @@ msgstr "&Āwhina"
 #. a torrent's files, right-click menu: give the highlighted files (and folders) a high download priority
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&High"
-msgstr ""
+msgstr "&Teitei"
+
+#. message or event log entry in the main window
+#. View menu: a check item; mini mode, a small window of the running downloads that can stay while the main window is hidden
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgid "&Mini mode"
+msgstr "&Aratau paku"
 
 #. button in the Scheduler window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -616,7 +771,20 @@ msgstr "&Rārangi hōu"
 #. a torrent's files, right-click menu: give the highlighted files (and folders) the usual download priority
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&Normal"
-msgstr ""
+msgstr "&Noa"
+
+#. text in a download's progress window
+#. a torrent's Trackers tab, right-click menu: take this tracker away from the torrent
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgid "&Remove tracker"
+msgstr "&Tango kairapu"
+
+#. text in filetreeview.rs
+#. a torrent's files, right-click menu: rename the highlighted file or folder (on the disk too); F2
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it is still going on: keep it
+msgid "&Rename..."
+msgstr "&Whakaingoa anō..."
 
 #. text in phonesystem.rs
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -627,7 +795,7 @@ msgstr "Kai&whakarite me ngā rārangi tatari"
 #. a torrent's files, right-click menu: don't download the highlighted files (untick them)
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&Skip"
-msgstr ""
+msgstr "&Tīpoka"
 
 #. text in the Scheduler window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -744,9 +912,19 @@ msgid "<< Hide details"
 msgstr "<< Huna taipitopito"
 
 #. text in the Options window
+#. Options → Sites Logins → Cookies for video sites → From a file: the tooltip of the choice and of its box
+msgid "A cookie file you exported from your browser (cookies.txt, or a JSON export). MDM only reads it, again each time, and gives each video's site only that site's cookies. Used when the browser's extension didn't pass the page's own."
+msgstr "He kōnae pihikete i kaweakea mai i tō pūtirotiro (cookies.txt, he kaweake JSON rānei). Ka pānuitia anake e MDM i ia wā, ā, ka hoatu ki te pae o ia ataata ngā pihikete mō taua pae anake. Ka whakamahia ina kāore te toronga o te pūtirotiro i tuku i ngā pihikete ake o te whārangi."
+
+#. text in the Options window
 #. Options → Accounts: what these accounts are, and the services' rule against sharing
 msgid "A debrid service downloads a file host's link with your own paid account and gives MDM a direct link. Use only your own account: sharing an account or its links breaks the services' terms and can get it suspended. Downloads the browser already started stay as they are."
 msgstr "Ka tikiake tētahi ratonga debrid i te hononga a te kaihautū kōnae mā tō ake pūkete utu, ā, ka hoatu he hononga tōtika ki a MDM. Whakamahia tō ake pūkete anake: ko te tiri i tētahi pūkete, i ōna hononga rānei ka takahi i ngā tikanga o ngā ratonga, ā, ka taea te whakatarewa. Ko ngā tikiake kua tīmata kē i te pūtirotiro ka noho tonu."
+
+#. text in the Options window
+#. tooltip of Options → Connection's "Retries when a download fails:" (#2694)
+msgid "A download that fails because of the network, a busy or unreachable server or a timeout starts again by itself this many times, a short wait apart, and goes on from where it stopped. It keeps its place in its queue meanwhile. Never for a missing file, a refused password or a full disk. 0: off"
+msgstr "Mēnā ka rahua tētahi tikiake nā te whatunga, he tūmau pukumahi, e kore rānei e taea te toro atu, he paunga wā rānei, ka tīmata aunoa anō i ēnei wā maha, he tatari poto i waenga, ā, ka haere tonu mai i te wāhi i tū ai. Ka pupuri tonu i tōna tūranga i roto i te rārangi tatari i taua wā. Kāore rawa mō te kōnae ngaro, te kupuhipa i whakakahoretia, te kōpae kī rānei. 0: weto"
 
 #. message or event log entry in the main window
 #. the phone's empty Failed filter: under its title
@@ -823,6 +1001,11 @@ msgstr "He torrent tūmataiti: kāore i tāpirihia te rārangi kaiwhaiwhai tūma
 msgid "A private torrent: your own trackers aren't added"
 msgstr "He torrent tūmataiti: kāore ō aroturuki ake i tāpirihia"
 
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason: the disk (full, gone, a path too long, the file in use)
+msgid "A problem with the disk"
+msgstr "He raru ki te kōpae"
+
 #. text in the Options window
 #. Options → Sites Logins → Cookies for video sites: the tooltip of the profile box
 msgid "A profile's name or its folder. Empty: the profile used last. For a browser built on Chromium that isn't listed (Helium, Thorium...), choose Chromium and its profile's folder."
@@ -884,7 +1067,7 @@ msgstr "i tukuna e tētahi tūmau i tēnei rorohiko te tikiake ki wāhi kē, e k
 msgid "A setting that runs a program is not ticked: tick it only if you trust where the file comes from."
 msgstr "Kāore i tohua tētahi tautuhinga e whakahaere ana i tētahi hōtaka: tohua anake mēnā e whakawhirinaki ana koe ki te pūtake o te kōnae."
 
-#. message or event log entry in the main window
+#. message or event log entry in the main window; text in torrent downloads
 #. tooltip on the disabled Rename box for a single-file torrent
 msgid "A single-file torrent keeps its name"
 msgstr "Ka pupuri te torrent kōnae-kotahi i tōna ingoa"
@@ -1013,6 +1196,13 @@ msgstr "Ka tīmata te ārai pānui ākuanei"
 msgid "Add"
 msgstr "Tāpiri"
 
+#. text in phonetorrent.rs; text in a download's progress window
+#. a torrent's Peers tab, right-click menu: opens a window to type peers' addresses to connect to
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it is still going on: keep it
+msgid "Add &peers..."
+msgstr "Tāpiri &hoa..."
+
 #. text in phonedl.rs
 #. the phone's ⋮ menu
 msgid "Add a batch download"
@@ -1021,6 +1211,11 @@ msgstr "Tāpirihia he tikiake puranga"
 #. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 msgid "Add a download (Add URL)"
 msgstr "Tāpiri i tētahi tikiake (Tāpiri URL)"
+
+#. text in playlistdlg.rs
+#. a menu button beside the file name template of a playlist's videos: it adds a field (the number, the title...) to the template
+msgid "Add a field"
+msgstr "Tāpiri āpure"
 
 #. text in a download's Properties window
 #. a download's Connection settings on a phone: the row that adds a request header
@@ -1142,6 +1337,16 @@ msgstr "Tāpiri i ngā tikiake hou me te kore e tīmata"
 msgid "Add one to download file-host links through it."
 msgstr "Tāpirihia tētahi hei tikiake i ngā hononga kōnae-kaihautū mā reira."
 
+#. text in the Add torrent window
+#. Add peers window title
+msgid "Add peers"
+msgstr "Tāpiri hoa"
+
+#. text in the Add torrent window
+#. Torrent settings: a folder MDM watches; each .torrent file saved in it is added (empty: none)
+msgid "Add the .torrent files saved in this folder:"
+msgstr "Tāpirihia ngā kōnae .torrent i tiakina ki tēnei kōpaki:"
+
 #. text in the Options window
 msgid "Add the duplicate and overwrite the existing file"
 msgstr "Tāpiri i te tārite ka tuhi anō i te kōnae o nāianei"
@@ -1170,6 +1375,11 @@ msgstr "Tāpiri i te toronga ki {name}"
 msgid "Add the free extension: files you download in your browser come here, and videos get a Download button."
 msgstr "Tāpiri i te toronga koreutu: ka tae mai ngā kōnae ka tikiakehia e koe i tō pūtirotiro ki konei, ā, ka whiwhi ngā ataata i te pātene Tikiake."
 
+#. text in pagefiles.rs
+#. Add URL window: the check box under the address; when ticked, OK reads the web page at the address and lists the files linked from it to pick from, instead of downloading the page itself
+msgid "Add the page's files instead of the page"
+msgstr "Tāpirihia ngā kōnae o te whārangi, kaua ko te whārangi tonu"
+
 #. text in settingsnames.rs; text in the Add torrent window
 #. Torrent settings: add the trackers of a public tracker list (its address in the box below) to torrents that aren't private, so they find more peers
 msgid "Add the trackers of this public list to public torrents:"
@@ -1180,10 +1390,24 @@ msgstr "Tāpirihia ngā tracker o tēnei rārangi tūmatanui ki ngā torrent tū
 msgid "Add them"
 msgstr "Tāpirihia"
 
+#. text in settingsnames.rs
+msgid "Add them without asking"
+msgstr "Tāpirihia me te kore pātai"
+
+#. text in the Add torrent window
+#. Torrent settings, under the watched folder: add its .torrent files straight away (every file, to the Torrents folder, started) instead of opening Add torrent for each
+msgid "Add them without asking (every file, to the Torrents folder)"
+msgstr "Tāpirihia me te kore pātai (ngā kōnae katoa, ki te kōpaki Torrents)"
+
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: add the torrents to the list without starting them
 msgid "Add them without starting them"
 msgstr "Tāpirihia aua mea me te kore e tīmata i aua mea"
+
+#. text in the Batch download window
+#. Link grabber's Batch download tab, a button: the addresses the pattern makes go to the Links tab's list (a package of their own), to be looked up and ticked there before they are added
+msgid "Add to list"
+msgstr "Tāpiri ki te rārangi"
 
 #. text in phonebrowser.rs
 #. the phone's browser's menu: hand the page's address to MDM's Add link
@@ -1215,7 +1439,7 @@ msgstr "Tāpiri kaiwhai"
 msgid "Add trackers gives the torrent in the list the new trackers."
 msgstr "Mā te tāpiri tūtohu aroturuki e hoatu ngā tūtohu aroturuki hōu ki te torrent i te rārangi."
 
-#. text in the Add torrent window
+#. text in phonetorrent.rs; text in the Add torrent window
 #. the trailing ... means it is still going on: keep it
 msgid "Add trackers..."
 msgstr "Tāpirihia ngā kaitātari..."
@@ -1236,6 +1460,11 @@ msgstr "Tāpiri..."
 #. event log entry: an RSS download rule added this torrent; {rule} is the rule's name, {feed} the feed's
 msgid "Added by the RSS rule {rule} from {feed}"
 msgstr "I tāpirihia e te ture RSS {rule} mai i {feed}"
+
+#. message or event log entry in the main window
+#. event log entry: added from Torrent settings' watched folder; {file} is the .torrent's name
+msgid "Added from the watched folder ({file})"
+msgstr "I tāpirihia mai i te kōpaki e aroturukihia ana ({file})"
 
 #. text in phonedl.rs
 #. the phone's message after downloads were put in a new queue; {queue} = its name
@@ -1310,6 +1539,11 @@ msgstr "Ngā wāhitau kāore rawa e kapohia"
 #. hint under the category window's Sites box; keep a.com *.a.com as they are
 msgid "Addresses separated by spaces, for example a.com *.a.com; empty takes files from every site"
 msgstr "Ngā wāhitau kua wehewehea mā ngā mokowā, hei tauira a.com *.a.com; kāore (empty) ka tango kōnae i ia pae."
+
+#. text in the Add torrent window
+#. Banned peers: above the multi-line box
+msgid "Addresses torrents never connect to, one a line:"
+msgstr "Ngā wāhitau e kore rawa ngā torrent e hono atu, kia kotahi ki ia rārangi:"
 
 #. text in phonebrowser.rs
 #. the phone's browser: the shield's sheet: the counts; {ads} = ads and trackers blocked on this page
@@ -1388,7 +1622,7 @@ msgstr "Ngā Tikiake Katoa"
 msgid "All file types"
 msgstr "Ngā momo kōnae katoa"
 
-#. message or event log entry in the main window; text in settingsio.rs; text in standard windows
+#. message or event log entry in the main window; text in the Options window; text in settingsio.rs; text in standard windows
 msgid "All files"
 msgstr "Ngā kōnae katoa"
 
@@ -1420,11 +1654,22 @@ msgstr "Ngā mea katoa a te kaitukuake"
 msgid "All three are open source. MDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 140 MB, once."
 msgstr "E toru katoa he pūtake tuwhera. Ka tikiakehia e MDM mai i ā rātou tukunga mana me tana kaiwhakarato ake, ā, ka tirohia te waitohu o ia kōnae i mua i te whakahaere. Tata ki te 140 MB, kotahi anake."
 
-#. text in cnl.rs; text in phonesystem.rs
+#. text in stats.rs
+#. Statistics window: period picker: everything recorded
+msgid "All time"
+msgstr "Te wā katoa"
+
+#. message or event log entry in the main window; text in cnl.rs; text in phonesystem.rs
+#. the Windows Firewall question: the button that adds the rule (asks Windows for an administrator's permission)
 #. button in the Click'n'Load window: let this site send links (remembered)
 #. the phone's notice's button: turn MDM's notifications on in Android's settings
 msgid "Allow"
 msgstr "Whakaae"
+
+#. message or event log entry in the main window
+#. the Windows Firewall question, a point: what Allow does
+msgid "Allow adds a rule to Windows Firewall for this program only, for incoming connections. Windows asks for an administrator's permission once."
+msgstr "Mā te Whakaae e tāpiri he ture ki Windows Firewall mō tēnei papatono anake, mō ngā hononga taumai. Ka tono a Windows kia whakaaetia tēnei e tētahi kaiwhakahaere, kotahi anake te wā."
 
 #. text in phonesystem.rs
 #. the phone's queue page: a row under the start time when Android's "Alarms & reminders" doesn't allow MDM's alarms; a tap opens that setting
@@ -1456,6 +1701,12 @@ msgstr "Tukua kia nui ake i te {n} hononga"
 #. Click'n'Load window, under the question: nothing happens to the links before the user adds them in Link grabber
 msgid "Allow only sites you use. Nothing is looked up or downloaded before you add it in Link grabber."
 msgstr "Whakaaetia ngā pae e whakamahia ana e koe anake. Kāore he mea e rapua, e tikiakehia rānei i mua i tō tāpiri i roto i te kaihopu hononga."
+
+#. text in the Add torrent window
+#. Torrent settings: button that adds MDM's Windows Firewall rule (asks Windows for an administrator's permission)
+#. the trailing ... means it is still going on: keep it
+msgid "Allow..."
+msgstr "Whakaae..."
 
 #. text in settingsnames.rs
 #. Import settings: a site Click'n'Load may send links from
@@ -1504,6 +1755,11 @@ msgstr "Mukua hoki te kōnae mai i te kōpae"
 #. Options → Remote → aria2 RPC check box: also take calls from other devices, on the addresses chosen in Remote's "Listen on"
 msgid "Also from the local network (Remote's Listen on)"
 msgstr "Mai hoki i te whatunga ā-rohe (Whakarongo ki te wāhi mamao)"
+
+#. text in listbackup.rs
+#. Import download list: tick to bring the file's settings too; Options' import review then shows each change before it is made
+msgid "Also import the settings (you see each change before it is made)"
+msgstr "Kawemai hoki i ngā tautuhinga (ka kite koe i ia panonitanga i mua i te mahinga)"
 
 #. checkbox in helpers.rs
 #. Helpers: checkbox under "Keep MDM's helpers up to date automatically": also check and update on a connection the system marks as metered (a phone's hotspot, a capped data plan)
@@ -1601,6 +1857,12 @@ msgstr "Kua kerēme kē tētahi atu tikiake i te ūnga o tēnei torohū"
 #. said when a torrent would write a file another download in the list already uses; {file} is its path
 msgid "Another download already claims {file}. Choose a different destination."
 msgstr "Kua kerēme kē tētahi atu tikiake i a {file}. Kōwhiria tētahi atu ūnga."
+
+#. text in torrent downloads
+#. Rename inside a torrent refused: another of its files or folders has this name already; {name} its path in the torrent
+#. {name} = a file name (keep the braces as they are)
+msgid "Another file or folder of this torrent is already named {name}"
+msgstr "Kua whakaingoatia kē tētahi atu kōnae, kōpaki rānei o tēnei torrent ko {name}"
 
 #. text in batchphone.rs; text in videophone.rs
 #. the phone's Download video page, Save to: another folder, chosen in Android's folder picker
@@ -1781,6 +2043,11 @@ msgstr "Pātai ia wā"
 msgid "Ask it with:"
 msgstr "Pātai ki a ia mā:"
 
+#. text in the Add torrent window
+#. Add peers: under the box
+msgid "Asked at once; forgotten once the torrent engine stops."
+msgstr "Ka tonoa tonutia; ka warewaretia ina tū te pūkaha torrent."
+
 #. message or event log entry in the main window
 #. event log entry: the torrent's trackers were asked for peers again (Reannounce)
 msgid "Asked the trackers for peers again"
@@ -1868,6 +2135,22 @@ msgstr "Tīmata aunoa te tikiake i ngā momo kōnae e whai ake nei:"
 msgid "Automation API"
 msgstr "API aunoatanga"
 
+#. text in a download's Properties window; text in statswin.rs
+#. Statistics window, Where from: the column of a site's average speed
+msgid "Average speed"
+msgstr "Tere toharite"
+
+#. text in a download's Properties window
+#. Properties of a finished download, under "Time taken": its average speed over the time it took. {rate} like "11.300 MB/sec"
+#. {rate} = a speed such as "1.2 MB/sec" (keep the braces as they are)
+msgid "Average speed  {rate}"
+msgstr "Tere toharite  {rate}"
+
+#. text in statswin.rs
+#. Statistics window, Summary: the data over the time spent downloading
+msgid "Average speed:"
+msgstr "Tere toharite:"
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Azerbaijan"
@@ -1889,17 +2172,45 @@ msgstr "Bahamas"
 msgid "Bahrain"
 msgstr "Bahrain"
 
+#. text in the Add torrent window
+#. Banned peers: under the box; a peer banned from a torrent's Peers tab lands in this list
+msgid "Ban this peer in a torrent's Peers tab adds one. A line taken away is lifted when no torrent is running."
+msgstr "Mā te pana i tēnei hoa tūhono i te ripa Hoa tūhono o tētahi torrent e tāpiri he mea hou. Ka whakakorea te rārangi i tangohia ina kore he torrent e rere ana."
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Bangladesh"
 msgstr "Bangladesh"
+
+#. text in settingsnames.rs; text in the Add torrent window
+#. Import settings: Torrent settings: the peers' addresses torrents never connect to
+#. Banned peers window title
+msgid "Banned peers"
+msgstr "Ngā hoa tūhono kua aukatia"
+
+#. button in the Add torrent window; text in the Add torrent window
+#. Torrent settings: button opening the Banned peers window (the addresses torrents never connect to)
+#. the trailing ... means it opens a window: keep it
+msgid "Banned peers..."
+msgstr "Ngā hoa tūhono kua aukatia..."
+
+#. message or event log entry in the main window
+#. event log entry: Ban this peer; {address} is the peer's IP address
+msgid "Banned {address}: torrents never connect to it again"
+msgstr "Kua aukatia a {address}: e kore rawa ngā torrent e tūhono anō ki a ia"
+
+#. message or event log entry in the main window
+#. event log entry: Ban this peer: the address is banned, but a torrent talking to it couldn't let it go, with the reason
+#. {error} = an error message (keep the braces as they are)
+msgid "Banned, but a torrent couldn't let the peer go: {error}"
+msgstr "Kua aukatia, engari kāore i taea e tētahi torrent te tuku i te hoa tūhono: {error}"
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Barbados"
 msgstr "Barbados"
 
-#. window title in the Batch download window; text in batchphone.rs
+#. message or event log entry in the main window; window title in the Batch download window; text in batchphone.rs; text in the Link grabber window
 msgid "Batch download"
 msgstr "Tikiake puranga"
 
@@ -2031,7 +2342,7 @@ msgstr "Tirotiro"
 msgid "Browse with the built-in browser"
 msgstr "Tirotiro mā te pūtirotiro ā-roto"
 
-#. button in categories.rs; button in the Options window
+#. button in categories.rs; button in the Options window; button in partpack.rs
 #. the trailing ... means it opens a window: keep it
 msgid "Browse..."
 msgstr "Tirotiro..."
@@ -2095,6 +2406,11 @@ msgstr "Burkina Faso"
 msgid "Burundi"
 msgstr "Burundi"
 
+#. text in statswin.rs
+#. Statistics window, Reliability → Records: the day with the most data finished
+msgid "Busiest day:"
+msgstr "Rā tino pukumahi:"
+
 #. text in the Link grabber window
 #. Link grabber, a link's status: the server asked to try later (429, 503)
 msgid "Busy, try later"
@@ -2108,6 +2424,16 @@ msgstr "Rahi pātene:"
 #. message or event log entry in the main window
 msgid "by batch download"
 msgstr "mā te tikiake puranga"
+
+#. text in statswin.rs
+#. Statistics window, Where from: the list of categories (Video, Music...) with their data and files
+msgid "By category"
+msgstr "Mā te kāwai"
+
+#. text in statswin.rs
+#. Statistics window, Where from: the list of kinds of download (files, videos, torrents...) with their data and files
+msgid "By kind"
+msgstr "Mā te momo"
 
 #. message or event log entry in the main window
 msgid "by Link grabber"
@@ -2148,11 +2474,16 @@ msgstr "kāore e taea te whakatū anō: ka tīmata anō te aukati"
 msgid "Canada"
 msgstr "Kānata"
 
-#. text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
+#. text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
 #. button: stop downloading the update
 #. the phone's browser: a button, cancel
 msgid "Cancel"
 msgstr "Whakakore"
+
+#. text in partpack.rs
+#. Export or Import unfinished download was stopped with Cancel while it copied
+msgid "Cancelled"
+msgstr "Kua whakakorea"
 
 #. text in errors.rs
 msgid "cancelled"
@@ -2161,6 +2492,12 @@ msgstr "kua whakakorea"
 #. text in errors.rs
 msgid "cannot connect to the server"
 msgstr "kāore e taea te hono atu ki te tūmau"
+
+#. text in errors.rs
+#. a download failed: MDM couldn't open a connection to its server ({host})
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "cannot connect to {host}"
+msgstr "kāore e taea te tūhono ki {host}"
 
 #. message or event log entry in the main window
 #. {text} = text the user searched for (keep the braces as they are)
@@ -2299,6 +2636,11 @@ msgstr "Ngā panonitanga"
 msgid "Changes to check first"
 msgstr "Ngā panonitanga hei tirotiro tuatahi"
 
+#. text in playlistdlg.rs
+#. a field of a playlist's file name template: the video's channel or uploader
+msgid "Channel"
+msgstr "Hongere"
+
 #. text in startcheck.rs
 #. button in the window that says what MDM found missing at its start: look again (after fixing it)
 msgid "Check again"
@@ -2360,6 +2702,16 @@ msgid "Checked, a crash, freeze or internal error is reported to MDM's developer
 msgstr "Ki te takina, ka tukua aunoatia he pūrongo tukinga, whakatio, hapa ā-roto rānei ki ngā kaiwhakawhanake o MDM: te wāhi i te waehere MDM i puta ai, me te putanga MDM me te pūnaha i whakahaeretia ai. Kāore he kōrero whaiaro. Ki te wetetakina, ka tono te matapihi pūrongo tukinga ki te tuku i ia pūrongo mai i tō pūtirotiro"
 
 #. text in the Options window
+#. tooltip of "Delete files for good, without the Recycle Bin" (Windows)
+msgid "Checked, a finished file deleted with its download is deleted for good and can't be restored; unchecked, it goes to the Recycle Bin where its drive has one. The question before deleting says which"
+msgstr "Ki te tohua, ka muku pūmauhia te kōnae kua oti ina mukua tōna tikiake, ā, e kore e taea te whakaora; ki te kore e tohua, ka tukua ki te Ipu Para mēnā he pērā tō te puku. Mā te pātai i mua i te muku e whakamārama ko tēhea"
+
+#. text in the Options window
+#. tooltip of "Delete files for good, without the Trash" (macOS, Linux)
+msgid "Checked, a finished file deleted with its download is deleted for good and can't be restored; unchecked, it goes to the Trash where its drive has one. The question before deleting says which"
+msgstr "Ki te tohua, ka muku pūmauhia te kōnae kua oti ina mukua tōna tikiake, ā, e kore e taea te whakaora; ki te kore e tohua, ka tukua ki te Para mēnā he pērā tō te puku. Mā te pātai i mua i te muku e whakamārama ko tēhea"
+
+#. text in the Options window
 #. tooltip of the close-setting: checked keeps MDM running when the window closes, in the notification area when available or else the taskbar; downloads continue; unchecked closing quits
 msgid "Checked, closing the window keeps MDM running: it hides in the notification area when available, or minimizes to the taskbar otherwise, and downloads continue; unchecked, closing quits MDM"
 msgstr "Mēnā kua tohua, ka noho tonu a MDM ki te rere ina katia te matapihi: ka huna ki te wāhi whakamōhiotanga mēnā e wātea ana, ka whakaiti rānei ki te paetaumahi, ā, ka haere tonu ngā tikiake; mēnā kāore i tohua, ka puta a MDM ina katia."
@@ -2368,6 +2720,11 @@ msgstr "Mēnā kua tohua, ka noho tonu a MDM ki te rere ina katia te matapihi: k
 #. tooltip of "Keep private-window downloads in the list": checked, downloads from a browser's private (incognito) window are saved in the list and survive MDM closing or restarting; unchecked, they are kept in memory only and are gone when MDM closes. Their cookies are never saved.
 msgid "Checked, downloads from a browser's private window are saved in the list and are still there when MDM restarts; unchecked, they are kept in memory only and are gone when MDM closes. Their cookies are never saved"
 msgstr "Ki te tohua, ka tiakina ngā tikiake mai i te matapihi tūmataiti o te pūtirotiro ki te rārangi, ā, ka noho tonu i muri i te tīmatanga anō o MDM; ki te kore e tohua, ka puritia ki te mahara anake, ā, ka ngaro ina kati a MDM. Kāore rawa ō rātou pihikete e tiakina."
+
+#. text in the Options window
+#. tooltip of "Keep download statistics": what the statistics record keeps and what happens when it is unticked
+msgid "Checked, each download that finishes, fails or is removed before finishing is counted in Downloads → Statistics: its size, time, site name and outcome, kept on this computer only. Unchecked, nothing is counted"
+msgstr "Ki te tohua, ka tatauria ia tikiake ka oti, ka rahua, ka tangohia rānei i mua i te otinga ki Tikiake → Tatauranga: tōna rahi, tōna wā, te ingoa pae me te putanga, ka pupuritia ki tēnei rorohiko anake. Ki te kore e tohua, kāore he mea e tatauria"
 
 #. message or event log entry in the main window
 #. event log entry after Recheck: {have} and {total} are sizes ("1.2 GB of 4 GB there")
@@ -2395,7 +2752,7 @@ msgstr "E tirohia ana ngā whakahou..."
 #. Download video: MDM is still looking for its helper programs (yt-dlp, ffmpeg) on this computer; shown for a moment where a missing helper would be offered
 #. the trailing ... means it is still going on: keep it
 msgid "Checking helpers..."
-msgstr ""
+msgstr "Kei te tirotiro i ngā hōtaka āwhina..."
 
 #. text in gallerydlg.rs; text in galleryphone.rs
 #. in Download a gallery, while gallery-dl checks the address (offline)
@@ -2489,6 +2846,16 @@ msgstr "Kōwhiria ngā tīwae hei whakaatu"
 msgid "Choose files"
 msgstr "Kōwhiri kōnae"
 
+#. text in the Options window
+#. Options → Sites Logins → Cookies for video sites → From a file: the title of the window, and the tooltip of the button, that pick the cookie file
+msgid "Choose the cookie file"
+msgstr "Kōwhiria te kōnae pihikete"
+
+#. text in the Options window
+#. Options → Sites Logins → Cookies for video sites: From a file chosen, no file named yet
+msgid "Choose the cookie file: until then, no cookies are used."
+msgstr "Kōwhiria te kōnae pihikete: kia oti rā anō tēnā, kāore he pihikete e whakamahia."
+
 #. text in langpick.rs
 msgid "Choose the language Mister Download Manager shows its windows in:"
 msgstr "Kōwhiria te reo e whakaatu ai a Mister Download Manager i ōna matapihi:"
@@ -2497,6 +2864,11 @@ msgstr "Kōwhiria te reo e whakaatu ai a Mister Download Manager i ōna matapihi
 #. Options → Sites Logins → Cookies for video sites: the title of the window, and the tooltip of the button, that pick a browser profile's folder
 msgid "Choose the profile's folder"
 msgstr "Kōwhiria te kōpaki o te kōtaha"
+
+#. text in the Download video window
+#. why Download Now is greyed in Download video: "Subtitles only" is chosen, and no subtitles are chosen in the Subtitles list
+msgid "Choose the subtitles to save"
+msgstr "Kōwhiria ngā hauraro hei tiaki"
 
 #. text in netcheck.rs
 #. the network notice's steps (#2545) for the DNS chosen in MDM's Options that doesn't answer; Connection and DNS are names in MDM's Options
@@ -2586,7 +2958,7 @@ msgstr "Papatopenga"
 msgid "Clock:"
 msgstr "Karaka:"
 
-#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); text in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in rssdlg.rs; button in setup.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
+#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); text in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; text in minimode.rs; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in rssdlg.rs; button in setup.rs; button in statswin.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
 #. both verbs: Verify = check the file now; Close = close the window
 #. tooltip of the × that closes the Categories pane
 #. verb: closes this window
@@ -2645,6 +3017,10 @@ msgstr "Waehere:"
 #. a country's name (where a download's server is)
 msgid "Colombia"
 msgstr "Koromōpia"
+
+#. text in settingsnames.rs
+msgid "Colored icons"
+msgstr ""
 
 #. window title in a dialog box; text in a dialog box
 #. what a screen reader calls the Columns dialog's list of the download list's columns
@@ -2823,6 +3199,16 @@ msgstr "ngā kaituku"
 msgid "Cook Islands"
 msgstr "Ngā Moutere Kuki"
 
+#. text in settingsnames.rs
+#. Import settings: Options → Sites Logins → Cookies for video sites: the cookie file chosen
+msgid "Cookie file for video sites"
+msgstr "Kōnae pihikete mō ngā pae ataata"
+
+#. text in the Options window
+#. Options → Sites Logins → Cookies for video sites → From a file: the file type in its window
+msgid "Cookie files"
+msgstr "Ngā kōnae pihikete"
+
 #. group box title in the Options window; text in settingsnames.rs
 #. Options → Sites Logins: group box title: yt-dlp signs in to video sites with a browser's cookies
 msgid "Cookies for video sites"
@@ -2933,7 +3319,7 @@ msgstr "Kāore i taea te tae atu ki {host} ({cause})"
 #. in the Refresh download address window, when MDM couldn't read the video's page to look for its new address; {error} = the reason
 #. {error} = an error message (keep the braces as they are)
 msgid "Could not read its page: {error}"
-msgstr ""
+msgstr "Kāore i taea te pānui i tōna whārangi: {error}"
 
 #. text in helpers.rs
 #. Helpers: the last update check failed (no network...); MDM checks again later by itself
@@ -2966,6 +3352,11 @@ msgstr "Pūrongo tukinga"
 #. text in a dialog box
 msgid "Create"
 msgstr "Waihanga"
+
+#. text in settingsnames.rs
+#. Import settings: Add torrent: whether a torrent of several files gets a folder of its own in Save to
+msgid "Create a folder for each torrent"
+msgstr "Waihangatia he kōpaki mō ia torrent"
 
 #. checkbox in the Add torrent window; text in torrentphone.rs
 #. Add torrent: keep a multi-file torrent inside its own outer folder; untick to use Save to directly
@@ -3061,6 +3452,21 @@ msgstr "Pōuri"
 msgid "Dark Mode support"
 msgstr "Tautoko Aratau Pōuri"
 
+#. text in statswin.rs
+#. Statistics window, Summary: the data in the downloads finished in the period
+msgid "Data downloaded:"
+msgstr "Raraunga kua tikiakehia:"
+
+#. text in statswin.rs
+#. Statistics window, Summary: the chart's title: data finished each day
+msgid "Data per day"
+msgstr "Raraunga ia rā"
+
+#. text in statswin.rs
+#. Statistics window, Summary: the chart's title: data finished each month
+msgid "Data per month"
+msgstr "Raraunga ia marama"
+
 #. text in the Options window; text in phoneoptions.rs; text in settingsnames.rs
 msgid "Date order:"
 msgstr "Raupapa rā:"
@@ -3125,6 +3531,21 @@ msgstr "Muku i ngā pūrangaranga i muri i te tangohanga"
 #. text in a dialog box; window title in a dialog box
 msgid "Delete category"
 msgstr "Mukua te kāwai"
+
+#. text in statswin.rs
+#. Statistics → Reset statistics...: the question before the statistics record is deleted
+msgid "Delete every download counted in the statistics, for all periods? This can't be undone. The downloads in the list and their files stay as they are."
+msgstr "Me muku ngā tikiake katoa kua tatauria ki ngā tatauranga, mō ngā wā katoa? E kore e taea tēnei te whakakore. Ka noho tonu ngā tikiake o te rārangi me ā rātou kōnae."
+
+#. text in the Options window; text in settingsnames.rs
+#. checkbox, Options → General (Windows): a finished file deleted with its download is deleted for good, not moved to the Recycle Bin (unticked: it goes to the Recycle Bin where its drive has one)
+msgid "Delete files for good, without the Recycle Bin"
+msgstr "Mukua pūmau ngā kōnae, kaua e tuku ki te Ipu Para"
+
+#. text in the Options window
+#. checkbox, Options → General (macOS, Linux): a finished file deleted with its download is deleted for good, not moved to the Trash (unticked: it goes to the Trash where its drive has one)
+msgid "Delete files for good, without the Trash"
+msgstr "Muku pūmau i ngā kōnae, kaua e tuku ki te Para"
 
 #. message or event log entry in the main window
 #. title of the notice when Delete Missing finds no finished download whose file is gone
@@ -3356,7 +3777,7 @@ msgstr "Kaua e tīmata aunoa te tikiake mai i ngā pae e whai ake nei:"
 msgid "Don't take files smaller than (KB, 0 = any size):"
 msgstr "Kaua e tango i ngā kōnae iti iho i te (KB, 0 = ahakoa te rahi):"
 
-#. text in the Options window; text in phonesystem.rs; text in a download's progress window; text in torrentfiles.rs
+#. text in the Options window; text in phonesystem.rs; text in torrentfiles.rs
 #. button: close the window (the device is paired)
 #. the phone's queue page: a download of the queue that is done
 #. column title in a torrent's files: how much of each file is downloaded
@@ -3517,12 +3938,12 @@ msgstr "Pouaka kōrero ahunga whakamua tikiake"
 #. text in settingsnames.rs
 #. Import settings: a download's progress window opens with its details (connections, segments) shown, as Show details / Hide details last left it
 msgid "Download progress: show details"
-msgstr ""
+msgstr "Te kokenga tikiake: whakaaturia ngā taipitopito"
 
 #. text in settingsnames.rs
 #. Import settings: download windows (progress, Download complete) open stacked in a corner of the screen
 msgid "Download progress: stack in a corner"
-msgstr ""
+msgstr "Te kokenga tikiake: tāpaea ki tētahi kokonga"
 
 #. text in settingsnames.rs
 #. Import settings: a download's progress window opens minimized, on the taskbar
@@ -3533,6 +3954,11 @@ msgstr "Te ahunga whakamua o te tikiake: tīmata kua whakaitihia"
 #. RSS feeds window: the tab of the rules that add articles by themselves
 msgid "Download rules"
 msgstr "Ngā ture tikiake"
+
+#. text in the Options window
+#. the title of the question that comes when "Keep download statistics" is unticked in Options → General
+msgid "Download statistics"
+msgstr "Tatauranga tikiake"
 
 #. text in a download's progress window
 #. tab title: how the download is going
@@ -3833,6 +4259,11 @@ msgstr "Whakatika takiuru"
 msgid "Edit site rule"
 msgstr "Whakatika ture pae"
 
+#. text in the Add torrent window
+#. Edit tracker window title
+msgid "Edit tracker"
+msgstr "Whakatika tracker"
+
 #. button in the Options window
 #. verb: edit the item
 #. the trailing ... means it opens a window: keep it
@@ -3874,6 +4305,17 @@ msgstr "Puta kau: tō te pūtirotiro, tō rānei i tautuhia i ngā Kōwhiringa"
 msgid "empty: {n}, as in Options"
 msgstr "kau: {n}, pērā i ngā Kōwhiringa"
 
+#. text in a download's progress window; text in torrent downloads
+#. column title (narrow): whether the connection to the peer is encrypted (#2654); its cells say Yes or nothing
+#. a torrent's Peers tab: the connection to this peer is encrypted (its program unknown)
+msgid "Encrypted"
+msgstr "Kua whakamunatia"
+
+#. text in phonesettings.rs; text in settingsnames.rs; text in the Add torrent window
+#. Torrent settings: the caption before the encryption choice (connections to peers encrypted or not)
+msgid "Encryption:"
+msgstr "Whakamunatanga:"
+
 #. text in crashui.rs
 #. crash report window button: end the frozen MDM and start it again
 msgid "End and restart MDM"
@@ -3891,6 +4333,11 @@ msgstr "Whakaurua he ingoa mō te rārangi hou ka"
 #. Share limits: a minutes box holds no whole number above 0
 msgid "Enter a number of minutes above 0"
 msgstr "Tāurutia he tau meneti nui ake i te 0"
+
+#. text in the Add torrent window
+#. Add peers: OK with an empty box
+msgid "Enter a peer's address and port, one a line"
+msgstr "Tāuruhia te wāhitau me te tauranga o tētahi hoa, kia kotahi mō ia rārangi"
 
 #. text in sharelimits.rs
 #. Share limits: the share ratio box holds no number above 0
@@ -3977,6 +4424,11 @@ msgstr "Ka haere ngā hononga katoa mā reira, mai i te {ip}."
 msgid "Every day"
 msgstr "Ia rā"
 
+#. text in listbackup.rs
+#. Import download list: every download of the file is in the list already (same address, same file), so there is nothing to add
+msgid "Every download in this file is in your list already."
+msgstr "Kei roto kē i tō rārangi ia tikiake o tēnei kōnae."
+
 #. text in the Options window; text in settingsnames.rs
 #. Options → Remote → Listen on: the default: each of the computer's private local network addresses (never one the internet reaches)
 msgid "Every local network address"
@@ -4010,6 +4462,17 @@ msgstr "Tauira:"
 msgid "Exceptions:"
 msgstr "Ngā whakawāhi:"
 
+#. text in settingsnames.rs; text in the Add torrent window; text in torrentphone.rs
+#. Import settings: Add torrent: the file names whose files start unticked (*.lnk, *.exe)
+#. Excluded names window title (Add torrent → Excluded names...)
+msgid "Excluded file names"
+msgstr "Ingoa kōnae kua whakakāhoretia"
+
+#. button in the Add torrent window
+#. the trailing ... means it opens a window: keep it
+msgid "Excluded names..."
+msgstr "Ingoa kua whakakāhoretia..."
+
 #. text in the tray icon's menu
 #. verb: quit the app
 msgid "Exit"
@@ -4018,11 +4481,16 @@ msgstr "Puta"
 #. text in the Options window; text in settingsnames.rs
 #. checkbox, Options → Downloads (#2487): MDM exits once every download is finished
 msgid "Exit MDM when all downloads finish"
-msgstr ""
+msgstr "Puta i MDM ina oti ngā tikiake katoa"
 
 #. checkbox in a download's progress window; checkbox in the Scheduler window
 msgid "Exit Mister Download Manager when done"
 msgstr "Katia a Mister Download Manager ina oti"
+
+#. text in a dialog box
+#. button, the Exit when done window's countdown (#2487): MDM exits at once
+msgid "Exit now"
+msgstr "Puta ināianei"
 
 #. text in the Checksum window
 msgid "Expected checksum (MD5, SHA-1, SHA-256, SHA-512 or CRC32):"
@@ -4064,6 +4532,11 @@ msgstr "Kaweake / Whakauru..."
 msgid "Export and import"
 msgstr "Kaweake me te whakauru"
 
+#. message or event log entry in the main window
+#. title of the Save dialog of Tasks → Export → Download list backup...
+msgid "Export download list"
+msgstr "Kaweake rārangi tikiake"
+
 #. text in settingsio.rs
 msgid "Export settings"
 msgstr "Kaweake i ngā tautuhinga"
@@ -4074,7 +4547,14 @@ msgstr "Kaweake i ngā tautuhinga"
 msgid "Export to a file..."
 msgstr "Kaweake ki tētahi kōnae..."
 
-#. button in the Options window
+#. message or event log entry in the main window; text in partpack.rs
+#. title of the Save dialog of Export unfinished download
+#. title of the window that exports a stopped download (its data so far) to one file, to go on with it on another computer
+msgid "Export unfinished download"
+msgstr "Kaweake tikiake kāore anō kia oti"
+
+#. button in the Options window; text in partpack.rs
+#. button of the Export unfinished download window: asks where to save the file
 #. the trailing ... means it opens a window: keep it
 msgid "Export..."
 msgstr "Kaweake..."
@@ -4129,8 +4609,9 @@ msgstr "Te tango..."
 msgid "Failed"
 msgstr "I rahua"
 
-#. text in a dialog box
+#. text in a dialog box; text in statswin.rs
 #. label over the list of the downloads of the group that failed
+#. Statistics window, Reliability: downloads that failed in the period (each failure counts)
 msgid "Failed:"
 msgstr "Ngā tikiake i rahua:"
 
@@ -4158,6 +4639,11 @@ msgstr "Ngā tikiake tere e haere tonu ana, mai i tētahi taupānga, i te paetuk
 #. tooltip of "Quick cut, at keyframes" in Download video: what it does
 msgid "Fast: the streams are copied as they are, so the part may start a little before From"
 msgstr "Tere: ka tāruatia ngā awa pērā tonu, nō reira ka tīmata pea te wāhanga i mua tata i te Mai"
+
+#. text in statswin.rs
+#. Statistics window, Reliability → Records: the highest average speed of one download
+msgid "Fastest download:"
+msgstr "Tikiake tere rawa:"
 
 #. text in phonedl.rs
 #. the phone's sort dialog: the fastest downloads at the top
@@ -4198,12 +4684,17 @@ msgstr "Ka tikiakehia kotahi i te rā. Kāore rawa i tāpirihia ki ngā torrent 
 msgid "ffmpeg: joins picture and sound"
 msgstr "ffmpeg: ka hono i te pikitia me te oro"
 
+#. text in playlistdlg.rs
+#. hover text over the file name template of a playlist's videos; keep the fields in braces as they are
+msgid "Fields: {number} {title} {channel} {date} {id}, with any text between them"
+msgstr "Āpure: {number} {title} {channel} {date} {id}, me ngā kupu ki waenga"
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Fiji"
 msgstr "Whītī"
 
-#. text in a download's progress window; text in a download's Properties window
+#. text in a download's Properties window
 #. noun: a file of no known type
 msgid "File"
 msgstr "Kōnae"
@@ -4212,6 +4703,10 @@ msgstr "Kōnae"
 #. window title: the question asked when the name typed in Download File Info's Save As is a file already there
 msgid "File already exists"
 msgstr "Kei reira kē te kōnae"
+
+#. text in settingsnames.rs
+msgid "File icons"
+msgstr ""
 
 #. text in the download list
 #. spoken by a screen reader and shown in tooltips for a completed download whose file is missing on disk
@@ -4229,6 +4724,7 @@ msgid "File Name"
 msgstr "Ingoa Kōnae"
 
 #. text in a dialog box; text in phoneforms.rs; text in the Download video window; text in videophone.rs
+#. Download File Info: label before the file's name (its folder is in Save to, above)
 #. Move/Rename on a phone: the label over the file's new name
 msgid "File name"
 msgstr "Ingoa kōnae"
@@ -4237,6 +4733,17 @@ msgstr "Ingoa kōnae"
 msgid "File name or part of the name"
 msgstr "Ingoa kōnae, wāhanga rānei o te ingoa"
 
+#. text in the Download video window
+#. label in Download video before the template a playlist's files are named with ({number} - {title}...)
+msgid "File names"
+msgstr "Ingoa kōnae"
+
+#. message or event log entry in the main window; item in the Categories tree in the download list; value in a column's filter list in the download list; text in the download list (sizes, speeds, status)
+#. a download's status (state it is in, not a command): finished, but the saved file was deleted or moved from its folder
+#. a download's status (state it is in, not a command)
+msgid "File not found"
+msgstr ""
+
 #. window title in a download's Properties window
 msgid "File Properties"
 msgstr "Ngā Āhuatanga Kōnae"
@@ -4244,6 +4751,11 @@ msgstr "Ngā Āhuatanga Kōnae"
 #. text in a download's progress window
 msgid "File size"
 msgstr "Rahi kōnae"
+
+#. text in the Download video window
+#. the name screen readers give the drop-down after File name in Download video: the file type the video is saved in (MP4 or MKV)
+msgid "File type"
+msgstr "Momo kōnae"
 
 #. text in the Options window; text in settingsnames.rs
 #. tab title
@@ -4259,9 +4771,10 @@ msgstr "Ngā momo kōnae:"
 msgid "File:"
 msgstr "Kōnae:"
 
-#. text in batchphone.rs; text in filetreeview.rs; text in phonefiletree.rs; text in phonetorrent.rs; text in a download's progress window; text in torrentphone.rs
+#. text in batchphone.rs; text in filetreeview.rs; text in phonefiletree.rs; text in phonetorrent.rs; text in a download's progress window; text in stats.rs; text in torrentphone.rs
 #. the phone's Batch download: the heading over the files the pattern makes
 #. tab title: the torrent's files
+#. Statistics window: a kind of download: an ordinary file from a web address
 msgid "Files"
 msgstr "Ngā Kōnae"
 
@@ -4274,6 +4787,11 @@ msgstr "Kōnae kei reira kē"
 msgid "Files at most"
 msgstr "Ngā kōnae mō te nuinga"
 
+#. text in statswin.rs
+#. Statistics window, Summary: how many downloads finished in the period
+msgid "Files finished:"
+msgstr "Kōnae kua oti:"
+
 #. text in the Add torrent window; text in torrentphone.rs
 #. {folder} = the folder the torrent's files are saved in
 msgid "Files go to: {folder}"
@@ -4282,6 +4800,16 @@ msgstr "Ka tiakina ngā kōnae ki: {folder}"
 #. text in the Scheduler window; tab in the Scheduler window
 msgid "Files in the queue"
 msgstr "Ngā kōnae i roto i te rārangi"
+
+#. text in the Add torrent window
+#. Excluded names: above the multi-line box; keep *.lnk and *.exe as they are
+msgid "Files named like these start unticked (*.lnk, *.exe), one a line:"
+msgstr "Ka tīmata wete-tohu ngā kōnae he pēnei te ingoa (*.lnk, *.exe), kia kotahi mō ia rārangi:"
+
+#. message or event log entry in the main window
+#. why a .torrent from the watched folder wasn't added: files of its names are already in the folder (MDM never writes into them unasked)
+msgid "files of its names are already in {folder}"
+msgstr "kei {folder} kē ētahi kōnae e ōrite ana ngā ingoa"
 
 #. text in the download list (sizes, speeds, status)
 #. why files being taken out of a ZIP on its server (#1775) can't be moved or renamed yet: those already out are in its folder, the others still to come there
@@ -4362,8 +4890,9 @@ msgstr "Ka whakaatu mai ngā tikiake kua oti i konei."
 msgid "Finished files stay; unfinished parts are deleted"
 msgstr "Ka noho tonu ngā kōnae kua oti; ka mukua ngā wāhanga kāore anō kia oti"
 
-#. text in preview.rs
+#. text in preview.rs; text in statswin.rs
 #. label in the preview pane: when the download finished
+#. Statistics window, Reliability: downloads that finished in the period
 msgid "Finished:"
 msgstr "Kua oti:"
 
@@ -4396,6 +4925,12 @@ msgstr "Rā tuatahi o te wiki:"
 #. text in the Batch download window; text in batchphone.rs
 msgid "First file:"
 msgstr "Kōnae tuatahi:"
+
+#. text in playlistdlg.rs
+#. under a playlist's file name template: the name the first video will be saved under; {name} is a file name
+#. {name} = a file name (keep the braces as they are)
+msgid "First file: {name}"
+msgstr "Kōnae tuatahi: {name}"
 
 #. text in the Download video window; text in videophone.rs
 #. a note in Download video while FLAC is chosen: FLAC keeps the site's (already lossy) sound exactly, it can't make it better, the file is only bigger
@@ -4455,6 +4990,11 @@ msgstr "Mō te 30 meneti"
 #. Snooze menu of the Download complete window: show no Download complete window for this long
 msgid "For 8 hours"
 msgstr "Mō te 8 haora"
+
+#. text in the Add torrent window
+#. Excluded names: under the box; they apply to every torrent added from now on, RSS rules included
+msgid "For every torrent added from now on; RSS rules leave these files out."
+msgstr "Mō ia torrent ka tāpirihia ā muri ake nei; ka waiho ēnei kōnae e ngā ture RSS."
 
 #. text in the Batch download window
 #. {address} = an example web address with a * in the file name
@@ -4564,6 +5104,16 @@ msgstr "Mai i"
 msgid "From 1 to 65535; empty for any free port"
 msgstr "Mai i te 1 ki te 65535; wātea mō tētahi tauranga wātea"
 
+#. text in settingsnames.rs
+#. Import settings: Cookies for video sites: the cookies come from a file the person chose
+msgid "From a file"
+msgstr "Mai i tētahi kōnae"
+
+#. option (radio button) in the Options window
+#. Options → Sites Logins → Cookies for video sites: read the cookies of the file named in the box after it
+msgid "From a file:"
+msgstr "Mai i tētahi kōnae:"
+
 #. message or event log entry in the main window
 #. where a download came from, in its log: an image gallery, by gallery-dl
 msgid "from a gallery (gallery-dl)"
@@ -4649,6 +5199,11 @@ msgstr "Mai i te {low} ki te {high}"
 msgid "From:"
 msgstr "Mai i:"
 
+#. text in stats.rs
+#. Statistics window: a kind of download: from an FTP server
+msgid "FTP"
+msgstr "FTP"
+
 #. checkbox in the Options window
 msgid "ftp"
 msgstr "ftp"
@@ -4667,6 +5222,11 @@ msgstr "Katoa"
 #. a country's name (where a download's server is)
 msgid "Gabon"
 msgstr "Kāpona"
+
+#. text in stats.rs
+#. Statistics window: a kind of download: image galleries (gallery-dl)
+msgid "Galleries"
+msgstr "Rārangi whakaahua"
 
 #. text in galleryphone.rs
 #. the phone's Download a gallery: gallery-dl has no copy for Android that MDM can install
@@ -4952,7 +5512,7 @@ msgstr "Huna i ngā whārangi tukutuku"
 #. text in phonefiletree.rs
 #. a torrent file's download priority: before the Normal ones
 msgid "High"
-msgstr ""
+msgstr "Teitei"
 
 #. text in phonebrowser.rs
 #. the phone's browser's menu: the pages seen
@@ -5021,8 +5581,10 @@ msgstr "Me pēhea te tāpiri i te toronga ki {name}"
 msgid "How to allow it"
 msgstr "Me pēhea te tuku"
 
-#. button in the Options window
+#. button in the Options window; text in the Download video window; text in videolookup.rs
 #. button in Test browser integration: open the help page's section for the problem
+#. link after the note that a failed video look-up used the system's yt-dlp: opens the help page that explains how MDM updates its own helpers
+#. link in the browser's video menu, after the note that a failed look-up used the system's yt-dlp: opens the help page that explains how MDM updates its own helpers
 msgid "How to fix it"
 msgstr "Me pēhea te whakatika"
 
@@ -5082,9 +5644,16 @@ msgstr "Mēnā ka whakamahi koe i te takawaenga, tautuhia ki Kōwhiringa → {pr
 msgid "Ignore file modification time changes when resuming a download"
 msgstr "Kaua e aro ki ngā panoni wā whakarerekētanga kōnae ina tīmata anō i tētahi tikiake"
 
-#. message or event log entry in the main window; text in the Options window
+#. message or event log entry in the main window; text in listbackup.rs; text in the Options window; text in partpack.rs
+#. button of the Import download list window: adds the file's downloads to the list
+#. button of the Import unfinished download window: writes the data into the folder and adds the download to the list
 msgid "Import"
 msgstr "Kawemai"
+
+#. message or event log entry in the main window; text in listbackup.rs
+#. title of the window that shows what a download list file holds before it is imported
+msgid "Import download list"
+msgstr "Kawemai rārangi tikiake"
 
 #. text in settingsio.rs
 #. button (and the phone's row): Options → Export / Import settings: reads settings from a file, then shows what they change
@@ -5096,6 +5665,11 @@ msgstr "Whakauru mai i tētahi kōnae..."
 #. window title: the settings an import would change, shown before they are applied
 msgid "Import settings"
 msgstr "Whakauru tautuhinga"
+
+#. message or event log entry in the main window; text in partpack.rs
+#. title of the window that imports an unfinished download exported on another computer, to go on with it here
+msgid "Import unfinished download"
+msgstr "Kawemai tikiake kāore anō kia oti"
 
 #. button in the Options window
 #. the trailing ... means it opens a window: keep it
@@ -5166,6 +5740,11 @@ msgstr "I roto i te Windows Security, whakatuwheratia te Pātūahi me te tiaki w
 #. the network notice's steps (#2545) when an antivirus's HTTPS scanning may break MDM's secure connections; {program} = the antivirus
 msgid "In {program}, add MDM ({program_file}) to the exceptions of its web or HTTPS scanning."
 msgstr "I roto i a {program}, tāpirihia a MDM ({program_file}) ki ngā take whakawātea o tāna matawai tukutuku, HTTPS rānei."
+
+#. text in partpack.rs
+#. Export unfinished download: tick to put the download's request headers and cookies in the file too
+msgid "Include request headers and cookies"
+msgstr "Whakauru pane tono me ngā pihikete"
 
 #. text in settingsnames.rs
 #. Import settings: Torrent settings: accept connections from other peers
@@ -5338,6 +5917,11 @@ msgstr "I tukuna ki a"
 msgid "Issuer: {issuer}"
 msgstr "Kaiwhakaputa: {issuer}"
 
+#. text in partpack.rs
+#. Import unfinished download: what happens after Import
+msgid "It comes into the list stopped: Resume goes on from where it stopped. If the file changed on the server since, it starts again from the beginning."
+msgstr "Ka uru mai ki te rārangi kua tatū: ka haere tonu a Whakatū anō mai i te wāhi i mutu ai. Ki te hurihia te kōnae i te tūmau i muri mai, ka tīmata anō mai i te tīmatanga."
+
 #. text in the Options window
 msgid "It could not be paired."
 msgstr "Kāore i taea te hono."
@@ -5348,6 +5932,18 @@ msgstr "Kāore i taea te hono."
 msgid "It could not start: {error}"
 msgstr "Kāore i taea te tīmata: {error}"
 
+#. text in torrent downloads
+#. Rename inside a torrent failed on the disk; {error} the system's reason
+#. {error} = an error message (keep the braces as they are)
+msgid "It couldn't be renamed on the disk: {error}"
+msgstr "Kāore i taea te whakaingoa anō i runga i te kōpae: {error}"
+
+#. message or event log entry in the main window
+#. event log entry: a file or folder inside a torrent couldn't be renamed, with the reason
+#. {error} = an error message (keep the braces as they are)
+msgid "It couldn't be renamed: {error}"
+msgstr "Kāore i taea te whakaingoa anō: {error}"
+
 #. message or event log entry in the main window
 msgid "it does not answer. Check that MDM runs there, on the same network."
 msgstr "kāore e whakautu. Tirohia kei te rere te MDM ki reira, i te whatunga kotahi."
@@ -5356,6 +5952,11 @@ msgstr "kāore e whakautu. Tirohia kei te rere te MDM ki reira, i te whatunga ko
 #. "Keep sharing?" window, a point: no limit is set, sharing goes on until the user stops it
 msgid "It goes on until you stop it."
 msgstr "Ka haere tonu kia whakamutua rā anō e koe."
+
+#. text in partpack.rs
+#. Import unfinished download: the file carries request headers or cookies (sign-ins) from the computer it was exported on
+msgid "It holds request headers or cookies (private data, sign-ins) from the computer it was exported on: they are used for this download only."
+msgstr "Kei roto he pane tono, he pihikete rānei (raraunga tūmataiti, takiurutanga) mai i te rorohiko i kaweake ai: ka whakamahia mō tēnei tikiake anake."
 
 #. text in extracting archives (a download's log, the Archive password window)
 #. why an archive wasn't extracted (after "Couldn't extract {name}: ")
@@ -5468,6 +6069,11 @@ msgstr "Ka taea te tāpiri i tētahi rōpū ingoa kōnae raupapa pēnei i te img
 msgid "Italy"
 msgstr "Itāria"
 
+#. text in partpack.rs
+#. Import unfinished download refuses the file: its address isn't http, https or ftp (a file: or javascript: address, for example)
+msgid "Its address isn't a web or FTP address (http, https, ftp), so it isn't imported."
+msgstr "Ehara tōna wāhitau i te wāhitau tukutuku, FTP rānei (http, https, ftp), nō reira kāore e kawemai."
+
 #. text in rssdlg.rs
 #. RSS feeds window: in the empty list of articles of a feed not read yet
 msgid "Its articles show here once the feed is read."
@@ -5481,6 +6087,11 @@ msgstr "kua panoni tana tiwhikete mai i te wā i honoa ai. Honoa anō mēnā ka 
 #. Options → Remote → Send to devices: the device's certificate is not the one expected
 msgid "Its certificate is not the one expected. Pair it again from its own code."
 msgstr "Ehara tana tiwhikete i te mea e tūmanakohia ana. Honoa anō mai i tana waehere ake."
+
+#. text in partpack.rs
+#. Import unfinished download: the file's data didn't read back as it was written (damaged on the drive or cut short); nothing of it was kept
+msgid "Its data is damaged (it doesn't read back as it was written), so it isn't imported."
+msgstr "Kua pakaru ōna raraunga (kāore e ōrite te pānui ki te tuhituhinga), nō reira kāore e kawemai."
 
 #. text in phonesystem.rs
 #. the phone's first start: under "Browse with the built-in browser"
@@ -5521,7 +6132,7 @@ msgstr "Ōna ake tepe:"
 #. text in the Refresh download address window
 #. in the Refresh download address window, after MDM looked on the video's page for its new address by itself and found none
 msgid "Its page has no new link for it. Open the page and pick it again, or copy the new link."
-msgstr ""
+msgstr "Kāore he hononga hōu i tōna whārangi. Whakatuwheratia te whārangi ka kōwhiri anō ai, tāruatia rānei te hononga hōu."
 
 #. text in the download list (sizes, speeds, status)
 #. why a video download failed: ffmpeg couldn't join its picture and sound into one file; {error} = ffmpeg's reason, in English
@@ -5543,6 +6154,11 @@ msgstr "kāore i rite ōna mōhiohio tukunga ki te mea i tūmanakohia: {detail}"
 #. the phone's Help page: the answer to "Why did a download stop?"
 msgid "Its row says why. Tap Resume to go on from where it stopped. Keep notifications on, so Android lets downloads run when you leave the app."
 msgstr "E kī ana tōna rārangi he aha. Pāwhiritia te Whakatū anō kia haere tonu mai i te wāhi i mutu ai. Kia mau tonu ngā whakamōhiotanga, kia tuku ai a Android i ngā tikiake kia rere ina wehe koe i te taupānga."
+
+#. text in partpack.rs
+#. Import unfinished download refuses the file: the parts it lists don't match its data (outside the file, overlapping, or more or less data than they say)
+msgid "Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported."
+msgstr "Kāore e tika ana ngā rahi (kāore ngā wāhanga e taurite ana ki ngā raraunga kei roto), nō reira kāore e kawemai."
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -5599,6 +6215,11 @@ msgstr "KB/s"
 msgid "KBytes/sec"
 msgstr "KBytes/hek"
 
+#. text in the Options window; text in settingsnames.rs
+#. checkbox, Options → General: MDM keeps its statistics record (one line for each download that finishes, fails or is removed before finishing, read by Downloads → Statistics...); unticked, nothing is recorded
+msgid "Keep download statistics"
+msgstr "Pupuri tatauranga tikiake"
+
 #. text in helpers.rs
 #. Helpers: checkbox: MDM checks for and installs newer versions of its own yt-dlp, ffmpeg, gallery-dl and Node.js by itself
 msgid "Keep MDM's helpers up to date automatically"
@@ -5628,10 +6249,20 @@ msgstr "Puritia te mea kei te rārangi, ka whakatū anō mēnā kāore i oti"
 msgid "Kenya"
 msgstr "Kēnia"
 
+#. text in statswin.rs
+#. Statistics window: a note at its foot: the statistics are kept and shown on this computer only
+msgid "Kept on this computer only."
+msgstr "Ka puritia ki tēnei rorohiko anake."
+
 #. text in the Add torrent window
 #. Add trackers: under the box
 msgid "Kept with the torrent, after the trackers it has."
 msgstr "Ka puritia ki te awa, i muri i ngā kaiwhai kei a ia."
+
+#. text in the Add torrent window
+#. Edit tracker: under the box
+msgid "Kept with the torrent, in the tracker's place. Empty, it is removed."
+msgstr "Ka puritia ki te torrent, ki te wāhi o te aroturuki. Ki te takoto kau, ka tangohia."
 
 #. window title in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 msgid "Keyboard shortcuts"
@@ -5692,10 +6323,25 @@ msgstr "Laos"
 msgid "larger than a feed can be"
 msgstr "nui ake i te rahi o te whāngai"
 
+#. text in statswin.rs
+#. Statistics window, Reliability → Records: the largest file finished
+msgid "Largest file:"
+msgstr "Kōnae rahi rawa:"
+
 #. text in phonedl.rs
 #. the phone's sort dialog: the biggest files at the top
 msgid "Largest first"
 msgstr "Nui rawa i te tuatahi"
+
+#. text in stats.rs
+#. Statistics window: period picker: today and the 29 days before
+msgid "Last 30 days"
+msgstr "Ngā rā 30 kua pahure"
+
+#. text in stats.rs
+#. Statistics window: period picker: today and the 6 days before
+msgid "Last 7 days"
+msgstr "Ngā rā 7 kua pahure"
 
 #. text in the Batch download window; text in batchphone.rs
 msgid "Last file:"
@@ -5731,6 +6377,11 @@ msgstr "Latvia"
 msgid "Launch Mister Download Manager on startup"
 msgstr "Whakarewa i a Mister Download Manager i te tīmatanga"
 
+#. text in settingsnames.rs; checkbox in the Add torrent window
+#. Torrent settings: MDM doesn't take magnet links (from the browser or the system); another torrent program gets them
+msgid "Leave magnet links to another program"
+msgstr "Waiho ngā hononga magnet mā tētahi atu hōtaka"
+
 #. text in filetreeview.rs; text in phonefiletree.rs
 #. a torrent's files: a button that leaves out every file the search shows
 #. the phone's torrent files: a button that leaves out every file the search and the kind filter show
@@ -5746,6 +6397,11 @@ msgstr "Repanona"
 #. a country's name (where a download's server is)
 msgid "Lesotho"
 msgstr "Lesotho"
+
+#. message or event log entry in the main window
+#. the Windows Firewall question's headline: may other torrent users' computers (peers) connect to MDM?
+msgid "Let other peers connect to Mister Download Manager?"
+msgstr "Whakaaetia ērā atu kiritaki kia hono mai ki a Mister Download Manager?"
 
 #. checkbox in the Options window; text in settingsnames.rs
 #. Options → Remote check box (off by default)
@@ -5858,6 +6514,7 @@ msgid "Link grabber"
 msgstr "Kaihopu hononga"
 
 #. text in the Link grabber window
+#. Link grabber's first tab: the list of links to tick
 #. what a screen reader calls Link grabber's list
 msgid "Links"
 msgstr "Ngā Hononga"
@@ -6025,7 +6682,7 @@ msgstr "Luxembourg"
 #. a torrent's files, right-click menu: give the highlighted files (and folders) the highest download priority
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "Ma&ximum"
-msgstr ""
+msgstr "Mā&tāmua rawa"
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -6056,6 +6713,11 @@ msgstr "Madagascar"
 #. Link grabber, a link's status: a magnet link (a torrent, its files looked up once it is added)
 msgid "Magnet link"
 msgstr "Hononga autō"
+
+#. text in the Add torrent window
+#. Torrent settings: the hover text of "Leave magnet links to another program"
+msgid "Magnet links from the browser and from other apps go to your other torrent program. .torrent files are not affected."
+msgstr "Ka tukua ngā hononga autō mai i te pūtirotiro me ērā atu taupānga ki tō taupānga torrent kē. Kāore ngā kōnae .torrent e pāngia."
 
 #. message or event log entry in the main window
 msgid "Main download queue"
@@ -6161,7 +6823,7 @@ msgstr "Whakanui"
 #. text in phonefiletree.rs
 #. a torrent file's download priority: its pieces are downloaded before all others
 msgid "Maximum"
-msgstr ""
+msgstr "Mātāmua rawa"
 
 #. text in a dialog box
 #. {kb} is an input box (kilobytes per second), drawn where it stands in the translation
@@ -6242,7 +6904,7 @@ msgstr "Kāore i taea e MDM te mahi."
 #. text in videolookup.rs
 #. the browser's video menu, when MDM had just started and couldn't find out in time whether yt-dlp is installed
 msgid "MDM couldn't check its helpers in time. Try again in a moment."
-msgstr ""
+msgstr "Kāore i taea e MDM te tirotiro wawe i āna kaiāwhina. Me ngana anō ā kō tata atu."
 
 #. text in torrent downloads
 #. question before starting/resuming a torrent that would modify files MDM did not create; Yes authorizes writes, No leaves files unchanged
@@ -6428,7 +7090,7 @@ msgstr "Inea: {speed}. Kāore e neke ake i te {cap} te tere tuku a ngā torrent.
 msgid "medium"
 msgstr "waenga"
 
-#. text in phonebrowser.rs
+#. text in minimode.rs; text in phonebrowser.rs
 #. the phone's browser: a button, its menu
 msgid "Menu"
 msgstr "Tahua"
@@ -6474,6 +7136,11 @@ msgstr "Mexico"
 #. a country's name (where a download's server is)
 msgid "Micronesia"
 msgstr "Micronesia"
+
+#. text in minimode.rs; text in the tray icon's menu
+#. mini mode (#2689): a small window of the running downloads, its title (also the View menu's and the tray menu's item)
+msgid "Mini mode"
+msgstr "Aratau paku"
 
 #. text in standard windows
 #. a window's title-bar button: minimizes the window
@@ -6538,6 +7205,13 @@ msgstr "Kāore e taea e Mister Download Manager te whakatuwhera i ōna matapihi:
 msgid "Mister Download Manager can't open its windows: on Windows 7 it needs a graphics driver with OpenGL 2.1 or later, and this computer's has none. Install your graphics card's driver (from its maker or Windows Update), then start Mister Download Manager again.\n\n{details}"
 msgstr "Kāore e taea e Mister Download Manager te whakatuwhera i ōna matapihi: i Windows 7 ko OpenGL anake tāna tikanga, engari kāore he OpenGL 2.1, he putanga o muri mai rānei tō te atekōkiri whakairoiro o tēnei rorohiko. Tāutahia te atekōkiri kāri whakairoiro (mai i tōna kaihanga, i a Windows Update rānei), kātahi ka whakaara anō i a Mister Download Manager.\n\n{details}"
 
+#. text in softgl.rs
+#. 32-bit Windows 10 and 11: a system message box (Yes / No) when Mister Download Manager can't draw its windows: no graphics driver it can draw with (a PC without its graphics card's driver, a virtual machine, Remote Desktop), and on 32-bit Windows, Windows' own software renderer can't draw them either; Mesa's software renderer (llvmpipe, keep the name) can draw them instead; {size} = its download's size (e.g. 66.3 MB); {details} = the system's error, in English
+#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
+#. \\n starts a new line: break lines where they fit the translation
+msgid "Mister Download Manager can't open its windows: this computer has no graphics driver it can draw them with, and on 32-bit Windows, Windows' own software renderer can't draw them either.\n\nMesa's software renderer (llvmpipe) can draw them without one. Download it now ({size}, from Mesa's builds on GitHub)? Mister Download Manager then starts again and draws with it.\n\nOr choose No, install your graphics card's driver (from its maker or Windows Update), and start Mister Download Manager again.\n\n{details}"
+msgstr "Kāore e taea e Mister Download Manager ōna matapihi te whakatuwhera: kāore ō tēnei rorohiko atekōkiri whakairoiro hei tā i aua matapihi, ā, i Windows 32-bit, kāore hoki e taea e te pūtā pūmanawa o Windows tonu te tā.\n\nKa taea e te pūtā pūmanawa o Mesa (llvmpipe) te tā ahakoa kāore he atekōkiri. Me tikiake ināianei ({size}, mai i ngā hanganga a Mesa i GitHub)? Kātahi ka tīmata anō a Mister Download Manager ka tā ai mā taua pūtā.\n\nMe kōwhiri rānei Kāo, whakauru i te atekōkiri o tō kāri whakairoiro (mai i tōna kaihanga, i Windows Update rānei), ka tīmata anō ai i a Mister Download Manager.\n\n{details}"
+
 #. text in crashui.rs
 #. crash report window heading: MDM crashed and is gone
 msgid "Mister Download Manager closed unexpectedly"
@@ -6587,6 +7261,12 @@ msgstr "Kua kore a Mister Download Manager e whakautu"
 msgid "Mister Download Manager stopped responding for a while"
 msgstr "Kua kore a Mister Download Manager e whakautu mō tētahi wā"
 
+#. text in a dialog box
+#. the Exit when done window (#2487), once every download has finished: a countdown, Cancel keeps MDM open
+#. {n} = a number (keep the braces as they are)
+msgid "Mister Download Manager will exit in {n} seconds."
+msgstr "Ka puta a Mister Download Manager ā ngā hēkona e {n}."
+
 #. text in the Options window
 #. \\n starts a new line: break lines where they fit the translation
 msgid "Mister Download Manager writes every connection straight into the final\nfile (a sparse part file next to it), so no temporary directory and no\nassembling step are needed."
@@ -6611,7 +7291,12 @@ msgstr "E hiahia ana te matapihi X11 o Mister Download Manager ki ngā {librarie
 #. text in phonefiletree.rs
 #. a torrent folder's download priority when its files have different ones
 msgid "Mixed"
-msgstr ""
+msgstr "Rerekē"
+
+#. text in the Download video window
+#. tooltip of the file type drop-down in Download video (MP4 or MKV); keep MKV and MP4 as they are
+msgid "MKV keeps every sound and subtitle track as it comes, without converting; MP4 plays on more devices"
+msgstr "Ka tiakina e te MKV ia ara oro, ara hauraro hoki pērā tonu i te taenga mai, kāore he huringa; he maha ake ngā pūrere e purei ai i te MP4"
 
 #. text in the Scheduler window
 #. Monday, as short as a calendar's column head (two letters in English)
@@ -6681,6 +7366,10 @@ msgstr "He nui ake ngā kounga me ngā hōputu"
 msgid "Morocco"
 msgstr "Morocco"
 
+#. text in statswin.rs
+msgid "Most common failure reasons"
+msgstr "Ngā pūtake hapa noa rawa"
+
 #. text in playlistdlg.rs
 #. a quality in Download video for a whole playlist: each video's best H.264 video with AAC sound, an MP4 that every video editor, TV and phone plays; keep "(H.264 + AAC)" as it is
 msgid "Most compatible (H.264 + AAC)"
@@ -6690,6 +7379,12 @@ msgstr "He hototahi rawa (H.264 + AAC)"
 #. a choice in the Download video window: the best H.264 video with AAC sound, an MP4 that every video editor, TV and phone plays; keep "(H.264 + AAC)" as it is; {height} is the resolution (1080p)
 msgid "Most compatible (H.264 + AAC) · {height}"
 msgstr "He hototahi rawa (H.264 + AAC) · {height}"
+
+#. text in statswin.rs
+#. Statistics window, Summary: beside the chart: its tallest bar's data; {size} is e.g. 1.2 GB
+#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
+msgid "Most: {size}"
+msgstr "Te nuinga: {size}"
 
 #. text in phoneforms.rs; button in a download's Properties window
 #. verb: move the file to another folder
@@ -6824,7 +7519,7 @@ msgstr "Myanmar"
 msgid "N."
 msgstr "N."
 
-#. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in settingsnames.rs
+#. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in settingsnames.rs; text in torrentfiles.rs
 #. the phone's dialog: a queue's name
 #. a request header's name (X-Token), in its form on a phone
 msgid "Name"
@@ -6839,6 +7534,11 @@ msgstr "Ingoa (A ki Z)"
 #. the phone's sort dialog: by file name, Z to A
 msgid "Name (Z to A)"
 msgstr "Ingoa (Z ki A)"
+
+#. text in filematch.rs
+#. Excluded file names: a line starting with ! or - (which would name every other file); {line} is the line
+msgid "Name the files to leave out, without ! or -: {line}"
+msgstr "Whakaingoatia ngā kōnae hei waiho, kaua he ! he - rānei: {line}"
 
 #. text in filematch.rs
 #. the hint in the search box over a torrent's files: type part of a name, a pattern such as *.srt, or a regular expression between slashes; keep "*.srt" and "/regex/" as they are
@@ -6948,7 +7648,7 @@ msgstr "Hou"
 #. event log: MDM read the page a video was picked on and found its stream's new address there by itself; it goes on from it; {host} = the new address's server
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "New address found on its page ({host}): going on from it"
-msgstr ""
+msgstr "Kua kitea he wāhitau hōu i tōna whārangi ({host}): e haere tonu ana mai i reira"
 
 #. message or event log entry in the main window
 #. event log: the browser's new download of the same file gave a download that waited for a new address (its link had expired) its address, and it goes on from there; {host} = the new address's server
@@ -6978,12 +7678,23 @@ msgid "New downloads of every category go to this one folder; their categories s
 msgstr "Ka haere ngā tikiake hou o ia kāwai ki tēnei kōpaki kotahi; ka whakaraupapa tonu ō rātou kāwai i te rārangi. Ka taea tonu te huri i te kōpaki o tētahi tikiake i te matapihi e tīmata ana, ā, ka noho tonu ngā tikiake kei te rārangi ki te wāhi kei reira."
 
 #. text in the Options window
+#. the question when "Keep download statistics" is unticked: Yes deletes the statistics record now kept (when OK closes Options), No keeps it
+msgid "New downloads won't be counted any more. Delete the statistics kept so far as well? Yes deletes them when you press OK; No keeps them."
+msgstr "Kāore e tatauria anō ngā tikiake hōu. Me muku hoki ngā tatauranga kua tiakina tae noa mai ki tēnei wā? Mā te Āe e muku ina pēhi koe i te Pai; mā te Kāo e pupuri."
+
+#. text in the Options window
 msgid "New exception"
 msgstr "Whakakorenga hou"
 
 #. text in the Options window; text in phoneoptions.rs
 msgid "New login"
 msgstr "Takiuru hou"
+
+#. text in torrentfiles.rs
+#. Rename inside a torrent: above the box; {name} the file's or folder's name now. On the disk too, while it downloads or shares
+#. {name} = a file name (keep the braces as they are)
+msgid "New name for {name}:"
+msgstr "Ingoa hōu mō {name}:"
 
 #. text in phonebrowser.rs
 #. the phone's browser: a command, a new private tab (no history, its own cookies)
@@ -6993,6 +7704,11 @@ msgstr "Ripa tūmataiti hōu"
 #. message or event log entry in the main window; text in phonesystem.rs
 msgid "New queue"
 msgstr "Rārangi hou"
+
+#. text in listbackup.rs
+#. Import download list: the queues and categories Import adds; {queues} and {categories} are counts
+msgid "New queues: {queues}. New categories: {categories}."
+msgstr "Ngā rārangi tūtira hōu: {queues}. Ngā kāwai hōu: {categories}."
 
 #. text in rssdlg.rs
 #. RSS feeds window: the name a new download rule starts with
@@ -7203,6 +7919,11 @@ msgstr "Kāore he kōnae i roto i tēnei rārangi tatari"
 msgid "No files match"
 msgstr "Kāore he kōnae e taurite ana"
 
+#. message or event log entry in the main window
+#. message after Add URL was given a web page's address with "Add the page's files instead of the page" ticked, when no file was found (or the address wasn't a web page): the address is then added as a download as usual
+msgid "No files were found on this page, or the address isn't a web page. The address itself is added instead."
+msgstr "Kāore he kōnae i kitea i tēnei whārangi, ehara rānei te wāhitau i te whārangi tukutuku. Kua tāpirihia kē te wāhitau tonu."
+
 #. text in a dialog box
 msgid "No folders yet"
 msgstr "Kāore anō he kōpaki"
@@ -7216,6 +7937,10 @@ msgstr "Ka hoki a Kāore, ki te kōwhiri i tētahi atu kōpaki."
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 msgid "No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start."
 msgstr "Kāore he kāri whakairoiro i konei he atekōkiri e taea ai e MDM te tuhi, nō reira ka tuhi te kaiwhakaahua pūmanawa a Windows (WARP) i ōna matapihi, ā, ka pukumahi te pūtukatuka. Ka tuhi te kaiwhakaahua pūmanawa a Mesa (llvmpipe) i aua mea me te iti rawa. Me tikiake kotahi ({size}, mai i ngā hanganga a Mesa i GitHub)? Ka tuhi a MDM ki a ia mai i tana tīmatanga e whai ake nei."
+
+#. text in settingsnames.rs
+msgid "No icons"
+msgstr ""
 
 #. text in phonesystem.rs
 #. why a download failed (phone): no network at all
@@ -7371,9 +8096,11 @@ msgstr "Kāo, kaua e tūari"
 msgid "Node.js: unlocks YouTube's qualities"
 msgstr "Node.js: ka wetewete i ngā kounga o YouTube"
 
-#. text in the Options window; text in phone.rs; text in the Add torrent window; text in the Download video window
+#. text in the Options window; text in phone.rs; text in settingsnames.rs; text in the Add torrent window; text in torrentphone.rs; text in the Download video window
 #. the phone's Home page: no queue has a start time set
 #. the phone's Home page: nothing is uploading (a speed's place)
+#. Import settings: no watched folder
+#. Torrent settings: the watched folder's box when it is empty
 #. Torrent settings on a phone: no block list's address given
 #. in the Subtitles list of Download video: download no subtitles
 msgid "None"
@@ -7389,6 +8116,11 @@ msgstr "Kore i tēnei whārangi"
 msgid "None ticked: every feed."
 msgstr "Kāore he mea i tohua: ia whāngai."
 
+#. text in statswin.rs
+#. Statistics window: no speed to show (nothing timed in the period)
+msgid "None yet"
+msgstr "Kāore anō"
+
 #. text in phonetorrent.rs; text in a download's progress window
 msgid "None: peers come from the DHT and other peers"
 msgstr "Kāore: ka ahu mai ngā hoa i te DHT me ētahi atu hoa"
@@ -7401,7 +8133,7 @@ msgstr "Norfolk Island"
 #. text in phonefiletree.rs
 #. a torrent file's download priority: the usual one
 msgid "Normal"
-msgstr ""
+msgstr "Pūnoa"
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -7427,6 +8159,11 @@ msgstr "Nōwei"
 msgid "Not a checksum this can read"
 msgstr "Ehara i te takitaki ka taea te pānui e tēnei"
 
+#. text in the Add torrent window
+#. Add peers: a line that isn't a peer's address with its port (203.0.113.5:6881)
+msgid "Not a peer's address and port: {line}"
+msgstr "Ehara i te wāhitau kiritaki me te tauranga: {line}"
+
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: a regular expression that can't be read, with why
 #. {error} = an error message (keep the braces as they are)
@@ -7443,6 +8180,11 @@ msgstr "Ehara i te wāhitau tracker: {line}"
 msgid "Not a valid regular expression: every file is shown"
 msgstr "Ehara i te kīanga pūnoa whaimana: e whakaaturia ana ngā kōnae katoa"
 
+#. text in filematch.rs
+#. Excluded file names: a line between slashes that isn't a valid regular expression; {line} is the line
+msgid "Not a valid regular expression: {line}"
+msgstr "Ehara i te kīanga auau whaimana: {line}"
+
 #. text in requestedit.rs
 #. a download's Connection settings: a line of the Mirrors box isn't a web address; {address} is what was typed; keep https:// as it is
 msgid "Not a web address: {address} (type each mirror whole, from https://)"
@@ -7452,6 +8194,31 @@ msgstr "Ehara i te wāhitau paetukutuku: {address} (patopatohia te whakaata kato
 #. why a web page couldn't be opened on the phone: the address isn't a web page
 msgid "not a web page"
 msgstr "ehara i te whārangi tukutuku"
+
+#. message or event log entry in the main window
+#. a dropped internet shortcut's address isn't a web address at all; {item} is its file name
+msgid "Not added: the shortcut {item} doesn't point to a web address. MDM downloads only http, https, ftp and magnet links."
+msgstr "Kāore i tāpirihia: kāore te pokatata {item} e tohu ana ki tētahi wāhitau tukutuku. Ka tikiake anake a MDM i ngā hononga http, https, ftp, hononga autō hoki."
+
+#. message or event log entry in the main window
+#. a dropped internet shortcut (.url or .desktop file) has no address in it; {item} is its file name
+msgid "Not added: the shortcut {item} has no address in it."
+msgstr "Kāore i tāpirihia: kāore he wāhitau i roto i te pokatata {item}."
+
+#. message or event log entry in the main window
+#. a dropped internet shortcut points to an address MDM won't download; {item} is its file name, {scheme} the address's kind as written ("file:", "javascript:")
+msgid "Not added: the shortcut {item} points to a {scheme} address. MDM downloads only http, https, ftp and magnet links."
+msgstr "Kāore i tāpirihia: e tohu ana te pokatata {item} ki tētahi wāhitau {scheme}. Ka tikiake anake a MDM i ngā hononga http, https, ftp, hononga autō hoki."
+
+#. message or event log entry in the main window
+#. a file dropped on MDM ends in .url or .desktop but is far bigger than a shortcut; {item} is its file name
+msgid "Not added: {item} is too large to be an internet shortcut."
+msgstr "Kāore i tāpirihia: he nui rawa a {item} hei pokatata ipurangi."
+
+#. text in the Add torrent window
+#. Banned peers: a line that isn't an IP address
+msgid "Not an IP address: {line}"
+msgstr "Ehara i te wāhitau IP: {line}"
 
 #. text in playlistphone.rs
 #. the phone's Download video page, a playlist's video that can't be downloaded (private, deleted)
@@ -7510,7 +8277,8 @@ msgstr "Kāore anō kia mōhiotia"
 msgid "Not looked up"
 msgstr "Kāore i rapua"
 
-#. text in cnl.rs; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in softgl.rs; text in startcheck.rs
+#. message or event log entry in the main window; text in cnl.rs; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in softgl.rs; text in startcheck.rs
+#. the Windows Firewall question: the button that leaves Windows Firewall as it is (never asked again)
 #. button in the Click'n'Load window: refuse these links, ask again next time
 #. button: keep MDM's Windows 7 copy (the offer to switch isn't made again)
 msgid "Not now"
@@ -7599,10 +8367,25 @@ msgstr "Kāore he mea e whakautu ana ki reira. Tirohia kei te kā te mana mamao,
 msgid "Nothing finished yet"
 msgstr "Kāore anō kia oti"
 
+#. text in listbackup.rs
+#. Import download list: imported downloads come in stopped and imported queues with their schedule off; the user turns a schedule on in Scheduler (the queue's settings)
+msgid "Nothing imported starts by itself: unfinished downloads come in stopped and new queues with their schedule off (turn it on in the queue's settings)."
+msgstr "Kāore he mea i kawemai ka tīmata noa: ka kawemai ngā tikiake kāore anō kia oti me te tūnga whakatā, ā, ka whakaweto ngā wātaka o ngā tūtira hōu (whakakāngia i ngā tautuhinga o te tūtira)."
+
+#. text in listbackup.rs
+#. Import download list: what an import never does
+msgid "Nothing in your list is changed or removed. Passwords and sign-ins are never in the file."
+msgstr "Kāore he mea o tō rārangi e hurihia, e tangohia rānei. Kāore rawa ngā kupuhipa me ngā takiurunga i roto i te kōnae."
+
 #. message or event log entry in the main window
 #. the phone's empty Downloading filter: its title
 msgid "Nothing is downloading"
 msgstr "Kāore he mea e tikiakehia ana"
+
+#. text in statswin.rs
+#. Statistics window: nothing recorded in the period
+msgid "Nothing recorded in this period yet. Downloads count here once they finish, fail or are removed before finishing."
+msgstr "Kāore anō he mea kia tuhia i tēnei wā. Ka tatau ngā tikiake i konei ina mutu, ina hapa, ina tangohia rānei i mua i te mutunga."
 
 #. message or event log entry in the main window
 msgid "Nothing to download in {item}: drop links, a .torrent file, or a list of addresses (.txt, .ef2)."
@@ -7641,7 +8424,13 @@ msgstr "Ināianei: {value}"
 msgid "Number"
 msgstr "Tau"
 
-#. text in requestedit.rs
+#. text in playlistdlg.rs
+#. a field of a playlist's file name template: the video's number in the list (01, 02...)
+msgid "Number in the list"
+msgstr "Tau i roto i te rārangi"
+
+#. text in a download's progress window; text in requestedit.rs
+#. a download's progress window, Speed Limiter tab: label above the number box of the download's connections, which applies at once while it downloads
 #. Site rule / a download's Connection settings: check box before the number box; unticked, the number set in Options → Connection applies
 msgid "Number of connections:"
 msgstr "Tau o ngā hononga:"
@@ -7660,9 +8449,15 @@ msgid "October"
 msgstr "Whiringa-ā-nuku"
 
 #. option (radio button) in the Options window; text in settingsnames.rs
+#. Options → Sites Logins → Cookies for video sites: don't read any browser's cookies (the default)
 #. Import settings: an on/off setting's value: off
 msgid "Off"
 msgstr "Weto"
+
+#. text in the Add torrent window
+#. Torrent settings → Encryption: never encrypt connections to peers
+msgid "Off (plain connections only)"
+msgstr "Weto (ngā hononga kāore i whakamunatia anake)"
 
 #. tooltip (why a control is greyed) in the Add torrent window
 #. why "Connect over uTP too" is greyed in Torrent settings: the proxy is on
@@ -7712,7 +8507,7 @@ msgstr "Tuimotu"
 msgid "Offline ({status})"
 msgstr "Tuimotu ({status})"
 
-#. button in the Batch download window; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; text in extracting archives (a download's log, the Archive password window); text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; text in moved.rs; button in the Options window; text in phonebrowser.rs; text in phonekit.rs; button in a download's Properties window; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; text in zipphone.rs; text in zippreview.rs
+#. button in the Batch download window; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; text in extracting archives (a download's log, the Archive password window); text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; text in moved.rs; button in the Options window; text in phonebrowser.rs; text in phonekit.rs; button in a download's Properties window; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in zipphone.rs; text in zippreview.rs
 #. the phone's browser: OK
 msgid "OK"
 msgstr "ĀE"
@@ -7833,6 +8628,11 @@ msgstr "Ko ngā kōnae anake o tētahi kōpaki o ēnei momo, kua tuhia ki te wh�
 #. checkbox in Download video: download only a part of the video or sound; the From and To boxes follow it
 msgid "Only a part"
 msgstr "He wāhanga anake"
+
+#. text in the Download video window
+#. why the file type (MP4 or MKV) is greyed in Download video: the choice is a sound alone or the subtitles alone, which keep their own file types
+msgid "Only a video can be saved as MKV: a sound alone and subtitles keep their own files"
+msgstr "He ataata anake ka taea te tiaki hei MKV: ka pupuri te oro anake me ngā hauraro i ā rātou ake kōnae"
 
 #. text in the Scheduler window
 #. the Scheduler, under "Wake the computer to run this queue" (Linux): the computer's wake alarm can be set by an administrator only
@@ -7969,7 +8769,7 @@ msgstr "Whakatuwheratia ngā hononga autō me ngā kōnae .torrent ki a Mister D
 msgid "Open McAfee → Firewall → Settings → Internet Connections for Programs, and give Mister Download Manager full access (or Add {program})."
 msgstr "Whakatuwheratia a McAfee → Firewall → Settings → Internet Connections for Programs, ka hoatu ai i te āhei katoa ki a Mister Download Manager (tāpirihia rānei a {program} mā te Add)."
 
-#. text in the tray icon's menu; text in traypanel.rs
+#. text in minimode.rs; text in the tray icon's menu; text in traypanel.rs
 #. the notification-area icon's panel (#1365): its button that opens the main window (also the tray menu's first item)
 msgid "Open Mister Download Manager"
 msgstr "Whakatuwheratia a Mister Download Manager"
@@ -8120,6 +8920,12 @@ msgstr "Ētahi atu"
 #. a download's Connection settings on a phone: the label of the box of its mirrors, other addresses of the same file
 msgid "Other addresses of the same file, separated by spaces"
 msgstr "Ētahi atu wāhitau o taua kōnae tonu, he mokowā hei wehewehe"
+
+#. text in phonesettings.rs; text in a download's progress window; text in settingsnames.rs
+#. the phone's Settings → Torrents: a row; the number of other seeds (peers that have the whole torrent) at which sharing stops
+#. a torrent's General tab: how many others have the whole torrent and share it (seeds), as the trackers and peers report
+msgid "Other seeds"
+msgstr "Ērā atu kiritaki purapura"
 
 #. text in settingsio.rs
 #. Import settings: heading over the rest of the changes
@@ -8355,9 +9161,20 @@ msgid "Peers"
 msgstr "Ngā Hoa"
 
 #. text in the Add torrent window
+#. Add peers: above the box; {name} is the torrent's name
+#. {name} = a file name (keep the braces as they are)
+msgid "Peers to connect to for {name}, one address and port a line:"
+msgstr "He kiritaki hei hono atu mō {name}, kia kotahi te wāhitau me te tauranga mō ia rārangi:"
+
+#. text in the Add torrent window
 #. a magnet link's lookup, after 30 seconds: peers are known but none answered
 msgid "Peers were found, but none answered yet. A firewall or a VPN may be blocking the connections."
 msgstr "Kua kitea ngā hoa, engari kāore anō kia whakautu. Tērā pea kei te aukati tētahi pātūahi, tētahi VPN rānei i ngā hononga."
+
+#. text in statswin.rs
+#. Statistics window: label before the period picker
+msgid "Period:"
+msgstr "Wā:"
 
 #. option (radio button) in the Scheduler window
 msgid "Periodic synchronization"
@@ -8413,6 +9230,11 @@ msgstr "Whakaritea ki ngā rārangi"
 msgid "Play"
 msgstr "Purei"
 
+#. text in settingsnames.rs
+#. Import settings: the template a playlist's videos are named with (Download video, File names)
+msgid "Playlist file names"
+msgstr "Ingoa kōnae rārangipāpāho"
+
 #. text in regional.rs; text in the Scheduler window
 #. after noon, after a time of day (12-hour clock). Its pair is "AM": write both the same way (this language's own short marks, or both kept as AM and PM)
 msgid "PM"
@@ -8447,6 +9269,11 @@ msgstr "Tārua kawe"
 #. a country's name (where a download's server is)
 msgid "Portugal"
 msgstr "Potukīhi"
+
+#. text in the Add torrent window
+#. Torrent settings → Encryption: encrypt connections to peers, but connect to peers without encryption too
+msgid "Prefer encrypted connections"
+msgstr "Pai ake ngā hononga whakamuna"
 
 #. text in debrid.rs
 #. Options → Accounts: a debrid account with premium (no end date given)
@@ -8487,12 +9314,12 @@ msgstr "O mua"
 #. text in filetreeview.rs
 #. column title in a torrent's files: each file's download priority (Maximum, High, Normal, Skip)
 msgid "Priority"
-msgstr ""
+msgstr "Mātāmua"
 
 #. text in phonefiletree.rs
 #. the phone's torrent files: what a screen reader says for the button that sets a file's (or folder's) download priority; {file} is the file's or folder's name, {priority} its priority now
 msgid "Priority of {file}: {priority}"
-msgstr ""
+msgstr "Mātāmua o {file}: {priority}"
 
 #. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
 msgid "Privacy policy"
@@ -8695,6 +9522,11 @@ msgstr "Kua tīmata te tukatuka rārangi"
 msgid "Queue processing stopped/finished"
 msgstr "Kua mutu/oti te tukatuka rārangi"
 
+#. text in the Link grabber window
+#. Link grabber: label before the list of queues the downloads go to
+msgid "Queue:"
+msgstr "Rārangi tatari:"
+
 #. text in remote.rs
 #. remote control page (on a phone): a download's state: added, waiting to start
 msgid "Queued"
@@ -8734,6 +9566,12 @@ msgstr "E pānui ana i ngā raraunga tukinga…"
 #. the trailing ... means it is still going on: keep it
 msgid "Reading the file list..."
 msgstr "E pānui ana i te rārangi kōnae..."
+
+#. text in statswin.rs
+#. Statistics window: while the record is being read
+#. the trailing ... means it is still going on: keep it
+msgid "Reading the statistics..."
+msgstr "Kei te pānui i ngā tatauranga..."
 
 #. text in the Add torrent window; text in torrentphone.rs
 #. the trailing ... means it is still going on: keep it
@@ -8807,6 +9645,11 @@ msgstr "I rahua te tirotiro anō: {error}"
 msgid "Recording..."
 msgstr "Kei te tuhi..."
 
+#. text in statswin.rs
+#. Statistics window, Reliability: the period's records (largest file, fastest download, busiest day)
+msgid "Records"
+msgstr "Ngā kōpae matua"
+
 #. message or event log entry in the main window; text in archtest.rs
 #. window title, verb: download the file again from the start
 msgid "Redownload"
@@ -8850,6 +9693,11 @@ msgstr "Rohe"
 #. RSS feeds window, Download rules: the two boxes above hold regular expressions
 msgid "Regular expressions"
 msgstr "Ngā kīanga auau"
+
+#. text in statswin.rs
+#. Statistics window: the tab with finished, failed and cancelled downloads, failure reasons and records
+msgid "Reliability"
+msgstr "Pono"
 
 #. text in phonebrowser.rs
 #. the phone's browser: a button, load the page again
@@ -8932,6 +9780,21 @@ msgstr "Tangohia mai i te rārangi"
 msgid "Remove its downloads from the list (running ones move to General)"
 msgstr "Tangohia ōna tikiake i te rārangi (ka neke ngā mea e rere ana ki te Whānui)"
 
+#. text in the Add torrent window
+#. Torrent settings: button that takes MDM's Windows Firewall rule away (asks Windows for an administrator's permission)
+msgid "Remove rule"
+msgstr "Tango ture"
+
+#. message or event log entry in the main window
+#. the question before a torrent's tracker is removed (Trackers tab → Remove tracker); {tracker} is its address
+msgid "Remove the tracker {tracker} from this torrent? Add trackers can put it back."
+msgstr "Me tango te kaiwhai {tracker} mai i tēnei tōrenga? Ka taea te whakahoki mā Tāpiri kaiwhai."
+
+#. message or event log entry in the main window
+#. the title of the question before a torrent's tracker is removed
+msgid "Remove tracker"
+msgstr "Tango kaiwhai"
+
 #. text in remote.rs
 #. remote control page (on a phone): question before removing a download; {name} its file name
 #. {name} = a file name (keep the braces as they are)
@@ -8944,15 +9807,21 @@ msgstr "Tangohia a {name} i te rārangi?"
 msgid "Removed \"{name}\""
 msgstr "Kua tangohia \"{name}\""
 
+#. text in statswin.rs
+#. Statistics window, Reliability: downloads removed from the list before they finished, in the period
+msgid "Removed before finishing:"
+msgstr "I tangohia i mua i te otinga:"
+
 #. text in phonesystem.rs
 #. the phone's message after a download left a queue
 msgid "Removed from the queue"
 msgstr "Kua tangohia i te rārangi tatari"
 
-#. text in phonesystem.rs; text in a download's progress window; text in torrent_rename.rs
+#. message or event log entry in the main window; text in phonefiletree.rs; text in phonesystem.rs; text in a download's progress window; text in torrent_rename.rs; window title in torrentfiles.rs; text in torrentfiles.rs
 #. the phone's queue page: the top bar's button that renames the queue
 #. noun: label before the deferred new file or folder name in the progress window
 #. noun: label before the new file or folder name in Add torrent
+#. title of the box that renames a file or folder inside a torrent (Torrent → Files..., right-click → Rename...)
 msgid "Rename"
 msgstr "Whakaingoa anō"
 
@@ -8960,6 +9829,17 @@ msgstr "Whakaingoa anō"
 #. a button on the phone's Add a link sheet: renames the file to download
 msgid "Rename the file"
 msgstr "Whakaingoatia anō te kōnae"
+
+#. text in torrentfiles.rs
+#. Rename inside a torrent: under the box
+msgid "Renamed on the disk too; the torrent goes on sharing it under the new name."
+msgstr "Kua whakaingoatia anō ki te kōpae hoki; ka toha tonu te tōrenga i raro i te ingoa hōu."
+
+#. message or event log entry in the main window
+#. event log entry: a file or folder inside a torrent was renamed (Torrent → Files..., Rename); {name} its new name
+#. {name} = a file name (keep the braces as they are)
+msgid "Renamed to {name}"
+msgstr "Kua whakaingoatia anō ki a {name}"
 
 #. text in the Batch download window
 #. group box title: what the * in the address is replaced with (numbers or letters)
@@ -8997,10 +9877,26 @@ msgstr "Ngā pane tono, kotahi i te rārangi (Ingoa: uara):"
 msgid "Requests on this page: {n}"
 msgstr "Ngā tono i tēnei whārangi: {n}"
 
+#. text in the Add torrent window
+#. Torrent settings → Encryption: connect only to peers that encrypt (fewer peers)
+msgid "Require encrypted connections"
+msgstr "Me whai hononga whakamuna"
+
 #. text in a dialog box
 #. button in the Columns dialog: put the columns back as they first were (order, widths, all shown)
 msgid "Reset"
 msgstr "Tautuhi Anō"
+
+#. text in statswin.rs
+#. the title of the question Statistics → Reset statistics... asks
+msgid "Reset statistics"
+msgstr "Tautuhi anō i ngā tatauranga"
+
+#. text in statswin.rs; button in statswin.rs
+#. Statistics window: a button: deletes the statistics record, after a question
+#. the trailing ... means it opens a window: keep it
+msgid "Reset statistics..."
+msgstr "Tautuhi anō i ngā tatauranga..."
 
 #. text in crashui.rs
 #. crash report window button: start MDM again
@@ -9057,6 +9953,11 @@ msgstr "Whakatū anō {name}"
 msgid "Resumed"
 msgstr "I haere anō te tikiake."
 
+#. text in the Options window; text in settingsnames.rs
+#. Options → Connection (#2694): label before a number box: how many times a download that failed for a reason that may pass (the network, a busy server) starts again by itself; 0 = never
+msgid "Retries when a download fails:"
+msgstr "Ngā nganatanga anō ina rahua te tikiake:"
+
 #. button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonedl.rs; text in phonesystem.rs
 #. button: check for updates again
 msgid "Retry"
@@ -9067,6 +9968,12 @@ msgstr "Whakamātau anō"
 #. {name} = a file name (keep the braces as they are)
 msgid "Retry {name}"
 msgstr "Whakamātau anō {name}"
+
+#. text in the download list (sizes, speeds, status)
+#. a download's status (#2694): it failed for a reason that may pass (the network, a busy server) and starts again by itself in {n} seconds; this is try {try} of the {of} set in Options → Connection
+#. {n} = a number (keep the braces as they are)
+msgid "Retrying in {n} s ({try} of {of})"
+msgstr "Ka ngana anō ā te {n} h ({try} o te {of})"
 
 #. text in a download's progress window
 #. a connection's state: it failed and tries again, with the reason
@@ -9228,7 +10135,13 @@ msgstr "Tiakina ia tikiake ki te kōpaki o te kāwai \"{category}\""
 msgid "Save the .torrent file"
 msgstr "Tiakina te kōnae .torrent"
 
+#. text in partpack.rs
+#. title of the folder picker of Import unfinished download
+msgid "Save the unfinished download to"
+msgstr "Tiaki i te tikiake kāore anō kia oti ki"
+
 #. text in batchphone.rs; text in a dialog box; text in gallerydlg.rs; text in galleryphone.rs; text in grabberphone.rs; text in the Options window; text in phonesettings.rs; text in a download's Properties window; text in the Add torrent window; text in torrentphone.rs; text in the Download video window; text in videophone.rs
+#. Download File Info: label before the folder the file is saved in (its name has a box of its own under it)
 #. the phone's Add a link sheet: where the file is saved
 #. tab title: where downloads are saved
 #. the phone's Properties: the folder the file is saved in
@@ -9244,9 +10157,10 @@ msgstr "Tiaki Ki..."
 msgid "Save To:"
 msgstr "Tiaki Ki:"
 
-#. text in the Batch download window; text in the Link grabber window; text in rssdlg.rs
+#. text in the Batch download window; text in the Link grabber window; text in partpack.rs; text in rssdlg.rs
 #. Batch download: the folder every file goes to (a label before its box)
 #. Link grabber: the folder the package's files go to (a label before its box)
+#. Import unfinished download: the label of the folder the file is saved to
 #. RSS feeds window, Download rules: the folder the rule's torrents go to
 msgid "Save to:"
 msgstr "Tiaki ki:"
@@ -9266,6 +10180,12 @@ msgstr "Kua tiakina ki"
 #. title of the window that says a download went to another folder than its own
 msgid "Saved to another folder"
 msgstr "Kua tiakina ki tētahi atu kōpaki"
+
+#. text in partpack.rs
+#. Export unfinished download is done; {file} = the package's name; {so_far} = like "1.20 GB of 2.00 GB (60%)"
+#. the trailing ... means it is still going on: keep it
+msgid "Saved to {file}, with {so_far} downloaded. Import it on the other computer with Tasks → Import → Unfinished download..."
+msgstr "Kua tiakina ki {file}, me te {so_far} kua tikiakehia. Kawemai ki tētahi atu rorohiko mā Mahi → Kawemai → Tikiake kāore anō kia oti..."
 
 #. text in settingsio.rs
 #. Options → Export / Import settings: Export to a file saved them; {file} is the file's name
@@ -9349,6 +10269,11 @@ msgstr "Tirohia te pūrongo"
 #. crash report window link: shows exactly the data an automatic crash report sends
 msgid "See what's sent"
 msgstr "Tirohia ngā mea e tukuna ana"
+
+#. text in the Add torrent window
+#. Torrent settings: the hover text of "Stop sharing once other seeds reach"
+msgid "Seeds are peers that have the whole torrent. MDM counts them from what the trackers report and from the peers it meets."
+msgstr "Ko ngā kākano he hoa e pupuri ana i te tōrenga katoa. Ka tatau a MDM i a rātou mai i ngā pūrongo a ngā kaiwhai me ngā hoa ka tūtaki ia."
 
 #. text in preview.rs
 #. the preview pane when no download is selected, under its title
@@ -9684,6 +10609,12 @@ msgid "Sharing stopped: the share ratio reached {ratio}"
 msgstr "I mutu te tiritiri: i tae te ōwehenga tiri ki te {ratio}"
 
 #. message or event log entry in the main window
+#. event log entry, past tense: a finished torrent stopped being shared because enough other people now have the whole torrent (seeds), the number set in Torrent settings; {count} = e.g. 2
+#. {count} = a number (keep the braces as they are)
+msgid "Sharing stopped: {count} other seeds have the whole torrent"
+msgstr "Kua tū te toha: he {count} atu anō ngā kākano kei a rātou te tōrenga katoa"
+
+#. message or event log entry in the main window
 #. event log entry on a finished torrent when re-attaching it to keep sharing failed; {error} = why
 #. {error} = an error message (keep the braces as they are)
 msgid "Sharing stopped: {error}"
@@ -9764,6 +10695,11 @@ msgstr "Whakaatu i te matapihi kōrero mō te otinga tikiake"
 #. text in the Options window
 msgid "Show download progress dialog when a download starts"
 msgstr "Whakaatu i te pouaka kōrero ahunga whakamua tikiake ina tīmata te tikiake"
+
+#. text in the Options window; text in phoneoptions.rs; text in settingsnames.rs
+#. checkbox, Options → Regional: every download speed shown (the list, the progress window, the tray) in Kbit/s, Mbit/s or Gbit/s instead of KB/sec and MB/sec; sizes and speed limits stay in bytes
+msgid "Show download speeds in bits per second (Mbit/s)"
+msgstr "Whakaatu i ngā tere tikiake hei moka ia hēkona (Mbit/s)"
 
 #. text in the Options window; text in settingsnames.rs
 #. checkbox: a click on MDM's icon in the notification area (system tray) shows a small panel over it with the downloads now running, their progress, Pause and Cancel; unticked, the click shows or hides the main window
@@ -9904,6 +10840,10 @@ msgstr "Kāore i te takiuru: takiuru anō"
 #. the phone's browser's settings: under "Clear cookies and site data"
 msgid "Signs you out of sites, and forgets the history and the open tabs' pages."
 msgstr "Ka taki atu i a koe i ngā pae, ā, ka wareware i te hītori me ngā whārangi o ngā ripa tuwhera."
+
+#. text in settingsnames.rs
+msgid "Simple icons"
+msgstr ""
 
 #. message or event log entry in the main window
 #. View → Draw with: a greyed note under why a graphics system doesn't draw MDM; {date}: the day that was found
@@ -10053,10 +10993,9 @@ msgstr "Rahi:"
 #. text in phonefiletree.rs
 #. a torrent file's download priority: not downloaded at all (as its checkbox unticked)
 msgid "Skip"
-msgstr ""
+msgstr "Waiho"
 
-#. text in a download's progress window; text in torrentfiles.rs
-#. a torrent file the user chose not to download
+#. text in torrentfiles.rs
 #. status of a torrent file the user chose not to download
 msgid "Skipped"
 msgstr "I pekehia"
@@ -10124,6 +11063,17 @@ msgstr "kei te tikiake tonu ētahi o ōna rōrahi"
 #. text in a dialog box
 msgid "Some of the torrent's files are already in this folder:"
 msgstr "Ko ētahi o ngā kōnae o te awa kei roto kē i tēnei kōpaki:"
+
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason none of the others
+msgid "Something else"
+msgstr "Tētahi atu mea"
+
+#. text in torrent downloads
+#. Rename inside a torrent refused: something with the new name is already in its folder on the disk; {name} the new name
+#. {name} = a file name (keep the braces as they are)
+msgid "Something named {name} is already in the torrent's folder"
+msgstr "Kua heke kē tētahi mea ko {name} te ingoa ki te kōpaki o te tōrenga"
 
 #. text in phonedl.rs
 msgid "Sort"
@@ -10254,7 +11204,7 @@ msgstr "Hiri Rānaka"
 #. checkbox in the Options window
 #. Options → Downloads → Edit...: progress and Download complete windows open one beside the other in the bottom corner of the screen, not over the main window
 msgid "Stack download windows in a corner of the screen"
-msgstr ""
+msgstr "Whakaputu matapihi tikiake ki tētahi kokonga o te mata"
 
 #. text in the Link grabber window; text in grabberphone.rs; text in phonesystem.rs; text in remote.rs
 #. Link grabber button: download the ticked links now
@@ -10412,12 +11362,26 @@ msgstr "ka tīmata me te taupānga"
 msgid "State"
 msgstr "Tūnga"
 
+#. text in statswin.rs
+#. the Statistics window's title (Downloads → Statistics...)
+msgid "Statistics"
+msgstr "Tatauranga"
+
+#. text in statswin.rs
+#. Statistics window, at the right of the period: the statistics record is turned off (Options → General → Keep download statistics), so downloads that end now aren't counted
+msgid "Statistics are off: new downloads aren't counted."
+msgstr "Kua whakawetohia ngā tatauranga: kāore ngā tikiake hōu e tatauria."
+
 #. text in the Link grabber window; group box title in the Options window; text in phonedl.rs; text in a download's progress window; text in the Scheduler window; text in torrentfiles.rs
 #. the phone's sort dialog: grouped by status (downloading, paused, finished...)
 #. noun: label before the download's state
 #. column title: the download's state
 msgid "Status"
 msgstr "Tūnga"
+
+#. text in settingsnames.rs
+msgid "Status icons"
+msgstr ""
 
 #. text in preview.rs; text in a download's Properties window
 #. label before the download's state
@@ -10499,6 +11463,11 @@ msgstr "Kati te rārangi"
 msgid "Stop main download queue"
 msgstr "Kati te rārangi tikiake matua"
 
+#. text in phonesettings.rs; text in settingsnames.rs
+#. the phone's Settings → Torrents: a switch; the number of other seeds (peers with the whole torrent) is under it
+msgid "Stop once enough other seeds share it"
+msgstr "Whakatū ina ranea ētahi atu kākano hei toha"
+
 #. text in phonetorrent.rs; text in sharelimits.rs
 #. the phone's torrent page: a button: stop sharing a finished torrent with other people
 #. Share limits, what happens once a limit is reached: the torrent stops being shared and stays in the list
@@ -10514,6 +11483,11 @@ msgstr "Kati te tiri i muri i te tiri mo te"
 #. Torrent settings, under "Keep sharing": stop sharing a finished torrent once its share ratio (sent ÷ received) reaches the number in the box after it
 msgid "Stop sharing at a share ratio of"
 msgstr "Kati te tiri i te ōwehenga tiri o"
+
+#. text in the Add torrent window
+#. Torrent settings, under "Keep sharing": or stop sharing a finished torrent once the number of other seeds (peers that have the whole torrent) reaches the number in the box after it
+msgid "Stop sharing once other seeds reach"
+msgstr "Whakatū i te toha ina eke ētahi atu kākano ki te"
 
 #. text in phonesettings.rs; text in settingsnames.rs; checkbox in the Add torrent window
 #. Torrent settings: stop listening when nothing needs the torrent engine
@@ -10608,10 +11582,30 @@ msgstr "Kāore i taea te tikiake i ngā taitararoto i te reo {language}: {reason
 msgid "Subtitles in {language} couldn't be downloaded: {site} refused (too many requests)."
 msgstr "Kāore i taea te tikiake i ngā taitararoto i te reo {language}: i whakahē a {site} (he nui rawa ngā tono)."
 
+#. text in the Download video window
+#. a choice in the Download video window, after the "Audio only" ones: only the subtitles chosen in the Subtitles list, saved as files (.srt), without the video
+msgid "Subtitles only"
+msgstr "Pepa-iti anake"
+
+#. text in the Download video window
+#. why Part (and the chapters) are greyed in Download video: "Subtitles only" is chosen, which downloads no video
+msgid "Subtitles only downloads no video"
+msgstr "Kāore he ataata e tikiakehia e Pepa-iti anake"
+
+#. text in the Download video window
+#. why "Put them into the video" is greyed in Download video: "Subtitles only" is chosen, which saves them as files without the video
+msgid "Subtitles only saves them as files, without the video"
+msgstr "Mā Pepa-iti anake rātou e tiaki hei kōnae motuhake, kāore he ataata"
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Sudan"
 msgstr "Hūtāne"
+
+#. text in statswin.rs
+#. Statistics window: the tab with the totals and the chart of data per day
+msgid "Summary"
+msgstr "Whakarāpopoto"
 
 #. text in the Options window; text in phoneoptions.rs; text in the Scheduler window; text in settingsnames.rs
 msgid "Sunday"
@@ -10826,7 +11820,7 @@ msgstr "Ehara tērā i te papatono rārangi whakahau a 7-Zip (7z.exe)."
 #. message or event log entry in the main window
 #. error in the Refresh download address window when a video download gets a link that is neither its stream's new address nor its page
 msgid "That link is not this video's stream or page."
-msgstr ""
+msgstr "Ehara tēnā hononga i te roma, i te whārangi rānei o tēnei ataata."
 
 #. text in the Refresh download address window
 #. error in the Refresh download address window when the new link leads to an HTML page
@@ -11055,16 +12049,39 @@ msgstr "Ka whakaweto te rorohiko i roto i te {n} hēkona."
 msgid "the connection closed before the part was complete"
 msgstr "i katia te hononga i mua i te oti o te wāhanga"
 
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason: the connection failed (no network, a timeout, a refused connection)
+msgid "The connection failed"
+msgstr "I rahua te hononga"
+
 #. text in the Download video window
 #. the phone's Download video page: the connection to the site broke off while the page was read (a network filter, a weak connection)
 msgid "The connection to the site broke off. Check the phone's internet connection, then look it up again."
 msgstr "I motu te hononga ki te pae. Tirohia te hononga ipurangi o te waea, kātahi ka rapu anō."
 
 #. text in errors.rs
+#. a download failed: the connection to its server ({host}) failed, for the reason in brackets after it
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "the connection to {host} failed"
+msgstr "i rahua te hono ki {host}"
+
+#. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: the connection to its server ({host}) was cut as it opened
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "the connection to {host} was cut: a firewall, or a network that blocks it"
 msgstr "I motu te hononga ki {host}: he pātūahi, he whatunga rānei e aukati ana"
+
+#. text in errors.rs
+#. a download failed: the connection to its server ({host}) broke while the file was arriving
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "the connection to {host} was lost while receiving data"
+msgstr "i motu te hononga ki {host} i te wā e whiwhi raraunga ana"
+
+#. text in errors.rs
+#. a download failed: the connection to its server ({host}) was reset (cut by the server or something on the way) before the answer came
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "the connection to {host} was reset"
+msgstr "i tautuhi anōtia te hononga ki {host}"
 
 #. text in phonesystem.rs
 #. why a download failed (phone): the connection broke during the download
@@ -11190,6 +12207,11 @@ msgstr "i tae mai te kōnae kua pakaru. Tukuna anō."
 msgid "The file at that address has changed on the server."
 msgstr "Kua hurihia te kōnae kei taua wāhitau i runga i te tūmau."
 
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason: the file on the server changed, or the server couldn't resume it
+msgid "The file changed on the server"
+msgstr "I hurihia te kōnae i te tūmau"
+
 #. text in errors.rs
 msgid "the file changed on the server"
 msgstr "i rerekē te kōnae i runga i te tūmau"
@@ -11203,7 +12225,14 @@ msgstr "Kāore i taea te nuku i te kōnae"
 msgid "The file could not be moved: {error}"
 msgstr "Kāore i taea te nuku i te kōnae: {error}"
 
-#. message or event log entry in the main window; text in the Options window; text in settingsio.rs
+#. text in partpack.rs
+#. Export or Import unfinished download couldn't read or write a file; {error} is the system's reason
+#. {error} = an error message (keep the braces as they are)
+msgid "The file could not be read or written: {error}"
+msgstr "Kāore i taea te kōnae te pānui, te tuhi rānei: {error}"
+
+#. message or event log entry in the main window; text in listbackup.rs; text in the Options window; text in settingsio.rs
+#. Import download list couldn't open or read the file picked; {error} is the system's reason
 #. Options → Export / Import settings: Import from a file couldn't open or read the file picked; {error} is the system's reason
 #. {error} = an error message (keep the braces as they are)
 msgid "The file could not be read: {error}"
@@ -11214,10 +12243,20 @@ msgstr "Kāore i taea te pānui i te kōnae: {error}"
 msgid "The file does NOT match ({algorithm})"
 msgstr "Kāore te kōnae e ōrite ana ({algorithm})"
 
+#. text in partpack.rs
+#. Export unfinished download: what the file holds and how it is used on the other computer (Tasks → Import → Unfinished download...)
+msgid "The file holds the data downloaded so far, its address, referrer and file name. On another computer, Tasks → Import → Unfinished download... goes on from where it stopped."
+msgstr "Kei roto i te kōnae ngā raraunga kua oti kē te tikiake, tōna wāhitau, te kaituku me te ingoa kōnae. I tētahi atu rorohiko, ka haere tonu mā Mahi → Kawemai → Tikiake kāore anō kia oti... mai i te wāhi i mutu ai."
+
 #. text in errors.rs
 #. why a file taken out of a ZIP on its server failed (#1775): its bytes aren't what the ZIP's list of files says (its size or its CRC-32 checksum)
 msgid "the file in the ZIP doesn't match the ZIP's list of files (its size or checksum): download the whole archive"
 msgstr "Kāore te kōnae i roto i te ZIP e ōrite ki te rārangi kōnae o te ZIP (tōna rahi, tōna hāteketake rānei): tikiake i te pūrangi katoa"
+
+#. text in partpack.rs
+#. Import unfinished download: another download of MDM is saving to the same place right now
+msgid "The file is in use"
+msgstr "Kei te whakamahia te kōnae"
 
 #. text in phonesystem.rs
 #. why a download failed (phone): the server says the file doesn't exist (404)
@@ -11228,6 +12267,11 @@ msgstr "Kāore te kōnae i runga i te tūmau (404). Tirohia te wāhitau."
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 msgid "The file matches ({algorithm})"
 msgstr "E ōrite ana te kōnae ({algorithm})"
+
+#. text in partpack.rs
+#. Import unfinished download refuses the file: the file name in it has a folder, .. or a device name in it
+msgid "The file name in it isn't a plain file name (it has a folder or .. in it), so it isn't imported."
+msgstr "Ehara te ingoa kōnae i roto i a ia i te ingoa kōnae māmā (he kōpaki kei roto, he .. rānei), nō reira kāore i taea te kawemai."
 
 #. text in a dialog box
 #. why Start Download is greyed in Download File Info (and Save As is red): the name typed, with the temporary files saved beside it while it downloads, is longer than the system allows in that folder
@@ -11292,6 +12336,11 @@ msgstr "I puritia ngā kōnae nā te mea kāore he rekoata mana o tēnei tikiake
 #. {error} = an error message (keep the braces as they are)
 msgid "The folder could not be created: {error}"
 msgstr "Kāore i taea te waihanga i te kōpaki: {error}"
+
+#. text in partpack.rs
+#. Import unfinished download: the folder typed or picked isn't there
+msgid "The folder isn't there."
+msgstr "Kāore te kōpaki i reira."
 
 #. text in errors.rs
 msgid "the folder {path} is not available (drive removed or network share offline?)"
@@ -11371,6 +12420,12 @@ msgstr "he hē te kupuhipa"
 msgid "the path is too long for Windows: at most {limit} characters with the files saved while it downloads. Choose a shorter file name or folder ({path})"
 msgstr "He roa rawa te ara mō Windows: kaua e neke ake i te {limit} pūāhua me ngā kōnae i tiakina i te wā e tikiake ana. Kōwhiria he ingoa kōnae, he kōpaki poto ake rānei ({path})"
 
+#. message or event log entry in the main window
+#. event log entry: Add peers failed, with the reason
+#. {error} = an error message (keep the braces as they are)
+msgid "The peers could not be added: {error}"
+msgstr "Kāore i taea te tāpiri i ngā hoa: {error}"
+
 #. text in netcheck.rs
 #. added to a download's error (#2545): {proxy} = the proxy's address (host:port)
 msgid "the proxy {proxy} doesn't answer"
@@ -11386,6 +12441,16 @@ msgstr "Kāore e whakaaetia ngā whati rārangi me ngā ripa ki te ingoa kaiwhak
 #. {queue} = a queue name such as "Main queue" (keep the braces as they are)
 msgid "The queue \"{queue}\" is due to start"
 msgstr "Kua tae ki te wā ka tīmata te rārangi tatari \"{queue}\""
+
+#. text in trash.rs
+#. after "{file} could not be deleted from the disk: ": the Recycle Bin wouldn't take the file, so it stayed (Windows would have deleted it for good)
+msgid "the Recycle Bin can't take it (it is turned off for that drive, or the file is too big for it)"
+msgstr "kāore e taea e te Kete Para te tango (kua whakawetohia mō taua puku, he nui rawa rānei te kōnae mōna)"
+
+#. text in win32.rs
+#. after "{file} could not be deleted from the disk: ": the Recycle Bin didn't take the file, which is still in its folder
+msgid "the Recycle Bin didn't take it"
+msgstr "kāore te Kete Para i tango i a ia"
 
 #. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 #. why updates could not be checked: the newest release on the site has no number
@@ -11452,6 +12517,12 @@ msgid "the secure connection failed"
 msgstr "i rahua te hononga haumaru"
 
 #. text in errors.rs
+#. a download failed: the secure (HTTPS) connection to its server ({host}) failed
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "the secure connection to {host} failed"
+msgstr "i rahua te hononga haumaru ki {host}"
+
+#. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: the secure connection to its server ({host}) failed, usually because an antivirus or a proxy reads secure (HTTPS) connections with a certificate of its own
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "the secure connection to {host} failed: an antivirus's web filter or a proxy may be reading HTTPS"
@@ -11500,6 +12571,11 @@ msgstr "He raruraru tō te tūmau. Whakamātau anō ā muri ake."
 #. text in errors.rs
 msgid "the server is busy ({status}); try again later"
 msgstr "kei te pukumahi te tūmau ({status}); ngana anō ā muri ake"
+
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason: the server answered with an error code; {code} is its number (404, 503)
+msgid "The server refused (HTTP {code})"
+msgstr "I whakakāhore te tūmau (HTTP {code})"
 
 #. text in phonesystem.rs
 #. why a download failed (phone): the server refused access (403); the link may have expired
@@ -11552,6 +12628,11 @@ msgstr "Kāore i taea te tae atu ki te pae: tirohia te wāhitau me te hononga ip
 msgid "The site doesn't say how long this video is"
 msgstr "Kāore te pae e kī ana kia pehea te roa o tēnei ataata"
 
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason: the site sent a web page, a bot check or asked to wait
+msgid "The site held it back"
+msgstr "I aukatia e te pae"
+
 #. text in errors.rs
 #. why a download failed (#701): a file host answered with its own web page (a countdown before the link, a captcha, a sign-in) where the file was expected. The browser gets past it; MDM's browser extension then hands the real file back to MDM
 msgid "the site sent a web page instead of the file (a waiting page, a captcha or a sign-in): open the link in your browser, finish there, and the download comes back to MDM"
@@ -11561,6 +12642,11 @@ msgstr "i tukuna e te pae he whārangi tukutuku hei utu mō te kōnae (he whāra
 #. the Download video window: the site's page came cut short or the connection dropped while yt-dlp read it (asked twice already)
 msgid "The site stopped sending the page partway through. Check the connection and look the page up again in a moment."
 msgstr "Kua mutu te tuku a te pae i te whārangi i waenganui. Tirohia te hononga ka rapu anō i te whārangi ā muri ake nei."
+
+#. text in the Download video window
+#. the Download video window: the site asked for a sign-in; Options → Sites Logins → Cookies for video sites is From a file, and that file gave no working sign-in for the site
+msgid "The site wants you signed in, and your cookie file has no working sign-in for it. Sign in to the site in your browser, export its cookies to that file again, then try again."
+msgstr "E hiahia ana te pae kia takiuru koe, ā, kāore he takiuru whaimana a tō kōnae pihikete mōna. Takiuru ki te pae i tō pūtirotiro, ka kaweake anō ai i ana pihikete ki taua kōnae, kātahi ka whakamātau anō."
 
 #. text in the Download video window
 #. the Download video window: the site asked for a sign-in although the browser's extension passed the page's cookies
@@ -11641,6 +12727,23 @@ msgstr "i whakakorehia te tiwhikete haumarutanga o te pae, nō reira kāore e ta
 msgid "the site's security certificate was revoked by its issuer, so MDM won't trust it"
 msgstr "i whakakorehia te tiwhikete haumarutanga o te pae e tōna kaiwhakaputa, nō reira e kore a MDM e whakawhirinaki ki a ia"
 
+#. text in statswin.rs
+#. Statistics window: the record couldn't be read; {error} is the system's reason
+#. {error} = an error message (keep the braces as they are)
+msgid "The statistics couldn't be read: {error}"
+msgstr "Kāore i taea te pānui i ngā tatauranga: {error}"
+
+#. text in statswin.rs
+#. Statistics window: a note at its foot: Reset statistics... failed; {error} is the system's reason
+#. {error} = an error message (keep the braces as they are)
+msgid "The statistics couldn't be reset: {error}"
+msgstr "Kāore i taea te tautuhi anō i ngā tatauranga: {error}"
+
+#. text in statswin.rs
+#. Statistics window: a note at its foot after Reset statistics...: the record was emptied
+msgid "The statistics were reset."
+msgstr "I tautuhia anō ngā tatauranga."
+
 #. text in crashui.rs
 #. crash report window: the symbols couldn't be downloaded; the report still works
 msgid "The symbols couldn't be fetched: some lines of the report show addresses instead of names (the developers can still read them)."
@@ -11682,9 +12785,19 @@ msgid "The torrent could not be saved: {error}"
 msgstr "Kāore i taea te tiaki i te awa: {error}"
 
 #. text in torrent downloads
+#. an error: Edit or Remove tracker on a tracker the torrent doesn't have (any more)
+msgid "the torrent doesn't have this tracker"
+msgstr "Kāore tēnei kaitātaki i te awa torrent"
+
+#. text in torrent downloads
 #. an error: the torrent is gone from the torrent session
 msgid "the torrent is no longer there"
 msgstr "kāore te awa i reira"
+
+#. text in torrent downloads
+#. an error: Add peers on a torrent that isn't running
+msgid "the torrent isn't running"
+msgstr "Kāore te awa torrent i te haere"
 
 #. text in torrent_ownership.rs
 #. unsafe path found in a saved torrent ownership record
@@ -11709,8 +12822,23 @@ msgstr "Kāore i tīmata te torohū nā te mea i whakakorehia te whakaaetanga ki
 
 #. message or event log entry in the main window
 #. {error} = an error message (keep the braces as they are)
+msgid "The tracker could not be changed: {error}"
+msgstr "Kāore i taea te huri i te kaitātaki: {error}"
+
+#. text in the Add torrent window
+#. Edit tracker: above the box with the tracker's address
+msgid "The tracker's address (more lines put more trackers in its place):"
+msgstr "Te wāhitau o te kaitātaki (ka whakanohoia he kaitātaki anō ki tōna tūranga e ētahi atu rārangi):"
+
+#. message or event log entry in the main window
+#. {error} = an error message (keep the braces as they are)
 msgid "The trackers could not be added: {error}"
 msgstr "Kāore i taea te tāpiri i ngā kaiwhai: {error}"
+
+#. text in trash.rs
+#. after "{file} could not be deleted from the disk: ": the Trash (macOS, Linux) wouldn't take the file, so it stayed
+msgid "the Trash can't take it"
+msgstr "kāore e taea e te Para te tango"
 
 #. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 #. {error} = an error message (keep the braces as they are)
@@ -11749,6 +12877,10 @@ msgstr "Kua panoni te ZIP i runga i te tūmau mai i te rārangi o ōna kōnae: w
 msgid "Theme"
 msgstr "Kaupapa"
 
+#. text in settingsnames.rs
+msgid "Theme icons"
+msgstr ""
+
 #. message or event log entry in the main window
 #. the kind of file View → Theme → Add a theme file lists: MDM's themes (TOML, JSON), Base16 schemes (YAML) and pywal's colors.json
 msgid "Themes and colour schemes"
@@ -11783,6 +12915,11 @@ msgstr "He rārangi kē tō tēnei ingoa"
 msgid "there is not enough free space on it."
 msgstr "kāore i rahi te wāhi wātea ki runga i a ia."
 
+#. text in listbackup.rs
+#. Import download list: the file picked is empty
+msgid "There is nothing to import: the file is empty."
+msgstr "Kāore he mea hei kawemai: he takoto kau te kōnae."
+
 #. text in settingsio.rs
 #. Options → Export / Import settings: Paste text or Import from a file found nothing to read
 msgid "There is nothing to import: the text is empty."
@@ -11815,6 +12952,11 @@ msgstr "Kāore ēnei tautuhinga e wātea ana ina whakakāhia te \"Whakaatu kōre
 #. Import settings: the settings were exported by a newer version of MDM
 msgid "They come from a newer Mister Download Manager: what this version doesn't know is kept for when it is updated."
 msgstr "I ahu mai i tētahi Mister Download Manager hōu ake: ka puritia ngā mea kāore e mōhiotia e tēnei putanga mō te wā ka whakahoūngia."
+
+#. text in partpack.rs
+#. Export unfinished download, under "Include request headers and cookies": why they are left out unless ticked
+msgid "They hold private data: whoever has the file can use your sign-ins on that site."
+msgstr "He raraunga tūmataiti kei roto: ka taea e te tangata kei a ia te kōnae ō takiuru ki taua pae te whakamahi."
 
 #. text in helpers.rs
 msgid "They keep downloading if you close this window."
@@ -11897,10 +13039,26 @@ msgstr "Kua pahemo tēnei rā: e kore te rārangi e tīmata"
 msgid "This device's name"
 msgstr "Ingoa o tēnei pūrere"
 
+#. text in partpack.rs
+#. Export unfinished download: the download has nothing on the disk to go on from (its server can't resume, or its unfinished file was removed)
+msgid "This download can't go on from where it stopped (its unfinished file isn't there), so there is nothing to export."
+msgstr "Kāore e taea e tēnei tikiake te haere tonu mai i te wāhi i tū ai (kāore tana kōnae kāore anō kia oti i reira), nō reira kāore he mea hei kaweake."
+
+#. text in partpack.rs
+#. Export unfinished download, under "Include request headers and cookies" when the download has none
+msgid "This download has no request headers or cookies of its own."
+msgstr "Kāore he pane tono, pihikete rānei o tēnei tikiake ake."
+
 #. text in phonebrowser.rs
 #. the phone's browser: a page's download MDM can't take (made by the page itself, a blob: or data: address)
 msgid "This download is made by the page itself, and can't be handed to Mister Download Manager."
 msgstr "He mea hanga tēnei tikiake e te whārangi ake, ā, kāore e taea te tuku ki a Mister Download Manager."
+
+#. text in listbackup.rs
+#. Import download list: the file was saved by a newer version of MDM whose list this one can't read; {version} = that version, like 0.9.0
+#. {version} = a version number (keep the braces as they are)
+msgid "This download list was saved by a newer Mister Download Manager ({version}), and this version can't read its downloads. Update MDM, then import it again."
+msgstr "I tiakina tēnei rārangi tikiake e tētahi Mister Download Manager hōu ake ({version}), ā, kāore e taea e tēnei putanga te pānui i āna tikiake. Whakahōungia a MDM, kātahi ka kawemai anō."
 
 #. text in rssdlg.rs
 #. RSS feeds window: in the empty list of articles of a feed that has none
@@ -11933,10 +13091,35 @@ msgstr "Kua kore tēnei kōnae i roto i te ZIP i runga i te tūmau"
 msgid "this file is packed in a way MDM can't unpack from the server ({method}): download the whole archive"
 msgstr "Kua kōpā tēnei kōnae i tētahi ara kāore e taea e MDM te wetewete mai i te tūmau ({method}): tikiake i te pūrangi katoa"
 
+#. text in listbackup.rs
+msgid "This file is too large to be a download list."
+msgstr "He nui rawa tēnei kōnae hei rārangi tikiake."
+
 #. text in remote.rs
 #. remote control page (on a phone): the file chosen is too large for a .torrent file
 msgid "This file is too large to be a torrent."
 msgstr "He nui rawa tēnei kōnae hei awa."
+
+#. text in listbackup.rs
+#. Import download list: the file picked is something else than a download list saved with Tasks → Export → Download list backup...
+msgid "This file isn't a Mister Download Manager download list. Save one with Tasks → Export → Download list backup... in the other MDM."
+msgstr "Ehara tēnei kōnae i te rārangi tikiake a Mister Download Manager. Tiakina tētahi mā te Tūmahi → Kaweake → Pūrua rārangi tikiake... i tērā atu MDM."
+
+#. text in partpack.rs
+#. Import unfinished download: the file picked isn't one (not made by Export unfinished download, or cut short while it was copied)
+msgid "This file isn't an unfinished download exported by Mister Download Manager, or it is cut short."
+msgstr "Ehara tēnei kōnae i te tikiake kāore anō kia oti i kaweakehia e Mister Download Manager, kua poroa rānei."
+
+#. text in torrent downloads
+#. Rename inside a torrent: the file or folder isn't in it (any more)
+msgid "This file isn't in the torrent"
+msgstr "Kāore tēnei kōnae i roto i te awa torrent"
+
+#. text in partpack.rs
+#. Import unfinished download: the file was made by a newer MDM; {version} is its version number (like 0.7.0)
+#. {version} = a version number (keep the braces as they are)
+msgid "This file was exported by a newer Mister Download Manager ({version}): update this one to import it."
+msgstr "I kaweakehia tēnei kōnae e tētahi Mister Download Manager hōu ake ({version}): whakahōungia tēnei putanga kia kawemai ai."
 
 #. message or event log entry in the main window
 #. a download's log: its folder can't be written, so it goes on in another folder; {folder} = that folder
@@ -12010,6 +13193,11 @@ msgstr "Kāore he ataata o tēnei rārangi"
 msgid "This magnet link names no trackers and the DHT is off, so no peer can be found."
 msgstr "Kāore tēnei hononga autō e whakaingoa i ngā kaiwhai, ā, kua weto te DHT, nō reira kāore e kitea he hoa."
 
+#. text in torrent downloads
+#. Rename inside a torrent refused: the name typed can't be a file or folder name
+msgid "This name can't be used: it is empty, holds a character such as / \\ : * ? \" < > |, or ends with a dot or a space"
+msgstr "Kāore e taea tēnei ingoa te whakamahi: he takoto kau, he pūāhua kei roto pērā i te / \\ : * ? \" < > |, ka mutu rānei ki te ira, ki te mokowā rānei"
+
 #. text in a download's progress window
 #. reason shown on the Rename box when the entered name is a reserved device name on Windows (CON, NUL, COM1…)
 msgid "This name is reserved by Windows"
@@ -12020,6 +13208,7 @@ msgstr "Kua rāhuitia tēnei ingoa e Windows"
 #. why "Split into chapters" is greyed: ffmpeg (a helper program) is not installed
 #. why Part is greyed in Download video: ffmpeg (a helper program) is not installed
 #. why the thumbnail-as-cover checkbox is greyed: ffmpeg (a helper program) is not installed
+#. why the file type (MP4 or MKV) is greyed in Download video: ffmpeg (a helper program) is not installed
 #. why "Put them into the video" is greyed: ffmpeg (a helper program) is not installed
 msgid "This needs ffmpeg"
 msgstr "Me whai ffmpeg tēnei"
@@ -12158,6 +13347,11 @@ msgstr "Kua tiakina tēnei ataata (DRM): kāore he taputapu e taea te tiaki."
 msgid "This video needs you to be signed in. Use the Download video button over it in your browser, which passes your sign-in on, or choose your browser in Options → Sites Logins → Cookies for video sites."
 msgstr "Me takiuru koe kia tirohia tēnei ataata. Whakamahia te pātene Tikiake ataata i runga ake i te ataata i tō pūtirotiro, e tuku ana i tō takiuru, ka kōwhiri rānei i tō pūtirotiro i Ngā Kōwhiringa → Takiuru Pae → Ngā pihikete mō ngā pae ataata."
 
+#. text in stats.rs
+#. Statistics window: period picker: since January 1
+msgid "This year"
+msgstr "I tēnei tau"
+
 #. text in errors.rs
 #. Zip preview (#1775): a ZIP split over several files (volumes): its files can't be fetched one by one
 msgid "this ZIP is split over several files, so its files can't be downloaded one by one: download every part"
@@ -12209,6 +13403,10 @@ msgstr "Mā {service}"
 msgid "Through {service}: the service downloads the torrent, then MDM its files"
 msgstr "Mā {service}: ka tikiake te ratonga i te awa, kātahi ka tikiake a MDM i ōna kōnae"
 
+#. text in settingsnames.rs
+msgid "Thumbnails and file icons"
+msgstr ""
+
 #. text in the Scheduler window
 msgid "Thursday"
 msgstr "Rāpare"
@@ -12228,6 +13426,32 @@ msgstr "Kua tohua: {files}, {size}"
 msgid "Time left"
 msgstr "Wā e toe ana"
 
+#. text in statswin.rs
+#. Statistics window, Summary: the time downloads were receiving data (paused, queued or waiting doesn't count)
+msgid "Time spent downloading:"
+msgstr "Wā e tikiake ana:"
+
+#. text in a download's Properties window
+#. the phone's Properties of a finished download: the label before how long it took (only the time it was receiving data)
+msgid "Time taken"
+msgstr "Te roa"
+
+#. text in a download's Properties window
+#. Properties of a finished download, a line in the place of "Last try": how long it took (only the time it was receiving data: pauses, queues and waits to retry don't count). {duration} like "6 min 12 sec"
+msgid "Time taken  {duration}"
+msgstr "Te roa  {duration}"
+
+#. text in a dialog box
+#. Download complete, under the size: how long the download took (only the time it was receiving data), when no average speed can be given. {duration} like "6 min 12 sec"
+msgid "Time taken: {duration}"
+msgstr "Te roa: {duration}"
+
+#. text in a dialog box
+#. Download complete, under the size: how long the download took (only the time it was receiving data: pauses, queues and waits to retry don't count) and its average speed over that time. {duration} like "6 min 12 sec", {rate} like "11.300 MB/sec"
+#. {rate} = a speed such as "1.2 MB/sec" (keep the braces as they are)
+msgid "Time taken: {duration}, average speed: {rate}"
+msgstr "Te roa: {duration}, tere toharite: {rate}"
+
 #. text in sharelimits.rs
 #. the phone's Share limits page: how long a finished torrent may share without sending anything to anyone
 msgid "Time without uploading"
@@ -12237,6 +13461,11 @@ msgstr "Wā kāore e tukuake ana"
 #. a country's name (where a download's server is)
 msgid "Timor-Leste"
 msgstr "Tīmo Hete"
+
+#. text in playlistdlg.rs
+#. a field of a playlist's file name template: the video's title
+msgid "Title"
+msgstr "Taitara"
 
 #. text in videophone.rs
 #. the phone's Download video page, Only a part: where the part ends
@@ -12266,6 +13495,11 @@ msgstr "Hei tīmata i te rārangi tatari i tōna wā tīmatanga i te wā e kati 
 #. text in the Batch download window; text in batchphone.rs
 msgid "To:"
 msgstr "Ki:"
+
+#. text in stats.rs
+#. Statistics window: period picker: since midnight
+msgid "Today"
+msgstr "I tēnei rā"
 
 #. text in phone.rs
 #. the phone's download row: when it finished, today; {time} = 10:42 or 10:42 AM
@@ -12302,6 +13536,11 @@ msgstr "Tonga"
 #. text in errors.rs
 msgid "too many redirects"
 msgstr "he maha rawa ngā aronga anō"
+
+#. text in statswin.rs
+#. Statistics window, Where from: the sites MDM downloaded the most data from (host names only)
+msgid "Top sites"
+msgstr "Ngā pae rongonui"
 
 #. text in settingsnames.rs
 #. Import settings: Speed Limiter: the top speed of all downloads together
@@ -12356,16 +13595,27 @@ msgstr "Ngā tautuhinga awa"
 msgid "Torrent settings say to use the proxy, but Proxy / Socks has no SOCKS5 proxy"
 msgstr "E kī ana ngā tautuhinga awa kia whakamahia te takawaenga, engari kāore he takawaenga SOCKS5 i te Takawaenga / Socks"
 
-#. text in the download list (sizes, speeds, status); text in phonesettings.rs
+#. text in the download list (sizes, speeds, status); text in phonesettings.rs; text in stats.rs
 #. category name: torrent downloads (BitTorrent)
+#. Statistics window: a kind of download: torrents and magnet links
 msgid "Torrents"
 msgstr "Ngā awa"
+
+#. message or event log entry in the main window
+#. the Windows Firewall question's window title (asked once, the first time a torrent starts, Windows)
+msgid "Torrents and Windows Firewall"
+msgstr "Ngā awa torrent me te Pātūahi Windows"
 
 #. text in torrent downloads
 #. an error, with the reason
 #. {error} = an error message (keep the braces as they are)
 msgid "torrents could not start: {error}"
 msgstr "Kāore i taea te tīmata ngā awa: {error}"
+
+#. message or event log entry in the main window
+#. the Windows Firewall question: why it matters, for someone who never used torrents
+msgid "Torrents find more peers, and download faster, when other computers can connect to yours. Windows Firewall blocks them until you allow it."
+msgstr "Ka kitea e ngā awa torrent ētahi atu hoa, ā, ka tere ake te tikiake ina taea e ētahi atu rorohiko te tūhono ki tō rorohiko. Ka āraia rātou e te Pātūahi Windows kia whakaaetia rā anō e koe."
 
 #. text in settingsnames.rs
 #. Import settings: Torrent settings: torrents' connections through the proxy too
@@ -12385,6 +13635,16 @@ msgstr "Kaitātari"
 #. text in the Add torrent window
 msgid "Tracker address"
 msgstr "Wāhitau aroturuki"
+
+#. message or event log entry in the main window
+#. event log entry: Edit tracker; {from} the tracker's address before, {to} after
+msgid "Tracker {from} changed to {to}"
+msgstr "Kua huri te tracker {from} ki {to}"
+
+#. message or event log entry in the main window
+#. event log entry: Remove tracker; {tracker} is its address
+msgid "Tracker {tracker} removed"
+msgstr "Kua tangohia te tracker {tracker}"
 
 #. text in phonetorrent.rs; text in a download's progress window
 #. tab title: the servers that list the peers
@@ -12482,11 +13742,12 @@ msgstr "Whakaweto rorohiko"
 msgid "Turn off computer when done"
 msgstr "Whakaweto rorohiko ina oti"
 
-#. button in a dialog box
+#. text in a dialog box
 msgid "Turn off now"
 msgstr "Whakaweto ināianei"
 
-#. text in the tray icon's menu
+#. text in statswin.rs; button in statswin.rs; text in the tray icon's menu
+#. Statistics window: a button: turns the statistics record back on (Options → General → Keep download statistics)
 #. verb: turn the Speed Limiter on
 msgid "Turn on"
 msgstr "Whakakā"
@@ -12579,15 +13840,11 @@ msgstr "Patohia kia kotahi te wāhitau tūmau."
 msgid "Type the category's name"
 msgstr "Patohia te ingoa o te kāwai"
 
-#. text in phoneforms.rs
+#. text in a dialog box; text in phoneforms.rs
+#. why Start Download is greyed in Download File Info: the File name box is empty, or names a folder
 #. Move/Rename on a phone: the file name field is empty
 msgid "Type the file's name"
 msgstr "Patohia te ingoa o te kōnae"
-
-#. text in a dialog box
-#. why Start Download is greyed in Download File Info
-msgid "Type the file's name in Save As"
-msgstr "Patohia te ingoa o te kōnae ki te Tiaki Hei"
 
 #. text in the settings
 #. Options → DNS over TLS: the server's name (as its certificate shows it) is missing
@@ -12673,6 +13930,11 @@ msgstr "Wetekina"
 #. remote control page (on a phone): tab: downloads not finished yet
 msgid "Unfinished"
 msgstr "Kāore anō kia oti"
+
+#. message or event log entry in the main window
+#. the file type of an unfinished download's package in the Save and Open dialogs
+msgid "Unfinished download"
+msgstr "Tikiake kāore anō kia oti"
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -12804,6 +14066,11 @@ msgstr "Kei te whakahōu…"
 msgid "Upload"
 msgstr "Tukuake"
 
+#. text in playlistdlg.rs
+#. a field of a playlist's file name template: the day the video was uploaded
+msgid "Upload date"
+msgstr "Rā tukuake"
+
 #. text in phonesettings.rs; text in settingsnames.rs
 #. the phone's Settings → Torrents: the speed all torrents upload at, at most
 msgid "Upload limit"
@@ -12881,8 +14148,9 @@ msgstr "Whakamahia ngā kōnae torohū o nāianei"
 msgid "Use FTP in PASV mode"
 msgstr "Whakamahi FTP i te aratau PASV"
 
-#. text in helpers.rs
+#. text in helpers.rs; text in the Download video window
 #. Video helpers: button: go back to the copy MDM downloads and checks itself
+#. button in Download video: install MDM's own yt-dlp instead of the system's copy
 msgid "Use MDM's own copy"
 msgstr "Whakamahia te tārua ake a MDM"
 
@@ -13112,6 +14380,11 @@ msgstr "Kua reri te putanga {version}: ka whakamahia ina mutu ana ngā tikiake"
 msgid "Video"
 msgstr "Ataata"
 
+#. text in settingsnames.rs
+#. Import settings: the file type videos are saved in (Download video: MP4 or MKV)
+msgid "Video file type"
+msgstr "Momo kōnae ataata"
+
 #. text in phonebrowser.rs
 #. the phone's browser: a chip over the page: a video was found
 msgid "Video found"
@@ -13121,6 +14394,11 @@ msgstr "Kua kitea te ataata"
 #. a step of the first start's setup window: yt-dlp, ffmpeg and Node.js, the programs that download videos
 msgid "Video helpers"
 msgstr "Ngā hōtaka āwhina ataata"
+
+#. text in playlistdlg.rs
+#. a field of a playlist's file name template: the video's id on its site
+msgid "Video id"
+msgstr "ID ataata"
 
 #. text in the Download video window
 msgid "Video lookups use yt-dlp (about 23 MB, checked against its signature)."
@@ -13141,8 +14419,9 @@ msgstr "Ngā taputapu ataata"
 msgid "Video: {folder}"
 msgstr "Ataata: {folder}"
 
-#. text in phonesettings.rs; text in playlistdlg.rs
+#. text in phonesettings.rs; text in playlistdlg.rs; text in stats.rs
 #. what a screen reader calls the list of a playlist's videos
+#. Statistics window: a kind of download: videos from a page (yt-dlp)
 msgid "Videos"
 msgstr "Ngā ataata"
 
@@ -13250,6 +14529,12 @@ msgstr "Kei te tatari mō te rārangi..."
 msgid "Waiting for Windows' permission..."
 msgstr "Kei te tatari mō te whakaaetanga a Windows..."
 
+#. text in the Add torrent window
+#. Torrent settings: waiting for Windows' administrator prompt and the change
+#. the trailing ... means it is still going on: keep it
+msgid "Waiting for Windows..."
+msgstr "E tatari ana ki a Windows..."
+
 #. text in torrent downloads
 #. a finished torrent's sharing in its progress window: it waits for the answer to "Keep sharing?"
 msgid "Waiting for your answer"
@@ -13275,6 +14560,16 @@ msgstr "Whakaohohia te rorohiko ki te whakahaere i tēnei rārangi"
 msgid "Wallis and Futuna"
 msgstr "Wallis and Futuna"
 
+#. message or event log entry in the main window
+#. the title of the message saying a .torrent from the watched folder (Torrent settings) wasn't added
+msgid "Watched folder"
+msgstr "Kōpaki mātaki"
+
+#. text in settingsnames.rs
+#. Import settings: Torrent settings: the folder MDM watches for .torrent files
+msgid "Watched folder for .torrent files"
+msgstr "Kōpaki mātaki mō ngā kōnae .torrent"
+
 #. text in the Scheduler window
 #. Wednesday, as short as a calendar's column head (two letters in English)
 msgid "We"
@@ -13289,6 +14584,21 @@ msgstr "Paetukutuku"
 #. label in the preview pane: the web page the download was found on
 msgid "Web page:"
 msgstr "Whārangi tukutuku:"
+
+#. text in torrent downloads
+#. a torrent's Peers tab: a web seed (a web server with the torrent's files) the torrent uses
+msgid "Web seed"
+msgstr "Kākano ipurangi"
+
+#. text in torrent downloads
+#. a torrent's Peers tab: a web seed (a web server with the torrent's files) a piece is being downloaded from now
+msgid "Web seed, downloading"
+msgstr "Kākano ipurangi, kei te tikiake"
+
+#. text in torrent downloads
+#. a torrent's Peers tab: a web seed (a web server with the torrent's files) MDM stopped using: it sent bad data or kept failing
+msgid "Web seed, dropped"
+msgstr "Kākano ipurangi, kua whakarerea"
 
 #. text in the Scheduler window
 msgid "Wednesday"
@@ -13366,7 +14676,7 @@ msgstr "Ina weto te \"Pātai i mua i ia tikiake\""
 #. text in the Options window
 #. tooltip of "Exit MDM when all downloads finish"
 msgid "When a download finishes and nothing else is downloading, waiting in a running queue or waiting for a queue's start time, MDM exits. Torrents that are only sharing don't keep it open, and exiting stops their sharing"
-msgstr ""
+msgstr "Ina oti tētahi tikiake, ā, kāore he mea kē atu e tikiake ana, e tatari ana rānei i tētahi rārangi tūtira e rere ana, e tatari ana rānei mō te wā tīmata o tētahi rārangi tūtira, ka puta a MDM. Kāore e puritia kia tuwhera e ngā torrent e tuari kau ana, ā, ka mutu tā rātou tuari i te putanga atu"
 
 #. text in sharelimits.rs
 #. Share limits: before the list of what happens once a limit is reached
@@ -13403,6 +14713,11 @@ msgstr "Ina mutu te tohatoha i te {name} ina oti ana:"
 #. Import settings: what a changed setting does (the categories' folders)
 msgid "Where downloads are saved"
 msgstr "Te wāhi ka tiakina ngā tikiake"
+
+#. text in statswin.rs
+#. Statistics window: the tab with data by category, by kind of download and by site
+msgid "Where from"
+msgstr "Nō hea mai"
 
 #. text in settingsio.rs
 #. Import settings: what a changed setting does (the proxy, DNS, site rules)
@@ -13462,6 +14777,32 @@ msgstr "Ka tirotirohia e Windows ngā kōnae kua tohua pēnei: Ko SmartScreen i 
 #. Options → Accounts: Windows Credential Manager didn't answer, so the sign-ins stay in MDM's settings, encrypted so that only this Windows account can read them
 msgid "Windows Credential Manager didn't answer, so sign-ins and passwords are kept in MDM's settings, encrypted for your Windows account."
 msgstr "Kāore i whakautu te Kaiwhakahaere Tiwhikete Windows, nō reira ka puritia ngā takiuru me ngā kupuhipa ki ngā tautuhinga a MDM, kua whakamuna mō tō pūkete Windows."
+
+#. text in win32.rs
+#. after "{file} could not be deleted from the disk: ": the file was meant for the Recycle Bin, but Windows erased it instead (it can't be restored)
+msgid "Windows deleted it for good instead of moving it to the Recycle Bin"
+msgstr "I mukua rawatia e Windows, tē nekehia ki te Kete Para"
+
+#. text in the Add torrent window
+#. Torrent settings: Windows Firewall has MDM's rule, other peers can connect
+msgid "Windows Firewall lets other peers connect."
+msgstr "E whakaae ana a Windows Firewall kia hono mai ētahi atu hoa."
+
+#. text in the Add torrent window
+#. Torrent settings: Windows Firewall has no rule for MDM, it may block peers that connect
+msgid "Windows Firewall may block peers that connect."
+msgstr "Tērā pea ka aukati a Windows Firewall i ngā hoa e hono mai ana."
+
+#. text in the Add torrent window
+#. Torrent settings: Windows Firewall's rules couldn't be read (another firewall, a policy)
+msgid "Windows Firewall's rules couldn't be read."
+msgstr "Kāore i taea te pānui i ngā ture a Windows Firewall."
+
+#. text in the Add torrent window
+#. Torrent settings, under "Connect over uTP too": Windows Firewall's rules for MDM are being read
+#. the trailing ... means it is still going on: keep it
+msgid "Windows Firewall: checking..."
+msgstr "Windows Firewall: kei te tirotiro..."
 
 #. text in winupdate.rs
 #. Windows 7: Windows' own installer is installing the update (its window and the administrator prompt are Windows'); {kb} = its number
@@ -13559,7 +14900,8 @@ msgstr "Tau, marama, rā"
 msgid "Yemen"
 msgstr "Yemen"
 
-#. button in a dialog box; text in a dialog box; text in the Options window; text in a download's progress window
+#. button in a dialog box; text in a dialog box; text in the Options window; text in a download's progress window; text in torrent downloads
+#. a torrent's Peers tab, the Encrypted column: the connection to this peer is encrypted
 msgid "Yes"
 msgstr "Āe"
 
@@ -13591,6 +14933,7 @@ msgstr "Ka taea te panoni i tēnei i ngā wā katoa i Tautuhinga → Torrents."
 
 #. message or event log entry in the main window
 #. "Keep sharing?" window, a point: where the answer can be changed later
+#. the Windows Firewall question, a point: where the answer can be changed later
 msgid "You can change this any time in Torrent settings."
 msgstr "Ka taea te panoni i tēnei i ngā wā katoa i ngā tautuhinga torrent."
 
@@ -13665,6 +15008,11 @@ msgstr "Āu ake kaiwhai"
 #. Own trackers: above the multi-line box
 msgid "Your own trackers for new public torrents, one address a line:"
 msgstr "Ō aroturuki ake mō ngā torrent tūmatanui hou, kotahi te wāhitau ia rārangi:"
+
+#. text in the Download video window
+#. in Download video and the browser's video menu: the look-up failed with an error typical of an outdated yt-dlp, and MDM ran the computer's own copy (not MDM's auto-updated copy); yt-dlp is a program name
+msgid "Your system's yt-dlp may be out of date; MDM updates its own copy."
+msgstr ""
 
 #. text in helpers.rs
 #. Video helpers: {path} = the system's yt-dlp, ffmpeg or gallery-dl
@@ -13833,6 +15181,11 @@ msgstr "{browser}: kua hono te toronga {version}"
 msgid "{cdn} serves this file: the place is its server's, often near you, not the site owner's."
 msgstr "Ka tukuna e {cdn} tēnei kōnae: kei te tūnga o tana tūmau te wāhi, he maha ngā wā e tata ana ki a koe, ehara i te mea nā te rangatira o te pae."
 
+#. text in torrent downloads
+#. a torrent's Peers tab: {client} = the peer's torrent program (e.g. qBittorrent 5.0), and the connection to it is encrypted
+msgid "{client}, encrypted"
+msgstr "{client}, kua whakamunatia"
+
 #. text in the download list
 #. {column} = a column title (keep the braces as they are)
 msgid "{column} contains"
@@ -13867,6 +15220,12 @@ msgstr "Kua honoa a {device}. Pāwhiri-matau i tētahi tikiake, kātahi ka Tukun
 msgid "{done} of {size}"
 msgstr "{done} o {size}"
 
+#. text in partpack.rs
+#. how much of an unfinished download is on the disk; {done} and {size} are sizes like 1.20 GB, {percent} like 60%
+#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
+msgid "{done} of {size} ({percent})"
+msgstr "{done} o {size} ({percent})"
+
 #. text in preview.rs
 #. the preview pane: how much of a download has come; {done} and {total} sizes, e.g. "12.5 MB of 40.0 MB"
 msgid "{done} of {total}"
@@ -13884,9 +15243,24 @@ msgid "{ext} File"
 msgstr "Kōnae {ext}"
 
 #. text in a dialog box
+#. Preview of a video whose pieces are of a kind no player opens before they are made into a file
+msgid "{file} can't be played while it downloads: its pieces are of a kind players don't open before they are made into a file."
+msgstr "Kāore e taea te purei i a {file} i te wā e tikiakehia ana: he pēnei ōna wāhanga kāore e tuwherahia e ngā pūpurei kia oti rā anō hei kōnae."
+
+#. text in a dialog box
+#. Preview of a video that comes as one file rather than in pieces (HLS, DASH): only a stream in pieces is put together from its start as it downloads
+msgid "{file} can't be played while it downloads: only a video that comes in pieces (HLS or DASH) is put together from its start as it comes."
+msgstr "Kāore e taea te purei i a {file} i te wā e tikiakehia ana: he ataata anake e haere mai ā-wāhanga ana (HLS, DASH rānei) ka whakahiatohia mai i te tīmatanga i te wā e puta mai ana."
+
+#. text in a dialog box
 #. Preview of an unfinished download on a drive (FAT32, exFAT) where it can't be opened under its own name
 msgid "{file} can't be previewed on this drive."
 msgstr "Kāore e taea te arokite i a {file} i runga i tēnei puku."
+
+#. text in partpack.rs
+#. an imported unfinished download's file changed on the server since it was exported, so its data can't be used: MDM downloads it again from the start; {file} = its name
+msgid "{file} changed on the server since it was exported, so the data brought with it can't be used: it is downloading again from the beginning."
+msgstr "Kua huri a {file} i runga i te tūmau mai i te wā i kaweakehia ai, nō reira kāore e taea te whakamahi i ngā raraunga i kawea mai: kei te tikiake anō mai i te tīmatanga."
 
 #. text in the main window's messages (deleting downloads' files); text in torrent downloads
 #. a message: a deleted download's file stayed on the disk; {file} = its name
@@ -13909,10 +15283,30 @@ msgstr "Kāore i taea te pānui i te {file} hei tirotiro"
 msgid "{file} could not be replaced: another program may have it open. The new download is saved beside it as {new}, and both files are kept."
 msgstr "Kāore i taea te whakakapi i te {file}: tērā pea kei te tuwhera i tētahi atu hōtaka. Kua tiakina te tikiake hou ki te taha hei {new}, ā, ka puritia ngā kōnae e rua."
 
+#. text in a dialog box
+#. Preview of a live stream being recorded: the video tool records it, and its file can't be opened before the recording ends
+msgid "{file} is a live stream being recorded: it can be played once the recording ends."
+msgstr "He roma mataora a {file} e hopukina ana: ka taea te purei ina mutu te hopu."
+
 #. text in relocate.rs
 #. why a download could not be moved (after "The file could not be moved: "): a file of that name came into the new folder meanwhile; {file} is its name
 msgid "{file} is already there"
 msgstr "kei reira kē a {file}"
+
+#. text in a dialog box
+#. Preview of a video whose every byte is in, while its file is being made (joined, remade)
+msgid "{file} is being finished: it can be played once it is done."
+msgstr "Kei te whakaotia a {file}: ka taea te purei ina oti."
+
+#. text in a dialog box
+#. Preview of a video the video tool (yt-dlp) downloads by itself (a protected stream, another protocol): its file can't be opened before it ends
+msgid "{file} is downloaded by the video tool itself: it can be played once it is done."
+msgstr "He mea tikiake a {file} e te taputapu ataata tonu: ka taea te purei ina oti."
+
+#. text in partpack.rs
+#. Import unfinished download is done; {file} = the download's name; {percent} = how much of it was downloaded, like 78%
+msgid "{file} is in the list, stopped at {percent}: Resume goes on from there."
+msgstr "Kei te rārangi a {file}, kua tū ki te {percent}: ka haere tonu a Whakatū Anō mai i reira."
 
 #. text in a dialog box
 msgid "{file} is no longer where it was saved (moved or deleted). Redownload, in its right-click menu, gets it again."
@@ -13938,6 +15332,12 @@ msgstr "Ka tangohia a {file} i tēnei rārangi tatari. Ka noho tonu ki ngā Tiki
 msgid "{file} was moved elsewhere by dragging it out of MDM, and MDM couldn't learn where. Look for it where you dropped it."
 msgstr "I nekehia a {file} ki tētahi atu wāhi mā te tō i waho o MDM, ā, kāore i taea e MDM te ako ki hea. Rapua ki te wāhi i whakatakahia e koe."
 
+#. message or event log entry in the main window
+#. a .torrent from the watched folder wasn't added; {file} its name, {error} why
+#. {error} = an error message (keep the braces as they are)
+msgid "{file} was not added: {error}"
+msgstr "Kāore i tāpirihia a {file}: {error}"
+
 #. text in the Checksum window
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 msgid "{file}: the file does NOT match its checksum ({algorithm})"
@@ -13952,6 +15352,17 @@ msgstr "{file}: E ōrite ana te kōnae ki tana hūmautau ({algorithm})"
 #. said after Delete with files when some files stayed on the disk; {file} is the download's name; the files' paths follow it
 msgid "{file}: these files stayed on the disk, because MDM didn't create them or another download uses them:"
 msgstr "{file}: i noho ēnei kōnae ki te kōpae, nā te mea kāore a MDM i waihanga, kei te whakamahi rānei tētahi atu tikiake:"
+
+#. text in partpack.rs
+#. Import unfinished download: what the file holds; {file} = the download's name; {so_far} = like "1.20 GB of 2.00 GB (60%)"; {site} = the site it comes from (like example.com); {version} = the MDM that exported it (like 0.6.0)
+#. {site} = a web site's name such as "example.com"; {version} = a version number (keep the braces as they are)
+msgid "{file}: {so_far} downloaded from {site}, exported by Mister Download Manager {version}."
+msgstr "{file}: {so_far} kua tikiakehia mai i {site}, he mea kaweake e Mister Download Manager {version}."
+
+#. text in partpack.rs
+#. Export unfinished download: the download and how much of it is on the disk; {file} = its name; {so_far} = like "1.20 GB of 2.00 GB (60%)"
+msgid "{file}: {so_far} downloaded."
+msgstr "{file}: {so_far} kua tikiakehia."
 
 #. text in the Link grabber window
 #. Link grabber's Source line: a Google Drive folder ({folder}: its name) in which a folder showed the most items Drive's page lists ({n}: 50), so it may hold more than are listed; what gets them all (Drive's own Download button, which makes a zip)
@@ -13994,10 +15405,22 @@ msgid "{host} answered {status}"
 msgstr "I whakautu a {host} ki te {status}"
 
 #. text in errors.rs
+#. a download failed: its server's name ({host}, such as cdn.example.com) has no address (not found by the DNS)
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "{host} could not be found"
+msgstr "Kāore i kitea a {host}"
+
+#. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server's name ({host}, such as api.github.com) wasn't found
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "{host} could not be found: no connection, or a network that blocks it"
 msgstr "Kāore i kitea a {host}: kāore he hononga, he whatunga rānei e aukati ana"
+
+#. text in errors.rs
+#. a download failed: there is no way to its server ({host}); the network may be down
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "{host} could not be reached"
+msgstr "Kāore i taea te hono atu ki a {host}"
 
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: there is no way to its server ({host}); the network may be down
@@ -14007,9 +15430,16 @@ msgstr "Kāore i taea te tae atu ki {host}: tirohia te hononga"
 
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) didn't answer in time
+#. a download failed: its server ({host}, such as cdn.example.com or 192.168.1.5:8080) didn't answer in time
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "{host} did not answer in time"
 msgstr "Kāore a {host} i whakautu i te wā tika"
+
+#. text in errors.rs
+#. a download failed: its server ({host}) or something on the way refused the connection
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "{host} refused the connection"
+msgstr "I whakakāhoretia te hononga e {host}"
 
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) or something on the way refused the connection
@@ -14244,6 +15674,12 @@ msgstr "E {n} ngā tikiake kua okioki"
 #. {n} = a number (keep the braces as they are)
 msgid "{n} download removed"
 msgstr "Kua tangohia ngā tikiake {n}"
+
+#. text in statswin.rs
+#. Statistics window: lines of the record that couldn't be read (cut short, edited); {n} is how many
+#. {n} = a number (keep the braces as they are)
+msgid "{n} lines of the record couldn't be read and are left out."
+msgstr "Kāore i taea te pānui i ngā rārangi {n} o te pūkete, nō reira kua waiho ki waho."
 
 #. text in zipphone.rs; text in zippreview.rs
 #. Zip preview, under the list: {n} files of the ZIP aren't listed because MDM can't take them out on their own: encrypted ones, ones packed in a way MDM can't unpack from the server, links, or names that would leave their folder; the whole archive still downloads
@@ -14530,6 +15966,11 @@ msgid "{title}: already in the list"
 msgstr "{title}: kei roto kē i te rārangi"
 
 #. message or event log entry in the main window
+#. RSS feeds window, under the rules: not added, because every file of it is named in Add torrent → Excluded names
+msgid "{title}: not added: every file of it is an excluded name"
+msgstr "{title}: kāore i tāpirihia: he ingoa whakakore katoa ōna kōnae"
+
+#. message or event log entry in the main window
 #. RSS feeds window, under the rules: not added, because files of its names are already in the folder (MDM never writes into them unasked)
 msgid "{title}: not added: files of its names are already in {folder}"
 msgstr "{title}: kāore i tāpirihia: kei roto kē i {folder} ngā kōnae ōrite te ingoa"
@@ -14561,7 +16002,7 @@ msgstr "Tāpiri"
 #. column title: the download's average speed over the time it was active (what came in, divided by its Download duration)
 msgctxt "column"
 msgid "Average speed"
-msgstr ""
+msgstr "Tere toharite"
 
 #. column title in the download list in the download list
 #. noun: the download's description
@@ -14697,7 +16138,7 @@ msgstr "Ngā kounga katoa me ngā hauraro..."
 #. button after popup_access in the toolbar button's popup: the browser then asks the user to let the extension read every web site (its access to their pages, cookies and downloads)
 msgctxt "extension"
 msgid "Allow on all sites"
-msgstr ""
+msgstr "Whakaae ki ngā pae katoa"
 
 #. text in the browser extension
 #. choice under Send downloads to: an MDM running on another computer of the network, such as a home server; keep the name Mister Download Manager as it is
@@ -15123,6 +16564,12 @@ msgid "Its address is in Options → File types, addresses left to the browser."
 msgstr "Kei roto tōna wāhitau i Ngā Kōwhiringa → Ngā momo kōnae, ngā wāhitau ka waiho ki te pūtirotiro."
 
 #. text in the browser extension
+#. under the switch Pause on (site) at the top of the toolbar button's popup: what the switch does and how long it lasts
+msgctxt "extension"
+msgid "Its downloads go to the browser until you turn this off or close the browser"
+msgstr "Ka haere ōna tikiake ki te pūtirotiro kia whakawetohia rā anō tēnei, kia katia rā anō rānei te pūtirotiro"
+
+#. text in the browser extension
 #. said briefly in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when a download's file can't be opened, copied or shared
 msgctxt "extension"
 msgid "Its file is no longer where it was saved (moved or deleted)."
@@ -15515,6 +16962,13 @@ msgid "Pause it first."
 msgstr "Okioki i te tuatahi."
 
 #. text in the browser extension
+#. switch at the top of the toolbar button's popup: on, this web site's downloads go to the browser's own download manager for now (until the switch is turned off or the browser is closed); the site name follows
+#. {site} = a web site's name such as "example.com" (keep the braces as they are)
+msgctxt "extension"
+msgid "Pause on {site}"
+msgstr "Okioki mō {site}"
+
+#. text in the browser extension
 #. screen readers' name of a running download's Pause button in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads)
 msgctxt "extension"
 msgid "Pause {file}"
@@ -15526,6 +16980,12 @@ msgstr "Okioki {file}"
 msgctxt "extension"
 msgid "Paused"
 msgstr "Kua okioki"
+
+#. text in the browser extension
+#. tooltip of the extension's toolbar button on a tab whose site the user paused with the popup's Pause on (site) switch
+msgctxt "extension"
+msgid "Paused on this site: its downloads stay with the browser"
+msgstr "Kua whakatārewatia i tēnei pae: ka noho tonu ngā tikiake o tēnei pae ki te pūtirotiro"
 
 #. text in the browser extension
 #. status when the user switched off taking downloads in the toolbar button's popup
@@ -15688,6 +17148,12 @@ msgid "Show in folder"
 msgstr "Whakatuwhera te kōpaki"
 
 #. text in the browser extension
+#. Option in the toolbar button's popup, off by default: the Download video button also shows over YouTube's miniplayer (the small player in a corner of the page while you browse other videos)
+msgctxt "extension"
+msgid "Show the download button over YouTube's miniplayer"
+msgstr "Whakaaturia te pātene tikiake ki runga i te pūpāho iti o YouTube"
+
+#. text in the browser extension
 #. screen readers' name of a download's Show in folder button in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads)
 msgctxt "extension"
 msgid "Show {file} in folder"
@@ -15826,7 +17292,7 @@ msgstr "Koinei ngā tikiake a Mister Download Manager kei {server}. Whakatuwhera
 #. one line at the top of the toolbar button's popup when the extension isn't allowed to read all web sites (older Firefox asks for it after the install; or the user limited the extension's site access); followed by the button popup_access_allow; keep the name Mister Download Manager as it is
 msgctxt "extension"
 msgid "This browser doesn't let Mister Download Manager read web sites yet, so their downloads stay with the browser."
-msgstr ""
+msgstr "Kāore anō tēnei pūtirotiro kia whakaae kia pānui a Mister Download Manager i ngā paetukutuku, nō reira ka noho tonu ngā tikiake ki te pūtirotiro."
 
 #. text in the browser extension
 #. why a download stayed with the browser: the app's Options don't capture downloads from this browser (its box is unticked in the list of browsers)
@@ -15924,6 +17390,18 @@ msgstr "Kua weto te Whakamahi i te whakauru pūtirotiro matatau i roto i Ngā K�
 msgctxt "extension"
 msgid "Video"
 msgstr "Ataata"
+
+#. text in the browser extension
+#. Heading in the toolbar button's popup, This page tab: the page's video with its qualities (1080p, 720p, audio only...) to download, as the Download video button's menu lists them
+msgctxt "extension"
+msgid "Video on this page"
+msgstr "Ataata i tēnei whārangi"
+
+#. text in the browser extension
+#. chip in the menu of the download button over a video, filtering the list of qualities: show only the picture without its sound (a video file with no audio track); also the caption above those lines; short
+msgctxt "extension"
+msgid "Video only, no sound"
+msgstr "Ataata anake, kāore he oro"
 
 #. text in the browser extension
 #. pairing failed: codes tried too fast
@@ -16217,6 +17695,20 @@ msgstr "&Tauhira"
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "&Close"
+msgstr "&Katia"
+
+#. menu command in minimode.rs
+#. mini mode's menu (#2689): closes the small window of downloads (MDM keeps running)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Close mini mode"
+msgstr "&Katia te aratau iti"
+
+#. menu command in the main window
+#. View → Status icons: always show colored circular status badges
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Colored icons"
 msgstr ""
 
 #. menu command in the main window
@@ -16244,6 +17736,15 @@ msgstr "&Muku"
 msgctxt "menu"
 msgid "&Delete All Completed"
 msgstr "Muku &Katoa Kua Oti"
+
+#. menu command in the main window
+#. Tasks → Export submenu: save the whole download list (downloads, queues, categories, settings) to one file, to restore it here or on another computer
+#. Tasks → Import submenu: read a download list backup (saved with Tasks → Export → Download list backup...) and add its downloads to the list
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "&Download list backup..."
+msgstr "Pūrua &rārangi tikiake..."
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -16300,6 +17801,13 @@ msgid "&Link grabber..."
 msgstr "Hopu &hononga..."
 
 #. menu command in the main window
+#. View → Status icons: hide the icon in the Status column
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&No icons"
+msgstr ""
+
+#. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "&Options"
@@ -16342,7 +17850,7 @@ msgstr "Tautuhi &anō i ngā tīwae"
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "&Restore"
-msgstr ""
+msgstr "&Whakahokia"
 
 #. menu command in the main window
 #. Tasks menu: the RSS feeds window (feeds of torrents, and rules that add them)
@@ -16364,6 +17872,13 @@ msgstr "&Kairātaka me ngā rārangi"
 msgctxt "menu"
 msgid "&Show hidden tabs"
 msgstr "Whakaatu &ripa huna"
+
+#. menu command in the main window
+#. View → File icons: show only simple generic file-type icons
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Simple icons"
+msgstr ""
 
 #. menu command in the main window
 #. View → Text: letters drawn smooth, as Windows' modern apps draw them, anti-aliased at any size
@@ -16392,6 +17907,20 @@ msgid "&System font"
 msgstr "momot&uhi pūnaha"
 
 #. menu command in the main window
+#. View → Status icons: use the active theme's status icons when available
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Theme icons"
+msgstr ""
+
+#. menu command in the main window
+#. View → File icons: show per-file thumbnails and embedded icons (programs, audio cover art, archives, images)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Thumbnails and file icons"
+msgstr ""
+
+#. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "&Tray icon"
@@ -16408,6 +17937,15 @@ msgstr "&Akoranga"
 msgctxt "menu"
 msgid "&Undo"
 msgstr "&Wetekina"
+
+#. menu command in the main window
+#. Tasks → Export submenu: save the selected stopped download's data so far to one file, to go on with it on another computer
+#. Tasks → Import submenu: read an unfinished download exported on another computer (Export unfinished download...) and go on with it here
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "&Unfinished download..."
+msgstr "Tikiake kāore anō kia &oti..."
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -16748,10 +18286,23 @@ msgid "Emerald"
 msgstr "Emerald"
 
 #. menu command in the main window
+#. right-click menu: save this stopped download's data so far to one file, to go on with it on another computer (Tasks → Import → Unfinished download... there)
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "Export unfinished download..."
+msgstr "Kaweake tikiake kāore anō kia oti..."
+
+#. menu command in the main window
 #. verb: unpack the downloaded archive (zip, 7z, rar) into its folder
 msgctxt "menu"
 msgid "Extract"
 msgstr "Tango"
+
+#. menu command in the main window
+#. View menu: submenu choosing between per-file thumbnails and simple icons
+msgctxt "menu"
+msgid "File icons"
+msgstr ""
 
 #. menu command in the main window
 #. right-click → Torrent submenu: open the selected torrent's file list
@@ -16860,7 +18411,7 @@ msgstr "Luna"
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "Ma&ximize"
-msgstr ""
+msgstr "Whaka&rahi"
 
 #. menu command in the main window
 #. View → Draw with: a graphics system's name (Apple's), usually kept as is
@@ -16891,7 +18442,7 @@ msgstr "Metro"
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "Mi&nimize"
-msgstr ""
+msgstr "Whakait&i"
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -16915,6 +18466,12 @@ msgstr "Taketake"
 msgctxt "menu"
 msgid "No graphics card here has a driver for it"
 msgstr "Kāore he kāri whakairoiro i konei he atekōkiri mōna"
+
+#. menu command in the main window
+#. View → Draw with: a greyed note under Software; no software renderer could start on this computer, so the graphics card draws MDM's windows (the log says why)
+msgctxt "menu"
+msgid "No software renderer started here: the graphics card draws"
+msgstr "Kāore he kaiwhakatakoto pūmanawa i tīmata i konei: mā te kāri whakairoiro e tā"
 
 #. menu command in the main window
 msgctxt "menu"
@@ -17145,10 +18702,22 @@ msgid "Show Mister Download Manager"
 msgstr "Whakaatu Mister Download Manager"
 
 #. menu command in the main window
+#. View → Draw with: a choice; the processor draws MDM's windows (a software renderer) instead of the graphics card, for a graphics driver that draws them wrongly
+msgctxt "menu"
+msgid "Software"
+msgstr "Pūmanawa"
+
+#. menu command in the main window
 #. View → Draw with: a greyed note; Mesa's software renderer (llvmpipe, keep the name) failed on this computer, so Windows' own software renderer (WARP, keep the name) draws
 msgctxt "menu"
 msgid "Software (llvmpipe) didn't start here: WARP draws"
 msgstr "Kāore te Pūmanawa (llvmpipe) i tīmata i konei: Ka tuhi a WARP"
+
+#. menu command in the main window
+#. View → Draw with: a greyed note under Software; Mesa's software renderer, llvmpipe (keep the name), draws MDM's windows now
+msgctxt "menu"
+msgid "Software (llvmpipe) draws"
+msgstr "Mā te pūmanawa (llvmpipe) e tā"
 
 #. menu command in the main window
 #. View → Draw with: a greyed note; Mesa's software renderer (llvmpipe, keep the name) is downloaded and draws the windows from MDM's next start
@@ -17178,6 +18747,27 @@ msgstr "Tīmata &rārangi"
 msgctxt "menu"
 msgid "Start now"
 msgstr "Tīmata ināianei"
+
+#. menu command in the main window
+#. menu item: opens the Statistics window (how much, how fast and from where MDM downloaded)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "Stat&istics..."
+msgstr "&Tatauranga..."
+
+#. menu command in the main window
+#. View menu: submenu choosing how icons in the Status column are drawn
+msgctxt "menu"
+msgid "Status icons"
+msgstr ""
+
+#. menu command in minimode.rs
+#. mini mode's menu (#2689): a check item; its window stays over other windows
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "Stay on &top"
+msgstr "Noho ki &runga tonu"
 
 #. menu command in the main window
 #. verb: stops the queue
@@ -17431,6 +19021,12 @@ msgstr "{n} GB"
 #. unit after a number in the download list (sizes, speeds, status)
 #. {n} = a number (keep the braces as they are)
 msgctxt "unit"
+msgid "{n} Gbit/s"
+msgstr "{n} Gbit/s"
+
+#. unit after a number in the download list (sizes, speeds, status)
+#. {n} = a number (keep the braces as they are)
+msgctxt "unit"
 msgid "{n} KB"
 msgstr "{n} KB"
 
@@ -17443,6 +19039,12 @@ msgstr "{n} KB/hek"
 #. unit after a number in the download list (sizes, speeds, status)
 #. {n} = a number (keep the braces as they are)
 msgctxt "unit"
+msgid "{n} Kbit/s"
+msgstr "{n} Kbit/s"
+
+#. unit after a number in the download list (sizes, speeds, status)
+#. {n} = a number (keep the braces as they are)
+msgctxt "unit"
 msgid "{n} MB"
 msgstr "{n} MB"
 
@@ -17451,3 +19053,9 @@ msgstr "{n} MB"
 msgctxt "unit"
 msgid "{n} MB/sec"
 msgstr "{n} MB/hek"
+
+#. unit after a number in the download list (sizes, speeds, status)
+#. {n} = a number (keep the braces as they are)
+msgctxt "unit"
+msgid "{n} Mbit/s"
+msgstr "{n} Mbit/s"

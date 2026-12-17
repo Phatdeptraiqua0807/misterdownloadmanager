@@ -295,3 +295,56 @@ async fn a_retry_after_a_cut_starts_over_and_comes_whole() {
     holds(&dest, 51, 3 << 20);
     assert_eq!(names(dir.path()), ["again.bin"]);
 }
+
+/// #2730: how a clean end is told from a cut. A close-delimited answer (HTTP/1.0, no length,
+/// no chunks) ended by a reset rather than a clean close is a cut, never a finished file, even
+/// from a server without ranges, where a clean close can't be checked (above). A real cut (a
+/// server or a filter on the way dropping the connection) comes as a reset or as silence (the
+/// read timeout); a clean close is all a finished close-delimited answer can show.
+#[tokio::test]
+async fn a_close_delimited_answer_ended_by_a_reset_is_never_finished() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = listener.accept().await {
+            let _ = s.read(&mut [0u8; 4096]).await;
+            let _ = s
+                .write_all(b"HTTP/1.0 200 OK\r\nContent-Type: application/octet-stream\r\n\r\n")
+                .await;
+            let _ = s.write_all(&vec![7u8; 256 * 1024]).await;
+            let _ = s.flush().await;
+            // A zero linger: the connection is reset, not closed.
+            let _ = socket2::SockRef::from(&s).set_linger(Some(Duration::ZERO));
+            drop(s);
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let req = Request {
+        url: format!("http://127.0.0.1:{port}/setup.exe")
+            .parse()
+            .unwrap(),
+        headers: Default::default(),
+        dest: Destination::Dir(dir.path().to_owned()),
+    };
+    let opts = Options {
+        max_retries: 1,
+        retry_delay: Duration::from_millis(10),
+        ..Options::default()
+    };
+    let (r, events) = to_the_end(Download::start(req, opts)).await;
+    let words = match r {
+        Err(e) => e.to_string(),
+        Ok(o) => panic!("a reset is a cut, not a file: {o:?} {events:?}"),
+    };
+    // Its words name the server (#2730), as a body's error carries no address of its own.
+    assert!(
+        words.starts_with(&format!("the connection to 127.0.0.1:{port} ")),
+        "{words}"
+    );
+    assert!(
+        !dir.path().join("setup.exe").exists(),
+        "no finished file: {:?}",
+        names(dir.path())
+    );
+}

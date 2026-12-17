@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Sat på pause: downloads forbliver i browseren"
   },
+  "status_site_paused": {
+    "message": "Sat på pause på dette websted: dets downloads forbliver i browseren"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager er ikke installeret, eller dens browserintegration er ikke konfigureret"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Sæt på pause på $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Dens downloads går til browseren, indtil du slår dette fra eller lukker browseren"
   },
   "popup_open": {
     "message": "Åbn Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Skjul downloadknappen i fuldskærm"
+  },
+  "popup_video_miniplayer": {
+    "message": "Vis downloadknappen over YouTubes miniafspiller"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Mens siden er i fuldskærm, viser dens videoer ingen downloadknap"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Kun lyd"
   },
+  "video_filter_silent": {
+    "message": "Kun video, uden lyd"
+  },
   "video_filter_kind": {
     "message": "Vis"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Ingen"
+  },
+  "popup_video_qualities": {
+    "message": "Video på denne side"
   }
 }

@@ -614,19 +614,40 @@ fn by_hand(ui: &Ui, p: &egui::Painter, x: f32, baseline: f32) {
     }
 }
 
-/// Is Safari on this computer (macOS)? Its extension is in the app.
+/// Is Safari on this computer (macOS), on a macOS its extension loads on? The extension is in
+/// the app, built for macOS 14 (tools/installer/build-macos.sh); on an older macOS Safari never
+/// lists it, so the window doesn't offer it there (the other browsers' rows stay).
 fn safari_here() -> bool {
-    cfg!(target_os = "macos")
-        && [
+    #[cfg(target_os = "macos")]
+    {
+        [
             "/Applications/Safari.app",
             "/System/Cryptexes/App/System/Applications/Safari.app",
         ]
         .iter()
         .any(|p| std::path::Path::new(p).exists())
+            && safari_extension_loads(crate::unix::macos_version().as_deref())
+    }
+    // Safari is macOS's only.
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
+/// The oldest macOS Safari's extension loads on: the version it is built for.
+#[cfg(any(target_os = "macos", test))]
+const SAFARI_MIN_MACOS: u32 = 14;
+
+/// Does Safari's extension load on macOS `version` ("12.7.6", `sw_vers -productVersion`)? A
+/// version that can't be read counts as new enough: the row then shows, as before.
+#[cfg(any(target_os = "macos", test))]
+fn safari_extension_loads(version: Option<&str>) -> bool {
+    version
+        .and_then(|v| v.trim().split('.').next()?.parse::<u32>().ok())
+        .is_none_or(|major| major >= SAFARI_MIN_MACOS)
 }
 
 /// The steps that turn Safari's extension on. It is in the app, but an app Apple has not
-/// notarized (a build of our own, the experimental downloads) has Safari list its extension only
+/// notarized (a build of our own, the release downloads) has Safari list its extension only
 /// while it allows unsigned ones, which it forgets each time it quits.
 pub struct SafariSteps;
 
@@ -1305,6 +1326,25 @@ fn refused_check(refused: &Refused) -> Check {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// macOS before 14 doesn't offer Safari: its extension, built for macOS 14, never loads there
+    /// (#2735, seen on macOS 12.7.6).
+    #[test]
+    fn safari_is_offered_only_from_macos_14() {
+        for (version, loads) in [
+            (Some("12.7.6"), false),
+            (Some("13.6"), false),
+            (Some("10.16"), false),
+            (Some("14.0"), true),
+            (Some("15.1"), true),
+            (Some("26.0"), true),
+            (Some(" 14\n"), true),
+            (Some(""), true),
+            (None, true),
+        ] {
+            assert_eq!(safari_extension_loads(version), loads, "macOS {version:?}");
+        }
+    }
 
     /// [`worth_asking`] offers the add-on on Windows 7 and 8.1 too, so the add-on must take their
     /// last browsers, Chrome 109 and Firefox ESR 115 (#2733). Raising either minimum needs the

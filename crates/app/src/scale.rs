@@ -436,6 +436,31 @@ pub fn fit_window(ctx: &egui::Context, min: Vec2, layout: Option<Vec2>) {
     }
 }
 
+/// Where a window of `outer` (in points) goes when the work area it is on changes size
+/// (`now` against the `old` one it was last seen on: a resolution or display-scale change):
+/// the same place in `now` that it had in `old`, its centre's share of the old area taken
+/// of the new one, kept inside `now` (the title bar first, for one larger). Windows move
+/// no window on such a change, so without this a window centred on a 1440p screen opens
+/// its dialogs in the top-left area of the 4K screen it is now on, and a window saved
+/// there stays there. None when the size did not change (the same screen, or another
+/// monitor of the same size the user moved it to), and when the window's centre has left
+/// the old area: the user moved it to another monitor, of any size, and it stays where it
+/// was put (a screen that changes size leaves a window where it was).
+pub fn remapped(old: Rect, now: Rect, outer: Rect) -> Option<Pos2> {
+    if (old.width() - now.width()).abs() <= 1.0 && (old.height() - now.height()).abs() <= 1.0 {
+        return None;
+    }
+    if old.width() <= 0.0 || old.height() <= 0.0 || !old.contains(outer.center()) {
+        return None;
+    }
+    let share = |v: f32| v.clamp(0.0, 1.0);
+    let centre = pos2(
+        now.min.x + share((outer.center().x - old.min.x) / old.width()) * now.width(),
+        now.min.y + share((outer.center().y - old.min.y) / old.height()) * now.height(),
+    );
+    Some(keep_inside(centre - outer.size() / 2.0, outer.size(), now).round())
+}
+
 /// A layout of `content` points drawn in the space `ui` has, scrolled when that is smaller (a
 /// fixed-size window larger than the screen, at a large interface size): scroll bars at the
 /// trailing and bottom edges (MDM's own, `scrollbar::bar`), the wheel where nothing inside takes
@@ -831,6 +856,34 @@ mod tests {
             keep_inside(pos2(100.0, 100.0), vec2(400.0, 300.0), area),
             pos2(100.0, 100.0)
         );
+    }
+
+    /// The screen grows (1440p to 4K): a window centred on the smaller one stays centred
+    /// on the bigger one, instead of keeping its pixels in the top-left area; a window in
+    /// the bottom-right corner keeps its centre's share of the screen; a window larger
+    /// than the new area keeps its title bar on it. The same size on another monitor
+    /// (moved by the user) is not a new screen: no remapping.
+    #[test]
+    fn a_window_follows_a_screen_that_changed_size() {
+        let small = work(0.0, 0.0, 2560.0, 1440.0);
+        let big = work(0.0, 0.0, 3840.0, 2160.0);
+        let centred = Rect::from_center_size(pos2(1280.0, 720.0), vec2(1000.0, 600.0));
+        assert_eq!(
+            remapped(small, big, centred),
+            Some(pos2(1420.0, 780.0)),
+            "centred stays centred: {centred:?}"
+        );
+        let corner = Rect::from_min_size(pos2(1560.0, 840.0), vec2(1000.0, 600.0));
+        assert_eq!(remapped(small, big, corner), Some(pos2(2590.0, 1410.0)));
+        let tall = Rect::from_center_size(pos2(1280.0, 720.0), vec2(1000.0, 2400.0));
+        assert_eq!(remapped(small, big, tall), Some(pos2(1420.0, 0.0)));
+        let other = work(2560.0, 0.0, 5120.0, 1440.0);
+        assert_eq!(remapped(small, other, centred), None);
+        // Dragged onto a bigger monitor beside it: left where the user put it, never thrown
+        // to an edge of the new one.
+        let beside = work(2560.0, 0.0, 6400.0, 2160.0);
+        let moved = Rect::from_center_size(pos2(4480.0, 1080.0), vec2(1000.0, 600.0));
+        assert_eq!(remapped(small, beside, moved), None);
     }
 
     /// A bar only where the content is larger; one bar's room can make the other needed.

@@ -629,17 +629,40 @@ impl Error {
     }
 
     /// A failure of the first request that a later try may not have: a busy server (429, 503),
-    /// a server error (500, 502, 504), a network that failed to connect or went quiet.
-    fn transient(&self) -> bool {
+    /// a server that is down for now (`server_down`), a network that failed to connect or went
+    /// quiet. Never a missing file (404), a refused sign-in (401, 403), a full disk or a file
+    /// that changed. The app tries a download that failed for one of these again a few times
+    /// (Options → Connection, #2694), with [`download_retry_wait`] between the tries.
+    pub fn transient(&self) -> bool {
         match self {
             Error::Throttled(..) => true,
-            Error::Status(s) => matches!(s.as_u16(), 500 | 502 | 504),
+            Error::Status(_) => self.server_down(),
             Error::Http(h) => h.is_connect() || h.is_timeout() || h.is_request() || h.is_body(),
             Error::ShortBody => true,
             // Too many sessions; no data connection; transfer aborted; file busy; local error.
             Error::FtpReply { code, .. } => matches!(code, 421 | 425 | 426 | 450 | 451),
             Error::Net { kind, .. } => *kind != NetKind::Tls,
             Error::Refused(Refusal::Service { fault, .. }) => fault.retry_wait().is_some(),
+            _ => false,
+        }
+    }
+
+    /// The server stayed silent for a whole timeout: no connection within `connect_timeout`, or
+    /// no answer within `read_timeout`.
+    fn silent(&self) -> bool {
+        match self {
+            Error::Http(h) => h.is_timeout(),
+            Error::Net { kind, .. } => *kind == NetKind::Timeout,
+            _ => false,
+        }
+    }
+
+    /// The server, or the CDN in front of it, is down for now: a server error (500, 502, 504),
+    /// Cloudflare's 520-524 and 530 (its server didn't answer). Waited out for `DOWN_PATIENCE`,
+    /// not just `max_retries` quick tries. A busy server (429, 503) has its own wait (`Busy`).
+    fn server_down(&self) -> bool {
+        match self {
+            Error::Status(s) => matches!(s.as_u16(), 500 | 502 | 504 | 520..=524 | 530),
             _ => false,
         }
     }
@@ -658,6 +681,30 @@ impl Error {
     }
 }
 
+/// How many times the first request of a download waits out a silent server (`Error::silent`,
+/// a whole `connect_timeout` or `read_timeout` each) before the download fails with why: twice,
+/// about a minute with the default timeouts. A server that let 30 s pass without a word rarely
+/// answers on the third try, and each try more kept the window on "Connecting..." for another
+/// half minute (six tries, over three minutes, #2546). Failures that come quickly (a refused
+/// or reset connection) keep `max_retries`.
+const FIRST_SILENCES: u32 = 2;
+
+/// How long a server that is down (`Error::server_down`) is tried again before the download
+/// fails: a site behind Cloudflare is often back within minutes.
+const DOWN_PATIENCE: Duration = Duration::from_secs(600);
+
+/// Whether try number `failures + 1` is made after `e`, the failures having started at `since`:
+/// `max_retries` of them, or for `DOWN_PATIENCE` while the server is down.
+fn keep_trying(
+    opts: &Options,
+    failures: u32,
+    e: &Error,
+    since: Option<std::time::Instant>,
+) -> bool {
+    failures <= opts.max_retries
+        || e.server_down() && since.is_none_or(|t| t.elapsed() < DOWN_PATIENCE)
+}
+
 /// How long to wait before try number `failures + 1` after `e`: the first retry at once (IDM
 /// reconnects within ~12 ms, lab S5), then `retry_delay` doubling up to 30 s; a busy server's
 /// Retry-After wins (capped at a minute). One policy for the first request and every
@@ -670,6 +717,16 @@ fn retry_wait(opts: &Options, failures: u32, e: &Error) -> Option<Duration> {
         }
         _ => None,
     }
+}
+
+/// How long the app waits before it starts a download that failed with a passing reason
+/// (`Error::transient`) again, for the `retried`th time (from 1, #2694). The same policy as a
+/// connection's own tries (`retry_wait`), counted on from the last of them: the download's own
+/// `max_retries` quick tries are over, so the wait goes on doubling from there (16 s, then 30 s);
+/// a busy server's Retry-After wins.
+pub fn download_retry_wait(e: &Error, retried: u32) -> Duration {
+    let opts = Options::default();
+    retry_wait(&opts, opts.max_retries + retried.max(1), e).unwrap_or(opts.retry_delay)
 }
 
 /// The longest wait a server's Retry-After gets.
@@ -801,29 +858,28 @@ fn busy_event(conn: WorkerId, e: &Error, w: &BusyWait) -> String {
     )
 }
 
-/// A network error in words a user can act on, with its deepest cause ("connection refused",
-/// "dns error: …") but not the address, which the dialog already shows.
+/// A network error in words a user can act on: the server it was asking (#2730: after a
+/// redirect, not the address the window shows), what happened and the system's deepest cause
+/// ("… refused it", "No such host is known"). The server's name only, never a path or query.
 fn describe_http(e: &reqwest::Error) -> String {
-    let what = if e.is_timeout() {
-        "the server did not answer in time"
-    } else if e.is_connect() {
-        "cannot connect to the server"
-    } else if e.is_body() || e.is_decode() {
-        "the connection was lost while receiving data"
-    } else if e.is_redirect() {
-        "too many redirects"
-    } else {
-        "network error"
+    use crate::fault::HttpWhat as W;
+    let f = crate::fault::http_failure(e);
+    let host = f.host.as_deref().unwrap_or("the server");
+    let what = match f.what {
+        W::TimedOut => format!("{host} did not answer in time"),
+        W::NoSuchHost => format!("{host} could not be found"),
+        W::Refused => format!("{host} refused the connection"),
+        W::Reset => format!("the connection to {host} was reset"),
+        W::Unreachable => format!("{host} could not be reached"),
+        W::Lost => format!("the connection to {host} was lost while receiving data"),
+        W::Secure => format!("the secure connection to {host} failed"),
+        W::CannotConnect => format!("cannot connect to {host}"),
+        W::Redirects => "too many redirects".to_owned(),
+        W::Other => format!("the connection to {host} failed"),
     };
-    let mut cause = None;
-    let mut source = std::error::Error::source(e);
-    while let Some(s) = source {
-        cause = Some(s.to_string());
-        source = s.source();
-    }
-    match cause.map(|c| strip_os_error_code(&c)) {
-        Some(c) if !c.is_empty() && !c.contains("://") => format!("{what} ({c})"),
-        _ => what.to_owned(),
+    match f.cause {
+        Some(c) => format!("{what} ({c})"),
+        None => what,
     }
 }
 
@@ -1082,6 +1138,11 @@ pub enum ConnStatus {
     Retired {
         host: String,
         cap: u32,
+    },
+    /// Closed because the download's number of connections was lowered to `wanted` while it
+    /// ran (#2687, [`Download::set_connections`]); what it received is kept.
+    Closed {
+        wanted: u32,
     },
 }
 
@@ -2077,6 +2138,7 @@ impl Download {
             kept: Default::default(),
             mirrors: Default::default(),
             decode: Default::default(),
+            wanted: Default::default(),
         });
         let task = tokio::spawn(f(shared.clone(), cancel.clone()));
         Download {
@@ -2115,6 +2177,26 @@ impl Download {
 
     pub fn speed_limit(&self) -> Option<u64> {
         self.shared.limiter.get()
+    }
+
+    /// Change how many connections this download keeps open while it runs (#2687), from 1 to
+    /// [`MAX_CONNECTIONS_UNLOCKED`]: lowered, the highest-numbered ones close as soon as they
+    /// have written what they received (their parts go to the others); raised, more open at
+    /// once, within what its server is known to allow. A download not under way yet starts
+    /// with it.
+    pub fn set_connections(&self, n: u32) {
+        let n = n.clamp(1, MAX_CONNECTIONS_UNLOCKED);
+        if self.shared.wanted.set(n) {
+            self.shared.event(format!(
+                "Connections: {n} wanted, changed while downloading"
+            ));
+        }
+    }
+
+    /// How many connections it keeps open now: as [`Download::set_connections`] set it, else
+    /// its options' number once its connections started (None before).
+    pub fn connections(&self) -> Option<u32> {
+        self.shared.wanted.get()
     }
 
     /// Fetch the rest of the file from its start onward (Preview: played while it downloads).
@@ -2262,6 +2344,9 @@ struct Shared {
     /// The content codings its answer came with, undone once every byte is in (#2643,
     /// [`decode_part`]): empty for a file sent as it is (or kept compressed, `coding::plan`).
     decode: Mutex<Vec<crate::coding::Coding>>,
+    /// How many connections it keeps open, changed while it runs (#2687,
+    /// [`Download::set_connections`]), and which are open.
+    wanted: crate::wanted::Wanted,
 }
 
 impl Shared {
@@ -2484,7 +2569,13 @@ impl Body {
     /// The next bytes; None at the end.
     async fn chunk(&mut self) -> Result<Option<bytes::Bytes>, Error> {
         match self {
-            Body::Http(r) => Ok(r.chunk().await?),
+            // A body's error carries no address of its own: the answer's, so its words name the
+            // server (#2730).
+            Body::Http(r) => match r.chunk().await {
+                Ok(c) => Ok(c),
+                Err(e) if e.url().is_none() => Err(e.with_url(r.url().clone()).into()),
+                Err(e) => Err(e.into()),
+            },
             Body::Ftp(t) => t.chunk().await,
             Body::Browser(b) => b.chunk().await,
             Body::Prefixed(first, rest) => match first.take().filter(|b| !b.is_empty()) {
@@ -3385,6 +3476,41 @@ async fn run_fresh(
                     }
                 }
             }
+            // #2996: a server that serves its file only in bounded pieces (Bilibili's Akamai
+            // mirrors refuse a request without a Range, an open one, or one past some size, with
+            // their edge's 403 page) is asked once more for the first piece; a 206 says so, and
+            // the whole download goes on in pieces of that size (`request_cap`).
+            if let Err(e) = &first
+                && in_pieces_may_help(e, &opts, &asked, unlocked.is_some())
+            {
+                let host = target.host_str().unwrap_or("?").to_owned();
+                shared.event(format!(
+                    "{host}: {e}; asking for its first {} only",
+                    disk::human(PIECE_CAP)
+                ));
+                let mut again = opts.clone();
+                let mut ranged = asked.clone();
+                ranged.insert(header::RANGE, range_value(0, PIECE_CAP));
+                match ask.at(&mut again, &target, &ranged).await {
+                    Ok((client1, Ok(answer), as_mdm))
+                        if answer.0.0.status() == StatusCode::PARTIAL_CONTENT =>
+                    {
+                        shared.event(format!(
+                            "{host} serves the file in pieces only: downloading it in pieces of {}",
+                            disk::human(PIECE_CAP)
+                        ));
+                        again.request_cap = Some(PIECE_CAP);
+                        (opts, client0, first, asked_as_mdm) = (again, client1, Ok(answer), as_mdm);
+                    }
+                    Ok((_, Err(Error::Cancelled), _)) | Err(Error::Cancelled) => {
+                        return Err(Error::Cancelled);
+                    }
+                    Err(e @ Error::Adapter(_)) => return Err(e),
+                    // Not that: the first refusal stays the one handled below.
+                    Ok((_, Ok(_), _)) => shared.event(format!("{host}: not in pieces either")),
+                    Ok((_, Err(e), _)) | Err(e) => shared.event(format!("{host}: {e}")),
+                }
+            }
             // #668: the site refused MDM's connection as a program's (its bot check, or a 412):
             // asked once more, the way a browser connects, at the same address with the same
             // headers. Its refusal stays the one told if that fails too.
@@ -3589,6 +3715,7 @@ async fn run_fresh(
         saved.asked_as_own = asked_own;
         saved.browser_like = browser.is_some();
         saved.ipv4 = final_url.host_str().and_then(|h| opts.family_of(h));
+        saved.request_cap = opts.cap();
         let ctx = Arc::new(Ctx {
             client: client0.clone(),
             validators: Mutex::new(validators),
@@ -3983,6 +4110,16 @@ async fn run_resume(
     };
     if state_file != state_path(&saved.dest) {
         return Err(bad("does not belong to the file it names"));
+    }
+    // #2996: its server serves the file in pieces only; it is asked so again.
+    if opts.request_cap.is_none()
+        && let Some(cap) = saved.request_cap.filter(|c| *c > 0)
+    {
+        opts.request_cap = Some(cap);
+        shared.event(format!(
+            "Going on in pieces of {}, as its server serves the file",
+            disk::human(cap)
+        ));
     }
     let _reservation =
         naming::reserve(&saved.dest).ok_or_else(|| Error::InUse(saved.dest.clone()))?;
@@ -5451,6 +5588,26 @@ fn refused_as_a_program(e: &Error) -> bool {
     matches!(e, Error::BotCheck) || matches!(e, Error::Status(s) if s.as_u16() == 412)
 }
 
+/// The piece a server that serves its file only in bounded ranges is asked for at a time
+/// (#2996): as large as yt-dlp's usual `http_chunk_size`, well below the sizes such servers
+/// refuse (Bilibili's Akamai mirrors took 50 MB and refused 200 MB).
+pub const PIECE_CAP: u64 = 10 << 20;
+
+/// A first request whose refusal a bounded range may get past (#2996): a 403 (the site's own
+/// or its edge's bot-check page) to a GET that asked for the whole file, not in pieces already,
+/// at a direct link a helper gave (`unlocked`: yt-dlp's for a video's stream, a service's). Such
+/// a link gets no other second try (the browser-like connection, other headers), and media
+/// servers are where files come in pieces only. A link of the site's own goes on to those tries
+/// as before.
+fn in_pieces_may_help(e: &Error, opts: &Options, asked: &HeaderMap, unlocked: bool) -> bool {
+    unlocked
+        && (matches!(e, Error::BotCheck)
+            || matches!(e, Error::Status(s) if *s == StatusCode::FORBIDDEN))
+        && opts.cap().is_none()
+        && opts.post.is_none()
+        && !asked.contains_key(header::RANGE)
+}
+
 /// The User-Agent a download may name itself with at a site whose bot check refused it
 /// (#1422, `Options::own_agent`): never in place of one the request's own headers carry (the
 /// caller's choice), nor when it is the download's already.
@@ -6412,11 +6569,16 @@ where
     Fut: Future<Output = Result<T, Error>>,
 {
     let mut failures = 0;
+    let mut silences = 0;
     let mut busy = Busy::default();
+    let mut since = None;
     loop {
         let asked = std::time::Instant::now();
         match cancellable(cancel, attempt()).await {
             Ok(got) => return Ok((got, asked.elapsed())),
+            // A server that stayed silent for the whole timeout, FIRST_SILENCES times: it fails
+            // now, with why, rather than "Connecting..." for minutes (#2546, #2730).
+            Err(e) if e.silent() && silences + 1 >= FIRST_SILENCES => return Err(e),
             Err(e @ Error::Throttled(_, after)) => {
                 let Some(wait) = busy.next(opts, server, after) else {
                     return Err(e);
@@ -6425,8 +6587,10 @@ where
                 shared.conn(0, |c| c.status = ConnStatus::Retrying(e.clone()));
                 busy_wait(opts, cancel, server, wait).await?;
             }
-            Err(e) if e.transient() && failures < opts.max_retries => {
+            Err(e) if e.transient() && keep_trying(opts, failures + 1, &e, since) => {
                 failures += 1;
+                silences += u32::from(e.silent());
+                since.get_or_insert_with(std::time::Instant::now);
                 shared.event(format!("Connection 1: {e}; retrying"));
                 shared.conn(0, |c| c.status = ConnStatus::Retrying(e.clone()));
                 if let Some(delay) = retry_wait(opts, failures, &e) {
@@ -6443,28 +6607,23 @@ where
 }
 
 /// Run connections until the planner is complete. Respawns a connection when work is left
-/// and none is running (e.g. the others retired).
+/// and none is running (e.g. the others retired). Opens more when the user raises the number of
+/// connections while it runs (#2687); the extra ones close by themselves when it is lowered
+/// (`Wanted::close`, in `worker`).
 async fn supervise(ctx: Arc<Ctx>, first: Option<Body>) -> Result<(), Error> {
     let mut set = JoinSet::new();
-    let mut next_id: WorkerId = 0;
     let probing = first.is_some();
     ctx.shared.with_planner(|p| p.set_stall_after(STALL_AFTER));
     if let Some(body) = first {
         // The probe's body is byte 0 onward: reserve that segment for connection 0 before any
         // other connection can split or take it.
         ctx.shared.with_planner(|p| p.assign(0, None));
-        set.spawn(worker(ctx.clone(), 0, Some(body)));
-        next_id = 1;
+        open_connection(&ctx, &mut set, 0, Some(body));
     }
     // No more connections than the host is known to allow.
     let host = ctx.target().url.host_str().unwrap_or("").to_owned();
-    let learned = ctx.opts.host_limits.as_ref().and_then(|h| h.cap(&host));
-    let wanted = ctx.opts.connections();
-    if let Some(cap) = learned.filter(|c| *c < wanted) {
-        ctx.shared
-            .event(format!("{host} allows {cap} connection(s) (learned)"));
-    }
-    let max = learned.map_or(wanted, |c| c.min(wanted));
+    ctx.shared.wanted.start(ctx.opts.connections());
+    let max = allowed(&ctx, &host, true);
     // A small file starts with fewer connections (one per INITIAL_PIECE): opened all at once
     // they would cut it into slivers and fetch some twice (benchmark 2026-10-30: 256 KiB took
     // 13-19 requests; IDM, which ramps up in waves, took 4). Later splits still go down to
@@ -6493,10 +6652,7 @@ async fn supervise(ctx: Arc<Ctx>, first: Option<Body>) -> Result<(), Error> {
         // connections than it had shares what is left).
         ctx.shared.with_planner(|p| p.spread(max));
     }
-    while next_id < if held { scouts.min(max) } else { max } {
-        set.spawn(worker(ctx.clone(), next_id, None));
-        next_id += 1;
-    }
+    open_up_to(&ctx, &mut set, if held { scouts.min(max) } else { max }, 0);
     let mut last_err = None;
     loop {
         let joined = tokio::select! {
@@ -6506,14 +6662,31 @@ async fn supervise(ctx: Arc<Ctx>, first: Option<Body>) -> Result<(), Error> {
             },
             () = ctx.range_answered.notified(), if held => {
                 held = false;
-                if ctx.browser.is_some() && next_id < max {
+                // As many as wanted now (the number may have changed meanwhile).
+                let max = allowed(&ctx, &host, false).min(by_size.max(1)).max(1);
+                if ctx.browser.is_some() && ctx.shared.wanted.staying() < max as usize {
                     ctx.shared.event(format!(
                         "{host} takes ranges on the browser-like connection: {max} connections"
                     ));
                 }
-                while next_id < max {
-                    set.spawn(worker(ctx.clone(), next_id, None));
-                    next_id += 1;
+                open_up_to(&ctx, &mut set, max, 1);
+                continue;
+            }
+            // The user changed the number while it runs (#2687): more open now; fewer close by
+            // themselves. While the others wait for a range answer, they open with it; a server
+            // that ignores ranges keeps its one connection.
+            () = ctx.shared.wanted.changed() => {
+                if !held
+                    && ctx.ranges.load(Ordering::SeqCst) != RANGES_NO
+                    && !ctx.shared.with_planner(|p| p.is_complete())
+                {
+                    let max = allowed(&ctx, &host, true);
+                    let more = open_up_to(&ctx, &mut set, max, 1);
+                    if more > 0 {
+                        ctx.shared.event(format!(
+                            "Connections: {more} more opened, {max} in all"
+                        ));
+                    }
                 }
                 continue;
             }
@@ -6548,12 +6721,68 @@ async fn supervise(ctx: Arc<Ctx>, first: Option<Body>) -> Result<(), Error> {
             if let Some(e) = last_err.take() {
                 return Err(e); // the last connection exhausted its retries
             }
-            set.spawn(worker(ctx.clone(), next_id, None));
-            next_id += 1;
+            let id = ctx.shared.wanted.free_id(1);
+            open_connection(&ctx, &mut set, id, None);
         }
     }
     mirror_summary(&ctx);
     Ok(())
+}
+
+/// The connections this download may have now: the number wanted (its options', or the one
+/// set while it runs, #2687), no more than `host` is known to allow (`say`: said in the event
+/// log).
+fn allowed(ctx: &Ctx, host: &str, say: bool) -> u32 {
+    let wanted = ctx
+        .shared
+        .wanted
+        .get()
+        .unwrap_or_else(|| ctx.opts.connections());
+    let learned = ctx.opts.host_limits.as_ref().and_then(|h| h.cap(host));
+    if let Some(cap) = learned.filter(|c| say && *c < wanted) {
+        ctx.shared
+            .event(format!("{host} allows {cap} connection(s) (learned)"));
+    }
+    learned.map_or(wanted, |c| c.min(wanted)).max(1)
+}
+
+/// Open connections, numbered from `from` on (the lowest free numbers), until `max` are open and
+/// not closing. How many it opened.
+fn open_up_to(
+    ctx: &Arc<Ctx>,
+    set: &mut JoinSet<Result<(), Error>>,
+    max: u32,
+    from: WorkerId,
+) -> u32 {
+    let mut opened = 0;
+    while ctx.shared.wanted.staying() < max as usize {
+        let id = ctx.shared.wanted.free_id(from);
+        open_connection(ctx, set, id, None);
+        opened += 1;
+    }
+    opened
+}
+
+/// Connection `id`'s task (`worker`), counted open until it ends (`Wanted`), however it ends.
+fn open_connection(
+    ctx: &Arc<Ctx>,
+    set: &mut JoinSet<Result<(), Error>>,
+    id: WorkerId,
+    first: Option<Body>,
+) {
+    struct Ended(Arc<Shared>, WorkerId);
+    impl Drop for Ended {
+        fn drop(&mut self) {
+            self.0.wanted.ended(self.1);
+        }
+    }
+    ctx.shared.wanted.opened(id);
+    let ended = Ended(ctx.shared.clone(), id);
+    let ctx = ctx.clone();
+    set.spawn(async move {
+        let _ended = ended;
+        worker(ctx, id, first).await
+    });
 }
 
 /// Every byte is in: where they came from, in the event log (#1693). The own address's are the
@@ -6606,9 +6835,25 @@ async fn worker(ctx: Arc<Ctx>, id: WorkerId, mut first: Option<Body>) -> Result<
     let mut busy = Busy::default();
     // Bytes this connection had received at its last failure: progress since resets the budget.
     let mut at_last_failure = 0u64;
+    let mut since = None;
     loop {
         if ctx.cancel.is_cancelled() {
             return Err(Error::Cancelled);
+        }
+        // Fewer connections wanted now (#2687): this one is over the number, between two pieces
+        // of work (what it received is written): it closes, its part goes to the others.
+        if ctx.shared.wanted.close(id) {
+            ctx.shared.with_planner(|p| p.release(id));
+            let wanted = ctx.shared.wanted.get().unwrap_or(1);
+            ctx.shared.event(format!(
+                "Connection {}: closed, {wanted} connection(s) wanted",
+                id + 1
+            ));
+            ctx.shared.conn(id, |c| {
+                c.status = ConnStatus::Closed { wanted };
+                c.speed = 0;
+            });
+            return Ok(());
         }
         // Nothing worth splitting: a stalled connection's last piece (`receive` tells it to
         // reconnect), unless connections are quiet on purpose (`minds_slowness`).
@@ -6793,6 +7038,7 @@ async fn worker(ctx: Arc<Ctx>, id: WorkerId, mut first: Option<Body>) -> Result<
                 if received > at_last_failure {
                     failures = 0;
                     busy.reset();
+                    since = None;
                 }
                 at_last_failure = received;
                 // A busy server (#2730): waited for while it may be busy with our own
@@ -6811,7 +7057,8 @@ async fn worker(ctx: Arc<Ctx>, id: WorkerId, mut first: Option<Body>) -> Result<
                     continue;
                 }
                 failures += 1;
-                if failures > ctx.opts.max_retries {
+                since.get_or_insert_with(std::time::Instant::now);
+                if !keep_trying(&ctx.opts, failures, &e, since) {
                     let others = ctx.shared.with_planner(|p| p.active_workers()) > 0;
                     ctx.shared
                         .conn(id, |c| c.status = ConnStatus::Failed(e.clone()));
@@ -8379,6 +8626,14 @@ async fn receive(
                         {
                             return Ok(Received::Complete(end));
                         }
+                        // Over the number of connections wanted now (#2687): it stops here,
+                        // once what it holds is written.
+                        if ctx.shared.wanted.over(id) {
+                            return Ok(match out.finish(&mut pace).await? {
+                                Some(end) => Received::Complete(end),
+                                None => Received::Lost,
+                            });
+                        }
                         // ... and silent while the others receive, it reconnects; not while the
                         // disk sets the pace, as for a slow one (`too_slow`).
                         if minds_slowness(ctx)
@@ -8498,6 +8753,14 @@ async fn receive(
                     if should_shed(ctx, id, &pace, out.next()) {
                         out.finish(&mut pace).await?;
                         return Err(Error::SlowConnection);
+                    }
+                    // Over the number of connections wanted now (#2687): what it received is
+                    // written, the rest of its part goes to the others (`worker` closes it).
+                    if ctx.shared.wanted.over(id) {
+                        return Ok(match out.finish(&mut pace).await? {
+                            Some(end) => Received::Complete(end),
+                            None => Received::Lost,
+                        });
                     }
                 }
                 if full {
@@ -8786,7 +9049,12 @@ impl Drop for Writer<'_> {
 /// by the connections this download may open), counted as `Writer::in_memory` counts it: two
 /// batches at least, one written and one filling.
 fn hold_cap(ctx: &Ctx) -> u64 {
-    (hold_budget(&ctx.shared) / u64::from(ctx.opts.connections().max(1))).max(2 * BATCH as u64)
+    let connections = ctx
+        .shared
+        .wanted
+        .get()
+        .unwrap_or_else(|| ctx.opts.connections());
+    (hold_budget(&ctx.shared) / u64::from(connections.max(1))).max(2 * BATCH as u64)
 }
 
 /// What the connections of a download may hold in memory now (#2449): the ceiling while a flush
@@ -9574,11 +9842,18 @@ mod tests {
     #[tokio::test]
     async fn network_errors_read_plainly() {
         // Nothing listens on port 1.
-        let e = reqwest::get("http://127.0.0.1:1/").await.unwrap_err();
+        let e = reqwest::get("http://127.0.0.1:1/f.bin?token=secret")
+            .await
+            .unwrap_err();
         let msg = Error::from(e).to_string();
-        assert!(msg.starts_with("cannot connect to the server"), "{msg}");
+        // #2730: the server by name and what it did, not "cannot connect to the server"; never
+        // the path or query (a signed link's token).
         assert!(
-            !msg.contains("127.0.0.1") && !msg.contains("os error"),
+            msg.starts_with("127.0.0.1:1 refused the connection ("),
+            "{msg}"
+        );
+        assert!(
+            !msg.contains("os error") && !msg.contains("token") && !msg.contains("f.bin"),
             "{msg}"
         );
     }
@@ -9741,6 +10016,66 @@ mod tests {
         // Off Android, a refused rename isn't taken for the owner's.
         #[cfg(not(target_os = "android"))]
         assert!(!owner_refused(&io::Error::from_raw_os_error(1)));
+    }
+
+    #[test]
+    fn a_server_that_is_down_is_waited_out() {
+        let o = Options::default();
+        let many = o.max_retries + 3;
+        let now = std::time::Instant::now();
+        let down = Error::Status(StatusCode::from_u16(523).unwrap());
+        assert!(down.transient());
+        assert!(keep_trying(&o, many, &down, Some(now)));
+        // A busy server has its own wait (`Busy`), not this one.
+        assert!(!Error::Throttled(StatusCode::SERVICE_UNAVAILABLE, None).server_down());
+        if let Some(long_ago) = now.checked_sub(DOWN_PATIENCE) {
+            assert!(!keep_trying(&o, many, &down, Some(long_ago)));
+        }
+        // Not down: the usual few tries.
+        let other = Error::Status(StatusCode::from_u16(501).unwrap());
+        assert!(keep_trying(&o, o.max_retries, &other, Some(now)));
+        assert!(!keep_trying(&o, o.max_retries + 1, &other, Some(now)));
+    }
+
+    /// #2694: what the app tries again after a download failed, and how long it waits. A
+    /// network or server that may come back, yes; a missing file, a refused sign-in or a full
+    /// disk, never.
+    #[test]
+    fn only_passing_failures_are_tried_again_and_the_wait_goes_on_doubling() {
+        let net = |kind| Error::Net {
+            kind,
+            cause: "lab".into(),
+        };
+        let status = |n| Error::Status(StatusCode::from_u16(n).unwrap());
+        for e in [
+            net(NetKind::Connect),
+            net(NetKind::Timeout),
+            net(NetKind::Lost),
+            status(502),
+            Error::ShortBody,
+            Error::Throttled(StatusCode::SERVICE_UNAVAILABLE, None),
+        ] {
+            assert!(e.transient(), "{e}");
+        }
+        for e in [
+            status(404),
+            status(401),
+            status(403),
+            status(410),
+            net(NetKind::Tls),
+            Error::DiskFull,
+            Error::NoSpace { needed: 2, free: 1 },
+            Error::FileChanged,
+            Error::Cancelled,
+        ] {
+            assert!(!e.transient(), "{e}");
+        }
+        let lost = net(NetKind::Lost);
+        assert_eq!(download_retry_wait(&lost, 1), Duration::from_secs(16));
+        assert_eq!(download_retry_wait(&lost, 2), Duration::from_secs(30));
+        assert_eq!(download_retry_wait(&lost, 9), Duration::from_secs(30));
+        let after = Error::Throttled(StatusCode::TOO_MANY_REQUESTS, Some(Duration::from_secs(5)));
+        assert_eq!(download_retry_wait(&after, 1), Duration::from_secs(5));
     }
 
     #[test]

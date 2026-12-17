@@ -32,6 +32,7 @@ pub mod state;
 pub mod tls;
 pub mod unlock;
 pub mod verify;
+pub mod wanted;
 
 pub use dns::{Dns, DnsChoice, DnsError};
 pub use download::{

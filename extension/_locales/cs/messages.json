@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Pozastaveno: stahování zůstává v prohlížeči"
   },
+  "status_site_paused": {
+    "message": "Na tomto webu pozastaveno: jeho stahování zůstává v prohlížeči"
+  },
   "status_not_installed": {
     "message": "Aplikace Mister Download Manager není nainstalovaná nebo není nastavená její integrace s prohlížečem"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Pozastavit na webu $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Jeho stahování převezme prohlížeč, dokud toto nevypnete nebo prohlížeč nezavřete"
   },
   "popup_open": {
     "message": "Otevřít Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Skrýt tlačítko stahování v režimu celé obrazovky"
+  },
+  "popup_video_miniplayer": {
+    "message": "Zobrazit tlačítko stahování nad minipřehrávačem YouTube"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Když je stránka v režimu celé obrazovky, její videa nezobrazují tlačítko Stáhnout video"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Jen zvuk"
   },
+  "video_filter_silent": {
+    "message": "Jen video, bez zvuku"
+  },
   "video_filter_kind": {
     "message": "Zobrazit"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Žádné"
+  },
+  "popup_video_qualities": {
+    "message": "Video na této stránce"
   }
 }

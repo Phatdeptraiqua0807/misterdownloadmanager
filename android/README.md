@@ -6,7 +6,7 @@ the Gradle project around it: the activity, what keeps downloads going in the ba
 their notifications (`Transfers.kt`), Android's keystore, alarms, clipboard, pickers and intents
 for the app (`Platform.kt`, `Picker.kt`), and the helper programs the APK carries.
 
-The app isn't in the releases yet. Its release builds (the Google Play edition's app bundle and
+The full edition's APKs are in the releases from version 0.6.0. Its release builds (the Google Play edition's app bundle and
 the full edition's APKs, signed by the maintainer) are made as [RELEASING.md](RELEASING.md) says.
 
 ## Two editions

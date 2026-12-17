@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Angehalten: Downloads verbleiben im Browser"
   },
+  "status_site_paused": {
+    "message": "Auf dieser Website angehalten: ihre Downloads verbleiben im Browser"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager ist nicht installiert oder die Browserintegration ist nicht eingerichtet"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Auf $site$ anhalten",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Die Downloads dieser Website gehen an den Browser, bis Sie dies ausschalten oder den Browser schließen"
   },
   "popup_open": {
     "message": "Mister Download Manager öffnen"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Download-Schaltfläche im Vollbildmodus ausblenden"
+  },
+  "popup_video_miniplayer": {
+    "message": "Download-Schaltfläche über dem Miniplayer von YouTube anzeigen"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Wenn die Seite im Vollbildmodus ist, wird für Videos keine Download-Schaltfläche angezeigt."
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Nur Audio"
   },
+  "video_filter_silent": {
+    "message": "Nur Video, ohne Ton"
+  },
   "video_filter_kind": {
     "message": "Anzeigen"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Keine"
+  },
+  "popup_video_qualities": {
+    "message": "Video auf dieser Seite"
   }
 }

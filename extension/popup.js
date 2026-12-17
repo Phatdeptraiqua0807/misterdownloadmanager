@@ -13,6 +13,9 @@ const $ = (id) => document.getElementById(id);
 const ask = (m) => ext.runtime.sendMessage(m).catch(() => ({ ok: false }));
 const lang = ext.i18n.getUILanguage();
 const query = new URLSearchParams(location.search);
+// The tab whose video's qualities This page shows (#1735), once asked for them.
+let videoTab = null;
+let videoAsked = false;
 
 document.documentElement.lang = lang;
 document.documentElement.dir = t("@@bidi_dir") === "rtl" ? "rtl" : "ltr";
@@ -111,6 +114,8 @@ function selectTab(name, focus = false) {
     if (on && focus) tab.focus();
   }
   document.body.dataset.tab = name;
+  // This page opened: its video's qualities, looked up now (#1735).
+  if (name === "page") showQualities();
 }
 const tabs = () => TABS.map((n) => $(`tab-${n}`));
 roving(document.querySelector(".tabs"), tabs, { axis: "x", onMove: (el) => selectTab(el.id.slice(4)) });
@@ -185,9 +190,36 @@ async function show() {
     // Not a web page (the browser's own): nothing to leave.
   }
   $("page-none").hidden = Boolean(site);
+  await showSitePause(site, s.connected && !s.paused);
   await showExcluded(site, s.connected);
   if (site) await showMedia(tab, s.connected);
   showImages(site ? tab : null, s.connected);
+  videoTab = site && s.connected && !s.remote ? tab : null;
+  if (document.body.dataset.tab === "page") showQualities();
+}
+
+// "Pause on <site>" (#2741), a switch at the top: on, the site's downloads stay with the browser
+// until it goes off again or the browser closes; taken at once, no reload. A subdomain of a
+// paused site shows its site's pause. Not shown while the whole browser is paused (Settings).
+async function showSitePause(site, shown) {
+  const row = $("site-pause-row");
+  const sw = $("site-pause");
+  row.hidden = !site || !shown;
+  if (row.hidden) return;
+  const said = (r) => {
+    const name = (r && r.site) || site;
+    $("site-pause-label").textContent = t("popup_site_pause", name);
+    row.title = t("popup_site_pause", name);
+    sw.checked = Boolean(r && r.paused);
+    row.classList.toggle("on", sw.checked);
+  };
+  said(await ask({ type: "site-paused", host: site }));
+  sw.onchange = async () => {
+    sw.disabled = true;
+    await ask({ type: "pause-site", host: site, paused: sw.checked });
+    said(await ask({ type: "site-paused", host: site }));
+    sw.disabled = false;
+  };
 }
 
 // ---- This page --------------------------------------------------------------------------------
@@ -235,6 +267,118 @@ function showDeclined(d) {
   $("declined-what").textContent = what;
   $("declined-what").title = what;
   $("declined-why").textContent = why === key ? "" : why;
+}
+
+// ---- the tab's video's qualities (#1735, #1747) ------------------------------------------------
+// The video button's menu, here: the page's video.js makes every line, chip and word (one list in
+// two places), and a pick here is the menu's (the button over the video shows what came of it).
+// Looked up once This page is opened, as the button's arrow would: never just for opening the
+// popup. A page with no video, or none worth a button, shows nothing.
+
+// The tab's answer: its video's lines (video.js popupMenu), or null (no video, no script there).
+async function askVideo(m) {
+  if (!videoTab) return null;
+  try {
+    const r = await ext.tabs.sendMessage(videoTab.id, { type: "popup-video", ...m });
+    return r && typeof r === "object" ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+async function showQualities() {
+  if (!videoTab || videoAsked) return;
+  videoAsked = true;
+  let r = await askVideo({ look: true });
+  renderQualities(r);
+  for (let i = 0; r && r.state === "pending" && i < 4; i += 1) {
+    r = await askVideo({ wait: true });
+    renderQualities(r);
+  }
+}
+
+// A chip or a line chosen: done in the page, then shown as it is now.
+async function videoAct(act) {
+  for (const b of $("vq").querySelectorAll("button")) b.disabled = true;
+  const r = await askVideo({ act });
+  renderQualities(r);
+  return r;
+}
+
+function textEl(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  e.textContent = text || "";
+  return e;
+}
+
+function renderQualities(r) {
+  const box = $("vq");
+  box.hidden = !r;
+  if (!r) return;
+  $("vq-name").textContent = r.title || "";
+  $("vq-name").title = r.title || "";
+  $("vq-sub").textContent = r.sub || "";
+  // The filters' chips: one row per part (what it lists, its file type, its codec), text only.
+  const fl = $("vq-filters");
+  fl.replaceChildren();
+  for (const g of Array.isArray(r.filters) ? r.filters : []) {
+    const row = textEl("div", "chips vq-chips");
+    row.setAttribute("role", "radiogroup");
+    row.setAttribute("aria-label", g.label || "");
+    if (g.named) row.append(textEl("span", "vq-fl", g.label));
+    for (const c of Array.isArray(g.chips) ? g.chips : []) {
+      const b = textEl("button", "chip", c.words);
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", String(Boolean(c.on)));
+      b.dataset.filter = g.dim;
+      b.dataset.value = c.value;
+      b.onclick = () => videoAct({ filter: g.dim, value: c.value });
+      row.append(b);
+    }
+    fl.append(row);
+  }
+  fl.hidden = !fl.childElementCount;
+  // "Download best", then each kind's caption and its lines: number, name, its words, its size.
+  const ul = $("vq-list");
+  ul.replaceChildren();
+  const line = (cls, act, parts, tip) => {
+    const li = document.createElement("li");
+    li.className = cls;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "vq-row";
+    if (tip) b.title = tip;
+    b.append(...parts);
+    b.onclick = () => videoAct(act);
+    if (act.choice !== undefined) b.dataset.choice = String(act.choice);
+    li.append(b);
+    ul.append(li);
+    return b;
+  };
+  if ((r.state === "ready" || r.state === "file") && r.top) {
+    const act = r.state === "ready" && r.top.choice >= 0 ? { choice: r.top.choice, token: r.token } : { best: true };
+    line("vq-top", act, [textEl("span", "vq-lead", r.lead), textEl("span", "vq-f", r.top.words), textEl("span", "vq-z", r.top.size)], r.top.tip);
+  } else if (r.state === "none") {
+    line("vq-top", { best: true }, [textEl("span", "vq-lead", t("video_download"))]);
+  }
+  for (const s of r.state === "ready" && Array.isArray(r.sections) ? r.sections : []) {
+    const cap = textEl("li", "vq-cap", s.words);
+    cap.dataset.kind = s.kind;
+    ul.append(cap);
+    for (const q of Array.isArray(s.rows) ? s.rows : []) {
+      const f = textEl("span", "vq-f", q.f);
+      if (q.best) f.append(textEl("span", "vq-best", r.best));
+      line("vq-line", { choice: q.choice, token: r.token }, [textEl("span", "vq-n", String(q.n)), textEl("span", "vq-q", q.q), f, textEl("span", "vq-z", q.size)], q.tip);
+    }
+  }
+  // What it is doing or came to: looking, the look-up's words, the pick's (as the button says it).
+  const said = $("vq-said");
+  const words = r.status && r.status.text ? r.status.text : r.state === "pending" || r.state === "say" ? r.text : "";
+  said.textContent = [words, r.state === "say" ? r.detail : "", r.notice && r.notice.text].filter(Boolean).join(" · ");
+  said.hidden = !said.textContent;
+  said.classList.toggle("bad", Boolean(r.status && r.status.state === "err"));
 }
 
 // ---- the media the tab loaded ------------------------------------------------------------------
@@ -488,6 +632,13 @@ ext.storage.local.get({ hideVideoFullscreen: false })
   .catch(() => {});
 hideFullscreen.addEventListener("change", () =>
   ext.storage.local.set({ hideVideoFullscreen: hideFullscreen.checked }).catch(() => {}));
+// Over YouTube's miniplayer (#2652): off by default; its pages already open follow at once.
+const overMiniplayer = $("video-miniplayer");
+ext.storage.local.get({ videoMiniplayer: false })
+  .then((v) => (overMiniplayer.checked = Boolean(v.videoMiniplayer)))
+  .catch(() => {});
+overMiniplayer.addEventListener("change", () =>
+  ext.storage.local.set({ videoMiniplayer: overMiniplayer.checked }).catch(() => {}));
 
 // #1735: the video button back in its corner and its menu listing everything, on every site
 // (video.js keeps both per site; its pages already open follow at once).

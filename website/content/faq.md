@@ -43,7 +43,7 @@ MDM is made by Ahmed Nefzaoui, an independent developer, and is open to contribu
 
 ### Which systems does it run on? {#systems}
 
-Windows 10 and 11 is the main platform, on 64-bit PCs (x64); from version 0.6.0, on Windows on ARM PCs and 32-bit Windows 10 too, each with files of its own. Linux is supported too, with an AppImage, a .deb, an .rpm and a .tar.gz in every release: since version 0.5.0 it isn't experimental any more, and it is checked on GNOME, KDE Plasma, Xfce and Cinnamon, in Wayland sessions too, and its packages in clean Ubuntu, Debian and Fedora systems. Still to come there: the Flatpak Firefox isn't checked yet, and screen readers (Orca) don't read MDM's windows yet. macOS builds (.dmg) come with every release too, and stay experimental. For phones, an Android app comes with version 0.6.0: see "Is there an Android app?" below. See [Windows, Mac and Linux](/features/systems.html) and [Download](/download.html).
+Windows 10 and 11 is the main platform, on 64-bit PCs (x64); from version 0.6.0, on Windows on ARM PCs and 32-bit Windows 10 too, each with files of its own. Linux is supported too, with an AppImage, a .deb, an .rpm and a .tar.gz in every release: since version 0.5.0 it isn't experimental any more, and it is checked on GNOME, KDE Plasma, Xfce and Cinnamon, in Wayland sessions too, and its packages in clean Ubuntu, Debian and Fedora systems. Still to come there: the Flatpak Firefox isn't checked yet, and screen readers (Orca) don't read MDM's windows yet. macOS builds (.dmg) come with every release too. For phones, an Android app comes with version 0.6.0: see "Is there an Android app?" below. See [Windows, Mac and Linux](/features/systems.html) and [Download](/download.html).
 
 ### Does it run on Windows 7 or 8? {#windows-7}
 
@@ -129,7 +129,7 @@ Point at the video in your browser and click the **Download video** button that 
 
 ### Why does installing yt-dlp or another helper time out? {#helper-install-timeout}
 
-MDM downloads yt-dlp, ffmpeg and gallery-dl from their official releases on GitHub. Where GitHub can't be reached or is very slow, as often in mainland China, the install stops with "the server did not answer in time". Two ways around it:
+MDM downloads yt-dlp, ffmpeg and gallery-dl from their official releases on GitHub (on Windows, ffmpeg comes with MDM and isn't downloaded). Where GitHub can't be reached or is very slow, as often in mainland China, the install stops with "the server did not answer in time". Two ways around it:
 
 - With a proxy program (Clash, v2rayN and the like), enter its address and port in **Options → Proxy / Socks** (**Manual proxy/socks configuration**, often `127.0.0.1` and `7890`), or choose **Use system settings** when the program sets Windows' proxy. Then click **Install yt-dlp** again: MDM's own downloads, its helpers included, go through it.
 - Or download the program in your browser (yt-dlp's is on [its release page](https://github.com/yt-dlp/yt-dlp/releases/latest)), then in **Download video from a page** click **Helpers...**, then **Use another program...** in its row, and choose the file. MDM uses it from then on; keep it up to date yourself.
@@ -158,7 +158,7 @@ Only if you say so. While a torrent downloads it trades pieces with other people
 
 ### Is there an Android app? {#android}
 
-It comes with version 0.6.0 and isn't out yet. It will need Android 8.0 or later and come in two editions: on Google Play, which doesn't download from YouTube, and as an APK from GitHub, which does. It keeps downloading in the background, and has video, torrents, queues and a browser that blocks ads. See [Android](/android.html).
+<!--@apk-out It needs Android 8.0 or later and is out as an APK from GitHub, which downloads from YouTube too. A Google Play edition, which doesn't download from YouTube, follows when its listing is public.--><!--@apk-soon It comes with version 0.6.0 as an APK from GitHub, which downloads from YouTube too, and needs Android 8.0 or later. A Google Play edition, which doesn't download from YouTube, follows when its listing is public.--> It keeps downloading in the background, and has video, torrents, queues and a browser that blocks ads. See [Android](/android.html).
 
 ### Can I send a download to my phone or another computer? {#send-to}
 

@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "מושהה: ההורדות נשארות בדפדפן"
   },
+  "status_site_paused": {
+    "message": "מושהה באתר הזה: ההורדות שלו נשארות בדפדפן"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager אינו מותקן, או ששילוב הדפדפן שלו אינו מוגדר"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "השהיה ב־$site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "ההורדות שלו עוברות לדפדפן עד שתכבה את זה או תסגור את הדפדפן"
   },
   "popup_open": {
     "message": "פתח את Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "הסתרת לחצן ההורדה במסך מלא"
+  },
+  "popup_video_miniplayer": {
+    "message": "הצגת לחצן ההורדה מעל הנגן המוקטן של YouTube"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "כאשר הדף במסך מלא, הסרטונים שלו לא מציגים את לחצן ״הורד סרטון״"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "שמע בלבד"
   },
+  "video_filter_silent": {
+    "message": "וידאו בלבד, ללא קול"
+  },
   "video_filter_kind": {
     "message": "הצג"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "ללא"
+  },
+  "popup_video_qualities": {
+    "message": "וידאו בדף זה"
   }
 }

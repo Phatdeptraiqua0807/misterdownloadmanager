@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "متوقف مؤقتا: تبقى التنزيلات مع المستعرض"
   },
+  "status_site_paused": {
+    "message": "متوقف مؤقتا على هذا الموقع: تبقى تنزيلاته مع المستعرض"
+  },
   "status_not_installed": {
     "message": "لم يتم تثبيت Mister Download Manager، أو لم يتم إعداد الربط بالمستعرض الخاص به"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "إيقاف مؤقت على $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "تذهب تنزيلاته إلى المستعرض حتى توقف هذا الخيار أو تغلق المستعرض"
   },
   "popup_open": {
     "message": "فتح Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "إخفاء زر التنزيل في وضع ملء الشاشة"
+  },
+  "popup_video_miniplayer": {
+    "message": "إظهار زر التنزيل فوق المشغل المصغر في YouTube"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "أثناء وجود الصفحة في وضع ملء الشاشة، لا تعرض مقاطع الفيديو الخاصة بها زر تنزيل الفيديو"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "صوت فقط"
   },
+  "video_filter_silent": {
+    "message": "فيديو فقط، بلا صوت"
+  },
   "video_filter_kind": {
     "message": "إظهار"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "لا شيء"
+  },
+  "popup_video_qualities": {
+    "message": "الفيديو في هذه الصفحة"
   }
 }

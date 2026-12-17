@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata for software centres (GNOME Software, KDE Discover, Flathub). -->
+<component type="desktop-application">
+  <id>io.github.anefzaoui.misterdownloadmanager</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Mister Download Manager</name>
+  <summary>Download files faster and resume them</summary>
+  <developer id="io.github.anefzaoui">
+    <name>Ahmed Nefzaoui</name>
+  </developer>
+  <description>
+    <p>
+      Mister Download Manager (MDM) downloads each file over several connections at once, so it
+      finishes sooner, and picks a broken download up where it stopped.
+    </p>
+    <p>
+      Downloads wait in queues and start on a schedule, the speed limiter keeps the connection
+      usable for everything else, and the browser extension for Firefox and Chromium hands
+      downloads over to MDM. Videos from pages and torrents go through the same list.
+    </p>
+    <p>
+      MDM is free and open source, with no ads and no account.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.anefzaoui.misterdownloadmanager.desktop</launchable>
+  <provides>
+    <binary>misterdownloadmanager</binary>
+  </provides>
+  <url type="homepage">https://misterdownloadmanager.com</url>
+  <url type="bugtracker">https://github.com/anefzaoui/misterdownloadmanager/issues</url>
+  <url type="vcs-browser">https://github.com/anefzaoui/misterdownloadmanager</url>
+  <url type="help">https://github.com/anefzaoui/misterdownloadmanager/blob/main/docs/getting-started.md</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The download list with its categories and toolbar</caption>
+      <image>https://raw.githubusercontent.com/anefzaoui/misterdownloadmanager/v0.5.2/docs/images/main-linux.webp</image>
+    </screenshot>
+    <screenshot>
+      <caption>A download in progress over several connections</caption>
+      <image>https://raw.githubusercontent.com/anefzaoui/misterdownloadmanager/v0.5.2/docs/images/progress-linux.webp</image>
+    </screenshot>
+    <screenshot>
+      <caption>The download list in the dark theme</caption>
+      <image>https://raw.githubusercontent.com/anefzaoui/misterdownloadmanager/v0.5.2/docs/images/main-linux-dark.webp</image>
+    </screenshot>
+    <screenshot>
+      <caption>The options</caption>
+      <image>https://raw.githubusercontent.com/anefzaoui/misterdownloadmanager/v0.5.2/docs/images/options-linux.webp</image>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.5.2" date="2026-11-09">
+      <description>
+        <p>Fixes for YouTube and video downloads, crashes, freezes and downloads on slow disks, more file types taken from the browser, and a few new columns and options.</p>
+      </description>
+      <url type="details">https://github.com/anefzaoui/misterdownloadmanager/releases/tag/v0.5.2</url>
+    </release>
+    <release version="0.5.1" date="2026-11-08">
+      <description>
+        <p>YouTube fixes for the Download video button, and the button in Chrome, Edge and Brave.</p>
+      </description>
+      <url type="details">https://github.com/anefzaoui/misterdownloadmanager/releases/tag/v0.5.1</url>
+    </release>
+    <release version="0.5.0" date="2026-11-08">
+      <description>
+        <p>Linux is no longer experimental: GNOME, KDE Plasma, Xfce and Cinnamon, with the tray and dark mode, in Wayland sessions too.</p>
+      </description>
+      <url type="details">https://github.com/anefzaoui/misterdownloadmanager/releases/tag/v0.5.0</url>
+    </release>
+  </releases>
+  <keywords>
+    <keyword>download manager</keyword>
+    <keyword>downloader</keyword>
+    <keyword>accelerator</keyword>
+    <keyword>torrent</keyword>
+    <keyword>resume</keyword>
+  </keywords>
+  <categories>
+    <category>Network</category>
+    <category>FileTransfer</category>
+  </categories>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+</component>

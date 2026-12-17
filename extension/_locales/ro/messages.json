@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Întrerupt: descărcările rămân în browser"
   },
+  "status_site_paused": {
+    "message": "Întrerupt pe acest site: descărcările sale rămân în browser"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager nu este instalat sau integrarea browserului nu este configurată"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Întrerupe pe $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Descărcările sale merg în browser până când dezactivați aceasta sau închideți browserul"
   },
   "popup_open": {
     "message": "Deschideți Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Ascundeți butonul de descărcare în modul ecran complet"
+  },
+  "popup_video_miniplayer": {
+    "message": "Afișați butonul de descărcare peste miniplayerul YouTube"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "În timp ce pagina este în modul ecran complet, videoclipurile sale nu afișează butonul Descărcați videoclipul"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Doar audio"
   },
+  "video_filter_silent": {
+    "message": "Doar video, fără sunet"
+  },
   "video_filter_kind": {
     "message": "Afișați"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Niciunul"
+  },
+  "popup_video_qualities": {
+    "message": "Videoclip pe această pagină"
   }
 }

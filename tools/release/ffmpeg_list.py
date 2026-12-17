@@ -50,8 +50,9 @@ ytdlp-win7 TAG
            side by side), with a new sequence number (the other lines kept). A new release of it
            is a new list, nothing in MDM itself: run it again.
 own TAG    The list's `own` lines, for MDM's own ffmpeg: anefzaoui/mdm-ffmpeg's release TAG
-           (<ffmpeg major.minor>-<build>, 9.1-20261207), each of its Windows zips
-           (mdm-ffmpeg-<version>-<build>-<win64|winarm64|win32>.zip) downloaded and checked
+           (<ffmpeg major.minor>-<build>, 9.1-20261207), each of its archives (Windows' zips,
+           mdm-ffmpeg-<version>-<build>-<win64|winarm64|win32>.zip, and Linux's and macOS's
+           tar.xz, ...-<linux-x86_64|linux-aarch64|macos-x86_64|macos-arm64>.tar.xz) downloaded and checked
            against the release's SHA256SUMS.txt, GitHub's own digest, and GitHub's build
            attestation (gh attestation verify, when gh is installed; --no-attestation to skip it):
            any difference stops here. Writes one line per processor with a new sequence number
@@ -107,9 +108,13 @@ WIN7_OS = "windows7"
 WIN7_DOCS = (".txt", ".md", ".json")
 # (system, processor) as Rust names them, and BtbN's name for that build.
 BUILDS = [("windows", "x86_64", "win64"), ("windows", "aarch64", "winarm64")]
-# (system, processor) as Rust names them, and the name of MDM's own build for it.
+# (system, processor) as Rust names them, and the name of MDM's own build for it: a zip for
+# Windows, a tar.xz for Linux (static, any distribution) and macOS 11 and later. An MDM from
+# before the Linux and macOS lines passes over them (it looks up its own system's line only).
 OWN_BUILDS = [("windows", "x86_64", "win64"), ("windows", "aarch64", "winarm64"),
-              ("windows", "x86", "win32")]
+              ("windows", "x86", "win32"), ("linux", "x86_64", "linux-x86_64"),
+              ("linux", "aarch64", "linux-aarch64"), ("macos", "x86_64", "macos-x86_64"),
+              ("macos", "aarch64", "macos-arm64")]
 MDM_REPO = "anefzaoui/misterdownloadmanager"
 # MDM's own ffmpeg builds (`own` lines): built and published there.
 OWN_REPO = "anefzaoui/mdm-ffmpeg"
@@ -274,11 +279,16 @@ def make(args):
     print(f"wrote {out} (sequence {sequence}); review it, then sign it: ffmpeg_list.py sign")
 
 
+def own_archive(build):
+    """The archive MDM's own build for `build` comes in: a zip on Windows, else a tar.xz."""
+    return ".zip" if build.startswith("win") else ".tar.xz"
+
+
 def own_version(name, build):
     """The version MDM gives its own build named `name` for `build`
-    (mdm-ffmpeg-9.1-20261203-win64.zip -> 9.1.20261203), or None: the rule
-    crates/tools/src/ffmpeg.rs applies."""
-    m = re.fullmatch(r"mdm-ffmpeg-(\d+)\.(\d+)(?:\.\d+)?-(\d{8})-" + re.escape(build) + r"\.zip", name)
+    (mdm-ffmpeg-9.1-20261203-win64.zip -> 9.1.20261203, mdm-ffmpeg-9.1-20261203-linux-x86_64.tar.xz
+    -> 9.1.20261203), or None: the rule crates/tools/src/ffmpeg.rs applies."""
+    m = re.fullmatch(r"mdm-ffmpeg-(\d+)\.(\d+)(?:\.\d+)?-(\d{8})-" + re.escape(build + own_archive(build)), name)
     return f"{m[1]}.{m[2]}.{m[3]}" if m else None
 
 
@@ -305,7 +315,7 @@ def own(args):
     lines = []
     try:
         for os_name, arch, build in OWN_BUILDS:
-            name = f"mdm-ffmpeg-{tag}-{build}.zip"
+            name = f"mdm-ffmpeg-{tag}-{build}{own_archive(build)}"
             version = own_version(name, build)
             if name not in assets or not version:
                 sys.exit(f"{OWN_REPO} {tag} has no {name}")

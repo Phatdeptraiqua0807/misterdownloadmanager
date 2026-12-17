@@ -36,6 +36,13 @@ limit applies at once, and the other downloads keep their speed. With **Remember
 settings for this file on download stop/resume**, the limit comes back when you resume the file,
 even after restarting MDM.
 
+## Speeds in megabits, as your line is sold
+
+Internet providers sell speeds in megabits a second. Tick **Options → Regional → Show download
+speeds in bits per second (Mbit/s)** and every speed MDM shows reads in Kbit/s, Mbit/s or
+Gbit/s, so a 100 Mbit/s line at full speed reads about 100 Mbit/s. Sizes stay in bytes, and the
+Speed Limiter keeps taking its limits in KBytes/sec.
+
 Some servers drop the connection when the speed is very low. Avoid a tight limit for a server
 that can't resume: the progress window shows **Resume capability: No** for those.
 

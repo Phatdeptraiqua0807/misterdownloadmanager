@@ -86,7 +86,8 @@
 // the host couldn't start gets the button once it can, no reload; then MDM started by a click, and
 // reached after it quits and starts again, #474), start (MDM not running: the host starts it),
 // exclude (the toolbar button's "Never take downloads from <site>" says it worked, and is switched
-// off again, #404), recent (the popup's Downloads tab: MDM's downloads with their icons, states and
+// off again, #404), sitepause (the popup's "Pause on this site": II on the site's tab, a link
+// clicked there the browser's without a reload, MDM's again once switched off, #2741), recent (the popup's Downloads tab: MDM's downloads with their icons, states and
 // actions, the toolbar button's count, #1496),
 // remote (Send downloads to → Another MDM, #157: paired from the popup, a link downloaded by a
 // headless MDM; E2E_REMOTE_URL for one running elsewhere, such as the Docker image: remoteServer),
@@ -108,7 +109,13 @@
 // picture: above its top's end, under it with the page's tabs, its fixed header or the window's
 // top above, inside only over a player filling the window; the user's spot kept, its menu's Put
 // the button back in its corner; #2170; E2E_SHOTS: <browser>-<lang>-place-<page>.png,
-// E2E_OUTSIDE_BEFORE=1 for the add-on as it was).
+// E2E_OUTSIDE_BEFORE=1 for the add-on as it was), miniplayer (no button over a miniplayer marked up
+// as YouTube's, the lab's /ytmini, unless the popup's Settings switch says so; back over the full
+// player; #2652), popupvideo (the popup's This page lists the tab's video's qualities as the
+// button's menu does, the same filters shared; Video only, no sound picked there downloads the
+// lab's HLS stream's picture alone, which ffprobe finds without sound; #1735, #1747; E2E_SHOTS:
+// <lang>-<scheme>-popup-qualities.png, -popup-silent.png, -menu-all.png, -menu-silent.png;
+// E2E_POPUPVIDEO_BEFORE=1 and E2E_MINIPLAYER_BEFORE=1 take the pictures with the add-on as it was).
 //
 // Screenshots for a pull request (Chromium only): E2E_LANG=de (or ar, ...) starts the browser in that
 // language, so the extension shows its _locales text of it; with E2E_SHOTS=<folder> the `qualities`
@@ -4152,12 +4159,26 @@ const CASES = {
         appWindows(pid, "Add torrent");
         await until("Add torrent closed", 5000, () => !appWindows(pid).includes("Add torrent"));
       }
+      // #2669: "Leave magnet links to another program" ticked, the switch above still on: the
+      // plain click stays the browser's again.
+      // Chromium asks for the rules at once; Firefox's copy would take a minute (as above).
+      if (t.session.inExtension) {
+        await panelSettings({ torrent_no_magnets: true });
+        await t.session.inExtension("refreshRules().then(() => true)");
+        await clickTrusted(onPage, true);
+        if (await t.session.evaluate("window.__mdmPrevented !== false")) {
+          throw new Error("left to another program: page.js prevented plain click on magnet link");
+        }
+        // sleep-ok: the window must NOT appear; nothing to wait for but time.
+        await sleep(2000);
+        if (WIN && appWindows(appPid()).includes("Add torrent")) throw new Error("left to another program: Add torrent opened on plain click");
+      }
     } finally {
       closeStray();
-      await panelSettings({ torrent_handler: false });
+      await panelSettings({ torrent_handler: false, torrent_no_magnets: false });
       if (t.session.inExtension) await t.session.inExtension("refreshRules().then(() => true)").catch(() => {});
     }
-    return "off: plain click ignored, right-click opened Add torrent; on: plain click opened Add torrent";
+    return "off: plain click ignored, right-click opened Add torrent; on: plain click opened Add torrent; magnets left to another program: plain click ignored";
   },
 
   // A redirect: MDM keeps the address clicked (it asks it again to renew the link).
@@ -4384,6 +4405,72 @@ const CASES = {
       await panelSettings({ excluded_sites: was });
     }
     return "a file on 127.0.0.1 linked from a listed site's page (localhost): the browser's, MDM untouched";
+  },
+
+  // #2741: the popup's "Pause on this site" switch, in a real popup beside the site's tab: on, the
+  // tab's toolbar button says II and a link clicked there (no reload) is the browser's download,
+  // MDM untouched; off again, the next one is MDM's. All on 127.0.0.1 (IDM, when it runs, leaves
+  // that address alone). E2E_SHOTS: <lang>-<scheme>-site-pause-off.png, -site-pause-on.png.
+  // E2E_SITEPAUSE_BEFORE=1: only <lang>-<scheme>-site-pause-before.png, the popup as it opens on
+  // that page, for an older popup put in the packed extension.
+  async sitepause(t) {
+    if (!t.session.tab || !t.session.base) throw new Skip("the popup in a tab of its own");
+    const shots = process.env.E2E_SHOTS ? path.resolve(process.env.E2E_SHOTS) : "";
+    const tag = `${process.env.E2E_LANG || "en"}-${process.env.E2E_COLOR_SCHEME || "system"}`;
+    const paused = `e2e-sitepause-${t.name}.zip`;
+    const taken = `e2e-siteresume-${t.name}.zip`;
+    const page = `${LAB}/page?link=${encodeURIComponent(`/gen/1M/${paused}`)}&title=${encodeURIComponent("Lab downloads")}`;
+    await t.session.navigate(page);
+    const popup = await t.session.tab(`${t.session.base}popup.html?page=${encodeURIComponent(page)}`);
+    const api = "(globalThis.browser ?? chrome)";
+    // The page's tab's own button text, read where the popup runs.
+    const badge = () => popup.evaluate(`${api}.tabs.query({}).then((all) => { const tab = all.find((x) => x.url === ${JSON.stringify(page)}); return tab ? ${api}.action.getBadgeText({ tabId: tab.id }) : "no tab"; })`);
+    const state = () => popup.evaluate(`(() => { const row = document.getElementById("site-pause-row"); const sw = document.getElementById("site-pause");
+      return { shown: Boolean(row && !row.hidden && row.offsetParent !== null), on: Boolean(sw && sw.checked), label: (document.getElementById("site-pause-label") || {}).textContent || "" }; })()`);
+    try {
+      if (process.env.E2E_SITEPAUSE_BEFORE === "1") {
+        await until("the popup", 10000, () => popup.evaluate(`document.readyState === "complete" && Boolean(document.getElementById("status-text").textContent.trim())`).catch(() => false));
+        await sleep(1500); // sleep-ok: the popup's paint settles before the picture
+        if (shots && popup.shot) await popup.shot(path.join(shots, `${tag}-site-pause-before.png`));
+        return "the popup as it was (E2E_SITEPAUSE_BEFORE)";
+      }
+      const off = await until("the popup's Pause on this site", 10000, async () => {
+        const s = await state().catch(() => ({}));
+        return s.shown && s;
+      });
+      if (off.on || !off.label.includes("127.0.0.1")) throw new Error(`before: ${JSON.stringify(off)}`);
+      await sleep(300); // sleep-ok: the popup's paint settles before the picture
+      if (shots && popup.shot) await popup.shot(path.join(shots, `${tag}-site-pause-off.png`));
+      await popup.evaluate(`document.getElementById("site-pause").click(), true`);
+      await until("the switch on", 5000, async () => (await state()).on);
+      const ii = await until("II on the site's tab", 5000, async () => ((await badge()) === "II" ? "II" : false));
+      await sleep(300); // sleep-ok: the popup's paint settles before the picture
+      if (shots && popup.shot) await popup.shot(path.join(shots, `${tag}-site-pause-on.png`));
+      // No reload: the link on the page that was already open.
+      await t.session.evaluate("document.getElementById('link').click()");
+      const at = path.join(t.dl, paused);
+      await until(`${paused} in the browser's folder`, 20000, () => fs.existsSync(at) && fs.statSync(at).size === 1 << 20);
+      await sleep(1500); // sleep-ok: the point of the test, MDM doesn't get the file in that time
+      if ((await mdmList()).some((d) => d.file === paused)) throw new Error("MDM got the paused site's download too");
+      const own = await requests(`/gen/1M/${paused}`);
+      if (own.length !== 1) throw new Error(`${own.length} requests for it (only the browser's expected): ${own.map(brief).join("; ")}`);
+      fs.rmSync(at);
+      // Off again: MDM's at once.
+      await popup.evaluate(`document.getElementById("site-pause").click(), true`);
+      await until("the switch off", 5000, async () => !(await state()).on);
+      const after = await until("the tab's button without II", 5000, async () => {
+        const b = await badge();
+        return b !== "II" && { b };
+      });
+      await clickLink(t, `/gen/1M/${taken}`);
+      await arrived(taken, 1 << 20);
+      await keptNothing(t.dl);
+      return `paused: button "${ii}", the link's file the browser's (1 request, MDM untouched); resumed: button "${after.b}", the next link MDM's`;
+    } finally {
+      // Never left paused for the next case.
+      await popup.evaluate(`${api}.runtime.sendMessage({ type: "pause-site", host: "127.0.0.1", paused: false }).then(() => true)`).catch(() => {});
+      await popup.close();
+    }
   },
 
   // Download all links on a page of 20,000 links with long paths (E2E_MANY_LINKS: another
@@ -6193,6 +6280,246 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     }
   },
 
+  // #2652: no Download video button over YouTube's miniplayer by default. The lab's /ytmini page
+  // marks its player up as YouTube does (nothing of YouTube's, served from 127.0.0.1): over the
+  // full player the button shows; moved into the miniplayer (its element, the player marked
+  // minimized) it stays away; the popup's Settings switch brings it back there at once, and off
+  // again takes it away; opened back into the full player, it shows as usual.
+  async miniplayer(t) {
+    await t.session.navigate(`${LAB}/ytmini`);
+    // E2E_SHOTS: <lang>-<scheme>-mini-full.png (the full player), -mini-default.png (the miniplayer as
+    // installed), -mini-on.png (the switch on) and -popup-mini.png (the popup's Settings with it on);
+    // E2E_MINIPLAYER_BEFORE=1 takes the first two only, for the add-on as it was.
+    const shots = process.env.E2E_SHOTS && t.session.shot ? path.resolve(process.env.E2E_SHOTS) : "";
+    const tag = `${process.env.E2E_LANG || "en"}-${process.env.E2E_COLOR_SCHEME || "system"}`;
+    const snap = async (name) => {
+      if (!shots) return;
+      const box = (await t.session.evaluate('document.body.dataset.mini === "true"')) ? await rect(t.session, "#mini-container") : await rect(t.session, "#player-container");
+      if (box) await t.session.shot(path.join(shots, `${tag}-${name}.png`), { l: box.l - 16, t: box.t - 56, r: box.r + 16, b: box.b + 16 });
+    };
+    if (process.env.E2E_MINIPLAYER_BEFORE === "1") {
+      const v = await rect(t.session, "#player");
+      await hover(t.session, v);
+      await snap("mini-full");
+      await t.session.mouse(5, 5);
+      await t.session.evaluate("mini(true)");
+      const m = await rect(t.session, "#player");
+      const b = await hover(t.session, m);
+      await snap("mini-default");
+      return `the add-on as it was: over the miniplayer ${b ? "the button shows" : "no button"}`;
+    }
+    // The popup's Settings, as a tab of its own, closed again before the pointer goes back to the
+    // page (a tab in the background draws no frames: no button). Its switch, as it shows, and as
+    // the add-on keeps it.
+    const inPopup = async (expression) => {
+      const popup = await t.session.tab(`${t.session.base}popup.html?tab=settings`);
+      try {
+        await until("the popup's miniplayer switch", 10000, () => popup.evaluate('Boolean(document.querySelector("#video-miniplayer"))').catch(() => false));
+        // sleep-ok: the popup sets its switches from the add-on's storage just after the page loads; nothing marks that moment.
+        await sleep(200);
+        return await popup.evaluate(expression);
+      } finally {
+        await popup.close();
+      }
+    };
+    const setSwitch = (on) =>
+      inPopup(`(async () => { const b = document.querySelector("#video-miniplayer"); if (b.checked !== ${on}) b.click();
+        const kept = async () => (await (globalThis.browser ?? chrome).storage.local.get({ videoMiniplayer: null })).videoMiniplayer;
+        for (const end = Date.now() + 5000; (await kept()) !== ${on} && Date.now() < end; ) await new Promise((r) => requestAnimationFrame(r));
+        return String(b.checked) + " " + String(await kept()); })()`);
+    const shown = async (what, name) => {
+      const v = await rect(t.session, "#player");
+      const b = await hover(t.session, v);
+      if (!b) throw new Error(`${what}: no button over the player`);
+      if (name) await snap(name);
+      await t.session.mouse(5, 5);
+      return b;
+    };
+    const none = async (what, name) => {
+      const v = await rect(t.session, "#player");
+      for (let i = 0; i < 10; i++) {
+        if (i === 9 && name) await snap(name);
+        await t.session.mouse((v.l + v.r) / 2 + (i % 2), (v.t + v.b) / 2);
+        // sleep-ok: the point of the check: no button for two seconds of pointer moves over the miniplayer.
+        await sleep(200);
+        if (await rect(t.session, "mdm-video-button")) throw new Error(`${what}: the button showed over the miniplayer`);
+      }
+      await t.session.mouse(5, 5);
+    };
+    try {
+      const first = await inPopup('(globalThis.browser ?? chrome).storage.local.get({ videoMiniplayer: null }).then((v) => String(document.querySelector("#video-miniplayer").checked) + " " + String(v.videoMiniplayer))');
+      if (first !== "false null" && first !== "false false") throw new Error(`the switch at first: ${first} (shown, kept), not off`);
+      await shown("the full player", "mini-full");
+      await t.session.evaluate("mini(true)");
+      await none("the miniplayer, by default", "mini-default");
+      const on = await setSwitch(true);
+      if (on !== "true true") throw new Error(`the switch turned on: ${on}`);
+      if (shots) {
+        const popup = await t.session.tab(`${t.session.base}popup.html?tab=settings`);
+        try {
+          await until("the popup's switch, on", 10000, () => popup.evaluate('document.querySelector("#video-miniplayer")?.checked === true').catch(() => false));
+          if (popup.shot) await popup.shot(path.join(shots, `${tag}-popup-mini.png`));
+        } finally {
+          await popup.close();
+        }
+      }
+      const there = await shown("the miniplayer, the switch on", "mini-on");
+      const off = await setSwitch(false);
+      if (off !== "false false") throw new Error(`the switch turned off: ${off}`);
+      await none("the miniplayer, the switch off again");
+      await t.session.evaluate("mini(false)");
+      const back = await shown("the full player again");
+      return `switch at first "${first}"; full player: shown; miniplayer: none by default, shown with the switch on (${Math.round(there.r - there.l)} px wide), none with it off again; back in the full player: shown (${Math.round(back.r - back.l)} px)`;
+    } finally {
+      await setSwitch(false).catch(() => {});
+    }
+  },
+
+  // #1735, #1747: the toolbar popup lists the tab's video's qualities as the button's menu does:
+  // the same lines (by their places in MDM's list) under the same captions, the same filters'
+  // chips; a chip chosen in the popup is the menu's filter on the site too. "Video only, no sound"
+  // lists the stream's pictures alone; one picked in the popup is downloaded by MDM (its engine,
+  // the lab's HLS stream) into a file with a picture and no sound (ffprobe).
+  async popupvideo(t) {
+    if (!ytdlp) throw new Skip("no yt-dlp (E2E_YTDLP or PATH)");
+    if (!ffmpeg) throw new Skip("no ffmpeg (E2E_FFMPEG or PATH)");
+    const ffprobe = process.env.E2E_FFPROBE || path.join(path.dirname(ffmpeg), WIN ? "ffprobe.exe" : "ffprobe");
+    if (!fs.existsSync(ffprobe)) throw new Skip("no ffprobe beside ffmpeg (E2E_FFPROBE)");
+    // The site's filter from an earlier case, forgotten.
+    await t.session.navigate(`${LAB}/page?hls=1`);
+    const state = await until("the stream player", 15000, () => t.session.evaluate("document.body.dataset.stream || ''"));
+    if (state !== "done") throw new Error(`the page's player: ${state}`);
+    const page = await t.session.evaluate("location.href");
+    const earlier = (await mdmList()).filter((d) => d.url.startsWith(`${LAB}/hls/`)).map((d) => d.id);
+    if (earlier.length) await ipc({ action: "delete", ids: earlier });
+    // The popup as a tab of its own about the page's tab (`?page=`), closed before the pointer goes
+    // back to the page (a tab in the background draws no frames: no button).
+    let popup = null;
+    const openPopup = async () => {
+      popup = await t.session.tab(`${t.session.base}popup.html?page=${encodeURIComponent(page)}&w=400`);
+      return popup;
+    };
+    const closePopup = async () => {
+      if (popup) await popup.close().catch(() => {});
+      popup = null;
+    };
+    const shots = process.env.E2E_SHOTS ? path.resolve(process.env.E2E_SHOTS) : "";
+    const lang = `${process.env.E2E_LANG || "en"}-${process.env.E2E_COLOR_SCHEME || "system"}`;
+    const menuShot = async (name, m) => {
+      const v = await rect(t.session, "#player");
+      if (shots && t.session.shot) await t.session.shot(path.join(shots, `${lang}-${name}.png`), { l: Math.min(v.l, m.box.l) - 10, t: Math.min(v.t, m.box.t) - 10, r: Math.max(v.r, m.box.r) + 10, b: Math.max(v.b, m.box.b) + 10 });
+    };
+    // E2E_POPUPVIDEO_BEFORE=1: the popup's This page and the menu with the add-on as it was
+    // (<lang>-<scheme>-popup-qualities.png, -menu-all.png), nothing checked.
+    if (process.env.E2E_POPUPVIDEO_BEFORE === "1") {
+      await openPopup();
+      await until("the popup's media", 20000, () => popup.evaluate('Boolean(document.querySelector("#media:not([hidden])"))').catch(() => false)).catch(() => false);
+      if (shots && popup.shot) await popup.shot(path.join(shots, `${lang}-popup-qualities.png`));
+      await closePopup();
+      const v = await rect(t.session, "#player");
+      if (!(await hover(t.session, v))) throw new Error("no button over the stream's player");
+      await clickArrow(t.session);
+      const m = await until("the qualities in the menu", 30000, async () => {
+        const p = await t.session.picks("row");
+        return p && p.rows.length > 1 ? p : null;
+      });
+      await menuShot("menu-all", m);
+      await clickArrow(t.session);
+      return `the add-on as it was: ${m.rows.length} lines, chips ${m.filters.map((f) => f.text).join("/")}`;
+    }
+    try {
+      await openPopup();
+      await popup.evaluate("(globalThis.browser ?? chrome).storage.local.remove(\"videoFilters\").then(() => true)");
+      const listed = () =>
+        popup.evaluate(`JSON.stringify((() => {
+          const box = document.getElementById("vq");
+          if (!box || box.hidden) return null;
+          const rows = []; let kind = "top";
+          for (const li of document.querySelectorAll("#vq-list > li")) {
+            if (li.classList.contains("vq-cap")) { kind = li.dataset.kind; continue; }
+            const b = li.querySelector("button");
+            rows.push({ kind: li.classList.contains("vq-top") ? "top" : kind, choice: b.dataset.choice ?? null, q: b.querySelector(".vq-q")?.textContent ?? "", text: b.textContent });
+          }
+          return { title: document.getElementById("vq-name").textContent, said: document.getElementById("vq-said").hidden ? "" : document.getElementById("vq-said").textContent,
+            caps: [...document.querySelectorAll("#vq-list .vq-cap")].map((c) => c.textContent),
+            chips: [...document.querySelectorAll("#vq-filters .chip")].map((c) => ({ dim: c.dataset.filter, value: c.dataset.value, on: c.getAttribute("aria-checked") === "true", text: c.textContent })),
+            rows };
+        })())`).then((x) => JSON.parse(x));
+      const first = await until("the popup's qualities", 60000, async () => {
+        const r = await listed().catch(() => null);
+        return r && r.rows.filter((x) => x.kind !== "top").length ? r : null;
+      });
+      if (shots && popup.shot) await popup.shot(path.join(shots, `${lang}-popup-qualities.png`));
+      await closePopup();
+      // The button's menu over the same video.
+      const v = await rect(t.session, "#player");
+      if (!(await hover(t.session, v))) throw new Error("no button over the stream's player");
+      await clickArrow(t.session);
+      const menu = await until("the qualities in the menu", 30000, async () => {
+        const p = await t.session.picks("row");
+        return p && p.rows.length > 1 ? p : null;
+      });
+      await menuShot("menu-all", menu);
+      const lines = (rows) => rows.map((r) => `${r.kind}:${r.choice}`).join(" ");
+      const chips = (list) => list.map((c) => `${c.dim}=${c.value}${c.on ? "*" : ""}:${c.text}`).join(" ");
+      if (lines(first.rows) !== lines(menu.rows)) throw new Error(`the popup's lines ${lines(first.rows)}, the menu's ${lines(menu.rows)}`);
+      if (chips(first.chips) !== chips(menu.filters)) throw new Error(`the popup's chips ${chips(first.chips)}, the menu's ${chips(menu.filters)}`);
+      if (first.caps.join("|") !== menu.caps.join("|")) throw new Error(`the popup's captions ${first.caps}, the menu's ${menu.caps}`);
+      const silentChip = first.chips.find((c) => c.dim === "kind" && c.value === "silent");
+      if (!silentChip) throw new Error(`no "Video only, no sound" chip: ${chips(first.chips)}`);
+      await clickArrow(t.session);
+      await until("the menu closed", 3000, async () => !(await t.session.picks()));
+      await t.session.mouse(5, 5);
+      // "Video only, no sound" chosen in the popup: the pictures alone, and the menu's filter too.
+      await openPopup();
+      await until("the popup's qualities again", 30000, async () => ((await listed().catch(() => null)) || { chips: [] }).chips.length > 0);
+      await popup.evaluate(`(() => { [...document.querySelectorAll("#vq-filters .chip")].find((c) => c.dataset.filter === "kind" && c.dataset.value === "silent").click(); return true; })()`);
+      const silent = await until("the pictures alone in the popup", 10000, async () => {
+        const r = await listed().catch(() => null);
+        return r && r.rows.length > 1 && r.rows.every((x) => x.kind === "top" || x.kind === "silent") ? r : null;
+      });
+      if (shots && popup.shot) await popup.shot(path.join(shots, `${lang}-popup-silent.png`));
+      await closePopup();
+      if (!(await hover(t.session, v))) throw new Error("no button over the stream's player");
+      await clickArrow(t.session);
+      const menuSilent = await until("the menu's filter, the popup's", 10000, async () => {
+        const p = await t.session.picks("row");
+        return p && p.rows.length > 1 ? p : null;
+      });
+      if (lines(menuSilent.rows) !== lines(silent.rows)) throw new Error(`after the popup's chip, the menu lists ${lines(menuSilent.rows)}, the popup ${lines(silent.rows)}`);
+      await menuShot("menu-silent", menuSilent);
+      await clickArrow(t.session);
+      await until("the menu closed", 3000, async () => !(await t.session.picks()));
+      await t.session.mouse(5, 5);
+      // 360p alone, picked in the popup.
+      const row = silent.rows.find((x) => x.kind === "silent" && x.q === "360p");
+      if (!row) throw new Error(`no 360p among the pictures alone: ${JSON.stringify(silent.rows)}`);
+      const before = new Set((await mdmList()).map((d) => d.id));
+      await openPopup();
+      await until("the pictures alone in the popup again", 30000, async () => {
+        const r = await listed().catch(() => null);
+        return r && r.rows.some((x) => x.kind === "silent" && x.choice === row.choice);
+      });
+      await popup.evaluate(`(() => { document.querySelector('#vq-list .vq-line button[data-choice="${row.choice}"]').click(); return true; })()`);
+      const item = await until("the picture alone, in MDM's list", 20000, async () => (await mdmList()).find((d) => !before.has(d.id)));
+      const said = await until("the popup's word on it", 10000, async () => ((await listed().catch(() => null)) || {}).said || null);
+      const done = await until("the picture alone downloaded", 90000, async () => {
+        const d = (await mdmList()).find((x) => x.id === item.id);
+        if (d && d.status === "Error") throw new Error(`MDM's download failed: ${d.error}`);
+        return d && d.status === "Complete" ? d : null;
+      });
+      const probe = spawnSync(ffprobe, ["-v", "error", "-show_entries", "stream=codec_type,codec_name,height", "-of", "json", done.path], { encoding: "utf8" });
+      const streams = (JSON.parse(probe.stdout || "{}").streams || []).map((x) => `${x.codec_type}:${x.codec_name}${x.height ? `:${x.height}p` : ""}`);
+      if (!streams.some((x) => x.startsWith("video:"))) throw new Error(`no picture in ${done.path}: ${streams.join(", ")} ${probe.stderr}`);
+      if (streams.some((x) => x.startsWith("audio:"))) throw new Error(`sound in the picture alone ${done.path}: ${streams.join(", ")}`);
+      return `popup = menu: ${first.rows.length} lines (${lines(first.rows)}), chips ${chips(first.chips)}; "Video only, no sound" in the popup: ${silent.rows.length - 1} lines, the menu's filter too; "${row.text}" picked in the popup: ${done.file} (${done.status}, ${item.url.replace(LAB, "")}), popup said "${said}"; ffprobe: ${streams.join(", ")}`;
+    } finally {
+      if (!popup) await openPopup().catch(() => {});
+      if (popup) await popup.evaluate("(globalThis.browser ?? chrome).storage.local.remove(\"videoFilters\").then(() => true)").catch(() => {});
+      await closePopup();
+    }
+  },
+
   // #1114: picking 360p in the browser's qualities menu opens the real Download video window
   // with that choice already selected; Cancel adds nothing, while Download Now adds that job.
   async qualitiesDialog(t) {
@@ -7614,11 +7941,15 @@ async function run() {
   validateWorkDir(work);
   // IDM's browser integration takes browsers' downloads at the network level (the browser gets
   // "204 No Content"): it would take the test's files and show its own windows. E2E_IDM_OK=1 when
-  // IDM leaves 127.0.0.1 alone (an exception for it in its options).
+  // IDM leaves 127.0.0.1 alone (an exception for it in its options). Its network driver (the
+  // IDMWFP service) runs while IDMan.exe doesn't, and starts IDMan for a file it takes (an inline
+  // PDF, even from 127.0.0.1): IDM counts as there when either runs, and the cases it would take
+  // are left out then.
   if (process.platform === "win32") {
     const idm = spawnSync("tasklist", ["/FI", "IMAGENAME eq IDMan.exe", "/NH"], { encoding: "utf8" }).stdout;
-    idmRunning = /IDMan\.exe/i.test(idm);
-    if (idmRunning && process.env.E2E_IDM_OK !== "1") throw new Error("Internet Download Manager is running: quit it first (it takes the browsers' downloads), or set E2E_IDM_OK=1 if it leaves 127.0.0.1 alone");
+    const driver = spawnSync("sc", ["query", "IDMWFP"], { encoding: "utf8" }).stdout ?? "";
+    idmRunning = /IDMan\.exe/i.test(idm) || /STATE\s*:\s*4\s+RUNNING/i.test(driver);
+    if (idmRunning && process.env.E2E_IDM_OK !== "1") throw new Error("Internet Download Manager (its program or its network driver) is running: quit it first (it takes the browsers' downloads), or set E2E_IDM_OK=1 if it leaves 127.0.0.1 alone");
   }
   for (const p of [appExe, exe("misterdownloadmanager-nmhost"), exe("labserver")]) {
     if (!fs.existsSync(p)) throw new Error(`build it first: ${p}`);

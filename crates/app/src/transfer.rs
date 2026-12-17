@@ -180,6 +180,26 @@ pub struct Imported {
     /// its "Download all links": Link grabber hides it while "Hide images located on this web
     /// page" is ticked.
     pub page_image: bool,
+    /// The server's login (user name, password), from Batch download's "Use authorization"
+    /// (#2676: its addresses added to Link grabber's list): used to look it up and to download it.
+    pub login: Option<Login>,
+}
+
+/// A server's user name and password, as a download carries it. Its `Debug` leaves both out, so
+/// no log line shows them.
+#[derive(Clone, Default, PartialEq)]
+pub struct Login(pub String, pub String);
+
+impl std::fmt::Debug for Login {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Login(..)")
+    }
+}
+
+impl Login {
+    pub fn pair(&self) -> (String, String) {
+        (self.0.clone(), self.1.clone())
+    }
 }
 
 /// One address per line.
@@ -476,7 +496,7 @@ pub fn magnet_hash(magnet: &str) -> Option<String> {
 
 /// What makes two found addresses one download: the same torrent for magnet links, else the
 /// same address but for a `#fragment`.
-fn same_key(address: &str) -> String {
+pub fn same_key(address: &str) -> String {
     if let Some(hash) = magnet_hash(address) {
         return format!("magnet:{hash}");
     }

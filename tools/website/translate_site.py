@@ -114,8 +114,8 @@ def latin_digits(text: str) -> str:
 PRICE_IN, PRICE_OUT = 0.30, 2.50
 
 RULES = """You translate the website of Mister Download Manager (MDM) from English into {english}
-({native}, language code {code}). MDM is a free, open-source download manager for Windows and Linux
-(macOS builds are experimental). It looks and works like Internet Download Manager (IDM), the
+({native}, language code {code}). MDM is a free, open-source download manager for Windows, Linux
+and macOS. It looks and works like Internet Download Manager (IDM), the
 paid download manager many people know, but it is a separate program, written from scratch.
 
 The readers are ordinary computer users who want faster, safer downloads, and people looking for
@@ -156,8 +156,18 @@ Rules:
 
 # ---- The English site's segments -------------------------------------------------------------------
 
-def build_english() -> None:
+def upcoming() -> bool:
+    """Whether Cargo.toml's version is a pre-release of the next one (0.6.0-pre.1)."""
+    sys.path.insert(0, str(ROOT / "tools" / "release"))
+    import version  # noqa: PLC0415  (tools/release/version.py)
+    return version.current().pre is not None
+
+
+def build_english(released: bool = False) -> None:
     env = dict(os.environ, MDM_SITE_NO_STATS="1")
+    env.pop("MDM_SITE_RELEASED", None)
+    if released:
+        env["MDM_SITE_RELEASED"] = "1"
     # Only English: the catalogs being translated mustn't decide what the English pages are.
     env["MDM_SITE_ENGLISH_ONLY"] = "1"
     # The star ratings' sheet (build.py rate_sheet) is on the pages, so its words are translated
@@ -491,6 +501,15 @@ def main() -> int:
     if not args.no_build:
         build_english()
     rows = collect()
+    if not args.no_build and upcoming():
+        # Between releases, the site of release day too (build.py MDM_SITE_RELEASED: the banner
+        # says "is here", the new files are out): its words are translated before that day, and
+        # a run never drops them from the catalogs as unused (save(keep=...)). The English
+        # site is built again as it is today afterwards.
+        build_english(released=True)
+        for k, r in collect().items():
+            rows.setdefault(k, r)
+        build_english()
     if args.status:
         status(rows, codes)
         return 0

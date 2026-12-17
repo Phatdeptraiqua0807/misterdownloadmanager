@@ -209,3 +209,140 @@ async fn through_the_proxy_set_in_options() {
     let got = fault_of("https://mdm-test.invalid/releases", &opts).await;
     assert_eq!(got, Fault::Refused);
 }
+
+/// A server on this computer that reads each request, then resets its connection (no answer,
+/// no clean close): what a firewall or a filter that cuts connections does. Its port.
+async fn resetting() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = listener.accept().await {
+            let _ = s.read(&mut [0u8; 4096]).await;
+            // Closed with a zero linger: a reset, not a clean close.
+            let _ = socket2::SockRef::from(&s).set_linger(Some(Duration::ZERO));
+            drop(s);
+        }
+    });
+    port
+}
+
+/// The engine's words for the failure of a GET of `url` (its body read whole, the status
+/// checked): what its log and the command line say.
+async fn words_of(url: &str, opts: &Options) -> String {
+    let url: url::Url = url.parse().unwrap();
+    let client = http_client(opts, &url).unwrap();
+    let res = async {
+        client
+            .get(url.clone())
+            .send()
+            .await?
+            .error_for_status()?
+            .bytes()
+            .await
+    }
+    .await;
+    mdm_engine::Error::from(res.expect_err("the request fails")).to_string()
+}
+
+/// #2730: a failed download names the server it was asking and what happened, never a bare
+/// "network error" or "cannot connect to the server", and never the address's path or query
+/// (a signed link's token).
+#[tokio::test]
+async fn the_words_name_the_server_and_what_happened() {
+    let path = "/file.bin?token=secret";
+    let closed = closed_port();
+    let refused = words_of(&format!("http://127.0.0.1:{}{path}", closed.port), &opts()).await;
+    let reset_port = resetting().await;
+    let reset = words_of(&format!("http://127.0.0.1:{reset_port}{path}"), &opts()).await;
+    let silent_port = serve(None).await;
+    let quick = Options {
+        read_timeout: Duration::from_millis(500),
+        ..opts()
+    };
+    let silent = words_of(&format!("http://127.0.0.1:{silent_port}{path}"), &quick).await;
+    let cut_port = serve(Some(
+        b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\nonly a part",
+    ))
+    .await;
+    let cut = words_of(&format!("http://127.0.0.1:{cut_port}{path}"), &opts()).await;
+    let dns = fake_dns().await;
+    let unknown = words_of(
+        &format!("http://no-such-host.test{path}"),
+        &asking(dns.addr, opts()),
+    )
+    .await;
+    let cases = [
+        (
+            &refused,
+            format!("127.0.0.1:{} refused the connection", closed.port),
+        ),
+        (
+            &reset,
+            format!("the connection to 127.0.0.1:{reset_port} was reset"),
+        ),
+        (
+            &silent,
+            format!("127.0.0.1:{silent_port} did not answer in time"),
+        ),
+        (
+            &cut,
+            format!("the connection to 127.0.0.1:{cut_port} was lost while receiving data"),
+        ),
+        (&unknown, "no-such-host.test could not be found".to_owned()),
+    ];
+    for (got, want) in cases {
+        assert!(
+            got.starts_with(&want),
+            "got {got:?}, want it to start {want:?}"
+        );
+        assert!(
+            !got.contains("token") && !got.contains("file.bin") && !got.contains("os error"),
+            "{got}"
+        );
+    }
+}
+
+/// #2546, #2730: a server that takes the connection and never answers fails the download after
+/// two of its silences (each a whole read timeout), with why; before, six tries kept the window
+/// on "Connecting..." for over three minutes at the default 30 s.
+#[tokio::test]
+async fn a_silent_server_fails_the_download_after_two_silences() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counter = asked.clone();
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = listener.accept().await {
+            counter.fetch_add(1, Ordering::SeqCst);
+            tokio::spawn(async move {
+                let _ = s.read(&mut [0u8; 4096]).await;
+                // sleep-ok: the server's silence is what the test is about; nothing waits on it.
+                tokio::time::sleep(Duration::from_secs(60)).await;
+            });
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let req = mdm_engine::Request {
+        url: format!("http://127.0.0.1:{port}/file.bin").parse().unwrap(),
+        headers: Default::default(),
+        dest: mdm_engine::Destination::Dir(dir.path().to_owned()),
+    };
+    let opts = Options {
+        read_timeout: Duration::from_millis(400),
+        retry_delay: Duration::from_millis(10),
+        ..opts()
+    };
+    let dl = mdm_engine::Download::start(req, opts);
+    let got = tokio::time::timeout(Duration::from_secs(30), dl.wait())
+        .await
+        .expect("the download ends");
+    let err = got.expect_err("a silent server fails the download");
+    let words = err.to_string();
+    assert_eq!(asked.load(Ordering::SeqCst), 2, "tries; the error: {words}");
+    assert!(
+        words.starts_with(&format!("127.0.0.1:{port} did not answer in time")),
+        "{words}"
+    );
+}

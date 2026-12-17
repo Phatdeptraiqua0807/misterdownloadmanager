@@ -23,7 +23,8 @@ pub(crate) const PACKAGE_DIRS: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin
 ///
 /// - On Unix: the package managers' ([`PACKAGE_DIRS`]), Flatpak (`~/.local/share/flatpak/exports/bin`,
 ///   `/var/lib/flatpak/exports/bin`), Nix (`~/.nix-profile/bin`, `/nix/var/nix/profiles/default/bin`),
-///   and user tool directories (`~/.local/bin`, `~/.cargo/bin`, `~/.bun/bin`, `~/.deno/bin`).
+///   user tool directories (`~/.local/bin`, `~/.cargo/bin`, `~/.bun/bin`, `~/.deno/bin`), and on
+///   macOS pip's user folders (`~/Library/Python/*/bin`).
 /// - On Windows: winget links (`%LOCALAPPDATA%\Microsoft\WinGet\Links`), the person's own Scoop
 ///   shims (`%USERPROFILE%\scoop\shims`), tool managers (`%USERPROFILE%\.cargo\bin`,
 ///   `%USERPROFILE%\.bun\bin`, `%USERPROFILE%\.deno\bin`), pip Scripts folders
@@ -46,6 +47,11 @@ pub(crate) fn extra_dirs() -> Vec<PathBuf> {
             dirs.push(home.join(".deno/bin"));
             dirs.push(home.join(".local/share/flatpak/exports/bin"));
             dirs.push(home.join(".nix-profile/bin"));
+            // pip's user folder on macOS (`pip install --user`, which pip falls back to when it
+            // can't write the system's site-packages): ~/Library/Python/<version>/bin. Linux's is
+            // ~/.local/bin, listed above.
+            #[cfg(target_os = "macos")]
+            dirs.extend(pip_user_bins(&home));
         }
         dirs.push(PathBuf::from("/var/lib/flatpak/exports/bin"));
         dirs.push(PathBuf::from("/nix/var/nix/profiles/default/bin"));
@@ -110,6 +116,29 @@ pub(crate) fn extra_dirs() -> Vec<PathBuf> {
         }
     }
     dirs
+}
+
+/// pip's user folders on macOS, `<home>/Library/Python/<version>/bin` (#2735), the newest
+/// Python's first: each Python version keeps its own, and the newest is the one most likely to be
+/// kept up to date.
+#[cfg(any(target_os = "macos", test))]
+fn pip_user_bins(home: &Path) -> Vec<PathBuf> {
+    let version = |name: &str| -> Option<(u32, u32)> {
+        let (major, minor) = name.split_once('.')?;
+        Some((major.parse().ok()?, minor.parse().ok()?))
+    };
+    let mut found: Vec<((u32, u32), PathBuf)> = std::fs::read_dir(home.join("Library/Python"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let v = version(entry.file_name().to_str()?)?;
+            let bin = entry.path().join("bin");
+            bin.is_dir().then_some((v, bin))
+        })
+        .collect();
+    found.sort_by_key(|(v, _)| std::cmp::Reverse(*v));
+    found.into_iter().map(|(_, bin)| bin).collect()
 }
 
 /// PATH first, then [`extra_dirs`]. Discovery only reads metadata, never starts a helper on
@@ -220,6 +249,38 @@ mod tests {
             find_in("yt-dlp", dirs),
             Some(root.path().join("first").join(exe_name("yt-dlp")))
         );
+    }
+
+    /// macOS: gallery-dl installed with `pip install --user` lands in
+    /// ~/Library/Python/<version>/bin, which is searched, the newest Python's first (#2735).
+    #[test]
+    fn pip_user_folders_are_searched_newest_python_first() {
+        let home = tempfile::tempdir().unwrap();
+        let python = home.path().join("Library/Python");
+        for v in ["3.9", "3.12", "3.10"] {
+            std::fs::create_dir_all(python.join(v)).unwrap();
+        }
+        for v in ["3.9", "3.12"] {
+            std::fs::create_dir(python.join(v).join("bin")).unwrap();
+        }
+        std::fs::create_dir_all(python.join("lib/bin")).unwrap();
+        std::fs::write(python.join("3.11"), b"not a folder").unwrap();
+        let exe = python.join("3.9/bin").join(exe_name("gallery-dl"));
+        std::fs::write(&exe, b"not a program").unwrap();
+        #[cfg(unix)]
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let dirs = pip_user_bins(home.path());
+        assert_eq!(
+            dirs,
+            [
+                python.join("3.12").join("bin"),
+                python.join("3.9").join("bin")
+            ],
+            "pip's user folders found"
+        );
+        assert_eq!(find_in("gallery-dl", dirs), Some(exe));
+        assert!(pip_user_bins(&home.path().join("nobody")).is_empty());
     }
 
     #[test]

@@ -1,0 +1,2 @@
+# Aider reads the project's rules for AI assistants (tools/dev/ai_rules.py).
+read: [AGENTS.md, CONVENTIONS.md]

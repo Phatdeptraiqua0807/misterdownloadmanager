@@ -21,6 +21,9 @@ use crate::{content, h264};
 
 pub const SEGMENTS: u32 = 3;
 pub const SEGMENT_SECS: u32 = 4;
+/// The long stream's segments (`long.m3u8`, `longenc.m3u8`, #2541): five minutes, long enough
+/// to watch with Preview while it downloads under a speed limit.
+pub const LONG_SEGMENTS: u32 = 75;
 const TS_PACKET: usize = 188;
 
 /// A track: its name in paths, video size (none for audio), bandwidth, bytes per segment.
@@ -337,24 +340,32 @@ pub(crate) async fn hls_file(Path((name, file)): Path<(String, String)>) -> Resp
     let Some((ti, t)) = track(&name) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    if let Some(prefix) = match file.as_str() {
-        "index.m3u8" => Some("seg"),
-        "broken.m3u8" => Some("broken"),
+    if let Some((prefix, count)) = match file.as_str() {
+        "index.m3u8" => Some(("seg", SEGMENTS)),
+        "broken.m3u8" => Some(("broken", SEGMENTS)),
+        // #2541: the same stream, five minutes long.
+        "long.m3u8" => Some(("seg", LONG_SEGMENTS)),
         _ => None,
     } {
         let mut s = format!(
             "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:{SEGMENT_SECS}\n\
              #EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n"
         );
-        for i in 0..SEGMENTS {
+        for i in 0..count {
             s += &format!("#EXTINF:{SEGMENT_SECS}.000,\n{prefix}{i}.ts\n");
         }
         s += "#EXT-X-ENDLIST\n";
         return text(M3U8, s);
     }
     // #769: the same pieces encrypted with AES-128 (`enc.m3u8`): the first with an IV of its
-    // own, the others with their sequence number's, all with `key.bin`.
-    if file == "enc.m3u8" {
+    // own, the others with their sequence number's, all with `key.bin`; `longenc.m3u8` five
+    // minutes of them (#2541).
+    let enc_count = match file.as_str() {
+        "enc.m3u8" => Some(SEGMENTS),
+        "longenc.m3u8" => Some(LONG_SEGMENTS),
+        _ => None,
+    };
+    if let Some(count) = enc_count {
         let mut s = format!(
             "#EXTM3U
 #EXT-X-VERSION:3
@@ -363,7 +374,7 @@ pub(crate) async fn hls_file(Path((name, file)): Path<(String, String)>) -> Resp
 #EXT-X-PLAYLIST-TYPE:VOD
 "
         );
-        for i in 0..SEGMENTS {
+        for i in 0..count {
             if i == 0 {
                 s += "#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\",IV=0x000000000000000000000000000007E9
 ";
@@ -384,7 +395,7 @@ enc{i}.ts
     if file == "key.bin" {
         return bytes("application/octet-stream", ENC_KEY.to_vec());
     }
-    if let Some(i) = numbered(&file, "enc", ".ts").filter(|i| *i < SEGMENTS) {
+    if let Some(i) = numbered(&file, "enc", ".ts").filter(|i| *i < LONG_SEGMENTS) {
         let iv = if i == 0 {
             enc_iv(0x7E9)
         } else {
@@ -400,7 +411,7 @@ enc{i}.ts
         return bytes("video/mp2t", segment(ti, i, t.segment_len));
     }
     match numbered(&file, "seg", ".ts") {
-        Some(i) if i < SEGMENTS => bytes("video/mp2t", ts_segment(ti, i, t.segment_len)),
+        Some(i) if i < LONG_SEGMENTS => bytes("video/mp2t", ts_segment(ti, i, t.segment_len)),
         _ => StatusCode::NOT_FOUND.into_response(),
     }
 }

@@ -773,6 +773,10 @@ function older(a, b) {
 // ---- status: the toolbar button's badge and title, the popup's first line ------------------
 
 let status = null; // {why, app, at, videoLookup}
+// What the toolbar button shows everywhere ({color, text, title, siteToo}, showStatus), and the
+// tabs whose button has values of their own (tab id → address, badgeTab): a site's pause.
+let shown = null;
+const siteBadged = new Map();
 async function readStatus() {
   if (!status) status = (await ext.storage.local.get({ status: { why: null } })).status;
   return status;
@@ -817,16 +821,130 @@ async function showStatus() {
   const { paused } = await ext.storage.local.get({ paused: false });
   const running = !remote && !why && !paused && runningNow > 0 ? (runningNow > 99 ? "99+" : String(runningNow)) : "";
   try {
-    await action.setBadgeBackgroundColor({ color: why ? "#C42B1C" : running ? "#0078D4" : "#6B6B6B" });
-    if (action.setBadgeTextColor) await action.setBadgeTextColor({ color: "#FFFFFF" }).catch(() => {});
-    await action.setBadgeText({ text: why && why !== "update-app" ? "!" : paused ? "II" : running });
     const notice = isFreshNotice ? s.notice : "";
     const title = why ? t(`status_${why.replace(/-/g, "_")}`) : paused ? t("status_paused") : (notice || (remote ? t("status_remote", remote.url) : t("status_connected")));
-    await action.setTitle({ title: running ? `${title}\n${t("status_running", running)}` : title });
+    shown = {
+      color: why ? "#C42B1C" : running ? "#0078D4" : "#6B6B6B",
+      text: why && why !== "update-app" ? "!" : paused ? "II" : running,
+      title: running ? `${title}\n${t("status_running", running)}` : title,
+      // A problem (MDM not reached) or the browser-wide pause says more than a site's pause.
+      siteToo: !(why && why !== "update-app") && !paused,
+    };
+    await action.setBadgeBackgroundColor({ color: shown.color });
+    if (action.setBadgeTextColor) await action.setBadgeTextColor({ color: "#FFFFFF" }).catch(() => {});
+    await action.setBadgeText({ text: shown.text });
+    await action.setTitle({ title: shown.title });
   } catch {
     // No toolbar button (a browser without one): the popup and the help page still say it.
   }
+  // The tabs showing a site's pause follow what the button shows everywhere else.
+  await readPausedSites();
+  for (const [id, url] of [...siteBadged]) await badgeTab(id, url);
 }
+
+// ---- paused on one site (#2741): the popup's "Pause on this site" ------------------------------
+
+// The sites whose downloads the browser keeps for now: host names as the tab showed them (a
+// download from one of their subdomains, or that one of their pages started, is theirs too).
+// Kept in the session's storage (memory only: the pause ends when the browser closes), read back
+// when the browser starts this script again; a browser without it keeps them in this script.
+// The tabs with button values of their own are kept beside them: the browser keeps those values
+// while it stops and starts this script.
+let pausedSites = null;
+async function readPausedSites() {
+  if (pausedSites) return pausedSites;
+  let kept = {};
+  if (ext.storage.session) kept = await ext.storage.session.get({ pausedSites: [], siteTabs: [] }).catch(() => ({}));
+  if (pausedSites) return pausedSites;
+  const sites = Array.isArray(kept.pausedSites) ? kept.pausedSites : [];
+  pausedSites = new Set(sites.filter((h) => typeof h === "string" && h));
+  for (const pair of Array.isArray(kept.siteTabs) ? kept.siteTabs : []) {
+    if (Array.isArray(pair) && Number.isInteger(pair[0]) && !siteBadged.has(pair[0])) siteBadged.set(pair[0], String(pair[1] || ""));
+  }
+  return pausedSites;
+}
+
+async function keepPausedSites() {
+  if (!ext.storage.session || !pausedSites) return;
+  await ext.storage.session.set({ pausedSites: [...pausedSites], siteTabs: [...siteBadged] }).catch(() => {});
+}
+
+function hostOf(url) {
+  try {
+    const u = new URL(url);
+    return /^https?:$/.test(u.protocol) ? u.hostname.toLowerCase().replace(/\.+$/, "") : "";
+  } catch {
+    return "";
+  }
+}
+
+// The paused site `url` is on ("" when none).
+async function pausedSiteOf(url) {
+  const host = hostOf(url);
+  if (!host) return "";
+  for (const p of await readPausedSites()) if (host === p || host.endsWith(`.${p}`)) return p;
+  return "";
+}
+
+// Whether a download is on a paused site: its address, the one it started from, or its page's.
+async function onPausedSite(item, url) {
+  if ((await readPausedSites()).size === 0) return false;
+  for (const u of [url, firstUrl(item), item.referrer, item.page]) if (u && (await pausedSiteOf(u))) return true;
+  return false;
+}
+
+// On: `host` paused. Off: the paused site it is on goes on again (a subdomain's switch shows its
+// site's pause).
+async function pauseSite(host, on) {
+  const sites = await readPausedSites();
+  if (on) sites.add(host);
+  else sites.delete(await pausedSiteOf(`https://${host}/`));
+  await keepPausedSites();
+  // Taken at once: the files a page would open (made downloads) open again, and every tab of the
+  // site shows it on the button, without a reload.
+  await syncOpenedRule();
+  if (!shown) await showStatus();
+  const tabs = await ext.tabs.query({}).catch(() => []);
+  for (const tab of tabs) if (Number.isInteger(tab.id)) await badgeTab(tab.id, tab.url || "");
+}
+
+// A tab's button: "II" and a tip of its own on a paused site, else what it shows everywhere. A
+// tab's own values hide the button's, so a tab that had them gets the button's again (the
+// browsers have no common way to take them away).
+async function badgeTab(id, url) {
+  await readPausedSites();
+  const on = Boolean(shown && shown.siteToo && (await pausedSiteOf(url)));
+  if (!on && !siteBadged.has(id)) return;
+  try {
+    if (on) {
+      if (siteBadged.get(id) !== url) {
+        siteBadged.set(id, url);
+        await keepPausedSites();
+      }
+      await action.setBadgeBackgroundColor({ tabId: id, color: "#6B6B6B" });
+      await action.setBadgeText({ tabId: id, text: "II" });
+      await action.setTitle({ tabId: id, title: t("status_site_paused") });
+    } else {
+      siteBadged.delete(id);
+      await keepPausedSites();
+      if (!shown) return;
+      await action.setBadgeBackgroundColor({ tabId: id, color: shown.color });
+      await action.setBadgeText({ tabId: id, text: shown.text });
+      await action.setTitle({ tabId: id, title: shown.title });
+    }
+  } catch {
+    // A tab closed meanwhile, or no toolbar button.
+  }
+}
+
+ext.tabs.onUpdated.addListener((id, change, tab) => {
+  // The browser drops a tab's own button values at each new page: given again on a paused site.
+  if (!change.url && change.status !== "complete") return;
+  badgeTab(id, change.url || (tab && tab.url) || "").catch(() => {});
+});
+ext.tabs.onRemoved.addListener((id) => {
+  if (siteBadged.delete(id)) keepPausedSites();
+});
 
 // ---- the rules: Options in the app, kept here between the browser's stops ------------------
 
@@ -3135,6 +3253,7 @@ async function candidate(item, url, clicked = false) {
   if (!/^https?:/i.test(url)) return null; // blob:, data:, file: stay the browser's
   const { paused } = await ext.storage.local.get({ paused: false });
   if (paused) return null;
+  if (await onPausedSite(item, url)) return null; // the popup's "Pause on this site" (#2741)
   const first = firstUrl(item);
   if (altClicked(item, url, first, clicked) || postOf(first) === null) return null; // Alt; a form not to post again
   if (DRIVE_PRINT_PDF.test(first) || DRIVE_PRINT_PDF.test(url)) return null;
@@ -3241,7 +3360,7 @@ function takesMagnets(r) {
 async function magnet(url, page, incognito) {
   if (!/^magnet:\?/i.test(url)) return { taken: false };
   const { paused } = await ext.storage.local.get({ paused: false });
-  if (paused) return { taken: false };
+  if (paused || (page && (await pausedSiteOf(page)))) return { taken: false };
   const r = await refreshRules();
   if (!r || !r.capture || !takesMagnets(r)) return { taken: false };
   if (page && pageListed(r, page)) return { taken: false };
@@ -3507,7 +3626,8 @@ async function syncOpenedRule() {
   openedTypes = paused || (why && why !== "update-app") ? [] : openedMimes(rules);
   const dnr = ext.declarativeNetRequest;
   if (FIREFOX || !dnr || !dnr.updateSessionRules) return;
-  const hosts = excludedHosts();
+  // A paused site's too (#2741), for as long as it is paused.
+  const hosts = [...new Set([...excludedHosts(), ...(await readPausedSites())])];
   const rule = {
     id: OPENED_RULE,
     priority: 1,
@@ -3521,8 +3641,8 @@ async function syncOpenedRule() {
       // An attachment is a download already, with the server's own name, which "set" would drop
       // (#948): left as it is.
       excludedResponseHeaders: [{ header: "content-disposition", values: ["attachment*"] }],
-      // Options' excluded sites keep opening in the browser: their files, and those their pages
-      // lead to on another host (the page that started the load, #1049).
+      // Options' excluded sites and the paused ones keep opening in the browser: their files, and
+      // those their pages lead to on another host (the page that started the load, #1049).
       ...(hosts.length ? { excludedRequestDomains: hosts, excludedInitiatorDomains: hosts } : {}),
     },
   };
@@ -3794,9 +3914,10 @@ function createMenus() {
   });
 }
 
-// The links in the page (all of them, or those in the selection), collected in the page.
+// The links in the page (all of them, or those in the selection), collected in the page. Magnet
+// links come too (#2676): Link grabber lists them beside the web links, each torrent once.
 function pageLinks(selectedOnly) {
-  const ok = (h) => /^(https?|ftps?|ftpes):/i.test(h);
+  const ok = (h) => /^(https?|ftps?|ftpes):|^magnet:\?/i.test(h);
   let anchors = [...document.querySelectorAll("a[href]")];
   if (selectedOnly) {
     const sel = getSelection();
@@ -4523,6 +4644,9 @@ async function videoLookup(m, page, sender) {
       // The lookup is the window's and the container's it was asked from (the app gives its
       // pick to no other).
       ...(tab.cookieStoreId ? { storeId: tab.cookieStoreId } : {}),
+      // The menu's "Video only, no sound" (#1735): the pictures alone too, after the others (an
+      // older app leaves them out, and the menu offers no such filter then).
+      silent: true,
     },
     cookies: v.cookies,
     cookieJar: v.cookieJar,
@@ -4731,6 +4855,15 @@ async function popupMessage(m) {
     await ext.storage.local.set({ paused: Boolean(m.paused) });
     await syncOpenedRule();
     await showStatus();
+    return { ok: true };
+  }
+  // "Pause on this site" (#2741): its downloads stay with the browser until it closes.
+  if (m.type === "site-paused" && typeof m.host === "string" && m.host) {
+    const site = await pausedSiteOf(`https://${m.host}/`);
+    return { paused: Boolean(site), site };
+  }
+  if (m.type === "pause-site" && typeof m.host === "string" && hostOf(`https://${m.host}/`)) {
+    await pauseSite(hostOf(`https://${m.host}/`), Boolean(m.paused));
     return { ok: true };
   }
   if (m.type === "exclude-site" && typeof m.host === "string" && m.host) {

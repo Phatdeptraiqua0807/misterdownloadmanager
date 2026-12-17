@@ -229,6 +229,35 @@ pub fn requeue_failed(q: &mut Queue, id: u64) {
     }
 }
 
+/// Whether a download can go to `queue` by Move to queue or a drag onto the queue (#2692): not
+/// there already, and, finished, only to a synchronization queue (the others hold files still to
+/// download).
+pub fn can_join(queue: &Queue, id: u64, finished: bool) -> bool {
+    !queue.items.contains(&id) && (!finished || queue.sync)
+}
+
+/// Moves downloads (`id`, whether it is finished) into queue `to`, in the order given, at its
+/// end: the one path for Add to queue / Move to queue and a drag onto a queue in the Categories
+/// pane (#2692). A download already in another queue leaves it, so each is in one queue at most;
+/// one that can't join `to` ([`can_join`]) stays where it was. Nothing else changes: a running
+/// download keeps running. Returns how many moved.
+pub fn move_into(queues: &mut [Queue], ids: &[(u64, bool)], to: usize) -> usize {
+    let mut moved = 0;
+    for &(id, finished) in ids {
+        if !queues.get(to).is_some_and(|q| can_join(q, id, finished)) {
+            continue;
+        }
+        for (k, other) in queues.iter_mut().enumerate() {
+            if k != to {
+                other.items.retain(|x| *x != id);
+            }
+        }
+        queues[to].items.push(id);
+        moved += 1;
+    }
+    moved
+}
+
 /// Did the clock pass `t` (h, m, s) between `prev` and `now` (seconds since midnight)? `day`:
 /// today's date against the date at `prev`. Only a date that moved forward crosses midnight; a
 /// clock that went back (summer time's fall-back, an NTP step, the user setting it) passed
@@ -338,6 +367,34 @@ mod tests {
         let mut qq = q(1, &[1, 2, 3]);
         requeue_failed(&mut qq, 1);
         assert_eq!(qq.items, vec![2, 3, 1]);
+    }
+
+    /// #2692: Move to queue and a drag onto a queue move downloads the same way: in the order
+    /// given, out of the queue they were in, finished ones only to a synchronization queue.
+    #[test]
+    fn moved_downloads_are_in_one_queue_in_order() {
+        let mut qs = vec![q(4, &[1, 2, 3]), q(4, &[7]), Queue::new("Sync", true)];
+        // 3 and 1 from the main queue, 9 from none; 5 is finished: not to an ordinary queue.
+        let moved = move_into(&mut qs, &[(3, false), (1, false), (9, false), (5, true)], 1);
+        assert_eq!(moved, 3);
+        assert_eq!(qs[0].items, vec![2]);
+        assert_eq!(qs[1].items, vec![7, 3, 1, 9]);
+        // Again: already there, nothing moves and the order stays.
+        assert_eq!(move_into(&mut qs, &[(1, false), (3, false)], 1), 0);
+        assert_eq!(qs[1].items, vec![7, 3, 1, 9]);
+        // A finished one goes to a synchronization queue, and on from there.
+        assert_eq!(move_into(&mut qs, &[(5, true), (7, false)], 2), 2);
+        assert_eq!(qs[1].items, vec![3, 1, 9]);
+        assert_eq!(qs[2].items, vec![5, 7]);
+        // Each download is in one queue at most.
+        let all: Vec<u64> = qs.iter().flat_map(|q| q.items.clone()).collect();
+        let mut once = all.clone();
+        once.sort_unstable();
+        once.dedup();
+        assert_eq!(all.len(), once.len());
+        // A queue that isn't there (deleted meanwhile) takes nothing.
+        assert_eq!(move_into(&mut qs, &[(2, false)], 9), 0);
+        assert_eq!(qs[0].items, vec![2]);
     }
 
     #[test]

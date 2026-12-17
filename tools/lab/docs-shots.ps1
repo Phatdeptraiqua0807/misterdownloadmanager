@@ -146,8 +146,11 @@ function Blank([string]$file) {
 }
 function Shot([int]$procId, [string]$title, [string]$name, [switch]$All) {
   # A progress window's title starts with its percentage, which changes as it downloads: match
-  # what follows it. Wildcard characters in a title are taken literally.
-  $title = [WildcardPattern]::Escape($title) -replace '^\d+(\.\d+)?% ', '*'
+  # what follows it. Wildcard characters in a title are taken literally. In a right-to-left
+  # language the title carries direction marks (U+200E, U+200F, U+061C, U+202A-202E) around the
+  # number and may write it in that language's digits and percent sign (U+066A), so those count.
+  $marks = '[\u200E\u200F\u061C\u202A-\u202E]*'
+  $title = [WildcardPattern]::Escape($title) -replace "^${marks}\d+([.,\u066B\u066C]\d+)?${marks}[%\u066A]${marks}\s+", '*'
   # -All: every window of ours composed (a menu over the main window), not one by its title.
   $by = if ($All) { @{} } else { @{ Title = $title } }
   # A window off the screens can take a moment to paint: shot again until its client area isn't
@@ -222,6 +225,9 @@ try {
   if ($At) { $env:MDM_OFFSCREEN_AT = $At }
   # The app tells which theme is on its window (see Wait-Theme); off-screen runs only.
   $env:MDM_LAB_THEME = (Join-Path $work "theme-applied.txt")
+  # The Scheduler's "Once at" shows this day, not the day the pictures were taken (off-screen
+  # runs only, scheduler.rs).
+  $env:MDM_LAB_TODAY = "2026-06-01"
   $app = Start-Process -PassThru $Exe
   Wait-Until -What "the main window" -Seconds 60 -Test { @(Titles $app.Id | Where-Object { $_ -like "Mister Download Manager*" }).Count -gt 0 }
   $main = @(Titles $app.Id | Where-Object { $_ -like "Mister Download Manager*" })[0]
@@ -316,10 +322,14 @@ try {
         Start-Sleep -Milliseconds 2500
         continue
       }
+      $was = @(Titles $app.Id)
       & $Exe /show $p
       # A theme: until the window reports it drawn (not a fixed pause); other pre-steps have no
       # window of their own to wait for.
       if ($p -like "theme:*") { Wait-Theme $p.Substring(6) } else { Start-Sleep -Milliseconds 1500 }
+      # A window the pre-step opened ("options:general+options:keys": Options first, so the
+      # shot is the dialog over it, whichever comes up first) is closed with the shot.
+      $first += @(Titles $app.Id | Where-Object { $was -notcontains $_ })
     }
     $before = @(Titles $app.Id)
     if ($what -eq "@main") {
@@ -428,7 +438,7 @@ try {
   # A copy started again by itself, and its crash monitor: ours as well.
   Ours | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
   if ($srv) { Stop-Process -Id $srv.Id -ErrorAction SilentlyContinue }
-  Remove-Item Env:MDM_DATA_DIR, Env:MDM_LAB_THEME, Env:MDM_ZOOM, Env:MDM_OFFSCREEN, Env:MDM_TEST_ACTIVE, Env:MDM_OFFSCREEN_AT, Env:MDM_CRASH_TEST -ErrorAction SilentlyContinue
+  Remove-Item Env:MDM_DATA_DIR, Env:MDM_LAB_THEME, Env:MDM_LAB_TODAY, Env:MDM_ZOOM, Env:MDM_OFFSCREEN, Env:MDM_TEST_ACTIVE, Env:MDM_OFFSCREEN_AT, Env:MDM_CRASH_TEST -ErrorAction SilentlyContinue
   # The downloads (a 6 GB file partly fetched) don't stay behind.
   Start-Sleep 1
   Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue

@@ -333,6 +333,13 @@ pub enum Because {
     /// OpenGL can't draw MDM here (remembered): the system's API, on a software renderer if it
     /// failed on the card, until OpenGL is chosen again.
     OpenGlUnfit,
+    /// View → Draw with → Software (#2729).
+    Software,
+    /// `--software-drawing` (#2729).
+    SoftwareSwitch,
+    /// Software drawing asked, but every software renderer here failed before: the setting's
+    /// way instead.
+    SoftwareFailed,
 }
 
 impl Because {
@@ -352,7 +359,145 @@ impl Because {
             Because::Override => "the testing override (/renderer, MDM_RENDERER)".into(),
             Because::OpenGlUnfit => format!("OpenGL can't draw MDM here: {}", said(Way::OpenGl)),
             Because::FailedBefore => format!("{api} failed here before: {}", said(Way::Card)),
+            Because::Software => "software drawing, chosen in View → Draw with".into(),
+            Because::SoftwareSwitch => "software drawing, --software-drawing".into(),
+            Because::SoftwareFailed => {
+                let which = if LLVMPIPE_HERE && mesa_dll().is_some() {
+                    Way::Llvmpipe
+                } else {
+                    Way::Software
+                };
+                format!("software drawing failed here before: {}", said(which))
+            }
         }
+    }
+}
+
+/// View → Draw with → Software (#2729): a software renderer draws, whatever the graphics card's
+/// driver does. For a driver that draws MDM wrongly without failing (stretched triangles, icons
+/// as squares, text as black blocks): MDM can't see that, so it never falls back by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Software {
+    /// Not asked: the setting's way (or [`DEFAULT`]).
+    Off,
+    /// Chosen in View → Draw with (the settings' `software_drawing`).
+    Chosen,
+    /// `--software-drawing` on the command line: this start only, for a window that can't be
+    /// seen at all to be chosen from.
+    Switch,
+}
+
+/// Where a software renderer can draw MDM when asked ([`Software`]): Windows (Mesa's llvmpipe
+/// once downloaded, else Direct3D 12 on WARP, part of every Windows 10 and 11) and Linux (Vulkan
+/// on Mesa's lavapipe, llvmpipe's Vulkan driver). macOS has no software Metal in wgpu, and eframe
+/// can't ask Apple's OpenGL for its software renderer: the choice isn't offered there. Windows
+/// 7's build (no wgpu, so no Draw with menu) has Mesa's llvmpipe only, once downloaded: the
+/// switch only.
+pub const SOFTWARE_HERE: bool = cfg!(any(windows, all(gpu, target_os = "linux")));
+
+/// Direct3D 12 on WARP can draw MDM: not on 32-bit Windows, where wgpu's Direct3D 12 can't make
+/// egui's pipeline (see [`DEFAULT`]), WARP's included; Mesa's llvmpipe is the software way there.
+const WARP_DRAWS: bool = !cfg!(all(windows, target_arch = "x86"));
+
+/// `--software-drawing` (or `/software-drawing`) among the arguments: [`Software::Switch`].
+pub fn software_switch(args: &[String]) -> bool {
+    args.iter().any(|a| {
+        a.trim_start_matches(['/', '-'])
+            .eq_ignore_ascii_case("software-drawing")
+    })
+}
+
+/// What this start asks of software drawing: the switch, else the setting.
+pub fn software_asked(setting: bool, args: &[String]) -> Software {
+    if software_switch(args) {
+        Software::Switch
+    } else if setting {
+        Software::Chosen
+    } else {
+        Software::Off
+    }
+}
+
+/// This start's plan asked for a software renderer ([`plan_for`], set by [`run`]), for View →
+/// Draw with's note when none drew.
+static ASKED_SOFTWARE: AtomicBool = AtomicBool::new(false);
+
+/// Did this start's plan ask for a software renderer?
+#[cfg_attr(not(gpu), allow(dead_code))]
+pub fn asked_software() -> bool {
+    ASKED_SOFTWARE.load(Ordering::Relaxed)
+}
+
+/// Can a software renderer draw MDM here, now (View → Draw with → Software enabled)? 32-bit
+/// Windows: only once Mesa's llvmpipe is downloaded.
+#[cfg_attr(not(gpu), allow(dead_code))]
+pub fn software_possible() -> bool {
+    SOFTWARE_HERE && ((GPU.is_some() && WARP_DRAWS) || mesa_dll().is_some())
+}
+
+/// The software ways to try, in order, before OpenGL (Mesa's llvmpipe where downloaded, the
+/// system's API on its software renderer), each left out once it failed here: none where no
+/// software renderer is left to draw.
+fn software_ways(known: Known) -> Vec<Attempt> {
+    let mut ways = Vec::new();
+    if !SOFTWARE_HERE {
+        return ways;
+    }
+    if LLVMPIPE_HERE && known.llvmpipe && !known.llvmpipe_failed {
+        ways.push(Attempt::Llvmpipe);
+    }
+    if GPU.is_some() && WARP_DRAWS && !known.software_failed {
+        ways.push(Attempt::Gpu(Adapters::Software));
+    }
+    ways
+}
+
+/// [`plan`], with View → Draw with → Software or `--software-drawing` ([`Software`], #2729): the
+/// software renderers first, each start watched (one that fails, or ends before its first frame,
+/// is remembered and passed over at the next start), then OpenGL and the system's API on any
+/// adapter, so the windows always open. A software renderer that failed here is left out; with
+/// none left, the setting's own plan, which says why. It can't loop: each watched way that fails
+/// drops out of the next plan, and the plan with none left is the setting's, as without the
+/// choice. The testing override still comes first.
+pub fn plan_for(
+    setting: Option<Api>,
+    software: Software,
+    overridden: Option<&str>,
+    known: Known,
+) -> Plan {
+    let mut fallback = plan(setting, overridden, known);
+    if software == Software::Off || fallback.because == Because::Override {
+        return fallback;
+    }
+    let ways = software_ways(known);
+    if ways.is_empty() {
+        // Each one here failed before: said why. Else there is none (macOS, the BSDs, Windows 7
+        // or 32-bit Windows without Mesa's llvmpipe downloaded).
+        let all = software_ways(Known {
+            software_failed: false,
+            llvmpipe_failed: false,
+            ..known
+        });
+        if all.is_empty() {
+            tracing::warn!("software drawing asked, but no software renderer draws MDM here");
+        } else {
+            fallback.because = Because::SoftwareFailed;
+        }
+        return fallback;
+    }
+    let mut attempts = ways.clone();
+    attempts.push(Attempt::OpenGl);
+    if GPU.is_some() {
+        attempts.push(Attempt::Gpu(Adapters::Any));
+    }
+    Plan {
+        watch: ways,
+        attempts,
+        because: match software {
+            Software::Switch => Because::SoftwareSwitch,
+            _ => Because::Software,
+        },
+        gl_checked: true,
     }
 }
 
@@ -952,6 +1097,16 @@ pub fn forget_failure() {
         *f = None;
     }
     forget(&[Way::Card, Way::Software]);
+}
+
+/// View → Draw with → Software chosen (again, #2729): its software renderers are tried at the
+/// next start though they failed here before (each one's next failure is remembered again).
+#[cfg(gpu)]
+pub fn forget_software_failure() {
+    if let Ok(mut f) = LLVMPIPE_FAILED_WHY.lock() {
+        *f = None;
+    }
+    forget(&[Way::Software, Way::Llvmpipe]);
 }
 
 fn forget(ways: &[Way]) {
@@ -2383,6 +2538,13 @@ pub fn run<A: eframe::App + 'static>(
     #[cfg(windows)]
     let _off_screen = crate::win32::EventTargetOffScreen::install();
     let creator = std::rc::Rc::new(std::cell::RefCell::new(Some(creator)));
+    ASKED_SOFTWARE.store(
+        matches!(
+            plan.because,
+            Because::Software | Because::SoftwareSwitch | Because::SoftwareFailed
+        ),
+        Ordering::Relaxed,
+    );
     let mut result = Ok(());
     let mut instead: Option<String> = None;
     // Windows' own OpenGL was tried in this start (and loaded: Mesa's can't take its place now).
@@ -4410,6 +4572,187 @@ mod tests {
             Because::FailedBefore
                 .words("Direct3D 12")
                 .starts_with("Direct3D 12 failed here before: ")
+        );
+    }
+
+    /// Every combination of what the data folder can remember.
+    fn every_known() -> Vec<Known> {
+        (0..32u8)
+            .map(|b| Known {
+                card_failed: b & 1 != 0,
+                software_failed: b & 2 != 0,
+                gl_failed: b & 4 != 0,
+                llvmpipe: b & 8 != 0,
+                llvmpipe_failed: b & 16 != 0,
+            })
+            .collect()
+    }
+
+    /// #2729: nobody's start changes unless Software is chosen or switched on: without it, the
+    /// setting's own plan, whatever the data folder remembers.
+    #[test]
+    fn software_off_is_the_settings_own_plan() {
+        for known in every_known() {
+            for setting in [None, Some(Api::OpenGl), GPU] {
+                for o in [None, Some("opengl"), Some("software")] {
+                    assert_eq!(
+                        plan_for(setting, Software::Off, o, known),
+                        plan(setting, o, known),
+                        "{setting:?} {o:?} {known:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The testing override still comes first.
+    #[test]
+    fn the_override_beats_software() {
+        for s in [Software::Chosen, Software::Switch] {
+            assert_eq!(
+                plan_for(None, s, Some("opengl"), NONE),
+                plan(None, Some("opengl"), NONE)
+            );
+        }
+    }
+
+    /// Windows (64-bit): Software chosen draws with WARP, watched, then OpenGL and any adapter;
+    /// Mesa's llvmpipe, once downloaded, before WARP. The switch plans the same, said apart.
+    #[cfg(all(windows, gpu, not(target_arch = "x86")))]
+    #[test]
+    fn windows_software_draws_with_llvmpipe_then_warp() {
+        let (soft, gl, any) = (
+            Attempt::Gpu(Adapters::Software),
+            Attempt::OpenGl,
+            Attempt::Gpu(Adapters::Any),
+        );
+        for setting in [None, Some(Api::OpenGl), Some(Api::Direct3D)] {
+            let p = plan_for(setting, Software::Chosen, None, NONE);
+            assert_eq!(p.attempts, vec![soft, gl, any], "{setting:?}");
+            assert_eq!(p.watch, vec![soft]);
+            assert_eq!(p.because, Because::Software);
+            assert!(p.gl_checked);
+        }
+        let mesa = Known {
+            llvmpipe: true,
+            ..NONE
+        };
+        let p = plan_for(None, Software::Switch, None, mesa);
+        assert_eq!(p.attempts, vec![Attempt::Llvmpipe, soft, gl, any]);
+        assert_eq!(p.watch, vec![Attempt::Llvmpipe, soft]);
+        assert_eq!(p.because, Because::SoftwareSwitch);
+        // llvmpipe failed here: WARP alone; WARP failed too: the setting's plan, which says why.
+        let p = plan_for(
+            None,
+            Software::Chosen,
+            None,
+            Known {
+                llvmpipe_failed: true,
+                ..mesa
+            },
+        );
+        assert_eq!(p.attempts, vec![soft, gl, any]);
+        let both = Known {
+            software_failed: true,
+            llvmpipe_failed: true,
+            ..mesa
+        };
+        let p = plan_for(None, Software::Chosen, None, both);
+        assert_eq!(p.attempts, plan(None, None, both).attempts);
+        assert_eq!(p.because, Because::SoftwareFailed);
+        assert!(
+            Because::SoftwareFailed
+                .words("Direct3D 12")
+                .starts_with("software drawing failed here before")
+        );
+    }
+
+    /// Linux: Software is Vulkan on Mesa's lavapipe (llvmpipe's Vulkan driver), watched, then
+    /// OpenGL and Vulkan on any adapter.
+    #[cfg(all(target_os = "linux", gpu))]
+    #[test]
+    fn linux_software_draws_with_lavapipe() {
+        let p = plan_for(Some(Api::OpenGl), Software::Chosen, None, NONE);
+        assert_eq!(
+            p.attempts,
+            vec![
+                Attempt::Gpu(Adapters::Software),
+                Attempt::OpenGl,
+                Attempt::Gpu(Adapters::Any)
+            ]
+        );
+        assert_eq!(p.watch, vec![Attempt::Gpu(Adapters::Software)]);
+        let failed = k(false, true, false);
+        let p = plan_for(Some(Api::OpenGl), Software::Chosen, None, failed);
+        assert_eq!(p.attempts, plan(Some(Api::OpenGl), None, failed).attempts);
+        assert_eq!(p.because, Because::SoftwareFailed);
+    }
+
+    /// macOS: no software renderer MDM can ask for, so nothing changes (the choice isn't offered).
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_has_no_software_choice() {
+        const { assert!(!SOFTWARE_HERE) };
+        for known in every_known() {
+            assert_eq!(
+                plan_for(None, Software::Chosen, None, known),
+                plan(None, None, known)
+            );
+        }
+    }
+
+    /// #2729's crash-recovery check: a start whose first way crashes (or never shows its first
+    /// frame) every time. A watched way's failure is remembered and the next start passes it
+    /// over; an unwatched one isn't, and MDM doesn't start again by itself. So the starts that
+    /// move on by themselves end within a few, with Software chosen or switched on, from any
+    /// state of the data folder: software drawing that crashes too can't bounce forever.
+    #[test]
+    fn software_that_crashes_too_cannot_loop() {
+        for s in [Software::Off, Software::Chosen, Software::Switch] {
+            for setting in [None, Some(Api::OpenGl), GPU] {
+                for start in every_known() {
+                    let mut known = start;
+                    let mut moves = 0;
+                    loop {
+                        let p = plan_for(setting, s, None, known);
+                        let Some(&first) = p.attempts.first() else {
+                            break;
+                        };
+                        if !p.watch.contains(&first) {
+                            break;
+                        }
+                        moves += 1;
+                        // Each move remembers a way that wasn't remembered yet: at most one per
+                        // way, so the moves end.
+                        let flag = match first {
+                            Attempt::Llvmpipe => &mut known.llvmpipe_failed,
+                            Attempt::Gpu(Adapters::Software) => &mut known.software_failed,
+                            Attempt::Gpu(_) => &mut known.card_failed,
+                            Attempt::OpenGl => &mut known.gl_failed,
+                        };
+                        assert!(
+                            !*flag && moves <= 4,
+                            "{s:?} {setting:?} from {start:?}: {first:?} watched again at move {moves}, {p:?}"
+                        );
+                        *flag = true;
+                    }
+                }
+            }
+        }
+    }
+
+    /// `--software-drawing` (or `/software-drawing`) for one start, else the setting.
+    #[test]
+    fn the_software_drawing_switch() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(software_switch(&args(&["--software-drawing"])));
+        assert!(software_switch(&args(&["/Software-Drawing", "/d", "x"])));
+        assert!(!software_switch(&args(&["/renderer", "software"])));
+        assert_eq!(software_asked(false, &[]), Software::Off);
+        assert_eq!(software_asked(true, &[]), Software::Chosen);
+        assert_eq!(
+            software_asked(false, &args(&["--software-drawing"])),
+            Software::Switch
         );
     }
 }

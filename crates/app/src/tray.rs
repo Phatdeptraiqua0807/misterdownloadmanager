@@ -47,6 +47,8 @@ pub enum TrayCmd {
     StopQueue,
     Options,
     Exit,
+    /// Mini mode (#2689): opened, or brought to the front when open.
+    MiniMode,
     /// "Downloads in progress" → a download: its progress window, shown again (#63).
     ShowDownload(u64),
 }
@@ -110,6 +112,26 @@ pub fn on_close(
     } else {
         OnClose::Quit
     }
+}
+
+/// Whether Minimize hides the main window in the notification area (Options → General →
+/// "Minimize to the notification area", #63) rather than leaving it in the taskbar: `tray`
+/// whether a tray object exists, `minimize_to_tray` the option, `can_hide` whether the system can
+/// hide a window at all (not Wayland), `quitting` as for [`on_close`], `icon` the shell's last
+/// answer about the icon ([`Tray::icon`]).
+///
+/// The same icon rule as closing ([`on_close`]): only the shell saying the icon is gone keeps the
+/// window in the taskbar. An icon behind ^ that the shell holds but gives no place is there, every
+/// time (#2609, #2928: 0.5.2 asked only for the place, so once Windows moved a new icon behind ^,
+/// Minimize and × both left MDM in the taskbar; #764 asks whether the shell holds it too).
+pub fn minimize_hides(
+    tray: bool,
+    minimize_to_tray: bool,
+    can_hide: bool,
+    quitting: bool,
+    icon: Icon,
+) -> bool {
+    tray && minimize_to_tray && can_hide && !quitting && icon != Icon::Gone
 }
 
 /// A left click this soon after a double click is the double click's last release: the
@@ -483,6 +505,8 @@ impl Native {
             crate::i18n::mark("Open Mister Download Manager"),
             TrayCmd::Show,
         );
+        // Mini mode (#2689): the small window of the running downloads (minimode.rs).
+        add(&menu, crate::i18n::mark("Mini mode"), TrayCmd::MiniMode);
         menu.append(&PredefinedMenuItem::separator()).ok();
         let mark = crate::i18n::mark;
         add(&menu, mark("Add new download"), TrayCmd::AddUrl);
@@ -554,6 +578,13 @@ impl Native {
         // Not on macOS, where a title is text beside the icon in the menu bar; Windows has none.
         #[cfg(not(any(windows, target_os = "macos")))]
         let builder = builder.with_title(crate::MAIN_TITLE);
+        // Linux: MDM's one-colour icon by its name where the desktop's tray draws it in the
+        // panel's colour, as the other icons there (#2665); the colour picture elsewhere.
+        #[cfg(target_os = "linux")]
+        let builder = match crate::unix::tray_icon_name() {
+            Some(name) => builder.with_native_icon(tray_icon::NativeIcon::from_name(name)),
+            None => builder,
+        };
         let tray = match builder.build() {
             Ok(tray) => tray,
             Err(e) => {
@@ -954,6 +985,58 @@ mod tests {
             on_close(false, true, true, Icon::There, true, false),
             OnClose::Hide
         );
+    }
+
+    /// #2609, #2928: with "Minimize to the notification area" and "Keep running when closing the
+    /// window" on, Minimize and × hide the window in the tray every time, also once Windows has
+    /// moved the new icon behind ^ (held by the shell, given no place); and both ask the icon the
+    /// same question, so neither leaves the window in the taskbar while the other hides it.
+    #[test]
+    fn minimize_and_close_hide_every_time_while_the_shell_holds_the_icon() {
+        let now = std::time::Instant::now();
+        let answer = |placed, held| {
+            watch::icon(
+                Some(watch::Seen {
+                    shell: watch::Shell::Answered { placed, held },
+                    asked: now,
+                    gone_since: None,
+                }),
+                now,
+            )
+        };
+        // Shown at first, then behind ^: the order the reporters saw (it worked once, then not).
+        let answers = [answer(true, true), answer(false, true), answer(false, true)];
+        for (n, icon) in answers.into_iter().cycle().take(10).enumerate() {
+            assert_eq!(icon, Icon::There, "answer {n}");
+            assert!(
+                minimize_hides(true, true, true, false, icon),
+                "minimize {n}"
+            );
+            assert_eq!(
+                on_close(false, true, true, icon, true, false),
+                OnClose::Hide,
+                "close {n}"
+            );
+        }
+        for icon in [Icon::There, Icon::Unknown, Icon::Gone] {
+            let hides = minimize_hides(true, true, true, false, icon);
+            let close = on_close(false, true, true, icon, true, false);
+            assert_eq!(hides, close == OnClose::Hide, "{icon:?}: {close:?}");
+        }
+    }
+
+    /// Minimize stays a minimize with the option off, no tray, a system that can't hide a window
+    /// (Wayland), or while MDM quits.
+    #[test]
+    fn minimize_hides_only_with_the_option_a_tray_and_a_way_back() {
+        for icon in [Icon::There, Icon::Unknown] {
+            assert!(minimize_hides(true, true, true, false, icon));
+            assert!(!minimize_hides(false, true, true, false, icon));
+            assert!(!minimize_hides(true, false, true, false, icon));
+            assert!(!minimize_hides(true, true, false, false, icon));
+            assert!(!minimize_hides(true, true, true, true, icon));
+        }
+        assert!(!minimize_hides(true, true, true, false, Icon::Gone));
     }
 
     /// #1365: 0, 0 is a tray that didn't say where the click was, not the screen's corner.

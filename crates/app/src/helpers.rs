@@ -163,8 +163,8 @@ impl RuntimeProbe {
 /// Whether MDM downloads a copy of its own of `t` on this system and processor: yt-dlp almost
 /// everywhere (in Windows 7's build, where yt-dlp's own Windows builds no longer start, the
 /// maintainer's builds for Windows 7 that MDM's signed list names, mdm_tools' `win7`), gallery-dl
-/// not on macOS nor Linux on ARM, ffmpeg on Windows only (MDM's own build, #2316, for x64, ARM64
-/// and 32-bit), Node.js where nodejs.org has a build (not Windows 7, whose yt-dlp comes with
+/// not on macOS nor Linux on ARM, ffmpeg (MDM's own build, #2316, for x64, ARM64 and 32-bit
+/// Windows, and for Linux and macOS on x64 and ARM64, #2737; not in a Flatpak), Node.js where nodejs.org has a build (not Windows 7, whose yt-dlp comes with
 /// QuickJS). Where it doesn't, the person's own program (Helpers' "Use another program") or the
 /// system's is used (docs/windows-7.md).
 fn has_own(t: Tool) -> bool {
@@ -177,7 +177,8 @@ fn has_own(t: Tool) -> bool {
 }
 
 /// Whether to offer the helpers at this start: never asked, and one of them is missing that MDM
-/// can install here ([`has_own`]: ffmpeg only on Windows, where the system has none).
+/// can install here ([`has_own`]: ffmpeg wherever MDM has its own build, the system's counting
+/// as there).
 /// What is there comes from the shared status (`status`, read beside the window).
 pub fn worth_asking(status: &crate::helperstatus::Status) -> bool {
     // Android: ffmpeg, Python and QuickJS come in the app (mdm-tools' android.rs), and yt-dlp is
@@ -707,7 +708,9 @@ fn row_text(t: Tool, ffmpeg_here: bool) -> (Icon, &'static str, String) {
                 Icon::HelperMerge,
                 // i18n: helper name and what it does (ffmpeg is a program's name)
                 "ffmpeg: joins picture and sound",
-                if cfg!(windows) || ffmpeg_here {
+                // MDM's own on Windows, Linux and macOS (#2737); a Flatpak's comes with its
+                // runtime, and a processor MDM has no build for takes the system's.
+                if cfg!(windows) || ffmpeg_here || mdm_tools::ffmpeg::available() {
                     crate::i18n::t(
                         "Sites send their best quality as separate video and audio. ffmpeg puts them together into one file that plays anywhere.",
                     )
@@ -2239,8 +2242,8 @@ mod tests {
     }
 
     /// #1839: the page downloads nothing by itself: made and read, every missing helper only
-    /// offers its Install button, and an empty tools folder has yt-dlp to install (ffmpeg too on
-    /// Windows, where MDM has its own).
+    /// offers its Install button, and an empty tools folder has yt-dlp to install (ffmpeg too,
+    /// where MDM has its own and the system has none).
     #[test]
     fn the_helpers_page_downloads_nothing_unasked() {
         let dir = tempfile::tempdir().unwrap();
@@ -2256,9 +2259,10 @@ mod tests {
         if !offer.have.ytdlp {
             assert_eq!(offer.installable(Tool::YtDlp), has_own(Tool::YtDlp));
         }
+        // ffmpeg: wherever MDM has its own build (Windows, Linux and macOS, #2737).
         assert_eq!(
             offer.installable(Tool::Ffmpeg),
-            cfg!(windows) && !offer.have.ffmpeg
+            has_own(Tool::Ffmpeg) && !offer.have.ffmpeg
         );
         // Nothing was written in the tools folder.
         assert_eq!(std::fs::read_dir(&tools).unwrap().count(), 0);

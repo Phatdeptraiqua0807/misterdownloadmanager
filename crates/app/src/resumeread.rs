@@ -12,6 +12,10 @@
 //! its own rows, never the window or the rows elsewhere. A row started before its state comes
 //! needs none of this: the engine looks for its state as it starts, on its own task
 //! (`Download::resume_or_start`).
+//!
+//! Later, one row's state may be asked for on its own ([`StateReads::ask`]): a start that has to
+//! know first whether the state at its place is its own (a rename typed while it had nothing on
+//! the disk, `App::rename_before_start`) waits for it ([`StateReads::wait`]), never the window.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
@@ -39,6 +43,12 @@ pub fn from_disk(dest: &Path) -> Option<ResumeState> {
     ResumeState::load(&state_path(dest)).ok()
 }
 
+/// The state at `dest` on the disk as it is (nothing renamed): what `Item::owns_resume_state`
+/// reads, for a start that asks beside the window.
+pub fn at_place(dest: &Path) -> Option<ResumeState> {
+    ResumeState::load(&state_path(dest)).ok()
+}
+
 /// A read this slow is logged (a folder that doesn't answer, a drive waking up).
 const SLOW: std::time::Duration = std::time::Duration::from_secs(1);
 
@@ -49,8 +59,12 @@ const THREADS: usize = 8;
 #[derive(Default)]
 pub struct StateReads {
     results: Option<Receiver<Read>>,
+    /// The rows asked for one by one since ([`StateReads::ask`]), each on a thread of its own.
+    asked: Vec<Receiver<Read>>,
     /// The rows whose read hasn't come, and is still wanted.
     pending: HashSet<u64>,
+    /// The rows whose start waits for their read, and whether their progress window shows then.
+    starts: HashMap<u64, bool>,
 }
 
 impl StateReads {
@@ -108,6 +122,46 @@ impl StateReads {
         StateReads {
             results: Some(rx),
             pending,
+            ..Default::default()
+        }
+    }
+
+    /// Read row `id`'s state at `dest` with `load` on a thread of its own, beside the caller;
+    /// `wake` when it has come. False: no thread to read it on (nothing was asked).
+    pub fn ask(
+        &mut self,
+        id: u64,
+        dest: PathBuf,
+        load: Loader,
+        wake: impl Fn() + Send + 'static,
+    ) -> bool {
+        let (tx, rx) = channel();
+        let spawned = std::thread::Builder::new()
+            .name("resume state".into())
+            .spawn(move || {
+                let at = std::time::Instant::now();
+                let state = load(&dest);
+                let took = at.elapsed();
+                if took >= SLOW {
+                    tracing::info!(
+                        "resume states: download {id}'s took {} ms, beside the window",
+                        took.as_millis()
+                    );
+                }
+                if tx.send(Read { id, dest, state }).is_ok() {
+                    wake();
+                }
+            });
+        match spawned {
+            Ok(_) => {
+                self.pending.insert(id);
+                self.asked.push(rx);
+                true
+            }
+            Err(e) => {
+                tracing::warn!("resume states: no thread to read download {id}'s ({e})");
+                false
+            }
         }
     }
 
@@ -117,19 +171,43 @@ impl StateReads {
         self.pending.contains(&id)
     }
 
-    /// Row `id`'s read isn't wanted any more (it starts: the engine reads its state itself): it is
-    /// dropped when it comes.
+    /// Row `id` starts once its state has come (`show`: with its progress window).
+    pub fn wait(&mut self, id: u64, show: bool) {
+        *self.starts.entry(id).or_insert(show) |= show;
+    }
+
+    /// Row `id` waits to start for its state.
+    pub fn waiting(&self, id: u64) -> bool {
+        self.starts.contains_key(&id)
+    }
+
+    /// The rows waiting to start for their state.
+    pub fn waiting_ids(&self) -> impl Iterator<Item = u64> + '_ {
+        self.starts.keys().copied()
+    }
+
+    /// Row `id` doesn't start after all (stopped while it waited).
+    pub fn unwait(&mut self, id: u64) {
+        self.starts.remove(&id);
+    }
+
+    /// Row `id`'s start that waited for its state, now it has come: `Some(show)` once.
+    pub fn take_start(&mut self, id: u64) -> Option<bool> {
+        self.starts.remove(&id)
+    }
+
+    /// Row `id`'s read isn't wanted any more (it starts: the engine reads its state itself; it
+    /// moves): it is dropped when it comes, and a start that waited for it doesn't go on.
     pub fn forget(&mut self, id: u64) {
         self.pending.remove(&id);
+        self.starts.remove(&id);
     }
 
     /// The reads that came since the last call, of rows that still want theirs.
     pub fn take(&mut self) -> Vec<Read> {
         let mut out = Vec::new();
-        let Some(rx) = &self.results else {
-            return out;
-        };
-        loop {
+        // The start's reads (none, or all come: then the one-by-one asks only).
+        while let Some(rx) = &self.results {
             match rx.try_recv() {
                 Ok(read) => {
                     if self.pending.remove(&read.id) {
@@ -137,12 +215,21 @@ impl StateReads {
                     }
                 }
                 Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => {
-                    self.results = None;
-                    break;
-                }
+                Err(TryRecvError::Disconnected) => self.results = None,
             }
         }
+        // Each one asked on its own sends once, then its thread ends.
+        let pending = &mut self.pending;
+        self.asked.retain(|rx| match rx.try_recv() {
+            Ok(read) => {
+                if pending.remove(&read.id) {
+                    out.push(read);
+                }
+                false
+            }
+            Err(TryRecvError::Empty) => true,
+            Err(TryRecvError::Disconnected) => false,
+        });
         out
     }
 }
@@ -234,6 +321,24 @@ mod tests {
         assert_eq!(got.len(), 1);
         assert_eq!((got[0].id, &got[0].dest), (1, &PathBuf::from(dead)));
         assert!(!reads.pending(1));
+    }
+
+    /// One row asked for on its own, with no read at start under way (none to read then, or all
+    /// come): it comes, and a start waiting for it is handed back once.
+    #[test]
+    fn a_row_asked_for_alone_comes() {
+        let mut reads = StateReads::default();
+        let load: Loader = Arc::new(|dest: &Path| Some(state(dest, 30)));
+        assert!(reads.ask(9, PathBuf::from("a.bin"), load, || {}));
+        reads.wait(9, true);
+        assert!(reads.pending(9) && reads.waiting(9));
+        let got = wait_for(&mut reads, 1);
+        assert_eq!(got.len(), 1, "the read came");
+        assert_eq!(got[0].id, 9);
+        assert_eq!(got[0].state.as_ref().map(ResumeState::downloaded), Some(30));
+        assert!(!reads.pending(9));
+        assert_eq!(reads.take_start(9), Some(true));
+        assert_eq!(reads.take_start(9), None);
     }
 
     /// A row that started before its read came (or was deleted) drops it.

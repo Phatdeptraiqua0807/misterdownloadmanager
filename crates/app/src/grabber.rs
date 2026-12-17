@@ -31,8 +31,13 @@ use crate::transfer::Imported;
 use crate::winui::{self, ButtonKind, LIGHT_BG, LIGHT_TEXT, r, text};
 
 const ROW: f32 = 18.0;
-/// The top of the window's last row of buttons (Add to queue, Start, Cancel).
+/// The top of the last row of buttons (Add to queue, Start, Cancel) of the Links tab's page.
 const BUTTONS_Y: f32 = 446.0;
+/// Where a tab's page starts (#2676: the Links and Batch download tabs), from the window's
+/// top-left: under the tabs, inside their pane.
+const PAGE_AT: [f32; 2] = [4.0, 30.0];
+/// The top of the window's row of the queue and the buttons, under the tabs' pane.
+const WINDOW_BUTTONS_Y: f32 = BUTTONS_Y + PAGE_AT[1] + 8.0;
 
 /// The window's width: the desktop's, or on a phone (phone.rs) the page's (the list and the
 /// fields take what it leaves).
@@ -278,6 +283,20 @@ pub fn is_listing(url: &Url) -> bool {
     mdm_engine::folder::is_ftp_folder(url) || mdm_engine::hub::Source::of(url).is_some()
 }
 
+/// What Add to queue or Start hands over (#2676, #2678): the Links tab's ticked links by
+/// package, or the Batch download tab's addresses, and the queue they go to.
+pub struct Grabbed {
+    /// Start (the queue starts) rather than Add to queue.
+    pub start: bool,
+    /// The queue chosen (by its place in the list of queues); the main one when there is no
+    /// Queue row.
+    pub queue: usize,
+    pub packages: Vec<Picked>,
+    /// From the Batch download tab: its addresses, login and folder, added as Batch
+    /// download's OK added them.
+    pub series: Option<crate::batch::Added>,
+}
+
 /// A package's ticked links, as the window hands them over.
 pub struct Picked {
     pub name: String,
@@ -347,6 +366,19 @@ pub struct Grabber {
     pub size: [f32; 2],
     /// On a phone (grabberphone.rs): the package sheet open, the links drawn.
     phone: phonepage::PhoneUi,
+    /// The tab shown (#2676): 0 the links, 1 Batch download.
+    pub tab: usize,
+    /// The Batch download tab: an address with a `*` over a range.
+    pub series: crate::batch::Batch,
+    /// The Batch download tab's addresses, Add to list clicked: for the app to list as links
+    /// (with its rule for those in the download list already), in a package named after the
+    /// pattern, then to give that package the tab's Save to folder.
+    listed: Option<crate::batch::Added>,
+    /// The queues the downloads can go to (#2678), the Queue row's; `None`: no row (Options →
+    /// Downloads → the queue selection panel turned off), the main queue.
+    queues: Option<crate::dialogs::QueueChoices>,
+    /// The queue chosen in that row, by its place.
+    pub queue: usize,
 }
 
 // The phone's Link grabber page, built from phonekit's parts.
@@ -354,7 +386,7 @@ pub struct Grabber {
 mod phonepage;
 
 /// The window's least client on a desktop: the size it was laid out for (#714 lets it grow).
-pub const LEAST: [f32; 2] = [640.0, BUTTONS_Y + 30.0];
+pub const LEAST: [f32; 2] = [640.0, WINDOW_BUTTONS_Y + 30.0];
 
 impl Grabber {
     /// `size`: the window's client as last left (`None`: its least, [`LEAST`]).
@@ -385,6 +417,62 @@ impl Grabber {
             origins: Default::default(),
             categories: crate::model::categories_changed(),
             phone: Default::default(),
+            tab: 0,
+            series: crate::batch::Batch::new(),
+            listed: None,
+            queues: None,
+            queue: 0,
+        }
+    }
+
+    /// The queues the Queue row offers (#2678), `None` for no row; the one chosen stays chosen
+    /// while there is a queue at its place.
+    pub fn set_queues(&mut self, queues: Option<crate::dialogs::QueueChoices>) {
+        if let Some(q) = &queues
+            && self.queue >= q.count()
+        {
+            self.queue = 0;
+        }
+        self.queues = queues;
+    }
+
+    /// The queues the Queue row offers, if it shows.
+    pub fn queues(&self) -> Option<&crate::dialogs::QueueChoices> {
+        self.queues.as_ref()
+    }
+
+    /// The Batch download tab's addresses, once Add to list was clicked there (taken once).
+    pub fn take_listed(&mut self) -> Option<crate::batch::Added> {
+        self.listed.take()
+    }
+
+    /// The Batch download tab's addresses as Link grabber's links (#2676): one package, named
+    /// after the pattern (`name`), each address with the tab's login.
+    pub fn series_links(added: &crate::batch::Added, name: &str) -> Vec<Imported> {
+        let login = added
+            .login
+            .as_ref()
+            .map(|(u, p)| crate::transfer::Login(u.clone(), p.clone()));
+        added
+            .urls
+            .iter()
+            .map(|u| Imported {
+                url: u.to_string(),
+                package: Some(name.to_owned()),
+                login: login.clone(),
+                ..Default::default()
+            })
+            .collect()
+    }
+
+    /// The package of a site's (or a pattern's) links named `name` goes to `folder` (#2676: the
+    /// Batch download tab's Save to), as if typed in its box.
+    pub fn set_package_folder(&mut self, name: &str, folder: &std::path::Path) {
+        if let Some(&k) = self.origins.get(&Origin::Site(name.trim().to_owned()))
+            && let Some(pk) = self.packages.get_mut(k)
+        {
+            pk.folder = folder.display().to_string();
+            pk.folder_set = true;
         }
     }
 
@@ -896,9 +984,9 @@ impl Grabber {
             .collect()
     }
 
-    /// `Done((start, packages))`: Start (`true`) or Add to queue (`false`) with the ticked
-    /// links of each package.
-    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<(bool, Vec<Picked>)> {
+    /// `Done`: Start or Add to queue, with the ticked links of each package (or the Batch
+    /// download tab's addresses) and the queue chosen.
+    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<Grabbed> {
         self.follow_categories();
         self.take_answers();
         if self.links.iter().any(|l| l.state == LinkState::Checking) {
@@ -923,22 +1011,148 @@ impl Grabber {
                     if ui.ctx().input(|i| i.viewport().maximized) != Some(true) {
                         self.size = size;
                     }
-                    self.body(ui, o, size[0], (size[1] - LEAST[1]).max(0.0))
+                    self.framed(ui, o, size[0], (size[1] - LEAST[1]).max(0.0))
                 },
             )
         };
+        let queue = if self.queues.is_some() { self.queue } else { 0 };
         match out {
             Outcome::Open => Outcome::Open,
             Outcome::Closed => Outcome::Closed,
-            Outcome::Done(start) => Outcome::Done((start, self.picked())),
+            Outcome::Done(start) if self.tab == 1 && !crate::app::phone::active(ctx) => {
+                match self.series.added() {
+                    Some(series) => Outcome::Done(Grabbed {
+                        start,
+                        queue,
+                        packages: Vec::new(),
+                        series: Some(series),
+                    }),
+                    None => Outcome::Open,
+                }
+            }
+            Outcome::Done(start) => Outcome::Done(Grabbed {
+                start,
+                queue,
+                packages: self.picked(),
+                series: None,
+            }),
+        }
+    }
+
+    /// The desktop window, `w` points wide and `dh` taller than its least (#2676): the tabs
+    /// (Links, Batch download), the page of the one shown, then the Queue row (#2678) and the
+    /// buttons, which add from the tab shown. `Done(start)`.
+    fn framed(&mut self, ui: &mut Ui, o: Pos2, w: f32, dh: f32) -> Outcome<bool> {
+        let w = w.max(width(ui.ctx()));
+        let p = ui.painter().clone();
+        let labels = [
+            // i18n: Link grabber's first tab: the list of links to tick
+            crate::i18n::mark("Links"),
+            crate::i18n::mark("Batch download"),
+        ];
+        let tabs: Vec<winui::LightTab> = winui::tab_row(&p, &labels, 12.0, w - 12.0, 2.0, 8.0)
+            .into_iter()
+            .zip(labels.iter())
+            .map(|((x0, x1, _), label)| winui::LightTab {
+                label,
+                sel: (x0 - 2.0, x1 + 2.0),
+                unsel: (x0, x1),
+            })
+            .collect();
+        let pane = r(
+            o,
+            6.0,
+            6.0,
+            w - 12.0,
+            BUTTONS_Y - 6.0 + PAGE_AT[1] + 2.0 + dh,
+        );
+        if let Some(t) = winui::tabs_light(ui, o, pane, &tabs, self.tab) {
+            self.tab = t;
+        }
+        let page = o + vec2(PAGE_AT[0], PAGE_AT[1]);
+        let page_w = w - 2.0 * PAGE_AT[0];
+        let any = if self.tab == 1 {
+            if self.series.tab(ui, page, page_w) {
+                self.listed = self.series.added();
+                self.tab = 0;
+            }
+            // Each frame: whether it makes addresses, none copied (up to 100,000).
+            self.series.ready()
+        } else {
+            self.body(ui, page, page_w, dh) > 0
+        };
+        let why = if self.tab == 1 {
+            self.series.why()
+        } else {
+            None
+        };
+
+        let y = WINDOW_BUTTONS_Y + dh;
+        // The Queue row (#2678): where the downloads go.
+        if let Some(queues) = &self.queues {
+            // i18n: Link grabber: label before the list of queues the downloads go to
+            let label = crate::i18n::t("Queue:");
+            let lw = winui::text_width(&p, label).ceil();
+            text(
+                &p,
+                o.x + 11.0,
+                winui::baseline_in(o.y + y, 21.0),
+                label,
+                LIGHT_TEXT(),
+            );
+            if let Some(k) = queues.combo(
+                ui,
+                r(o, 11.0 + lw + 6.0, y, 200.0, 21.0),
+                self.queue,
+                "grabber-queue",
+            ) {
+                self.queue = k;
+            }
+        }
+        let kind = |default: bool| match (any, default) {
+            (false, _) => ButtonKind::Disabled,
+            (true, true) => ButtonKind::Default,
+            (true, false) => ButtonKind::Normal,
+        };
+        // Batch download's OK added to the queue: there, Add to queue is the default (Enter).
+        let batch = self.tab == 1;
+        let buttons = [
+            // i18n: Link grabber button: add the ticked links to the download queue without starting them (IDM's OK)
+            (crate::i18n::mark("Add to queue"), kind(batch)),
+            // i18n: Link grabber button: download the ticked links now
+            (crate::i18n::mark("Start"), kind(!batch)),
+            (crate::i18n::mark("Cancel"), ButtonKind::Normal),
+        ];
+        let row = winui::buttons_light_right(ui, o, w - 11.0, y, &buttons);
+        let mut row = row.into_iter();
+        let mut next = |gone: bool| {
+            let b = row.next().expect("three buttons");
+            (if gone {
+                winui::why_disabled(b, true, why.unwrap_or(""))
+            } else {
+                b
+            })
+            .clicked()
+        };
+        let later = next(!any && why.is_some());
+        let start = next(!any && why.is_some());
+        let cancel = next(false);
+        if cancel || winui::escape_pressed(ui) {
+            Outcome::Closed
+        } else if any && (start || (!batch && winui::enter_pressed(ui))) {
+            Outcome::Done(true)
+        } else if any && (later || (batch && winui::enter_pressed(ui))) {
+            Outcome::Done(false)
+        } else {
+            Outcome::Open
         }
     }
 
     /// The window's layout, `w` points wide (as the user sized it, #714)
     /// and `dh` taller than its least: the list takes what it gains; the rows under it move down
     /// with the window's bottom, and their right ends with its right edge.
-    fn body(&mut self, ui: &mut Ui, o: Pos2, w: f32, dh: f32) -> Outcome<bool> {
-        let w = w.max(width(ui.ctx()));
+    /// The Links tab's page (#2676), `w` wide: how many links are ticked.
+    fn body(&mut self, ui: &mut Ui, o: Pos2, w: f32, dh: f32) -> usize {
         let p = ui.painter().clone();
         // Ctrl+V: the addresses in the pasted text, as Import finds them in a file.
         let pasted: Option<String> = ui.input(|i| {
@@ -1033,54 +1247,14 @@ impl Grabber {
             ],
         );
         if picks[0].clicked() {
-            let (pages, images) = (self.hide_pages, self.hide_images);
-            for l in &mut self.links {
-                l.on = !l.hidden(pages, images);
-            }
+            self.check_all(true);
         }
         if picks[1].clicked() {
-            self.links.iter_mut().for_each(|l| l.on = false);
+            self.check_all(false);
         }
 
         self.package_box(ui, o, w);
-
-        let any = ticked > 0;
-        let kind = |default: bool| match (any, default) {
-            (false, _) => ButtonKind::Disabled,
-            (true, true) => ButtonKind::Default,
-            (true, false) => ButtonKind::Normal,
-        };
-        let buttons = [
-            // i18n: Link grabber button: add the ticked links to the download queue without starting them (IDM's OK)
-            (crate::i18n::mark("Add to queue"), kind(false)),
-            // i18n: Link grabber button: download the ticked links now
-            (crate::i18n::mark("Start"), kind(true)),
-            (crate::i18n::mark("Cancel"), ButtonKind::Normal),
-        ];
-        let buttons_y = BUTTONS_Y + phone_extra(ui.ctx());
-        let row = if crate::app::phone::active(ui.ctx()) {
-            // A phone: big buttons across the page, Start first.
-            let (at, _) = crate::app::phone::button_rects(o, buttons_y, w, 3, true);
-            let order = [1, 0, 2];
-            let mut row: Vec<Option<egui::Response>> = vec![None, None, None];
-            for (k, b) in order.into_iter().enumerate() {
-                let (label, kind) = buttons[b];
-                row[b] = Some(winui::button_light(ui, at[k], label, kind, false));
-            }
-            row.into_iter().flatten().collect()
-        } else {
-            winui::buttons_light_right(ui, o, w - 11.0, buttons_y, &buttons)
-        };
-        let (later, start, cancel) = (row[0].clicked(), row[1].clicked(), row[2].clicked());
-        if cancel || winui::escape_pressed(ui) {
-            Outcome::Closed
-        } else if any && (start || winui::enter_pressed(ui)) {
-            Outcome::Done(true)
-        } else if any && later {
-            Outcome::Done(false)
-        } else {
-            Outcome::Open
-        }
+        ticked
     }
 
     /// The packages and their links, as a tree: a package's box ticks all its links (mixed
@@ -1390,22 +1564,7 @@ impl Grabber {
         // As the click had them, even in a slow frame (#1734).
         let mods = crate::list::click_modifiers(ui);
         if let Some(k) = ev.clicked.or(ev.picked.filter(|_| ev.context.is_none())) {
-            let at = rows[k];
-            if mods.shift {
-                let a = self
-                    .anchor
-                    .and_then(|a| rows.iter().position(|r| *r == a))
-                    .unwrap_or(k);
-                self.marked = rows[a.min(k)..=a.max(k)].iter().copied().collect();
-            } else if mods.command && ev.clicked.is_some() {
-                if !self.marked.remove(&at) {
-                    self.marked.insert(at);
-                }
-                self.anchor = Some(at);
-            } else {
-                self.marked = [at].into();
-                self.anchor = Some(at);
-            }
+            self.pick(rows, k, mods.shift, mods.command && ev.clicked.is_some());
         }
         if ev.focused && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::A)) {
             self.marked = rows.iter().copied().collect();
@@ -1519,6 +1678,36 @@ impl Grabber {
         }
         if let Some(on) = group {
             self.tick_marked(on);
+        }
+    }
+
+    /// Row `k` of `rows` (the list as shown) picked by a click or the arrows (#715): with Shift
+    /// the run from the row the last pick counted from, with Ctrl (`toggle`, a click) that row
+    /// added or dropped, else that row alone.
+    fn pick(&mut self, rows: &[Row], k: usize, shift: bool, toggle: bool) {
+        let at = rows[k];
+        if shift {
+            let a = self
+                .anchor
+                .and_then(|a| rows.iter().position(|r| *r == a))
+                .unwrap_or(k);
+            self.marked = rows[a.min(k)..=a.max(k)].iter().copied().collect();
+        } else if toggle {
+            if !self.marked.remove(&at) {
+                self.marked.insert(at);
+            }
+            self.anchor = Some(at);
+        } else {
+            self.marked = [at].into();
+            self.anchor = Some(at);
+        }
+    }
+
+    /// Check all (`true`: every link that shows, the hidden ones left out) or Uncheck all.
+    fn check_all(&mut self, on: bool) {
+        let (pages, images) = (self.hide_pages, self.hide_images);
+        for l in &mut self.links {
+            l.on = on && !l.hidden(pages, images);
         }
     }
 
@@ -2104,6 +2293,73 @@ mod tests {
             .map(|l| l.name.as_str())
             .collect();
         assert_eq!(off, ["c.bin"], "only the highlighted rows changed");
+    }
+
+    /// Add URL's "Add the page's files instead of the page": the page's files are one package
+    /// named after the page, all ticked; Uncheck all, a click, Shift+click for a run, Ctrl+click
+    /// to add or drop one, then Space (the picked rows ticked together) leave only those
+    /// picked to add; Check all ticks them all again.
+    #[test]
+    fn a_pages_files_are_picked_with_shift_and_ctrl() {
+        let page = Url::parse("https://site.test/downloads/").unwrap();
+        let links: Vec<Url> = [
+            "https://site.test/downloads/",
+            "https://site.test/about.html",
+            "https://site.test/files/one.zip",
+            "https://site.test/files/two.pdf",
+            "https://site.test/files/three.mp3",
+            "https://site.test/files/four.exe",
+            "https://site.test/files/five%20b.mp4",
+        ]
+        .iter()
+        .map(|u| Url::parse(u).unwrap())
+        .collect();
+        let mut g = grabber();
+        g.add(
+            crate::pagefiles::files(&links, &page, &page),
+            String::new(),
+            |_| false,
+        );
+        assert_eq!(g.packages.len(), 1, "one package, the page's");
+        assert_eq!(g.packages[0].name, "site.test/downloads");
+        assert_eq!(g.links.len(), 5);
+        assert!(g.links.iter().all(|l| l.on), "all come ticked");
+        g.packages[0].open = true;
+        let rows = g.view().rows;
+        // The package's row, then its five files.
+        assert_eq!(rows.len(), 6);
+        let row = |name: &str| {
+            let i = g.links.iter().position(|l| l.name == name).unwrap();
+            rows.iter().position(|r| *r == Row::Link(i)).unwrap()
+        };
+        let (two, three, four, five, one) = (
+            row("two.pdf"),
+            row("three.mp3"),
+            row("four.exe"),
+            row("five b.mp4"),
+            row("one.zip"),
+        );
+        g.check_all(false);
+        assert!(g.links.iter().all(|l| !l.on), "Uncheck all");
+        // two.pdf, then Shift to four.exe: a run of three.
+        g.pick(&rows, two, false, false);
+        g.pick(&rows, four, true, false);
+        assert_eq!(g.marked.len(), 3);
+        // Ctrl adds five b.mp4 and drops three.mp3.
+        g.pick(&rows, five, false, true);
+        g.pick(&rows, three, false, true);
+        g.tick_marked(true);
+        let picked: Vec<String> = g
+            .picked()
+            .into_iter()
+            .flat_map(|p| p.links.into_iter().map(|(_, name, _)| name))
+            .collect();
+        assert_eq!(picked, ["two.pdf", "four.exe", "five b.mp4"]);
+        // A plain click picks one alone again; Check all ticks every file.
+        g.pick(&rows, one, false, false);
+        assert_eq!(g.marked.len(), 1);
+        g.check_all(true);
+        assert_eq!(g.picked()[0].links.len(), 5);
     }
 
     #[test]

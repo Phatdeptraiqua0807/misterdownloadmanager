@@ -25,6 +25,7 @@ mod deleter;
 mod derive;
 mod dialogs;
 mod diskwatch;
+mod dropread;
 mod droptarget;
 mod edition;
 mod errors;
@@ -36,6 +37,7 @@ mod filematch;
 mod filetreeview;
 mod find;
 mod finish;
+mod firewall;
 mod freshlink;
 mod gallerydlg;
 mod grabber;
@@ -52,6 +54,8 @@ mod langpick;
 mod launch;
 mod linkparts;
 mod list;
+mod listbackup;
+mod listbench;
 mod lookwatch;
 mod metered;
 mod model;
@@ -62,6 +66,7 @@ mod netwatch;
 mod options;
 mod pacfetch;
 mod palette;
+mod partpack;
 mod phonefiletree;
 mod phonekit;
 mod phonesel;
@@ -98,13 +103,18 @@ mod sharelimits;
 // The offer of Mesa's software renderer (#476): Windows only, where WARP draws without a card;
 // Linux and macOS have their own software OpenGL.
 mod moved;
+mod pagefiles;
 mod setup;
 mod sitewait;
 #[cfg(windows)]
 mod softgl;
 mod startcheck;
+mod stats;
+mod statswin;
 mod store;
 mod sysprogress;
+// Off-screen test copies: pointer steps played into the main window (#2692's checks).
+mod testpointer;
 mod theme;
 mod themefile;
 mod themeicons;
@@ -113,7 +123,9 @@ mod torrent_rename;
 mod torrentdlg;
 mod torrentfiles;
 mod torrents;
+mod torrentwatch;
 mod transfer;
+mod trash;
 #[cfg(not(target_os = "android"))]
 mod tray;
 // Android has no notification-area icon: the app's ongoing notification stands for it there.
@@ -121,6 +133,8 @@ mod tray;
 #[path = "tray/none.rs"]
 mod tray;
 mod traypanel;
+// Mini mode (#2689): a small window of the running downloads, beside the hidden main window.
+mod minimode;
 // Android's platform calls (re-exported by unix.rs), also built here for their tests.
 #[cfg(any(target_os = "android", feature = "android-core"))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
@@ -145,6 +159,8 @@ mod whereis;
 mod win32;
 mod winui;
 mod winupdate;
+#[cfg(any(target_os = "linux", test))]
+mod xdgapps;
 #[cfg(any(target_os = "linux", test))]
 mod xdgicons;
 mod zippreview;
@@ -568,6 +584,14 @@ pub fn main() -> std::process::ExitCode {
     if std::env::args().nth(1).as_deref() == Some(netcheck::UNBLOCK) {
         return netcheck::unblock_main();
     }
+    // Torrents and Windows Firewall (#1663, firewall.rs): Allow's elevated helper adds this
+    // program's inbound rules; the uninstaller's (and Torrent settings' Remove) takes them away.
+    #[cfg(windows)]
+    match std::env::args().nth(1).as_deref() {
+        Some(firewall::ALLOW) => return firewall::allow_main(),
+        Some(firewall::REMOVE) => return firewall::remove_main(),
+        _ => {}
+    }
     // The local time's offset, asked on a thread of its own from now on (#536).
     clock::start();
     // A server (#157): the app without a window.
@@ -697,7 +721,7 @@ fn app() -> eframe::Result {
     #[cfg(target_os = "linux")]
     unix::prepare_file_icons();
     // What an earlier update set aside (old programs, a Mac's old app, downloaded files).
-    update::tidy();
+    update::tidy(after_update);
     // The command channel opens now, before the window: the browser's host that started MDM
     // waits for it, and what arrives meanwhile is handled at the first frame. Without it the
     // app still works; it just can't receive commands.
@@ -871,6 +895,14 @@ fn app() -> eframe::Result {
     ))) {
         viewport = viewport.with_decorations(false);
     }
+    // macOS: a window that can be transparent, for a drawn look's title bar (theme API step 9,
+    // unix::frame_apply): the outside of its rounded corners is left so. Only a window made so
+    // gets a surface with an alpha channel; the System look paints the whole window, and
+    // frame_apply makes it opaque again.
+    #[cfg(target_os = "macos")]
+    {
+        viewport = viewport.with_transparent(true);
+    }
     // Hidden from its first frame on (eframe keeps a root window built hidden so), until the
     // app knows whether its tray icon is shown (app.rs at_login).
     if matches!(start, Start::Session | Start::Hidden) {
@@ -885,8 +917,10 @@ fn app() -> eframe::Result {
     // WARP before OpenGL, #847).
     // A first frame late in a start with the session is the busy login's first (#1205).
     renderer::started_with_session(at_login);
-    let plan = renderer::plan(
+    // View → Draw with → Software, or `--software-drawing` for this start (#2729).
+    let plan = renderer::plan_for(
         loaded.settings.renderer,
+        renderer::software_asked(loaded.settings.software_drawing, &args),
         renderer::overridden(&args).as_deref(),
         renderer::Known::read(),
     );
@@ -987,11 +1021,17 @@ fn app() -> eframe::Result {
             "Mister Download Manager can't open its windows: none of the ways it draws them worked on this computer. Install or update your graphics card's driver (from its maker or Windows Update), then start Mister Download Manager again.\n\n{details}",
         );
         let details = short(&e.to_string(), 300);
-        // Windows 7's build (#2651): Mesa's llvmpipe offered first, when it isn't here yet (once
-        // here, the plan tried it, and this message says that failed too).
-        #[cfg(not(gpu))]
+        // Windows 7's build (#2651) and 32-bit Windows 10 and 11 (where WARP can't draw either):
+        // Mesa's llvmpipe offered first, when it isn't here yet (once here, the plan tried it, and
+        // this message says that failed too).
+        #[cfg(any(not(gpu), all(windows, target_arch = "x86")))]
         if renderer::mesa_dll().is_none() {
-            match softgl::offer_without_windows(&rt, &details) {
+            // A runtime of its own for the list and the download (#3175): on the app's, after its
+            // window failed, the list's two small requests waited past 30 s in a 32-bit Windows 10
+            // VM where the same build's command line fetched it in 1 s. The app's runtime if a new
+            // one can't be made.
+            let fresh = runtime().ok();
+            match softgl::offer_without_windows(fresh.as_ref().unwrap_or(&rt), &details) {
                 softgl::NoWindows::Installed => renderer::start_again("Mesa's llvmpipe installed"),
                 softgl::NoWindows::Done => {
                     crash::clean_exit();
@@ -1042,11 +1082,17 @@ impl eframe::App for Shared {
     }
 
     /// Linux, a transparent main window (a theme's drawn chrome where a compositor runs, theme
-    /// API step 8): cleared to nothing, so its corners' outside and its shadow's margin show what
+    /// API step 8), and macOS's while a theme draws its title bar (step 9): cleared to nothing, so its corners' outside and its shadow's margin show what
     /// is under the window; MDM paints the rest. Elsewhere eframe's own.
     fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
         #[cfg(target_os = "linux")]
         if unix::csd::transparent() {
+            return [0.0; 4];
+        }
+        // macOS: the main window while its title bar is a drawn look's (theme API step 9): the
+        // same, the outside of its top corners left to what is under the window.
+        #[cfg(target_os = "macos")]
+        if unix::macos_main_transparent() {
             return [0.0; 4];
         }
         let _ = visuals;

@@ -586,26 +586,6 @@ pub fn hatch_zip() -> Option<PathBuf> {
     }
 }
 
-/// Tests only: archives "moved to the Recycle Bin" go into this folder instead, so a test never
-/// fills the real (per-user, shared) Recycle Bin or Trash. Never set for users.
-const TEST_TRASH: &str = "MDM_TEST_TRASH_DIR";
-
-/// Move `files` to the Recycle Bin (the Trash), or into `MDM_TEST_TRASH_DIR` when a test set it.
-fn to_trash(files: &[PathBuf]) -> bool {
-    if let Some(dir) = std::env::var_os(TEST_TRASH).filter(|d| !d.is_empty()) {
-        let dir = PathBuf::from(dir);
-        return std::fs::create_dir_all(&dir).is_ok()
-            && files.iter().all(|f| {
-                let name = f.file_name().unwrap_or_default();
-                std::fs::rename(f, dir.join(name)).is_ok()
-            });
-    }
-    #[cfg(windows)]
-    return crate::win32::to_recycle_bin(files);
-    #[cfg(unix)]
-    return crate::unix::to_trash(files);
-}
-
 /// Why `name` wasn't extracted, for its download's log.
 fn failed(name: &str, e: &Error) -> String {
     crate::i18n::fmt(
@@ -704,7 +684,8 @@ fn start(job: Job, ctx: &egui::Context) -> Running {
             let trashed = (r.is_ok() && j.delete && !in_place).then(|| {
                 let present: Vec<PathBuf> =
                     j.files.iter().filter(|f| f.exists()).cloned().collect();
-                to_trash(&present)
+                // The shared bin (#2661): one the bin can't take is kept, never deleted for good.
+                crate::trash::all_to_bin(&present)
             });
             *slot.lock().unwrap() = Some((r, trashed));
             ctx.request_repaint();

@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "થોભાવેલ: ડાઉનલોડ્સ બ્રાઉઝર સાથે રહે છે"
   },
+  "status_site_paused": {
+    "message": "આ સાઇટ પર થોભાવેલ: તેના ડાઉનલોડ્સ બ્રાઉઝર સાથે રહે છે"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager ઇન્સ્ટોલ કરેલ નથી, અથવા તેનું બ્રાઉઝર ઇન્ટિગ્રેશન સેટ અપ કરેલું નથી"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "$site$ પર થોભાવો",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "તમે આ બંધ ન કરો અથવા બ્રાઉઝર બંધ ન કરો ત્યાં સુધી તેના ડાઉનલોડ્સ બ્રાઉઝર પર જાય છે"
   },
   "popup_open": {
     "message": "Mister Download Manager ખોલો"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "પૂર્ણ સ્ક્રીનમાં ડાઉનલોડ બટન છુપાવો"
+  },
+  "popup_video_miniplayer": {
+    "message": "YouTube ના મિનીપ્લેયર પર ડાઉનલોડ બટન બતાવો"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "જ્યારે પૃષ્ઠ પૂર્ણ સ્ક્રીનમાં હોય, ત્યારે તેના વીડિયો પર કોઈ “વીડિયો ડાઉનલોડ કરો” બટન દેખાશે નહીં"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "ફક્ત ઑડિયો"
   },
+  "video_filter_silent": {
+    "message": "ફક્ત વિડિઓ, અવાજ વિના"
+  },
   "video_filter_kind": {
     "message": "બતાવો"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "કોઈ નહીં"
+  },
+  "popup_video_qualities": {
+    "message": "આ પૃષ્ઠ પરનો વિડિઓ"
   }
 }

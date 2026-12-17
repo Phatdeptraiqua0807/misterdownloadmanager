@@ -81,7 +81,7 @@ pub fn exec_program(exec: &str) -> Option<String> {
 
 /// `line`'s words as a `.desktop` file's Exec splits them: by spaces, with "double quotes".
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn shell_words(line: &str) -> Vec<String> {
+pub fn shell_words(line: &str) -> Vec<String> {
     let (mut words, mut word, mut quoted, mut any) = (Vec::new(), String::new(), false, false);
     let mut chars = line.chars();
     while let Some(c) = chars.next() {
@@ -109,11 +109,9 @@ fn shell_words(line: &str) -> Vec<String> {
 /// The default handler of `x-scheme-handler/https` in a `mimeapps.list` (its first `.desktop`).
 #[cfg(any(target_os = "linux", test))]
 pub fn mimeapps_https(text: &str) -> Option<String> {
-    crate::xdgicons::ini_value(text, "Default Applications", "x-scheme-handler/https")?
-        .split(';')
-        .map(str::trim)
-        .find(|d| !d.is_empty())
-        .map(str::to_owned)
+    crate::xdgapps::defaults_in(text, "x-scheme-handler/https")
+        .into_iter()
+        .next()
 }
 
 /// The version a browser's `--version` prints: its first word that is a dotted number

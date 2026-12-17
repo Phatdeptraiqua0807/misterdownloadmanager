@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Builds the macOS release into target/dist/ (experimental: built by CI, not yet tested by us):
-#   MisterDownloadManager-<version>-macos-arm64-experimental.dmg   Apple Silicon
-#   MisterDownloadManager-<version>-macos-x86_64-experimental.dmg  Intel
+# Builds the macOS release into target/dist/ (built and tested by CI, not yet on a real Mac):
+#   MisterDownloadManager-<version>-macos-arm64.dmg   Apple Silicon
+#   MisterDownloadManager-<version>-macos-x86_64.dmg  Intel
+# (up to 0.5.2 named "-experimental"; Update now looks for both names, crates/tools/src/update.rs)
 # One app per processor, each half the size of a universal one (#25), ad-hoc signed: without an
 # Apple Developer ID, macOS asks before the first start (right-click the app -> Open).
 # The app carries the Safari extension (tools/safari). Safari loads an ad-hoc signed one only with
@@ -31,7 +32,7 @@ if [ "${1:-}" != "--no-build" ]; then
     rustup target add "$t"
     # The build machine's paths out of the programs (#25), as build-linux.sh does.
     CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo"$'\x1f'"--remap-path-prefix=$root=mdm" \
-      cargo build --release --target "$t" -p mdm-app -p mdm-nmhost -p mdm-cli -p mdm-mcp
+      cargo build --locked --release --target "$t" -p mdm-app -p mdm-nmhost -p mdm-cli -p mdm-mcp
   done
 fi
 pwsh -NoProfile -File "$root/tools/extension/pack.ps1"
@@ -59,7 +60,7 @@ dmgs=()
 for pair in "${targets[@]}"; do
   t="${pair%%:*}"
   arch="${pair##*:}"
-  name="MisterDownloadManager-$version-macos-$arch-experimental"
+  name="MisterDownloadManager-$version-macos-$arch"
   app="$stage/$arch/dmg/Mister Download Manager.app"
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 

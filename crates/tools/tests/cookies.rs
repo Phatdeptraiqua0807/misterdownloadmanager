@@ -261,3 +261,81 @@ fn whose_cookies_ytdlp_sends() {
     );
     set_browser_cookies(None);
 }
+
+/// Options → Cookies for video sites → From a file (#2691): a clip the lab serves only with the
+/// cookie `sid` is refused without the file, and looked up and downloaded with it; only the
+/// cookies for 127.0.0.1 reach it, the person's file is never changed, and no copy is left in
+/// MDM's folder for them (`MDM_DATA_DIR/cookies` when it is set).
+///
+///   MDM_DATA_DIR=<an empty folder> MDM_TEST_YTDLP=…\yt-dlp.exe cargo test -p mdm-tools --test cookies cookie_file -- --ignored --nocapture
+#[test]
+#[ignore]
+fn cookie_file_signs_in() {
+    let exe = std::path::PathBuf::from(std::env::var("MDM_TEST_YTDLP").expect("MDM_TEST_YTDLP"));
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let lab = rt.block_on(LabServer::start(Config::default())).unwrap();
+    let path = "/gen/1M/clip.mp4";
+    let url = lab.url(&format!("{path}?require_cookie=sid"));
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("cookies.txt");
+    let text = "# Netscape HTTP Cookie File\n\
+        # exported for a test\n\
+        127.0.0.1\tFALSE\t/\tFALSE\t0\tsid\tfrom-the-file\n\
+        .other.test\tTRUE\t/\tFALSE\t0\tsid\tanother-site\n\
+        127.0.0.1\tFALSE\t/\tFALSE\t1000000000\told\texpired\n";
+    std::fs::write(&file, text).unwrap();
+    set_browser_cookies(None);
+
+    // 1. No file chosen: the site refuses.
+    mdm_tools::cookiefile::set_chosen(None);
+    let err = mdm_tools::resolve::look_up(&exe, &url, &FromBrowser::default()).unwrap_err();
+    println!("1. look-up, no file: {err}");
+    assert!(err.to_string().contains("403"), "{err}");
+
+    // 2. The file: the look-up and the download get in, with its cookie for this site only.
+    mdm_tools::cookiefile::set_chosen(Some(file.clone()));
+    let at = lab.log().len();
+    mdm_tools::resolve::look_up(&exe, &url, &FromBrowser::default()).unwrap();
+    let seen = cookies_seen(&lab, path, at);
+    println!("2. look-up, the file: {seen:?}");
+    assert!(!seen.is_empty());
+    assert!(
+        seen.iter().all(|c| c.contains("sid=from-the-file")
+            && !c.contains("another-site")
+            && !c.contains("expired")),
+        "{seen:?}"
+    );
+    let at = lab.log().len();
+    let (state, events) = download(&exe, &url, &FromBrowser::default());
+    let seen = cookies_seen(&lab, path, at);
+    println!("2. download, the file: {state:?} {seen:?}");
+    assert!(matches!(state, State::Done(_)), "{state:?} {events:?}");
+    assert!(
+        seen.iter().all(|c| c.contains("sid=from-the-file")),
+        "{seen:?}"
+    );
+    assert!(
+        !events.iter().any(|e| e.contains("from-the-file")),
+        "no cookie value in the download's log"
+    );
+
+    // 3. A private window's request: never the file's.
+    let private = FromBrowser {
+        private: true,
+        ..Default::default()
+    };
+    let err = mdm_tools::resolve::look_up(&exe, &url, &private).unwrap_err();
+    println!("3. look-up, a private window: {err}");
+
+    // 4. The person's file as it was; no copy left behind.
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    if let Some(data) = std::env::var_os("MDM_DATA_DIR") {
+        let copies = std::path::Path::new(&data).join("cookies");
+        let left: Vec<_> = std::fs::read_dir(&copies)
+            .map(|d| d.flatten().map(|e| e.file_name()).collect())
+            .unwrap_or_default();
+        println!("4. {} holds {left:?}", copies.display());
+        assert!(left.is_empty(), "{left:?}");
+    }
+    mdm_tools::cookiefile::set_chosen(None);
+}

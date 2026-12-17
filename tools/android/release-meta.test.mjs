@@ -92,3 +92,21 @@ test("Play notes fall back to a generic line when Android changes are all inelig
 `;
   assert.equal(releaseNotes(changelog, "0.6.0").notes, "- Fixes and improvements");
 });
+
+test("Play notes leave out a release's Highlights, which repeat its entries", () => {
+  const changelog = `## [0.6.0] - 2026-12-13
+
+A big release.
+
+### Highlights
+
+- **An Android app**: the summary line
+- **Torrents**: more of them
+
+### Added
+
+- **An Android app** ([#838](https://example.com/838)): the entry itself
+- **Desktop tray menu**
+`;
+  assert.equal(releaseNotes(changelog, "0.6.0").notes, "- An Android app");
+});

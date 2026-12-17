@@ -1,9 +1,9 @@
 ---
 name: Windows, Mac and Linux
-title: Download manager for Windows and Linux, with macOS builds
-headline: Made for Windows and Linux. On a Mac too.
-line: Stable on Windows 10 and 11, installed or portable, and on Linux; macOS builds to try with every release.
-lede: MDM is built for 64-bit Windows 10 and 11, as an installer, a portable copy or a plain zip, and for Linux, checked on four desktops. Experimental builds for macOS come with every release too.
+title: Download manager for Windows, Linux and macOS
+headline: Made for Windows, Linux and the Mac.
+line: Runs on Windows 10 and 11, installed or portable, on Linux, and on macOS (Apple Silicon and Intel).
+lede: MDM is built for 64-bit Windows 10 and 11, as an installer, a portable copy or a plain zip, and for Linux, checked on four desktops. Builds for macOS come with every release too.
 description: Mister Download Manager runs on Windows 10 and 11, installed or portable, with Linux (AppImage, .deb, .rpm, .tar.gz) and macOS (.dmg) builds.
 group: app
 order: 340
@@ -34,10 +34,9 @@ From version 0.6.0, the three files come for two more kinds of PC, with the proc
 in their names: **Windows on ARM** (`setup-arm64.exe`, `portable-arm64.zip`, `arm64.zip`), for
 PCs with a Snapdragon or another ARM processor, which then run MDM without Windows translating it;
 and **32-bit Windows 10** (`setup-x86.exe`, `portable-x86.zip`, `x86.zip`). **Update now** keeps
-each copy on its own processor's files. MDM downloads yt-dlp's own build for each, and ffmpeg's
-for Windows on ARM; no ffmpeg is built for 32-bit Windows that MDM can check, so there you choose
-your own in **Helpers...** for the best video qualities. Linux gets its four files for 64-bit
-ARM computers too (`linux-arm64`).
+each copy on its own processor's files. MDM downloads yt-dlp's own build for each, and every Windows download, ARM64 and 32-bit
+included, brings MDM's own ffmpeg for its processor. Linux gets its
+four files for 64-bit ARM computers too (`linux-arm64`).
 
 ## Portable: everything in one folder
 
@@ -52,7 +51,7 @@ stick](guide-usb-stick.md) shows the set-up.
 For Linux on x86-64 (and ARM64 from version 0.6.0): an AppImage for most
 distributions, a `.deb` for Ubuntu, Debian, Mint and Pop!_OS, an `.rpm` for Fedora, openSUSE and
 RHEL, and a `.tar.gz` of the plain programs. For macOS 11 and later, on Apple Silicon or Intel,
-`.dmg` files still marked `-experimental`. Please [tell us how it went](https://github.com/anefzaoui/misterdownloadmanager/issues/new/choose), good
+`.dmg` files. Please [tell me how it went](https://github.com/anefzaoui/misterdownloadmanager/issues/new/choose), good
 or bad.
 
 There, MDM connects itself to your browsers at each start, has its tray icon, follows the
@@ -81,16 +80,16 @@ package MDM is.
 
 What's left: the Flatpak Firefox isn't checked yet; screen readers (Orca) don't read MDM's
 windows on Linux yet; and native Wayland windows can't place menus, so XWayland stays the
-default. macOS stays experimental: its builds are made and tested by GitHub Actions, not yet on a
-Mac of ours.
+default. The macOS builds are made and tested by GitHub Actions, not yet on a
+Mac of mine.
 
 ## On a phone: Android
 
 <!--@coming 0.6.0-->
 
-MDM comes to Android phones and tablets with version 0.6.0 (Android 8.0 or later), in two
-editions: on Google Play, without downloads from YouTube, and as an APK from GitHub, with
-everything. The [Android app's page](/android.html) shows it screen by screen.
+MDM comes to Android phones and tablets with version 0.6.0 (Android 8.0 or later), as an APK
+from GitHub, with everything. A Google Play edition, without downloads from YouTube, follows
+when its listing is public. The [Android app's page](/android.html) shows it screen by screen.
 
 ## Smaller Mac downloads, lighter Linux updates
 
@@ -111,11 +110,18 @@ While a full-screen game, video or presentation is on, or the screen is locked, 
 wait and show when you are back. Full-screen detection differs from one system to the next, so
 it works best on Windows.
 
+## When a graphics driver draws MDM wrongly
+
+Some graphics drivers draw MDM's windows as coloured triangles or black blocks without failing,
+so MDM can't notice. **View → Draw with → Software** draws them with the processor instead, on
+Windows and Linux, from the next start. When the window can't be read at all, start MDM once with
+`--software-drawing`. A software start that fails is remembered, and MDM draws the usual way again.
+
 ## On the Mac and in Linux docks
 
-On the experimental macOS builds, MDM can wait in the Mac's menu bar, where a right-click lists
+On macOS, MDM can wait in the Mac's menu bar, where a right-click lists
 downloads with their percentage, and the Dock shows their progress. Linux docks that can draw
-progress show it too. We haven't tried the macOS builds on a real Mac.
+progress show it too.
 
 ## A setup that checks MDM can run
 

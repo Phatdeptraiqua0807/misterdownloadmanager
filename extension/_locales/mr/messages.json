@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "विरामित: डाउनलोड ब्राउझरमध्येच राहतात"
   },
+  "status_site_paused": {
+    "message": "या साइटवर विरामित: तिचे डाउनलोड ब्राउझरमध्येच राहतात"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager स्थापित केलेले नाही, किंवा त्याचे ब्राउझर एकत्रीकरण सेट केलेले नाही"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "$site$ वर विराम द्या",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "तुम्ही हे बंद करेपर्यंत किंवा ब्राउझर बंद करेपर्यंत त्याचे डाउनलोड ब्राउझरकडे जातात"
   },
   "popup_open": {
     "message": "Mister Download Manager उघडा"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "पूर्ण स्क्रीनमध्ये डाउनलोड बटण लपवा"
+  },
+  "popup_video_miniplayer": {
+    "message": "YouTube च्या मिनीप्लेअरवर डाउनलोड बटण दाखवा"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "पृष्ठ पूर्ण स्क्रीनमध्ये असताना, त्याच्या व्हिडिओंवर डाउनलोड व्हिडिओ बटण दिसत नाही"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "फक्त ऑडिओ"
   },
+  "video_filter_silent": {
+    "message": "फक्त व्हिडिओ, आवाजाशिवाय"
+  },
   "video_filter_kind": {
     "message": "दाखवा"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "काहीही नाही"
+  },
+  "popup_video_qualities": {
+    "message": "या पृष्ठावरील व्हिडिओ"
   }
 }

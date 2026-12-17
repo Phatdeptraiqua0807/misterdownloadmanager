@@ -1205,10 +1205,14 @@ impl App {
                     self.list.scroll = 0.0;
                     self.list_view = self.view;
                 }
+                // Each row's download looked up by its id once, not through the whole list
+                // for every row (#2726).
+                let by_id: std::collections::HashMap<u64, &Item> =
+                    self.items.iter().map(|i| (i.id, i)).collect();
                 let shown: Vec<PhoneRow> = ids
                     .iter()
                     .zip(&rows)
-                    .map(|(id, row)| match self.items.iter().find(|i| i.id == *id) {
+                    .map(|(id, row)| match by_id.get(id) {
                         Some(item) => PhoneRow::of(item, row),
                         None => PhoneRow::bare(row),
                     })

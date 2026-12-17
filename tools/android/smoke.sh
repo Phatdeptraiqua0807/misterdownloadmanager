@@ -101,6 +101,8 @@ keep_evidence() {
     adb shell pidof system_server
     echo "-- activities"
     adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity|mFocusedApp'
+    echo "-- ANRs, kills and the activity in front, from the events log"
+    adb logcat -d -b events | grep -E 'am_anr|am_kill|am_process_crashed|wm_set_resumed_activity|wm_destroy_activity' | tail -n 60
     echo "-- the app's jobs"
     adb shell dumpsys jobscheduler | grep -F -A 12 "$PKG"
     echo "-- the app's frames"
@@ -404,6 +406,10 @@ release_edition() {
   adb shell rm -f "$path"
 }
 
+# The home screen in front, and no other app's "isn't responding" dialog left from the emulator's
+# boot (`settle_home`, device.sh): what Home does in the test is then Home's alone.
+settle_home || exit 1
+
 if [ "$RELEASE" = 1 ]; then
   release_edition full "$FULL_APK"
   release_edition play "$PLAY_APK"
@@ -454,15 +460,20 @@ adb shell am start -n "$PKG/$ACTIVITY" --es "$TEST" "$(device_arg "$FILE_URL")"
 wait_for 60 app_notified || fail "no notification for the download"
 sleep 5
 shot 02-downloading
+# Home takes the app away: the home screen is the activity in front (waited for, not slept for),
+# and the app doesn't come back on its own while its download goes on in the background.
 adb shell input keyevent KEYCODE_HOME
-sleep 3
-adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' > "$OUT/top-activity.txt" || true
-grep -q "$PKG" "$OUT/top-activity.txt" && fail "the app is still in front"
+wait_for 20 home_in_front || {
+  top_resumed > "$OUT/top-activity.txt"
+  fail "the home screen ($(home_package || echo none resolved)) isn't in front 20 s after Home: $(tr '\n' ' ' < "$OUT/top-activity.txt")"
+}
 first=$(progress)
 notes > "$OUT/notification-1.txt"
 sleep 8
 second=$(progress)
 notes > "$OUT/notification-2.txt"
+top_resumed > "$OUT/top-activity.txt"
+grep -qF "$PKG" "$OUT/top-activity.txt" && fail "the app came back to the front by itself while in the background"
 echo "progress in the background: $first% then $second%"
 [ -n "$first" ] && [ -n "$second" ] || fail "the notification shows no progress"
 [ "$first" -lt 100 ] || fail "the download was already complete before the test looked (the test's file is too fast)"
@@ -528,8 +539,7 @@ done
 adb shell am start -n "$PKG/$ACTIVITY" --es "$TEST_QUEUE" "$(device_arg "$urls")"
 wait_for 60 queue_started || fail "the queue didn't start"
 adb shell input keyevent KEYCODE_HOME
-sleep 3
-in_front && fail "the app is still in front for the queue"
+wait_for 20 home_in_front || fail "the home screen isn't in front for the queue 20 s after Home"
 started_bg=$(queue_done)
 echo "queue: $started_bg of $QUEUE_FILES complete when the app went to the background"
 [ "$started_bg" -lt "$QUEUE_FILES" ] || fail "the queue was over before the app went to the background (its files are too fast)"

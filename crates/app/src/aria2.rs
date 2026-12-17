@@ -432,6 +432,7 @@ impl App {
                 slot,
                 category: None,
                 queue: None,
+                start: false,
                 from_magnet,
                 dir: a.dir.clone(),
                 group: None,

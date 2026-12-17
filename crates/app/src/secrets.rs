@@ -148,6 +148,9 @@ struct State {
     wanted: HashSet<Target>,
     /// `wanted` as it was at the last sweep.
     swept: Option<HashSet<Target>>,
+    /// The list these secrets belong to, once it was written ([`Vault::after_write_of`]): the
+    /// sweep keeps what the copies of it put aside refer to ([`Vault::referred_aside`]).
+    list: Option<std::path::PathBuf>,
     sweep_due: bool,
     /// Writes confirmed so far: the app saves again when it grows.
     confirmed: u64,
@@ -245,6 +248,46 @@ impl Vault {
             wanted: HashSet::new(),
             work: false,
         }
+    }
+
+    /// The list at `list` was written: entries it no longer refers to can go, unless a copy of
+    /// it put aside because it didn't read still does ([`Vault::referred_aside`]).
+    pub fn after_write_of(&self, list: &std::path::Path) {
+        self.lock().list = Some(list.to_owned());
+        self.after_write();
+    }
+
+    /// The accounts of this vault's service that the copies of `list` put aside refer to
+    /// (`store::aside_path`, in the list's folder). They are read as text, not parsed: a copy
+    /// that doesn't parse is the very one whose sign-ins must outlive it, so that it finds them
+    /// once it is mended and put back, or read by the MDM that wrote it. An entry goes once no
+    /// such copy names it: the person deleted them. `Err`: one can't be read now, so what it
+    /// refers to isn't known.
+    fn referred_aside(&self, list: &std::path::Path) -> std::io::Result<HashSet<String>> {
+        let mark = format!("{REF}{}/", self.service);
+        let mut found = HashSet::new();
+        for path in crate::store::put_aside(list)? {
+            let text = plain_text(&std::fs::read(&path)?);
+            let mut rest = text.as_str();
+            while let Some(at) = rest.find(&mark) {
+                rest = &rest[at + mark.len()..];
+                // To the end of the JSON string it is in, then its escapes read.
+                let mut escaped = false;
+                let end = rest
+                    .find(|c| {
+                        let ends = c == '"' && !escaped;
+                        escaped = c == '\\' && !escaped;
+                        ends
+                    })
+                    .unwrap_or(rest.len());
+                let raw = &rest[..end];
+                found.insert(
+                    serde_json::from_str(&format!("\"{raw}\"")).unwrap_or_else(|_| raw.to_owned()),
+                );
+                rest = &rest[end..];
+            }
+        }
+        Ok(found)
     }
 
     /// The list was written: entries it no longer refers to can go.
@@ -387,9 +430,20 @@ impl Vault {
         }
     }
 
-    /// Delete this data folder's entries that `wanted` doesn't name.
+    /// Delete this data folder's entries that neither `wanted` nor a copy of the list put aside
+    /// ([`Vault::referred_aside`]) names.
     fn sweep(&self, wanted: &HashSet<Target>) {
         let prefix = format!("{}/", self.scope);
+        let list = self.lock().list.clone();
+        let aside = match list.map(|l| self.referred_aside(&l)).transpose() {
+            Ok(found) => found.unwrap_or_default(),
+            Err(e) => {
+                tracing::warn!(
+                    "sign-ins: a copy of the list put aside can't be read ({e}): none is removed"
+                );
+                return;
+            }
+        };
         let listed = match self.store.list(&self.service) {
             Ok(l) => l,
             Err(f) => {
@@ -403,6 +457,13 @@ impl Vault {
                 account,
             };
             if wanted.contains(&target) {
+                continue;
+            }
+            if aside.contains(&target.account) {
+                tracing::info!(
+                    "sign-ins: {} stays in the keychain: a list put aside (.corrupt-...) names it",
+                    target.key()
+                );
                 continue;
             }
             match self.store.delete(&target.service, &target.account) {
@@ -426,6 +487,20 @@ impl Vault {
             n += 1;
         }
         Ok(n)
+    }
+}
+
+/// `bytes` as text, whatever is damaged in them: UTF-8, as MDM writes its list, or the UTF-16 an
+/// editor or a script may have saved it as.
+fn plain_text(bytes: &[u8]) -> String {
+    let wide = |rest: &[u8], unit: fn([u8; 2]) -> u16| {
+        let units: Vec<u16> = rest.as_chunks().0.iter().map(|b| unit(*b)).collect();
+        String::from_utf16_lossy(&units)
+    };
+    match bytes {
+        [0xff, 0xfe, rest @ ..] => wide(rest, u16::from_le_bytes),
+        [0xfe, 0xff, rest @ ..] => wide(rest, u16::from_be_bytes),
+        _ => String::from_utf8_lossy(bytes).into_owned(),
     }
 }
 

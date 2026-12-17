@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Peatatud: allalaadimised jäävad brauserisse"
   },
+  "status_site_paused": {
+    "message": "Sellel saidil peatatud: selle allalaadimised jäävad brauserisse"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager pole installitud või selle brauseri integreerimine pole seadistatud"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Peata saidil $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Selle allalaadimised lähevad brauserisse, kuni lülitate selle välja või sulgete brauseri"
   },
   "popup_open": {
     "message": "Ava Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Peida allalaadimisnupp täisekraanil"
+  },
+  "popup_video_miniplayer": {
+    "message": "Näita allalaadimisnuppu YouTube'i minipleieri kohal"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Kui leht on täisekraanil, ei kuvata selle videote kohal nuppu „Laadi video alla”"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Ainult heli"
   },
+  "video_filter_silent": {
+    "message": "Ainult video, ilma helita"
+  },
   "video_filter_kind": {
     "message": "Näita"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Puudub"
+  },
+  "popup_video_qualities": {
+    "message": "Video sellel lehel"
   }
 }

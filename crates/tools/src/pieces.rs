@@ -341,24 +341,304 @@ fn identity(p: &Piece) -> String {
 /// The pieces an earlier run left in `dir` that aren't this list's (`pieces` of stream `tag`):
 /// another stream's (yt-dlp chose another quality: the site offers a new one, #769), or another
 /// piece at the same place (the playlist changed). They are removed, and this list is written
-/// for the next run; how many went. A folder an earlier MDM left without a list is taken as it is.
-fn forget_others(dir: &Path, tag: &str, pieces: &[Piece]) -> usize {
+/// for the next run. How many went, and how many of the first pieces are still the same ones
+/// (what an earlier run joined of them still counts, [`Joiner`]). A folder an earlier MDM left
+/// without a list is taken as it is.
+fn forget_others(dir: &Path, tag: &str, pieces: &[Piece]) -> (usize, usize) {
     let now: Vec<String> = std::iter::once(format!("stream {tag}"))
         .chain(pieces.iter().map(identity))
         .collect();
     let mut gone = 0;
+    let mut same_start = pieces.len();
     if let Ok(was) = std::fs::read_to_string(dir.join(LIST)) {
         let was: Vec<&str> = was.lines().collect();
         let stream = was.first().copied() == now.first().map(String::as_str);
         for i in 0..pieces.len().max(was.len().saturating_sub(1)) {
             let same = stream && i < pieces.len() && was.get(i + 1).copied() == Some(&*now[i + 1]);
-            if !same && std::fs::remove_file(piece_file(dir, i)).is_ok() {
-                gone += 1;
+            if !same {
+                same_start = same_start.min(i);
+                if std::fs::remove_file(piece_file(dir, i)).is_ok() {
+                    gone += 1;
+                }
             }
         }
     }
     let _ = std::fs::write(dir.join(LIST), now.join("\n"));
-    gone
+    (gone, same_start)
+}
+
+/// What the joined pieces hold, told from their first bytes: the kind of file a player opens
+/// them as while they come (#2541). A stream's own file name (yt-dlp's) may say otherwise: HLS's
+/// MPEG-TS pieces are joined into a `.mp4` that yt-dlp remakes once they are all in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Container {
+    /// MPEG-TS (HLS's usual pieces).
+    Ts,
+    /// MP4 (HLS's fMP4 pieces after their init section, DASH's MP4 pieces).
+    Mp4,
+    /// WebM (DASH's WebM pieces).
+    Webm,
+    /// AAC in ADTS frames, perhaps after an ID3 tag (HLS's packed audio).
+    Aac,
+}
+
+impl Container {
+    /// Told from the first bytes of the joined pieces; none when they are none of these (or
+    /// too few to tell).
+    pub fn sniff(b: &[u8]) -> Option<Container> {
+        let adts = |b: &[u8]| b.len() >= 2 && b[0] == 0xff && b[1] & 0xf6 == 0xf0;
+        if b.len() >= 4 && b[0] == 0x47 && b.get(188).is_none_or(|&s| s == 0x47) {
+            return Some(Container::Ts);
+        }
+        if b.len() >= 8 && matches!(&b[4..8], b"ftyp" | b"styp" | b"moov" | b"moof" | b"sidx") {
+            return Some(Container::Mp4);
+        }
+        if b.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) {
+            return Some(Container::Webm);
+        }
+        if adts(b) {
+            return Some(Container::Aac);
+        }
+        // An ID3 tag (HLS packed audio's timestamp), its size in four 7-bit bytes, then ADTS.
+        if b.len() >= 10 && b.starts_with(b"ID3") {
+            let size = b[6..10]
+                .iter()
+                .fold(0usize, |s, &x| (s << 7) | usize::from(x & 0x7f));
+            return b
+                .get(10 + size..)
+                .filter(|r| adts(r))
+                .map(|_| Container::Aac);
+        }
+        None
+    }
+
+    /// The extension a player knows it by.
+    pub fn ext(self) -> &'static str {
+        match self {
+            Container::Ts => "ts",
+            Container::Mp4 => "mp4",
+            Container::Webm => "webm",
+            Container::Aac => "aac",
+        }
+    }
+}
+
+/// A stream's joined pieces as they grow (#2541): its part file, how much of it is joined, in
+/// order from the start, and what it holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Growing {
+    pub part: PathBuf,
+    pub bytes: u64,
+    pub container: Option<Container>,
+}
+
+/// The journal of the pieces joined so far, in the pieces' folder: each joined piece's end in
+/// the part file, one a line.
+const JOINED: &str = "joined";
+
+/// How many first bytes tell the [`Container`].
+const SNIFF: usize = 1024;
+
+/// The pieces joined in order into the stream's part file as they come (#2541), each piece's
+/// file removed once its bytes are in: the part grows from the start, so it plays while the rest
+/// comes (Preview), the disk holds each byte once, and the end is a rename, not a copy of the
+/// whole stream. What is joined is in the journal ([`JOINED`]), written after the bytes, before
+/// the piece's file goes: a stop (or a crash) goes on from there.
+struct Joiner {
+    dir: PathBuf,
+    part: PathBuf,
+    /// The part file and the journal, open while pieces come (closed by [`Joiner::finish`]).
+    out: Option<(std::fs::File, std::fs::File)>,
+    /// Each joined piece's end in the part file.
+    ends: Vec<u64>,
+    n: usize,
+    container: Option<Container>,
+    /// Tests: the journal's line is written, then its write fails (a drive that drops off).
+    #[cfg(test)]
+    fail_journal: bool,
+}
+
+/// The journal's ends, as far as they hold: whole lines only (a line cut short by a full disk
+/// is no end), each past the one before (a line written twice is no new piece).
+fn journal_ends(text: &str) -> Vec<u64> {
+    let mut ends: Vec<u64> = Vec::new();
+    for line in text.split_inclusive('\n') {
+        let Some(e) = line
+            .strip_suffix('\n')
+            .and_then(|l| l.trim().parse::<u64>().ok())
+        else {
+            break;
+        };
+        if ends.last().is_some_and(|l| *l >= e) {
+            break;
+        }
+        ends.push(e);
+    }
+    ends
+}
+
+/// The journal in `dir` written anew as `ends` say, and opened to add to.
+fn write_journal(dir: &Path, ends: &[u64]) -> std::io::Result<std::fs::File> {
+    let lines: String = ends.iter().map(|e| format!("{e}\n")).collect();
+    std::fs::write(dir.join(JOINED), lines)?;
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(dir.join(JOINED))
+}
+
+impl Joiner {
+    /// The joiner of the `n` pieces in `dir` into `path`'s part file, going on from what an
+    /// earlier run joined of the first `keep` (the pieces still the same, [`forget_others`]);
+    /// the rest of the part file, from a stop or a crash between its bytes and its journal
+    /// line, is cut off (that piece's file is still there, joined again).
+    fn open(dir: &Path, path: &Path, n: usize, keep: usize) -> std::io::Result<Joiner> {
+        use std::io::{Read, Seek, SeekFrom};
+        let part = mdm_engine::naming::part_path(path);
+        let mut ends: Vec<u64> = Vec::new();
+        if let Ok(text) = std::fs::read_to_string(dir.join(JOINED)) {
+            ends = journal_ends(&text);
+        }
+        ends.truncate(keep.min(n));
+        let mut out = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&part)?;
+        let len = out.metadata()?.len();
+        // A part shorter than its journal (changed by hand): only what it holds counts.
+        while ends.last().is_some_and(|e| *e > len) {
+            ends.pop();
+        }
+        let at = ends.last().copied().unwrap_or(0);
+        out.set_len(at)?;
+        let mut container = None;
+        if at > 0 {
+            let mut head = vec![0; SNIFF.min(at as usize)];
+            out.seek(SeekFrom::Start(0))?;
+            out.read_exact(&mut head)?;
+            container = Container::sniff(&head);
+        }
+        out.seek(SeekFrom::Start(at))?;
+        let journal = write_journal(dir, &ends)?;
+        Ok(Joiner {
+            dir: dir.to_owned(),
+            part,
+            out: Some((out, journal)),
+            ends,
+            n,
+            container,
+            #[cfg(test)]
+            fail_journal: false,
+        })
+    }
+
+    fn joined(&self) -> usize {
+        self.ends.len()
+    }
+
+    fn bytes(&self) -> u64 {
+        self.ends.last().copied().unwrap_or(0)
+    }
+
+    fn growing(&self) -> Growing {
+        Growing {
+            part: self.part.clone(),
+            bytes: self.bytes(),
+            container: self.container,
+        }
+    }
+
+    /// Every whole piece next in order joined; how many. A piece that can't be written leaves
+    /// the part file as it was before it (its file stays, joined again later).
+    fn catch_up(&mut self) -> std::io::Result<usize> {
+        use std::io::{Seek, SeekFrom, Write};
+        let mut joined = 0;
+        while self.ends.len() < self.n {
+            let Some((out, journal)) = self.out.as_mut() else {
+                return Err(std::io::Error::other("the stream's file is closed"));
+            };
+            let file = piece_file(&self.dir, self.ends.len());
+            let data = match std::fs::read(&file) {
+                Ok(d) => d,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+                Err(e) => return Err(e),
+            };
+            let start = self.ends.last().copied().unwrap_or(0);
+            let end = start + data.len() as u64;
+            #[cfg(test)]
+            let fail = self.fail_journal;
+            #[cfg(not(test))]
+            let fail = false;
+            let written = out
+                .write_all(&data)
+                .and_then(|()| out.sync_data())
+                .and_then(|()| writeln!(journal, "{end}"))
+                .and_then(|()| match fail {
+                    true => Err(std::io::Error::other("the journal can't be written")),
+                    false => journal.sync_data(),
+                });
+            if let Err(e) = written {
+                // Back to before this piece, the part and the journal both: the journal never
+                // says more than the part holds, nor a piece twice. One that can't be set back
+                // closes the joining (the stream then fails at its end rather than join wrong).
+                let back = out
+                    .set_len(start)
+                    .and_then(|()| out.seek(SeekFrom::Start(start)).map(drop))
+                    .and_then(|()| write_journal(&self.dir, &self.ends));
+                match back {
+                    Ok(j) => *journal = j,
+                    Err(_) => self.out = None,
+                }
+                return Err(e);
+            }
+            if self.ends.is_empty() {
+                self.container = Container::sniff(&data[..data.len().min(SNIFF)]);
+            }
+            self.ends.push(end);
+            // Its bytes are in the part and the journal says so: the piece's own file goes (one
+            // the system won't let go of yet is left; the folder goes as the stream ends).
+            let _ = std::fs::remove_file(&file);
+            joined += 1;
+        }
+        Ok(joined)
+    }
+
+    /// All `n` pieces joined: the part file becomes `path`, and the stream's size. The part a
+    /// program holds open and won't let be renamed (a player Preview opened it in, Windows) is
+    /// copied to `path` instead, and left for the app to remove once the program lets go (its
+    /// path is the second value): what yt-dlp does with `path` next (remaking it, merging it,
+    /// removing it) can't then be refused for the player's sake.
+    fn finish(&mut self, path: &Path) -> std::io::Result<(u64, Option<PathBuf>)> {
+        if self.ends.len() != self.n {
+            return Err(std::io::Error::other(format!(
+                "piece {} isn't there",
+                self.ends.len() + 1
+            )));
+        }
+        // Closed before it is renamed (Windows renames no file open without sharing that).
+        if let Some((out, _)) = self.out.take() {
+            out.sync_all()?;
+        }
+        let size = self.bytes();
+        let renamed = craft_atomic::retry_rename(craft_atomic::RenameRetry::platform(), || {
+            std::fs::rename(&self.part, path)
+        });
+        match renamed {
+            Ok(()) => Ok((size, None)),
+            Err(e) if self.part.exists() && !path.exists() => {
+                let copy = self.dir.join("copy");
+                let copied =
+                    std::fs::copy(&self.part, &copy).and_then(|_| std::fs::rename(&copy, path));
+                if copied.is_err() {
+                    let _ = std::fs::remove_file(&copy);
+                    return Err(e);
+                }
+                Ok((size, Some(self.part.clone())))
+            }
+            Err(e) => Err(e),
+        }
+    }
 }
 
 impl Run {
@@ -391,9 +671,24 @@ pub struct Shared {
     each: Mutex<Vec<(u64, Option<u64>)>>,
     conns: Mutex<Vec<ConnView>>,
     notes: Mutex<Vec<String>>,
+    /// A stream's pieces joined so far (#2541), while they come.
+    growing: Mutex<Option<Growing>>,
+    /// The part file a program held at the end, copied rather than renamed ([`Joiner::finish`]).
+    kept: Mutex<Option<PathBuf>>,
 }
 
 impl Shared {
+    /// The stream's pieces joined so far, in order from its start (#2541): what Preview plays.
+    pub fn growing(&self) -> Option<Growing> {
+        self.growing.lock().unwrap().clone()
+    }
+
+    /// The part file a program (a player Preview opened) held as the stream ended: its bytes were
+    /// copied to the stream's file, and it is left to remove once the program lets go.
+    pub fn kept(&self) -> Option<PathBuf> {
+        self.kept.lock().unwrap().clone()
+    }
+
     fn note(&self, s: String) {
         self.notes.lock().unwrap().push(s);
     }
@@ -468,11 +763,18 @@ enum PieceError {
     Again(String),
     /// 429 or 503: the server wants fewer requests (for this long, when it says).
     Busy(String, Option<Duration>),
+    /// The server, or the CDN in front of it, is down for now (500, 502, 504, Cloudflare's
+    /// 520-524 and 530): tried again for `DOWN_PATIENCE`, then as `Again`.
+    Down(String),
     /// The site's bot check refused it on the browser-like connection too (#1289): neither a
     /// new list nor another try gets past it.
     Refused(String),
     Stopped,
 }
+
+/// How long a piece whose server is down (`PieceError::Down`) is tried again before the stream
+/// fails: a site behind Cloudflare is often back within minutes.
+const DOWN_PATIENCE: Duration = Duration::from_secs(600);
 
 /// What every connection shares.
 struct Run {
@@ -495,6 +797,12 @@ struct Run {
     dir: PathBuf,
     /// Each piece a file of its own (`Target::Files`): one that fails is left out, not fatal.
     files: Option<Vec<PathBuf>>,
+    /// A stream's pieces joined into its file as they come (#2541); none for a gallery's.
+    joiner: Option<Arc<Mutex<Joiner>>>,
+    /// The pieces an earlier run joined already: none of them is downloaded again.
+    joined_before: usize,
+    /// A piece couldn't be joined as it came (the log said so once).
+    join_failed: AtomicBool,
     limiter: Arc<Limiter>,
     global: Option<Arc<Limiter>>,
     cancel: CancellationToken,
@@ -551,20 +859,39 @@ pub async fn download(
         Err(e) => return Ended::Failed(e.to_string()),
     };
     let n = pieces.len();
-    // An earlier run's pieces count only for the same stream and the same pieces.
-    if files.is_none() {
-        let gone = forget_others(&dir, &tag, &pieces);
+    // An earlier run's pieces count only for the same stream and the same pieces; so does
+    // what it joined of them.
+    let mut joiner = None;
+    if let (None, Some(path)) = (&files, &path) {
+        let (gone, same_start) = forget_others(&dir, &tag, &pieces);
         if gone > 0 {
             shared.note(format!(
                 "{gone} pieces on disk were of another list (another quality, or the playlist changed): downloaded again"
             ));
         }
+        match Joiner::open(&dir, path, n, same_start) {
+            Ok(j) => joiner = Some(j),
+            Err(e) => return Ended::Failed(format!("Cannot open the stream's file: {e}")),
+        }
     }
-    // The pieces already whole (an earlier run's).
+    let joined_before = joiner.as_ref().map_or(0, Joiner::joined);
+    // The pieces already whole (an earlier run's), joined or not.
     {
         let mut each = shared.each.lock().unwrap();
         *each = vec![(0, None); n];
-        for (i, slot) in each.iter_mut().enumerate() {
+        if let Some(j) = &joiner {
+            let mut start = 0;
+            for (slot, end) in each.iter_mut().zip(&j.ends) {
+                let len = end - start;
+                start = *end;
+                *slot = (len, Some(len));
+            }
+            shared.downloaded.fetch_add(j.bytes(), Ordering::Relaxed);
+            shared.whole_bytes.fetch_add(j.bytes(), Ordering::Relaxed);
+            shared.whole.fetch_add(j.joined(), Ordering::Relaxed);
+            *shared.growing.lock().unwrap() = Some(j.growing());
+        }
+        for (i, slot) in each.iter_mut().enumerate().skip(joined_before) {
             // A gallery's file already there is gallery-dl's to tell ("already there").
             if files.is_some() {
                 break;
@@ -619,6 +946,9 @@ pub async fn download(
         keys: Default::default(),
         dir: dir.clone(),
         files,
+        joiner: joiner.map(|j| Arc::new(Mutex::new(j))),
+        joined_before,
+        join_failed: AtomicBool::new(false),
         limiter,
         global: opts.global.clone(),
         cancel,
@@ -651,6 +981,7 @@ pub async fn download(
         Some(
             PieceError::Dead(e)
             | PieceError::Again(e)
+            | PieceError::Down(e)
             | PieceError::Busy(e, _)
             | PieceError::Refused(e),
         ) => {
@@ -659,35 +990,56 @@ pub async fn download(
         None if run.cancel.is_cancelled() => return Ended::Stopped,
         None => {}
     }
-    let Some(path) = path else {
+    let (Some(path), Some(joiner)) = (path, run.joiner.clone()) else {
         return Ended::Done(shared.downloaded());
     };
-    let joined = tokio::task::spawn_blocking(move || join(&dir, n, &path)).await;
+    // What wasn't joined as it came (a piece that couldn't be written then), then the file.
+    let joined = tokio::task::spawn_blocking(move || {
+        let mut j = joiner.lock().unwrap();
+        j.catch_up()?;
+        let finished = j.finish(&path)?;
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok::<_, std::io::Error>(finished)
+    })
+    .await;
+    *shared.growing.lock().unwrap() = None;
     match joined {
-        Ok(Ok(size)) => Ended::Done(size),
+        Ok(Ok((size, kept))) => {
+            if kept.is_some() {
+                shared.note(
+                    "A program (a player Preview opened) holds the joined pieces: they were copied to the stream's file, and are removed once it lets go".into(),
+                );
+            }
+            *shared.kept.lock().unwrap() = kept;
+            Ended::Done(size)
+        }
         Ok(Err(e)) => Ended::Failed(format!("Cannot join the pieces: {e}")),
         Err(_) => Ended::Failed("Cannot join the pieces".into()),
     }
 }
 
-/// The pieces in `dir` (`n` of them) one after another into `path` (through its part file), then
-/// the folder removed. The file's size.
-fn join(dir: &Path, n: usize, path: &Path) -> std::io::Result<u64> {
-    use std::io::Write;
-    let part = mdm_engine::naming::part_path(path);
-    let mut out = std::io::BufWriter::new(std::fs::File::create(&part)?);
-    let mut size = 0;
-    for i in 0..n {
-        let mut f = std::fs::File::open(piece_file(dir, i))?;
-        size += std::io::copy(&mut f, &mut out)?;
+/// The pieces whole so far joined into the stream's file in order, beside the connections
+/// (#2541). One that can't be written now is joined later, at the end at the latest (the log
+/// says so once).
+async fn join_whole(run: &Run) {
+    let Some(joiner) = run.joiner.clone() else {
+        return;
+    };
+    let shared = run.shared.clone();
+    let joined = tokio::task::spawn_blocking(move || {
+        let mut j = joiner.lock().unwrap();
+        let r = j.catch_up();
+        *shared.growing.lock().unwrap() = Some(j.growing());
+        r
+    })
+    .await;
+    if let Ok(Err(e)) = joined
+        && !run.join_failed.swap(true, Ordering::Relaxed)
+    {
+        run.shared.note(format!(
+            "The pieces can't be joined as they come ({e}): they are joined at the end"
+        ));
     }
-    out.flush()?;
-    out.into_inner()
-        .map_err(std::io::IntoInnerError::into_error)?
-        .sync_all()?;
-    std::fs::rename(&part, path)?;
-    let _ = std::fs::remove_dir_all(dir);
-    Ok(size)
 }
 
 /// One connection: the next piece not taken, until none is left.
@@ -704,10 +1056,11 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
             run.going.fetch_sub(1, Ordering::SeqCst);
             return Ok(());
         }
-        if run.file(i).exists() {
+        if i < run.joined_before || run.file(i).exists() {
             continue;
         }
         let mut failures = 0u32;
+        let mut down_since = None;
         loop {
             if run.cancel.is_cancelled() {
                 return Err(PieceError::Stopped);
@@ -716,8 +1069,29 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
             let piece = run.pieces.lock().unwrap()[i].clone();
             set_conn(&run, c, |v| v.status = ConnStatus::Connecting);
             let last_try = failures >= run.max_retries;
-            match fetch_piece(&run, c, i, &piece, last_try).await {
+            let got = fetch_piece(&run, c, i, &piece, last_try).await;
+            if matches!(got, Err(PieceError::Down(_))) {
+                down_since.get_or_insert_with(Instant::now);
+            }
+            match got {
                 Ok(()) => break,
+                // The server is down for now: wait it out (up to 30 s between tries).
+                Err(PieceError::Down(e))
+                    if down_since.is_some_and(|t: Instant| t.elapsed() < DOWN_PATIENCE) =>
+                {
+                    failures += 1;
+                    let wait = (run.retry_delay * 2u32.saturating_pow(failures - 1))
+                        .min(Duration::from_secs(30));
+                    run.shared.note(format!(
+                        "Connection {}: {e}; the server is down, again in {} s",
+                        c + 1,
+                        wait.as_secs().max(1)
+                    ));
+                    tokio::select! {
+                        _ = run.cancel.cancelled() => return Err(PieceError::Stopped),
+                        _ = tokio::time::sleep(wait) => {}
+                    }
+                }
                 Err(PieceError::Stopped) => return Err(PieceError::Stopped),
                 // A gallery's file that can't be had is left for gallery-dl.
                 Err(PieceError::Dead(e) | PieceError::Refused(e)) if run.files.is_some() => {
@@ -771,7 +1145,9 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
                         _ = tokio::time::sleep(wait) => {}
                     }
                 }
-                Err(PieceError::Again(e)) if run.files.is_some() && failures >= run.max_retries => {
+                Err(PieceError::Again(e) | PieceError::Down(e))
+                    if run.files.is_some() && failures >= run.max_retries =>
+                {
                     run.shared
                         .note(format!("File {}: {e}; left for gallery-dl", i + 1));
                     break;
@@ -785,7 +1161,7 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
                         return Err(PieceError::Dead(e));
                     }
                 }
-                Err(PieceError::Again(e)) => {
+                Err(PieceError::Again(e) | PieceError::Down(e)) => {
                     failures += 1;
                     if failures > run.max_retries {
                         return Err(PieceError::Again(format!("piece {}: {e}", i + 1)));
@@ -897,6 +1273,7 @@ fn dead_or_again(status: u16, what: &str, retry_after: Option<Duration>) -> Piec
     match status {
         401 | 403 | 404 | 410 => PieceError::Dead(e),
         429 | 503 => PieceError::Busy(e, retry_after),
+        500 | 502 | 504 | 520..=524 | 530 => PieceError::Down(e),
         _ => PieceError::Again(e),
     }
 }
@@ -1190,6 +1567,7 @@ async fn fetch_piece(
     }
     run.shared.whole_bytes.fetch_add(size, Ordering::Relaxed);
     run.shared.whole.fetch_add(1, Ordering::Relaxed);
+    join_whole(run).await;
     Ok(())
 }
 
@@ -1199,6 +1577,28 @@ mod tests {
 
     fn base() -> Url {
         Url::parse("https://cdn.example/v/720p/index.m3u8?sig=1").unwrap()
+    }
+
+    #[test]
+    fn a_server_that_is_down_is_waited_out() {
+        for s in [500, 502, 504, 520, 523, 524, 530] {
+            assert!(
+                matches!(dead_or_again(s, "the piece", None), PieceError::Down(_)),
+                "{s}"
+            );
+        }
+        assert!(matches!(
+            dead_or_again(404, "the piece", None),
+            PieceError::Dead(_)
+        ));
+        assert!(matches!(
+            dead_or_again(503, "the piece", None),
+            PieceError::Busy(..)
+        ));
+        assert!(matches!(
+            dead_or_again(501, "the piece", None),
+            PieceError::Again(_)
+        ));
     }
 
     #[test]
@@ -1729,6 +2129,338 @@ mod tests {
         );
         rt.block_on(lab.settled());
         assert_eq!(lab.log().len() - before, 1, "{:?}", lab.log());
+    }
+
+    /// Piece `i` of a stream for [`Joiner`]'s tests: MPEG-TS-like (a sync byte every 188 bytes),
+    /// `len` bytes, its own.
+    fn ts_piece(i: u8, len: usize) -> Vec<u8> {
+        (0..len)
+            .map(|k| {
+                if k % 188 == 0 {
+                    0x47
+                } else {
+                    i.wrapping_add(k as u8)
+                }
+            })
+            .collect()
+    }
+
+    /// #2541: the pieces are joined in order into the stream's part file as they come: only
+    /// the whole ones from the start (a later piece waits for the ones before it), each piece's
+    /// own file gone once its bytes are in, and what a run joined goes on in the next: bytes
+    /// past the journal (a crash between them) cut off, and a list that changed after its first
+    /// pieces keeps only those.
+    #[test]
+    fn pieces_are_joined_in_order_as_they_come() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("v.mp4");
+        let dir = folder(&path);
+        std::fs::create_dir_all(&dir).unwrap();
+        let pieces: Vec<Vec<u8>> = (0..4)
+            .map(|i| ts_piece(i, 188 * (3 + i as usize)))
+            .collect();
+        let put = |i: usize| std::fs::write(piece_file(&dir, i), &pieces[i]).unwrap();
+        let part = mdm_engine::naming::part_path(&path);
+        let joined_so_far = |n: usize| pieces[..n].concat();
+
+        let mut j = Joiner::open(&dir, &path, 4, 4).unwrap();
+        put(1);
+        put(2);
+        assert_eq!(j.catch_up().unwrap(), 0, "piece 1 waits for piece 0");
+        assert_eq!(j.growing().bytes, 0);
+        assert_eq!(j.growing().container, None);
+        put(0);
+        assert_eq!(j.catch_up().unwrap(), 3);
+        assert_eq!(std::fs::read(&part).unwrap(), joined_so_far(3));
+        assert_eq!(
+            j.growing(),
+            Growing {
+                part: part.clone(),
+                bytes: joined_so_far(3).len() as u64,
+                container: Some(Container::Ts),
+            }
+        );
+        for i in 0..3 {
+            assert!(
+                !piece_file(&dir, i).exists(),
+                "piece {i} is in the part only"
+            );
+        }
+        drop(j);
+
+        // A crash after a piece's bytes, before its journal line: they are cut off.
+        {
+            use std::io::Write;
+            let mut f = std::fs::OpenOptions::new()
+                .append(true)
+                .open(&part)
+                .unwrap();
+            f.write_all(&pieces[3][..100]).unwrap();
+        }
+        let j = Joiner::open(&dir, &path, 4, 4).unwrap();
+        assert_eq!(j.joined(), 3);
+        assert_eq!(std::fs::read(&part).unwrap(), joined_so_far(3));
+        assert_eq!(j.growing().container, Some(Container::Ts));
+        drop(j);
+
+        // The list changed after its first piece: only that one is kept.
+        let mut j = Joiner::open(&dir, &path, 4, 1).unwrap();
+        assert_eq!(j.joined(), 1);
+        assert_eq!(std::fs::read(&part).unwrap(), joined_so_far(1));
+        for i in 1..4 {
+            put(i);
+        }
+        assert_eq!(j.catch_up().unwrap(), 3);
+        assert_eq!(
+            j.finish(&path).unwrap(),
+            (joined_so_far(4).len() as u64, None)
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), joined_so_far(4));
+        assert!(!part.exists());
+    }
+
+    /// #2541: a journal line that can't be written (its drive drops off after the bytes go out)
+    /// is taken back with the piece: the journal never says a piece twice, so the next run
+    /// doesn't count one piece more than the part holds and skip the next one.
+    #[test]
+    fn a_journal_line_that_fails_is_taken_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("v.ts");
+        let dir = folder(&path);
+        std::fs::create_dir_all(&dir).unwrap();
+        let pieces: Vec<Vec<u8>> = (0..3)
+            .map(|i| ts_piece(i, 188 * (2 + i as usize)))
+            .collect();
+        let put = |i: usize| std::fs::write(piece_file(&dir, i), &pieces[i]).unwrap();
+        let part = mdm_engine::naming::part_path(&path);
+        let mut j = Joiner::open(&dir, &path, 3, 3).unwrap();
+        put(0);
+        put(1);
+        j.fail_journal = true;
+        assert!(j.catch_up().is_err());
+        j.fail_journal = false;
+        let one = pieces[0].len() as u64;
+        // Nothing joined: the part and the journal as before the piece.
+        assert_eq!(std::fs::read(&part).unwrap(), b"");
+        assert_eq!(std::fs::read_to_string(dir.join(JOINED)).unwrap(), "");
+        assert!(piece_file(&dir, 0).exists());
+        // Joined again later, each piece once.
+        assert_eq!(j.catch_up().unwrap(), 2);
+        let two = one + pieces[1].len() as u64;
+        assert_eq!(
+            std::fs::read_to_string(dir.join(JOINED)).unwrap(),
+            format!("{one}\n{two}\n")
+        );
+        drop(j);
+        let mut j = Joiner::open(&dir, &path, 3, 3).unwrap();
+        assert_eq!(j.joined(), 2);
+        put(2);
+        j.catch_up().unwrap();
+        assert_eq!(j.finish(&path).unwrap().0, two + pieces[2].len() as u64);
+        assert_eq!(std::fs::read(&path).unwrap(), pieces.concat());
+    }
+
+    /// #2541: what the journal holds counts only as far as it holds whole lines, each past the
+    /// one before: a line written twice, or cut short by a full disk, ends it there.
+    #[test]
+    fn a_journal_counts_whole_increasing_lines_only() {
+        assert_eq!(journal_ends("100\n250\n"), [100, 250]);
+        assert_eq!(journal_ends("100\n100\n250\n"), [100], "a line twice");
+        assert_eq!(journal_ends("100\n250\n3"), [100, 250], "a line cut short");
+        assert_eq!(journal_ends("100\n90\n"), [100]);
+        assert_eq!(journal_ends("100\nx\n250\n"), [100]);
+        assert_eq!(journal_ends(""), Vec::<u64>::new());
+    }
+
+    /// #2541: a stream's pieces as the version before this one left them, stopped part-way:
+    /// whole pieces and their list, no journal, perhaps a part file from a join that failed.
+    /// The next run takes them as they are, downloads only the rest and ends the same bytes.
+    #[test]
+    fn pieces_an_earlier_version_left_are_joined_as_they_are() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let lab = rt
+            .block_on(mdm_labserver::LabServer::start(Default::default()))
+            .unwrap();
+        let (list, whole) = lab_playlist(&lab, 4, "rate=4M");
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("v.ts");
+        let dir = folder(&path);
+        std::fs::create_dir_all(&dir).unwrap();
+        let listed: Vec<String> = std::iter::once("stream test".to_owned())
+            .chain(list.iter().map(identity))
+            .collect();
+        std::fs::write(dir.join(LIST), listed.join("\n")).unwrap();
+        let piece = 96 * 1024;
+        for i in 0..3 {
+            std::fs::write(piece_file(&dir, i), &whole[i * piece..(i + 1) * piece]).unwrap();
+        }
+        std::fs::write(mdm_engine::naming::part_path(&path), b"a join that failed").unwrap();
+        let before = lab.log().len();
+        let (ended, notes, _) = pieces_of(list, tmp.path(), 2, None);
+        assert!(matches!(ended, Ended::Done(_)), "{ended:?} {notes:?}");
+        assert!(std::fs::read(&path).unwrap() == whole, "{notes:?}");
+        assert!(
+            notes.iter().any(|n| n == "Resuming: 3 of 4 pieces on disk"),
+            "{notes:?}"
+        );
+        rt.block_on(lab.settled());
+        assert_eq!(lab.log().len() - before, 1, "{:?}", lab.log());
+        assert!(!dir.exists());
+    }
+
+    /// #2541: a piece missing at the end fails the stream rather than joining it with a hole.
+    #[test]
+    fn a_stream_with_a_piece_missing_is_not_finished() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("v.ts");
+        let dir = folder(&path);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(piece_file(&dir, 0), ts_piece(0, 188)).unwrap();
+        std::fs::write(piece_file(&dir, 2), ts_piece(2, 188)).unwrap();
+        let mut j = Joiner::open(&dir, &path, 3, 3).unwrap();
+        assert_eq!(j.catch_up().unwrap(), 1);
+        assert!(j.finish(&path).is_err());
+        assert!(!path.exists());
+    }
+
+    /// #2541: a player Preview opened holds the joined pieces as they are all in, and Windows
+    /// won't rename a file held so: they are copied to the stream's file, which yt-dlp can then
+    /// remake or remove, and the part is left for the app to remove once the player lets go.
+    #[cfg(windows)]
+    #[test]
+    fn joined_pieces_a_player_holds_are_copied_to_the_stream() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("v.mp4");
+        let dir = folder(&path);
+        std::fs::create_dir_all(&dir).unwrap();
+        let piece = ts_piece(7, 188 * 4);
+        std::fs::write(piece_file(&dir, 0), &piece).unwrap();
+        let mut j = Joiner::open(&dir, &path, 1, 1).unwrap();
+        j.catch_up().unwrap();
+        let part = mdm_engine::naming::part_path(&path);
+        // A player's open: reading, sharing reading and writing but not deleting (the C
+        // runtime's, as VLC opens files).
+        let player = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1 | 2)
+            .open(&part)
+            .unwrap();
+        let (size, kept) = j.finish(&path).unwrap();
+        assert_eq!(size, piece.len() as u64);
+        assert_eq!(kept.as_deref(), Some(part.as_path()));
+        assert_eq!(std::fs::read(&path).unwrap(), piece);
+        // The stream's file is its own: yt-dlp may replace it while the player plays on.
+        std::fs::write(&path, b"remade").unwrap();
+        assert_eq!(std::fs::read(&part).unwrap(), piece);
+        drop(player);
+    }
+
+    /// #2541: what the joined pieces hold, from their first bytes.
+    #[test]
+    fn the_joined_pieces_kind_is_told_from_their_first_bytes() {
+        let mut ts = vec![0u8; 376];
+        ts[0] = 0x47;
+        ts[188] = 0x47;
+        assert_eq!(Container::sniff(&ts), Some(Container::Ts));
+        ts[188] = 0;
+        assert_eq!(Container::sniff(&ts), None, "one sync byte is no MPEG-TS");
+        assert_eq!(
+            Container::sniff(b"\0\0\0\x18ftypiso6\0\0\0\0"),
+            Some(Container::Mp4)
+        );
+        assert_eq!(
+            Container::sniff(b"\0\0\0\x18stypmsdh\0\0\0\0"),
+            Some(Container::Mp4)
+        );
+        assert_eq!(
+            Container::sniff(&[0x1a, 0x45, 0xdf, 0xa3, 0x9f]),
+            Some(Container::Webm)
+        );
+        assert_eq!(
+            Container::sniff(&[0xff, 0xf1, 0x50, 0x80]),
+            Some(Container::Aac)
+        );
+        // HLS packed audio: an ID3 tag of 3 bytes, then ADTS.
+        let id3 = [
+            b'I', b'D', b'3', 4, 0, 0, 0, 0, 0, 3, 1, 2, 3, 0xff, 0xf9, 0x50,
+        ];
+        assert_eq!(Container::sniff(&id3), Some(Container::Aac));
+        assert_eq!(Container::sniff(&id3[..12]), None);
+        assert_eq!(Container::sniff(b"WEBVTT\n\n"), None);
+        assert_eq!(Container::ext(Container::Ts), "ts");
+    }
+
+    /// #2541: while a stream's pieces come from the lab server, out of order over three
+    /// connections, its part file only ever holds its start (what Preview plays), the disk never
+    /// holds it twice (pieces waiting to be joined and the part, at most), and the file it ends
+    /// as is the whole stream, the part and the pieces' folder gone.
+    #[test]
+    fn a_stream_grows_from_its_start_while_it_downloads() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let lab = rt
+            .block_on(mdm_labserver::LabServer::start(Default::default()))
+            .unwrap();
+        let (list, whole) = lab_playlist(&lab, 12, "rate=1M");
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("v.ts");
+        let shared = Arc::new(Shared::default());
+        let opts = mdm_engine::Options {
+            max_connections: 3,
+            retry_delay: Duration::from_millis(50),
+            ..Default::default()
+        };
+        let relist: Relist = Arc::new(|| Err("listed once".to_owned()));
+        let task = rt.spawn(download(
+            list,
+            Target::Join(path.clone(), "test".into()),
+            HeaderMap::new(),
+            opts,
+            Arc::new(Limiter::new(None)),
+            CancellationToken::new(),
+            shared.clone(),
+            relist,
+            None,
+        ));
+        let on_disk = |dir: &Path| -> u64 {
+            std::fs::read_dir(dir)
+                .map(|d| {
+                    d.flatten()
+                        .filter_map(|e| e.metadata().ok())
+                        .map(|m| m.len())
+                        .sum()
+                })
+                .unwrap_or(0)
+        };
+        let (mut seen, mut most) = (Vec::new(), 0u64);
+        while !task.is_finished() {
+            if let Some(g) = shared.growing()
+                && g.bytes > 0
+                && let Ok(part) = std::fs::read(&g.part)
+                && part.len() as u64 >= g.bytes
+            {
+                assert!(
+                    part[..g.bytes as usize] == whole[..g.bytes as usize],
+                    "the part holds the stream's start"
+                );
+                if seen.last() != Some(&g.bytes) {
+                    seen.push(g.bytes);
+                }
+                most = most.max(part.len() as u64 + on_disk(&folder(&path)));
+            }
+            // sleep-ok: the interval of the look at the part file while the download runs.
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let ended = rt.block_on(task).unwrap();
+        assert!(matches!(ended, Ended::Done(_)), "{ended:?}");
+        assert!(seen.len() >= 2, "it grew while it downloaded: {seen:?}");
+        assert!(seen.windows(2).all(|w| w[0] < w[1]), "{seen:?}");
+        assert!(most < 2 * whole.len() as u64, "{most} of {}", whole.len());
+        assert!(std::fs::read(&path).unwrap() == whole);
+        assert!(!mdm_engine::naming::part_path(&path).exists());
+        assert!(!folder(&path).exists());
+        assert_eq!(shared.growing(), None);
+        assert_eq!(shared.kept(), None);
     }
 
     /// A piece refused without a bot check (a plain 403: its signed address expired) still has

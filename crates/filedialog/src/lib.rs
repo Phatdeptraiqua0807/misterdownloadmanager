@@ -69,6 +69,11 @@ mod android {
         pub fn pick_file(self) -> Option<PathBuf> {
             pick(Pick::File, self.dir.as_deref())
         }
+        /// Several files (Open torrent file, #2679): the Android app's picker gives one at a
+        /// time, so one.
+        pub fn pick_files(self) -> Option<Vec<PathBuf>> {
+            self.pick_file().map(|p| vec![p])
+        }
         pub fn pick_folder(self) -> Option<PathBuf> {
             pick(Pick::Folder, self.dir.as_deref())
         }

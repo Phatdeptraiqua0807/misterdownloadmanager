@@ -363,6 +363,11 @@ pub struct VideoLookup {
     /// The browser's cookie store the page is in (Firefox's containers): a choice is only taken
     /// from the same one.
     pub store_id: Option<String>,
+    /// The asking menu lists the picture without its sound (#1735, "Video only, no sound"): its
+    /// lines follow the others in the answer's `choices` ([`api::VideoChoice::silent`]). An older
+    /// extension doesn't ask, and gets the list it always had.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub silent: bool,
 }
 
 /// An external subtitle track captured from the browser (network request or DOM `<track>`),
@@ -1140,7 +1145,8 @@ pub const FROM_HOST: &str = "/fromhost";
 /// file system tells `Settings.json` from `settings.json`.
 fn show_name(w: &str) -> String {
     let lower = w.to_ascii_lowercase();
-    for mark in [":import:", ":export:"] {
+    // A path, or a new name (`torrent-files:rename:<name>`), keeps its case.
+    for mark in [":import:", ":export:", ":rename:"] {
         if let Some(at) = lower.find(mark).map(|i| i + mark.len()) {
             // ASCII lowercasing keeps every byte where it was: `at` is in both.
             return format!("{}{}", &lower[..at], &w[at..]);
@@ -1232,6 +1238,13 @@ mod tests {
         assert_eq!(
             c.show.as_deref(),
             Some(r"phone-settings:transfer:import:C:\A\B.json")
+        );
+        // #2738: a new name given to Rename keeps its case.
+        let c =
+            parse_args(&["/show".into(), "Torrent-Files:Rename:Bonus Material".into()]).unwrap();
+        assert_eq!(
+            c.show.as_deref(),
+            Some("torrent-files:rename:Bonus Material")
         );
     }
 
@@ -1376,6 +1389,7 @@ mod tests {
                 address: "https://cdn.test/v/master.m3u8".into(),
                 title: Some("A talk".into()),
                 store_id: Some("firefox-container-1".into()),
+                silent: true,
             }),
             referer: Some("https://videos.test/watch".into()),
             private: true,

@@ -634,6 +634,7 @@ mod tests {
             duration: None,
             part: None,
             external_subs: Vec::new(),
+            container: Default::default(),
         });
         assert!(too_long_for(&video, &name));
     }

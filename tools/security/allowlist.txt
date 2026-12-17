@@ -31,3 +31,9 @@ workflow-secrets .github/workflows/ci.yml bccbda2546269d55 the R2 account id, on
 workflow-secrets .github/workflows/ci.yml 6f74d0f22968db92 the R2 access key id, main's write key or else the read-only one, only to .github/actions/sccache (forks get none)
 workflow-secrets .github/workflows/ci.yml 759868d9ef223863 the R2 secret key, main's write key or else the read-only one, only to .github/actions/sccache, which keeps it in its server, never the job's environment (forks get none)
 workflow-secrets .github/workflows/ci.yml 8b918eede359c95b the R2 bucket's name, only to .github/actions/sccache (forks get none)
+
+# The PR description check (.github/workflows/pr-description.yml) on pull_request_target, so a
+# fork's pull request is judged at once: it checks out only the base branch's tools/ci and
+# tools/release, reads the pull request through the API as data (never its code), passes no
+# secret, and its token has contents: read and pull-requests: write, for that job only.
+workflow-trigger .github/workflows/pr-description.yml 5971ff6e48719989 runs only the base branch's tools/ci/pr_gate.py on the pull request's description, file list and changes/*.md read as text through the API; no checkout or run of the pull request's code, no secrets

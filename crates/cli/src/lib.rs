@@ -136,9 +136,11 @@ enum Cmd {
         #[arg(long, value_parser = parse_proxy)]
         proxy: Option<Proxy>,
     },
-    /// Install (or update) ffmpeg, for the video qualities that merge video and audio: BtbN's
-    /// LGPL build, checked against its release's SHA-256 list (x64 and ARM64 Windows; elsewhere
-    /// the system's, and on 32-bit Windows one chosen in Helpers).
+    /// Install (or update) ffmpeg, for the video qualities that merge video and audio: MDM's own
+    /// slim build (Windows x64, ARM64 and 32-bit; Linux and macOS on x64 and ARM64), the one MDM's
+    /// signed list of checked builds names, its SHA-256 checked (on Windows, BtbN's LGPL build
+    /// where the list names none). The copy MDM's Windows installer or zip brought is put in place
+    /// first, with no download. Not in a Flatpak, whose runtime brings ffmpeg.
     InstallFfmpeg {
         /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
         /// (the system's settings; outside Windows the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY
@@ -236,7 +238,8 @@ enum Cmd {
         /// the best single file; "ba" the sound alone as the site has it (not converted);
         /// "mp3:320", "mp3:256", "mp3:192" or "mp3:128" the sound as an MP3 at that bitrate,
         /// "mp3:0" at its best variable one; "opus:" as Opus; "flac:" as FLAC (lossless, but it
-        /// can't add quality a lossy source doesn't have). Conversions need ffmpeg. Without it
+        /// can't add quality a lossy source doesn't have). Conversions need ffmpeg. "subs:" the
+        /// subtitles alone, those `--subs` names, without the video (#2542). Without it
         /// (and `--quality`), the best, as the Download video window starts on: the best picture
         /// with the best sound joined to it (with ffmpeg), else the best file with both.
         #[arg(short, long, conflicts_with = "quality")]
@@ -263,6 +266,12 @@ enum Cmd {
         /// Split the video into multiple files based on its chapters (needs ffmpeg).
         #[arg(long)]
         split_chapters: bool,
+        /// The file a video is saved in (#2667): "mp4" (its streams joined into an MP4, a single
+        /// file kept as the site has it) or "mkv" (every stream copied into an MKV as it comes,
+        /// each sound and subtitle track kept, nothing encoded again; needs ffmpeg). A sound
+        /// alone and the subtitles alone keep their own files.
+        #[arg(long, default_value = "mp4", value_parser = parse_container)]
+        container: mdm_tools::video::Container,
         /// Connections per stream (1 to 128), as `get`'s: MDM's engine downloads the streams
         /// yt-dlp finds (#769), one in pieces (HLS, DASH) this many pieces at once.
         #[arg(short, long, default_value_t = Options::default().max_connections,
@@ -320,6 +329,26 @@ enum Cmd {
         /// Split each video into multiple files based on its chapters (needs ffmpeg).
         #[arg(long)]
         split_chapters: bool,
+        /// Subtitles to save with every video (#2670), as for `video-get`: language codes
+        /// separated by commas ("en,fr"), "all" for every one the uploader gave, or "none". A
+        /// video without them is saved without them.
+        #[arg(long, default_value = "none")]
+        subs: String,
+        /// Take the subtitles from the site's automatic captions instead of the uploader's.
+        #[arg(long)]
+        auto_subs: bool,
+        /// Put the subtitles into each video file instead of beside it (needs ffmpeg).
+        #[arg(long)]
+        embed_subs: bool,
+        /// The file each video is saved in, as for `video-get`: "mp4" or "mkv" (needs ffmpeg).
+        #[arg(long, default_value = "mp4", value_parser = parse_container)]
+        container: mdm_tools::video::Container,
+        /// The name each video is saved under (#2653): {number} (its place in the list, with
+        /// leading zeros), {title}, {channel}, {date} (2026-12-06), {id}, with any text between
+        /// them, as "{number} - {title}"; a field the list doesn't give is left out. By default
+        /// its title.
+        #[arg(long, default_value = mdm_tools::playlist::TEMPLATE)]
+        name_template: String,
         /// The first entry (from 1).
         #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u64).range(1..))]
         from: u64,
@@ -1001,8 +1030,9 @@ pub struct Net {
 }
 
 /// Torrent settings → Network (#40) for `torrent-info` and `torrent-get`'s session, as the app's
-/// takes them: the DHT, finding peers on the local network, UPnP, incoming connections and uTP.
-/// Without the app's settings, all on (the engine's defaults, as the app's own are).
+/// takes them: the DHT, finding peers on the local network, UPnP, incoming connections, uTP and
+/// encryption (#2654). Without the app's settings, the engine's defaults (as the app's own are):
+/// all on, encryption preferred.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TorrentNet {
     pub dht: bool,
@@ -1010,6 +1040,7 @@ pub struct TorrentNet {
     pub upnp: bool,
     pub listen: bool,
     pub utp: bool,
+    pub encryption: mdm_torrent::Encryption,
 }
 
 impl Default for TorrentNet {
@@ -1020,6 +1051,7 @@ impl Default for TorrentNet {
             upnp: true,
             listen: true,
             utp: true,
+            encryption: mdm_torrent::Encryption::Prefer,
         }
     }
 }
@@ -1520,7 +1552,7 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
                     return Ok(());
                 }
             };
-            let merge = mdm_tools::ffmpeg::installed(&dir).is_some();
+            let merge = mdm_tools::ffmpeg::installed_or_bundled(&dir).is_some();
             let choices = mdm_tools::resolve::choices(&v, merge);
             // The subtitles a person would be offered (the automatic ones: the spoken
             // language's and English).
@@ -1621,13 +1653,25 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
             from,
             count,
             split_chapters,
+            name_template,
+            subs,
+            auto_subs,
+            embed_subs,
+            container,
             ..
         } => {
             mdm_tools::video::set_split_chapters(split_chapters);
+            // None with the sound alone, as the window does (#2670).
+            let subs = if mdm_tools::resolve::sound_only(&format, "") {
+                Default::default()
+            } else {
+                subs_arg(&subs, auto_subs, embed_subs)
+            };
             let dir = mdm_tools::tools_dir().ok_or_else(|| anyhow::anyhow!("no data folder"))?;
             let tool = mdm_tools::installed(&dir)
                 .ok_or_else(|| anyhow::anyhow!("yt-dlp is not installed (install-ytdlp)"))?;
-            let ffmpeg = mdm_tools::ffmpeg::installed(&dir).map(|f| f.exe);
+            let ffmpeg = mdm_tools::ffmpeg::installed_or_bundled(&dir).map(|f| f.exe);
+            let container = video_container(container, ffmpeg.is_some(), &format)?;
             let to = count.map(|c| from.saturating_add(c).saturating_sub(1));
             let listing = mdm_tools::playlist::Listing::start(
                 &tool.exe,
@@ -1653,17 +1697,25 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
                 p.title.as_deref().unwrap_or("playlist"),
             ));
             std::fs::create_dir_all(&folder)?;
-            let ext = mdm_tools::resolve::mp3_quality(&format).map_or("mp4", |_| "mp3");
+            let ext = match container {
+                mdm_tools::video::Container::Mkv => "mkv",
+                mdm_tools::video::Container::Mp4 => {
+                    mdm_tools::resolve::mp3_quality(&format).map_or("mp4", |_| "mp3")
+                }
+            };
             let n = entries.len();
+            let last = entries.iter().map(|e| e.index).max().unwrap_or(0);
+            let width = mdm_tools::playlist::number_width(p.total.unwrap_or(0).max(last));
             let mut failed = 0;
             for (i, e) in entries.iter().enumerate() {
-                let name = format!("{}.{ext}", mdm_engine::naming::sanitize(&e.title));
+                let named = mdm_tools::playlist::fill(&name_template, e, width);
+                let name = format!("{}.{ext}", mdm_engine::naming::sanitize(&named));
                 let free = mdm_engine::naming::stem_destination(&folder, &name, |_| false);
                 let stem = free
                     .file_stem()
                     .map(|s| s.to_string_lossy().into_owned())
                     .unwrap_or_else(|| "video".into());
-                let job = mdm_tools::video::VideoJob::start(
+                let job = mdm_tools::video::VideoJob::start_with(
                     &tool.exe,
                     &e.url,
                     &format,
@@ -1673,8 +1725,13 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
                     ffmpeg.as_deref(),
                     None,
                     &Default::default(),
-                    &Default::default(),
+                    &subs,
+                    Vec::new(),
+                    None,
                     Some(video_engine(connections, &e.url)),
+                    None,
+                    None,
+                    container,
                 )?;
                 let state = loop {
                     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
@@ -1842,6 +1899,7 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
             auto_subs,
             embed_subs,
             split_chapters,
+            container,
             connections,
             ..
         } => {
@@ -1872,7 +1930,7 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
                 Some(d) => (d.address.clone(), d.browser(&Default::default())),
                 None => (url.clone(), Default::default()),
             };
-            let ffmpeg = mdm_tools::ffmpeg::installed(&dir).map(|f| f.exe);
+            let ffmpeg = mdm_tools::ffmpeg::installed_or_bundled(&dir).map(|f| f.exe);
             // The qualities Download video lists for it (#1240), and the one it starts on, or
             // the height asked's nearest.
             let choices = mdm_tools::resolve::choices(&v, ffmpeg.is_some());
@@ -1880,16 +1938,23 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
                 Some(f) => f,
                 None => pick_quality(&v, &choices, quality, ffmpeg.is_some(), json)?,
             };
+            let container = video_container(container, ffmpeg.is_some(), &format)?;
             // A stem no file in the folder has, whatever the extension: yt-dlp takes any
             // `<stem>.*` there as its own (#32). The extension only sizes the name.
-            let ext = mdm_tools::resolve::audio_conversion(&format).map_or("mp4", |a| a.format);
+            let ext = if mdm_tools::resolve::subtitles_only(&format) {
+                "srt"
+            } else if container == mdm_tools::video::Container::Mkv {
+                "mkv"
+            } else {
+                mdm_tools::resolve::audio_conversion(&format).map_or("mp4", |a| a.format)
+            };
             let name = format!("{}.{ext}", mdm_engine::naming::sanitize(&v.title));
             let free = mdm_engine::naming::stem_destination(&output, &name, |_| false);
             let stem = free
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "video".into());
-            let job = mdm_tools::video::VideoJob::start(
+            let job = mdm_tools::video::VideoJob::start_with(
                 &tool.exe,
                 &address,
                 &format,
@@ -1901,7 +1966,12 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
                 None,
                 &browser,
                 &subs,
+                Vec::new(),
+                None,
                 Some(video_engine(connections, &address)),
+                None,
+                None,
+                container,
             )?;
             // The download's log as it comes (a quality not served falling back to the
             // nearest, #94; a server given up), as the window's log has it.
@@ -2166,6 +2236,31 @@ enum Quality {
     Height(u32),
     /// The window's "Most compatible (H.264 + AAC)".
     Compatible,
+}
+
+/// `video-get --container` and `playlist-get --container` (#2667): "mp4" or "mkv".
+fn parse_container(s: &str) -> Result<mdm_tools::video::Container, String> {
+    mdm_tools::video::Container::parse(s).ok_or_else(|| format!("\"{s}\": mp4 or mkv"))
+}
+
+/// The file a video of `format` is saved in when `asked` is (#2667): an MKV needs ffmpeg, which
+/// moves the streams into it (an error without it, never an MP4 in its place); a sound alone and
+/// the subtitles alone keep their own files.
+fn video_container(
+    asked: mdm_tools::video::Container,
+    ffmpeg: bool,
+    format: &str,
+) -> anyhow::Result<mdm_tools::video::Container> {
+    use mdm_tools::video::Container;
+    let video =
+        !mdm_tools::resolve::subtitles_only(format) && !mdm_tools::resolve::sound_only(format, "");
+    match asked {
+        Container::Mkv if !video => Ok(Container::Mp4),
+        Container::Mkv if !ffmpeg => {
+            anyhow::bail!("an MKV needs ffmpeg to move the streams into it (install-ffmpeg)")
+        }
+        c => Ok(c),
+    }
 }
 
 /// `video-get --quality`: a height, as "1080" or "1080p", or "compatible" (#1439).
@@ -2745,6 +2840,7 @@ fn session_config(c: &Conn, dir: std::path::PathBuf) -> anyhow::Result<mdm_torre
         upnp: n.upnp,
         listen: n.listen,
         utp: n.utp,
+        encryption: n.encryption,
         ..mdm_torrent::Config::new(dir)
     })
 }
@@ -3159,6 +3255,7 @@ mod tests {
             upnp: false,
             listen: false,
             utp: false,
+            encryption: mdm_torrent::Encryption::Require,
         };
         let net = Net {
             torrent_net: off,
@@ -3173,6 +3270,7 @@ mod tests {
             (c.dht, c.lsd, c.upnp, c.listen, c.utp),
             (false, false, false, false, false)
         );
+        assert_eq!(c.encryption, mdm_torrent::Encryption::Require);
         assert_eq!((c.proxy, c.require_authorization), (None, false));
         // Without the app's settings: the engine's defaults.
         let c = session_config(&Conn::of(&cmd, &Net::default()), dir).unwrap();
@@ -3349,6 +3447,39 @@ mod tests {
         );
     }
 
+    /// #2667: `--container mkv` for a video needs ffmpeg (said, never an MP4 instead); a sound
+    /// alone and the subtitles alone keep their own files; anything but mp4 or mkv is refused.
+    #[test]
+    fn an_mkv_is_a_video_with_ffmpeg() {
+        use mdm_tools::video::Container;
+        assert_eq!(
+            video_container(Container::Mkv, true, "bv*+ba/b").unwrap(),
+            Container::Mkv
+        );
+        let err = video_container(Container::Mkv, false, "b").unwrap_err();
+        assert!(err.to_string().contains("install-ffmpeg"), "{err}");
+        for sound in ["ba", "mp3:320", "opus:", "subs:"] {
+            assert_eq!(
+                video_container(Container::Mkv, false, sound).unwrap(),
+                Container::Mp4,
+                "{sound}"
+            );
+        }
+        assert_eq!(
+            video_container(Container::Mp4, false, "b").unwrap(),
+            Container::Mp4
+        );
+        let cli = Cli::try_parse_from([NAME, "video-get", "u", "--container", "MKV"]).unwrap();
+        assert!(matches!(
+            cli.cmd,
+            Cmd::VideoGet {
+                container: Container::Mkv,
+                ..
+            }
+        ));
+        assert!(Cli::try_parse_from([NAME, "video-get", "u", "--container", "webm"]).is_err());
+    }
+
     /// #1240: `video-get --quality` takes a height as people write it.
     #[test]
     fn a_quality_is_a_height() {
@@ -3374,6 +3505,42 @@ mod tests {
         assert!(parse_quality("best").unwrap_err().contains("compatible"));
         // One or the other.
         assert!(Cli::try_parse_from([NAME, "video-get", "u", "-q", "720", "-f", "b"]).is_err());
+    }
+
+    /// #2670: a playlist's videos with their subtitles, asked as `video-get` asks them.
+    #[test]
+    fn playlist_get_takes_subtitles() {
+        let cli = Cli::try_parse_from([
+            NAME,
+            "playlist-get",
+            "https://v.example/list",
+            "--subs",
+            "en,fr",
+            "--auto-subs",
+            "--embed-subs",
+        ]);
+        let Ok(Cmd::PlaylistGet {
+            subs,
+            auto_subs,
+            embed_subs,
+            ..
+        }) = cli.map(|c| c.cmd)
+        else {
+            panic!("playlist-get");
+        };
+        assert_eq!(
+            subs_arg(&subs, auto_subs, embed_subs),
+            mdm_tools::video::Subs {
+                langs: vec!["en".into(), "fr".into()],
+                automatic: true,
+                embed: true,
+            }
+        );
+        let plain = Cli::try_parse_from([NAME, "playlist-get", "https://v.example/list"]);
+        assert!(matches!(
+            plain.map(|c| c.cmd),
+            Ok(Cmd::PlaylistGet { subs, auto_subs: false, embed_subs: false, .. }) if subs == "none"
+        ));
     }
 
     /// #1240: a page like Bilibili's (pictures and sounds apart): with ffmpeg, the best picture

@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "താൽക്കാലികമായി നിർത്തി: ഡൗൺലോഡുകൾ ബ്രൗസറിൽ തുടരും"
   },
+  "status_site_paused": {
+    "message": "ഈ സൈറ്റിൽ താൽക്കാലികമായി നിർത്തി: അതിന്റെ ഡൗൺലോഡുകൾ ബ്രൗസറിൽ തുടരും"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager ഇൻസ്റ്റാൾ ചെയ്തിട്ടില്ല, അല്ലെങ്കിൽ അതിന്റെ ബ്രൗസർ സംയോജനം സജ്ജീകരിച്ചിട്ടില്ല"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "$site$ ൽ താൽക്കാലികമായി നിർത്തുക",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "നിങ്ങൾ ഇത് ഓഫാക്കുകയോ ബ്രൗസർ അടയ്ക്കുകയോ ചെയ്യുന്നതുവരെ അതിന്റെ ഡൗൺലോഡുകൾ ബ്രൗസറിലേക്ക് പോകും"
   },
   "popup_open": {
     "message": "Mister Download Manager തുറക്കുക"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "ഫുൾ സ്ക്രീനിൽ ഡൗൺലോഡ് ബട്ടൺ മറയ്ക്കുക"
+  },
+  "popup_video_miniplayer": {
+    "message": "YouTube-ന്റെ മിനിപ്ലെയറിന് മുകളിൽ ഡൗൺലോഡ് ബട്ടൺ കാണിക്കുക"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "പേജ് ഫുൾ സ്ക്രീനിൽ ആയിരിക്കുമ്പോൾ, അതിലെ വീഡിയോകളിൽ ഡൗൺലോഡ് വീഡിയോ ബട്ടൺ കാണിക്കില്ല"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "ഓഡിയോ മാത്രം"
   },
+  "video_filter_silent": {
+    "message": "വീഡിയോ മാത്രം, ശബ്ദമില്ലാതെ"
+  },
   "video_filter_kind": {
     "message": "കാണിക്കുക"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "ഒന്നുമില്ല"
+  },
+  "popup_video_qualities": {
+    "message": "ഈ പേജിലെ വീഡിയോ"
   }
 }

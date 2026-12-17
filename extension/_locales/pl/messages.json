@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Wstrzymano: pobieranie pozostaje w przeglądarce"
   },
+  "status_site_paused": {
+    "message": "Wstrzymano na tej stronie: jej pobrania pozostają w przeglądarce"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager nie jest zainstalowany lub jego integracja z przeglądarką nie jest skonfigurowana"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Wstrzymaj na $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Jej pobrania trafiają do przeglądarki, dopóki tego nie wyłączysz lub nie zamkniesz przeglądarki"
   },
   "popup_open": {
     "message": "Otwórz Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Ukryj przycisk pobierania w trybie pełnoekranowym"
+  },
+  "popup_video_miniplayer": {
+    "message": "Pokazuj przycisk pobierania nad miniodtwarzaczem YouTube"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Gdy strona jest w trybie pełnoekranowym, na jej filmach nie wyświetla się przycisk Pobierz wideo"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Tylko dźwięk"
   },
+  "video_filter_silent": {
+    "message": "Tylko wideo, bez dźwięku"
+  },
   "video_filter_kind": {
     "message": "Pokaż"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Brak"
+  },
+  "popup_video_qualities": {
+    "message": "Wideo na tej stronie"
   }
 }

@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "已暂停：下载任务将由浏览器处理"
   },
+  "status_site_paused": {
+    "message": "已在此网站暂停：其下载将由浏览器处理"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager 未安装，或其浏览器集成未配置"
   },
@@ -72,7 +75,7 @@
     "message": "更新 Mister Download Manager，即可使用此扩展的全部功能"
   },
   "popup_take": {
-    "message": "从此浏览器接管下载任务"
+    "message": "接管此浏览器的下载任务"
   },
   "popup_proxy": {
     "message": "通过此浏览器的代理或 VPN 扩展发送下载任务"
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "在 $site$ 上暂停",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "在你关闭此项或关闭浏览器之前，该网站的下载将交给浏览器"
   },
   "popup_open": {
     "message": "打开 Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "全屏时隐藏下载按钮"
+  },
+  "popup_video_miniplayer": {
+    "message": "在 YouTube 迷你播放器上显示下载按钮"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "页面全屏时，视频上不会显示“下载视频”按钮"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "仅音频"
   },
+  "video_filter_silent": {
+    "message": "仅视频，无声音"
+  },
   "video_filter_kind": {
     "message": "显示"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "无"
+  },
+  "popup_video_qualities": {
+    "message": "此页面上的视频"
   }
 }

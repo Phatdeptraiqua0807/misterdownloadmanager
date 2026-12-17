@@ -73,6 +73,9 @@ qrcodegen = "1.8.0"
 unicode-segmentation = "1.13.3"
 # The text MDM hands to the system: isolates made into marks by each letter's direction (#919).
 unicode-bidi = "0.3.18"
+# An unfinished download's package (#2698, partpack.rs): a ZIP of stored entries; the crate is
+# already in the tree through mdm-extract, mdm-crash and mdm-tools.
+zip = { version = "9.1.3", default-features = false }
 # Crash and freeze reports: the monitor, minidumps, symbolicated stacks, release logs.
 mdm-cnl.workspace = true
 mdm-crash.workspace = true
@@ -109,6 +112,9 @@ raw-window-handle = "0.6"
 # #2577: no sharing on a metered one).
 windows = { version = "0.62", default-features = false, features = ["std", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi", "Win32_Foundation", "Win32_UI_Shell", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_Wmi", "Win32_NetworkManagement_WindowsFirewall", "Foundation", "Foundation_Collections", "ApplicationModel_DataTransfer", "Storage", "Storage_Streams", "Networking", "Networking_Connectivity"] }
 windows-collections = { version = "0.3.2", default-features = false, features = ["std"] }
+# The Recycle Bin's progress sink (win32.rs `recycle`, #2661): a COM object of MDM's own, made
+# with windows-rs's `implement` macro, which names this crate (already in the tree through it).
+windows-core = { version = "0.62", default-features = false, features = ["std"] }
 windows-future = { version = "0.3.2", default-features = false, features = ["std"] }
 
 # Windows 10 and 11 can draw with Direct3D 12 instead of OpenGL (#89, renderer.rs): eframe's wgpu
@@ -163,11 +169,13 @@ objc2 = "0.6.5"
 # watch_run_loop, #1314).
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCalendar", "CFDateFormatter", "CFLocale", "CFRunLoop", "CFString"] }
 # .torrent files and magnet links Finder hands over as Apple events (unix.rs open_events, #698).
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSGeometry", "objc2-core-foundation", "NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSURL", "NSArray"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSGeometry", "objc2-core-foundation", "NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSURL", "NSArray", "NSFileManager", "NSError"] }
 # The share sheet for a downloaded file from the browser popup's list (unix.rs share_file, #1496):
 # the sharing service picker, from a window of MDM's own at the pointer. The downloads' progress
 # on MDM's Dock icon (unix.rs dock_progress, #1777): the Dock tile, the icon and a bar on it.
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWorkspace", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphicsContext", "NSGraphics", "objc2-core-foundation", "NSSharingService", "NSWindow", "NSView", "NSResponder", "NSEvent", "NSColor", "NSApplication", "NSDockTile", "NSControl", "NSImageView", "NSProgressIndicator"] }
+# Finished downloads dragged out of the list (unix.rs mac_drag, #1210): a dragging session of
+# the files' URLs.
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWorkspace", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphicsContext", "NSGraphics", "objc2-core-foundation", "NSSharingService", "NSWindow", "NSView", "NSResponder", "NSEvent", "NSColor", "NSApplication", "NSDockTile", "NSControl", "NSImageView", "NSProgressIndicator", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSPasteboard"] }
 # View → Draw with → Metal (#206, renderer.rs): eframe's wgpu renderer with wgpu's Metal backend
 # only; OpenGL stays eframe's glow, and the default. egui-wgpu's fix for windows that jitter while
 # they are resized (Core Animation presenting with the resize), as upstream egui turns it on.

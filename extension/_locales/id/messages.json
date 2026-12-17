@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Dijeda: unduhan tetap di browser"
   },
+  "status_site_paused": {
+    "message": "Dijeda di situs ini: unduhannya tetap di browser"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager tidak terinstal, atau integrasi browsernya tidak diatur"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Jeda di $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Unduhannya masuk ke browser sampai Anda mematikan ini atau menutup browser"
   },
   "popup_open": {
     "message": "Buka Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Sembunyikan tombol unduh dalam layar penuh"
+  },
+  "popup_video_miniplayer": {
+    "message": "Tampilkan tombol unduh di atas pemutar mini YouTube"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Saat halaman dalam layar penuh, videonya tidak menampilkan tombol Unduh video"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Audio saja"
   },
+  "video_filter_silent": {
+    "message": "Video saja, tanpa suara"
+  },
   "video_filter_kind": {
     "message": "Tampilkan"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Tidak ada"
+  },
+  "popup_video_qualities": {
+    "message": "Video di halaman ini"
   }
 }

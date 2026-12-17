@@ -9,7 +9,7 @@ since: 0.6
 
 Version 0.6 is in the source code now and not in the download yet. Each item below is marked
 **Coming in 0.6**, and the mark drops by itself on release day. Items that are what MDM already
-is are marked **Already in MDM**. The macOS builds are experimental. Nothing here is a promise
+is are marked **Already in MDM**. Nothing here is a promise
 for every site: sites change.
 
 
@@ -58,6 +58,24 @@ Every ZIP, 7z and RAR is tested before its download counts as done, so a damaged
 Move or rename a download that has not finished; it resumes in the new folder from where it stopped.
 
 *Coming in 0.6* · Windows, macOS, Linux · [Acceleration and resume](/features/acceleration.html)
+
+### Tries again by itself {#f101}
+
+A download that fails because of the network or a busy server starts again, as many times as you choose. A server that is down is waited out for up to ten minutes.
+
+*Coming in 0.6* · Windows, macOS, Linux · [Connections and speed](/help/connections-and-speed.html)
+
+### Take an unfinished download to another computer {#f102}
+
+Save a stopped download's data so far in one file, import it on another computer, and it goes on from the same percentage.
+
+*Coming in 0.6* · Windows, macOS, Linux · [The download list (help)](/help/download-list.html)
+
+### Why MDM can't connect, and the fix {#f103}
+
+When your browser connects and MDM can't, MDM finds what is in the way (an antivirus, a firewall rule, a proxy, DNS or a VPN) and shows the steps for that very program.
+
+*Coming in 0.6* · Windows, macOS, Linux · [Connection check](/features/connection-check.html)
 
 ## Any video, the quality you pick {#video}
 
@@ -159,6 +177,18 @@ When a page cannot be read, MDM says why in words, not in a tool's message.
 
 *Coming in 0.6* · Windows, macOS, Linux · [Video downloads](/features/video.html)
 
+### Subtitles alone, MKV and named playlists {#f104}
+
+Download only a video's subtitles, keep a video as MKV with every track as it comes, and name a playlist's files from a template such as 01 - Title.
+
+*Coming in 0.6* · Windows, macOS, Linux · [Video downloads](/features/video.html)
+
+### Videos that need you signed in {#f105}
+
+MDM uses your browser's cookies for that site, or a cookies.txt you exported. They never leave your computer.
+
+*Coming in 0.6* · Windows, macOS, Linux · [Video downloads](/features/video.html)
+
 ## Torrents, without a second program {#torrents}
 
 Add a torrent, tick the files, keep it all in your list.
@@ -208,6 +238,30 @@ A column that shows how fast a torrent is sending to others.
 ### Save .torrent links as plain files {#f15}
 
 Optionally keep a link to a .torrent as an ordinary download instead of opening Add torrent. Off by default.
+
+*Coming in 0.6* · Windows, macOS, Linux · [Torrents](/features/torrents.html)
+
+### Priorities, search and several files at once {#f106}
+
+Give each file or folder a priority, rename files inside a torrent while it runs, pick several files with Space, and find files by name, pattern or regular expression.
+
+*Coming in 0.6* · Windows, macOS, Linux · [Torrents](/features/torrents.html)
+
+### Encrypted connections and web seeds {#f107}
+
+Torrents can use encrypted connections to peers and web seeds, and stop once enough other seeds share.
+
+*Coming in 0.6* · Windows, macOS, Linux · [Torrents](/features/torrents.html)
+
+### A watched folder, and peers and trackers by hand {#f108}
+
+A folder MDM watches for .torrent files. Add or ban a peer by its address, and add, edit or remove a torrent's trackers.
+
+*Coming in 0.6* · Windows, macOS, Linux · [Torrents](/features/torrents.html)
+
+### Share limits for each torrent {#f109}
+
+Each torrent can have its own share ratio, time shared and time without sending, and you choose what happens when one is reached.
 
 *Coming in 0.6* · Windows, macOS, Linux · [Torrents](/features/torrents.html)
 
@@ -275,6 +329,12 @@ On a phone a file that needs a user name offers Sign in on its row.
 
 *Coming in 0.6* · Android · [Android](/android.html)
 
+### A Home page {#f120}
+
+The dashboard: the speed of everything running with Pause all, counts that open the downloads they count, the free space, the connection and when the next scheduled queue starts.
+
+*Coming in 0.6* · Android · [Android](/android.html)
+
 ## Fast, and kind to your connection {#fast-polite}
 
 Many connections, a speed limit that shows, pop-ups that wait.
@@ -323,7 +383,7 @@ A click on the tray icon shows every running download with speed and time left, 
 
 ### Progress on the dock {#f48}
 
-Progress of all downloads shows on the icon in Linux docks that can draw it and in the macOS Dock. On the experimental macOS builds and where the Linux dock can show it.
+Progress of all downloads shows on the icon in Linux docks that can draw it and in the macOS Dock. On macOS, and where the Linux dock can show it.
 
 *Coming in 0.6* · Linux, macOS · [Windows, Mac and Linux](/features/systems.html)
 
@@ -344,6 +404,24 @@ An idle MDM no longer redraws twice a second, uses less processor and memory in 
 In the Scheduler, drag files to a new place in the running order and Apply.
 
 *Coming in 0.6* · Windows, macOS, Linux · [Scheduler and queues](/features/scheduler.html)
+
+### Mini mode {#f110}
+
+A small window of the running downloads that stays on top while the main window waits in the notification area.
+
+*Coming in 0.6* · Windows, macOS, Linux · [Download manager news](/news.html)
+
+### Windows that stack in a corner {#f111}
+
+When several downloads start together, their progress windows line up in a corner of the screen instead of piling up over each other.
+
+*Coming in 0.6* · Windows, macOS, Linux · [Download manager news](/news.html)
+
+### Change a running download's connections {#f112}
+
+Raise or lower a running download's number of connections without stopping it.
+
+*Coming in 0.6* · Windows, macOS, Linux · [Connections and speed](/help/connections-and-speed.html)
 
 ## Works the way you do {#works-your-way}
 
@@ -489,7 +567,7 @@ The add-on's popup lists MDM's newest downloads with progress and a search, and 
 
 ### More browsers {#f75}
 
-Cra, Dia and Helium are recognised with their own logo and set-up. On the experimental macOS builds too.
+Cra, Dia and Helium are recognised with their own logo and set-up. On macOS too.
 
 *Coming in 0.6* · macOS, Windows, Linux · [Browser extension](/features/browser-extension.html)
 
@@ -525,7 +603,7 @@ A headless or Docker MDM can be given custom categories through a setting.
 
 ### The menu bar on the Mac {#f81}
 
-With launch at login MDM waits in the Mac's menu bar; a right-click lists downloads with their percentage. On the experimental macOS builds, not yet tried on a real Mac.
+With launch at login MDM waits in the Mac's menu bar; a right-click lists downloads with their percentage. On macOS, not yet tried on a real Mac.
 
 *Coming in 0.6* · macOS · [Windows, Mac and Linux](/features/systems.html)
 
@@ -558,6 +636,42 @@ Language, video helpers and the browser add-on are steps of one Welcome window.
 The Luna look is closer to XP's bright title bar, buttons and progress blocks.
 
 *Coming in 0.6* · Windows, macOS, Linux · [Themes](/themes.html)
+
+### Statistics {#f113}
+
+How much, how fast, from which sites and how reliably MDM downloaded, today, this month or all time. It stays on your computer.
+
+*Coming in 0.6* · Windows, macOS, Linux · [The download list (help)](/help/download-list.html)
+
+### Back up your download list {#f114}
+
+Save every download, queue, category and setting in one file and bring them back on another computer, never twice.
+
+*Coming in 0.6* · Windows, macOS, Linux · [Download list backup](/features/list-backup.html)
+
+### Take your settings along {#f115}
+
+Export your settings to a file or copy them as text, import them on another computer or phone, and tick what comes in. Passwords never leave the computer.
+
+*Coming in 0.6* · Windows, macOS, Linux, Android · [Settings transfer](/features/settings-transfer.html)
+
+### The Recycle Bin, or delete for good {#f116}
+
+A finished file deleted with its download goes to the Recycle Bin (the Trash on macOS and Linux), so you can restore it. Or delete it for good, without the bin.
+
+*Coming in 0.6* · Windows, macOS, Linux · [The download list (help)](/help/download-list.html)
+
+### A Scheduler you can resize, and exit when done {#f117}
+
+The Scheduler window resizes and selects files with a box. MDM can exit when all downloads finish, after a countdown you can cancel.
+
+*Coming in 0.6* · Windows, macOS, Linux · [Scheduler and queues](/features/scheduler.html)
+
+### Speeds in bits per second {#f118}
+
+Kbit/s, Mbit/s and Gbit/s instead of KB/sec and MB/sec, everywhere a speed shows, if you like.
+
+*Coming in 0.6* · Windows, macOS, Linux · [Options (help)](/help/options.html)
 
 ## Free, open, no catch {#free-open}
 
@@ -604,6 +718,18 @@ Help > About and the phone's Settings link to the website's policy in your langu
 The FAQ and Troubleshooting explain a helper install that times out, and why an antivirus can flag a new unsigned program.
 
 *Coming in 0.6* · other · [Questions and answers](/faq/)
+
+### Translate in your browser {#f121}
+
+Every language's texts are on Weblate: rewrite a poor translation or approve a good one, and the change comes back to MDM.
+
+*Coming in 0.6* · other · [Languages](/features/languages.html)
+
+### Crash reports, sent for you if you want {#f122}
+
+MDM can send a crash report by itself, only if you choose that.
+
+*Coming in 0.6* · Windows, macOS, Linux · [Crash reports](/features/crash-reports.html)
 
 ## Site and developer items {#other}
 

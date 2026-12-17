@@ -6734,6 +6734,380 @@ impl Drop for LookKeys {
     }
 }
 
+/// Whether the Recycle Bin of `file`'s drive takes a file of `size` bytes ([`bin_room`]).
+pub fn bin_takes(file: &std::path::Path, size: u64) -> bool {
+    bin_room(file).is_some_and(|room| size <= room)
+}
+
+/// The largest file the Recycle Bin of `file`'s drive takes, in bytes, with a margin; None when
+/// it takes none. From the drive and its settings (the bin's Properties, per drive, and Group
+/// Policy), because the shell can't be asked: a file bigger than the bin may hold is announced
+/// to `IFileOperation`'s progress sink as a recycle, then deleted for good (#2661, seen in
+/// Windows 10 22H2), and so is any file on a drive whose bin is turned off. Asked before every
+/// recycle ([`recycle`], the file's size on the disk) and by the delete question
+/// (`crate::trash::Bins`, the list's). It reads the drive's kind, name and size and the
+/// registry, never the file; a setting it can't read leaves the decision to the shell, whose
+/// result [`recycle`] checks after.
+pub fn bin_room(file: &std::path::Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::{Component, Prefix};
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetDiskFreeSpaceExW, GetDriveTypeW, GetVolumeNameForVolumeMountPointW, GetVolumePathNameW,
+    };
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+    const DRIVE_FIXED: u32 = 3;
+    const POLICY: &str = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
+    let path = std::path::absolute(file).ok()?;
+    // A drive letter's path (`C:\`, `\\?\C:\`) only: a network path (`\\server\share`,
+    // `\\?\UNC\`) has no bin, and isn't asked (a server that doesn't answer would hold the
+    // window).
+    let Some(Component::Prefix(p)) = path.components().next() else {
+        return None;
+    };
+    let (Prefix::Disk(letter) | Prefix::VerbatimDisk(letter)) = p.kind() else {
+        return None;
+    };
+    // The drive letter's own kind first, from Windows' table of drives: a mapped network drive
+    // (`Z:\`) is told here, before anything below looks along the path, which on such a drive
+    // asks its server (and waits for one that is down, on the window's thread).
+    let root = [u16::from(letter), u16::from(b':'), u16::from(b'\\'), 0];
+    // SAFETY: a NUL-terminated root, `C:\`.
+    if unsafe { GetDriveTypeW(root.as_ptr()) } != DRIVE_FIXED {
+        return None;
+    }
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    // The volume the file is on: its mount path (`C:\`, or the folder another drive is mounted
+    // in, whose kind is that drive's), and its name, `\\?\Volume{guid}\`, under whose `{guid}`
+    // the bin's settings are kept.
+    let mut mount = [0u16; 1024];
+    // SAFETY: NUL-terminated input; the output buffer's length passed in characters.
+    if unsafe { GetVolumePathNameW(wide.as_ptr(), mount.as_mut_ptr(), mount.len() as u32) } == 0 {
+        return None;
+    }
+    // The volume's own kind too: a USB stick or a CD mounted into a folder of a fixed drive
+    // has no bin.
+    // SAFETY: `mount` is NUL-terminated (filled above).
+    if unsafe { GetDriveTypeW(mount.as_ptr()) } != DRIVE_FIXED {
+        return None;
+    }
+    let mut volume = [0u16; 64];
+    // SAFETY: as above.
+    let named = unsafe {
+        GetVolumeNameForVolumeMountPointW(mount.as_ptr(), volume.as_mut_ptr(), volume.len() as u32)
+    } != 0;
+    let mut drive_bytes = 0u64;
+    // SAFETY: `mount` is NUL-terminated; one u64 out, the others not asked.
+    let sized = unsafe {
+        GetDiskFreeSpaceExW(
+            mount.as_ptr(),
+            std::ptr::null_mut(),
+            &mut drive_bytes,
+            std::ptr::null_mut(),
+        )
+    } != 0;
+    let end = volume.iter().position(|&c| c == 0).unwrap_or(volume.len());
+    let name = String::from_utf16_lossy(&volume[..end]);
+    // A drive letter with no volume of its own (`subst`, which has no Recycle Bin): the
+    // shell would delete for good.
+    let guid = match (named, name.find('{'), name.find('}')) {
+        (true, Some(start), Some(stop)) if start < stop => &name[start..=stop],
+        _ => return None,
+    };
+    let settings =
+        format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{guid}");
+    let setting = |name: &str| reg_dword_in(HKEY_CURRENT_USER, &settings, name);
+    let policy = |name: &str| {
+        reg_dword_in(HKEY_CURRENT_USER, POLICY, name)
+            .or_else(|| reg_dword_in(HKEY_LOCAL_MACHINE, POLICY, name))
+    };
+    bin_room_from(BinSettings {
+        policy_off: policy("NoRecycleFiles") == Some(1),
+        policy_percent: policy("RecycleBinSize"),
+        nuke: setting("NukeOnDelete") == Some(1),
+        max_mb: setting("MaxCapacity"),
+        drive_bytes: sized.then_some(drive_bytes),
+    })
+}
+
+/// A drive's Recycle Bin settings, as [`bin_room_from`] weighs them.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BinSettings {
+    /// Group Policy's "Do not move deleted files to the Recycle Bin" (`NoRecycleFiles` = 1).
+    pub policy_off: bool,
+    /// Group Policy's "Maximum allowed Recycle Bin size", a percentage of the drive.
+    pub policy_percent: Option<u32>,
+    /// The drive's "Don't move files to the Recycle Bin" (`NukeOnDelete` = 1).
+    pub nuke: bool,
+    /// The drive's "Custom size", in MB (`MaxCapacity`).
+    pub max_mb: Option<u32>,
+    /// The drive's size.
+    pub drive_bytes: Option<u64>,
+}
+
+/// The largest file a Recycle Bin with `s` is trusted to take, in bytes (None: none, it deletes
+/// for good). The policy comes first, then the drive's own settings; a drive whose size isn't
+/// set yet has Windows' starting size: a tenth of the drive's first 40 GB and a twentieth of the
+/// rest (a 40 GB drive in Windows 10 22H2 starts at 4042 MB). A drive size that can't be read
+/// leaves it to the shell (no limit here), whose result [`recycle`] checks after.
+///
+/// With a margin, because this size is the only guard (the shell announces a too-big file as a
+/// recycle): a file over nine tenths of a size that is set (the policy's, `MaxCapacity`) counts
+/// as going for good, and over four fifths of Windows' starting size, which is worked out here
+/// rather than read. A file near the limit is the one a rounding or a wrong guess would lose;
+/// told "for good" beforehand, the user can still say No.
+pub fn bin_room_from(s: BinSettings) -> Option<u64> {
+    const MB: u64 = 1024 * 1024;
+    const FIRST: u64 = 40 * 1024 * MB;
+    if s.policy_off || s.nuke {
+        return None;
+    }
+    let set = |room: u64| room / 10 * 9;
+    if let Some(p) = s.policy_percent {
+        return Some(
+            s.drive_bytes
+                .map_or(u64::MAX, |d| set(d / 100 * u64::from(p.min(100)))),
+        );
+    }
+    if let Some(mb) = s.max_mb {
+        return Some(set(u64::from(mb) * MB));
+    }
+    Some(s.drive_bytes.map_or(u64::MAX, |d| {
+        (d.min(FIRST) / 10 + d.saturating_sub(FIRST) / 20) / 5 * 4
+    }))
+}
+
+/// Send `file` to the Recycle Bin, silently (no question, no progress, no error box), and only
+/// there (`crate::trash`: a deleted download's finished file, an archive after extracting).
+/// Ok(true) when it went; Ok(false) when the shell would have deleted it for good instead (the
+/// bin turned off for its drive, the file bigger than the bin may hold, a drive with no bin):
+/// that delete is never started and the file stays. `SHFileOperationW` with `FOF_ALLOWUNDO`
+/// and `FOF_NOCONFIRMATION` deleted such a file for good and still answered success. Three
+/// checks, so none of them alone decides: the bin's settings before ([`bin_takes`]); the
+/// shell's `IFileOperation`, which tells a progress sink whether each delete is a recycle
+/// ([`RecycleOnly`]: a drive with no bin, a turned-off one); and after, whether the bin holds
+/// the file (an error when it doesn't, never "recycled"). It runs on a thread of its own, in a
+/// single-threaded apartment as `IFileOperation` asks, whatever the caller's thread has made
+/// of COM.
+pub fn recycle(file: &std::path::Path) -> std::io::Result<bool> {
+    use std::os::windows::ffi::OsStrExt;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+        CoUninitialize,
+    };
+    use windows::Win32::UI::Shell::{
+        FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FileOperation,
+        IFileOperation, IFileOperationProgressSink, IShellItem, SHCreateItemFromParsingName,
+    };
+    let path = std::path::absolute(file)?;
+    // A file bigger than the bin may hold is still announced as a recycle (#2661): its settings
+    // say it first.
+    if !bin_takes(&path, std::fs::metadata(&path)?.len()) {
+        return Ok(false);
+    }
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let refused = Arc::new(AtomicBool::new(false));
+    let lost = Arc::new(AtomicBool::new(false));
+    let perform = || -> windows::core::Result<()> {
+        // SAFETY: COM objects made and used on this thread only, inside its apartment; `wide`
+        // is a NUL-terminated path alive through the calls.
+        unsafe {
+            let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_INPROC_SERVER)?;
+            op.SetOperationFlags(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT)?;
+            let sink: IFileOperationProgressSink =
+                RecycleOnly(refused.clone(), lost.clone()).into();
+            let cookie = op.Advise(&sink)?;
+            let item: IShellItem =
+                SHCreateItemFromParsingName(windows::core::PCWSTR(wide.as_ptr()), None)?;
+            let done = op
+                .DeleteItem(&item, None)
+                .and_then(|()| op.PerformOperations());
+            let _ = op.Unadvise(cookie);
+            done
+        }
+    };
+    let outcome = std::thread::scope(|s| {
+        s.spawn(|| {
+            // SAFETY: COM for this new thread alone, closed below once every object is gone
+            // (`perform` drops them before it returns).
+            let init = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+            init.ok().map_err(std::io::Error::from)?;
+            let done = perform().map_err(std::io::Error::from);
+            // SAFETY: pairs the successful CoInitializeEx above, on the same thread.
+            unsafe { CoUninitialize() };
+            done
+        })
+        .join()
+    });
+    let done = match outcome {
+        Ok(done) => done,
+        Err(_) => return Err(std::io::Error::other("the Recycle Bin's thread failed")),
+    };
+    let there = path.exists();
+    if refused.load(Ordering::SeqCst) && there {
+        return Ok(false);
+    }
+    if lost.load(Ordering::SeqCst) && !there {
+        let why =
+            // i18n: after "{file} could not be deleted from the disk: ": the file was meant for the Recycle Bin, but Windows erased it instead (it can't be restored)
+            crate::i18n::t("Windows deleted it for good instead of moving it to the Recycle Bin");
+        return Err(std::io::Error::other(why.to_owned()));
+    }
+    done?;
+    if there {
+        // i18n: after "{file} could not be deleted from the disk: ": the Recycle Bin didn't take the file, which is still in its folder
+        let why = crate::i18n::t("the Recycle Bin didn't take it");
+        return Err(std::io::Error::other(why.to_owned()));
+    }
+    Ok(true)
+}
+
+/// `IFileOperation`'s progress sink for [`recycle`]: a delete the shell would make for good
+/// (no `TSF_DELETE_RECYCLE_IF_POSSIBLE` in `PreDeleteItem`'s flags) is stopped before it
+/// starts (`E_ABORT`), and said in its first flag. After the delete, its second flag says a
+/// file the bin didn't take (`PostDeleteItem` gives no item in the bin: deleted for good).
+/// Everything else goes on.
+#[windows_core::implement(windows::Win32::UI::Shell::IFileOperationProgressSink)]
+struct RecycleOnly(
+    std::sync::Arc<std::sync::atomic::AtomicBool>,
+    std::sync::Arc<std::sync::atomic::AtomicBool>,
+);
+
+/// Whether `PreDeleteItem`'s flags say the delete goes to the Recycle Bin.
+pub fn delete_recycles(flags: u32) -> bool {
+    use windows::Win32::UI::Shell::TSF_DELETE_RECYCLE_IF_POSSIBLE;
+    flags & TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32 != 0
+}
+
+impl windows::Win32::UI::Shell::IFileOperationProgressSink_Impl for RecycleOnly_Impl {
+    fn PreDeleteItem(
+        &self,
+        dwflags: u32,
+        _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+    ) -> windows_core::Result<()> {
+        if delete_recycles(dwflags) {
+            return Ok(());
+        }
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        Err(windows::Win32::Foundation::E_ABORT.into())
+    }
+    fn StartOperations(&self) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn FinishOperations(&self, _hrresult: windows_core::HRESULT) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PreRenameItem(
+        &self,
+        _dwflags: u32,
+        _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psznewname: &windows_core::PCWSTR,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PostRenameItem(
+        &self,
+        _dwflags: u32,
+        _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psznewname: &windows_core::PCWSTR,
+        _hrrename: windows_core::HRESULT,
+        _psinewlycreated: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PreMoveItem(
+        &self,
+        _dwflags: u32,
+        _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psidestinationfolder: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psznewname: &windows_core::PCWSTR,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PostMoveItem(
+        &self,
+        _dwflags: u32,
+        _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psidestinationfolder: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psznewname: &windows_core::PCWSTR,
+        _hrmove: windows_core::HRESULT,
+        _psinewlycreated: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PreCopyItem(
+        &self,
+        _dwflags: u32,
+        _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psidestinationfolder: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psznewname: &windows_core::PCWSTR,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PostCopyItem(
+        &self,
+        _dwflags: u32,
+        _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psidestinationfolder: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psznewname: &windows_core::PCWSTR,
+        _hrcopy: windows_core::HRESULT,
+        _psinewlycreated: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PostDeleteItem(
+        &self,
+        dwflags: u32,
+        _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        hrdelete: windows_core::HRESULT,
+        psinewlycreated: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+    ) -> windows_core::Result<()> {
+        // A recycle names the file's new place in the bin; a delete for good names none. The
+        // result code can't tell them apart: both answer COPYENGINE_S_DONT_PROCESS_CHILDREN.
+        if hrdelete.is_ok() && psinewlycreated.is_null() {
+            tracing::warn!(
+                "the shell deleted a file for good instead of recycling it (flags {dwflags:#x}, {:#010x})",
+                hrdelete.0
+            );
+            self.1.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        Ok(())
+    }
+    fn PreNewItem(
+        &self,
+        _dwflags: u32,
+        _psidestinationfolder: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psznewname: &windows_core::PCWSTR,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PostNewItem(
+        &self,
+        _dwflags: u32,
+        _psidestinationfolder: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psznewname: &windows_core::PCWSTR,
+        _psztemplatename: &windows_core::PCWSTR,
+        _dwfileattributes: u32,
+        _hrnew: windows_core::HRESULT,
+        _psinewitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn UpdateProgress(&self, _iworktotal: u32, _iworksofar: u32) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn ResetTimer(&self) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PauseTimer(&self) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn ResumeTimer(&self) -> windows_core::Result<()> {
+        Ok(())
+    }
+}
+
 /// Windows' "Animation effects" (Settings → Accessibility → Visual effects; Control Panel's
 /// "Animate controls and elements inside windows"): whether motion inside windows is on
 /// (#2188, as #2138 read it).
@@ -8360,7 +8734,9 @@ const TORRENT_PROGID: &str = "MisterDownloadManager.Torrent";
 const MAGNET_PROGID: &str = "MisterDownloadManager.Magnet";
 
 /// Make MDM (on) or stop it being (off) what Windows opens magnet links and .torrent files
-/// with, for the current user (HKCU; no admin). Off removes only what points at us.
+/// with, for the current user (HKCU; no admin). Off removes only what points at us. `magnets`
+/// false (Torrent settings' "Leave magnet links to another program", #2669): on registers
+/// .torrent files only, and MDM's magnet registration goes as off removes it.
 ///
 /// On writes the classes (`magnet`, `.torrent`), which Windows follows while no one has chosen
 /// in Default apps, and registers MDM with Default apps (#1091: Capabilities and
@@ -8368,7 +8744,7 @@ const MAGNET_PROGID: &str = "MisterDownloadManager.Magnet";
 /// (UserChoice, hash-protected) stays first: no program can set it, only the user, in Settings →
 /// Default apps (`torrent_defaults_elsewhere` tells, `default_apps_page` opens it). An all-users
 /// install that registered this program (the installer's HKLM) isn't registered twice.
-pub fn set_torrent_handlers(on: bool) {
+pub fn set_torrent_handlers(on: bool, magnets: bool) {
     use windows_sys::Win32::System::Registry::{
         HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegDeleteTreeW, RegGetValueW,
         RegSetKeyValueW,
@@ -8414,15 +8790,40 @@ pub fn set_torrent_handlers(on: bool) {
     let exe = exe.display().to_string();
     let open = format!("\"{exe}\" \"%1\"");
     let icon = format!("\"{exe}\",0");
+    let tree = |k: &str| {
+        let k = w(k);
+        // SAFETY: NUL-terminated key under HKCU.
+        unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, k.as_ptr()) };
+    };
+    let value = |key: &str, name: &str| {
+        let (k, n) = (w(key), w(name));
+        // SAFETY: NUL-terminated key and value names (empty: the default value).
+        unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, k.as_ptr(), n.as_ptr()) };
+    };
+    // MDM's magnet registration, what points at us only: the `magnet` class when its command
+    // is this program's, its own ProgID, and its line in Default apps' list.
+    let forget_magnets = || {
+        if get("Software\\Classes\\magnet\\shell\\open\\command", None)
+            .is_some_and(|c| c.contains(&exe))
+        {
+            tree("Software\\Classes\\magnet");
+        }
+        tree(&format!("Software\\Classes\\{MAGNET_PROGID}"));
+        value(&format!("{CAPABILITIES}\\UrlAssociations"), "magnet");
+    };
     if on {
-        set("Software\\Classes\\magnet", None, "URL:Magnet link");
-        set("Software\\Classes\\magnet", Some("URL Protocol"), "");
-        set("Software\\Classes\\magnet\\DefaultIcon", None, &icon);
-        set(
-            "Software\\Classes\\magnet\\shell\\open\\command",
-            None,
-            &open,
-        );
+        if magnets {
+            set("Software\\Classes\\magnet", None, "URL:Magnet link");
+            set("Software\\Classes\\magnet", Some("URL Protocol"), "");
+            set("Software\\Classes\\magnet\\DefaultIcon", None, &icon);
+            set(
+                "Software\\Classes\\magnet\\shell\\open\\command",
+                None,
+                &open,
+            );
+        } else {
+            forget_magnets();
+        }
         let prog = format!("Software\\Classes\\{TORRENT_PROGID}");
         set(&prog, None, "Torrent file");
         set(&format!("{prog}\\DefaultIcon"), None, &icon);
@@ -8431,11 +8832,13 @@ pub fn set_torrent_handlers(on: bool) {
         // Default apps (#1091): MDM listed for MAGNET and .torrent, unless everyone's
         // registration (an all-users install of this program) already lists it.
         if !registered_for_everyone(&exe) {
-            let magnet = format!("Software\\Classes\\{MAGNET_PROGID}");
-            set(&magnet, None, "URL:Magnet link");
-            set(&magnet, Some("URL Protocol"), "");
-            set(&format!("{magnet}\\DefaultIcon"), None, &icon);
-            set(&format!("{magnet}\\shell\\open\\command"), None, &open);
+            if magnets {
+                let magnet = format!("Software\\Classes\\{MAGNET_PROGID}");
+                set(&magnet, None, "URL:Magnet link");
+                set(&magnet, Some("URL Protocol"), "");
+                set(&format!("{magnet}\\DefaultIcon"), None, &icon);
+                set(&format!("{magnet}\\shell\\open\\command"), None, &open);
+            }
             set(CAPABILITIES, Some("ApplicationName"), REGISTERED_NAME);
             set(
                 CAPABILITIES,
@@ -8449,11 +8852,13 @@ pub fn set_torrent_handlers(on: bool) {
                 Some(".torrent"),
                 TORRENT_PROGID,
             );
-            set(
-                &format!("{CAPABILITIES}\\UrlAssociations"),
-                Some("magnet"),
-                MAGNET_PROGID,
-            );
+            if magnets {
+                set(
+                    &format!("{CAPABILITIES}\\UrlAssociations"),
+                    Some("magnet"),
+                    MAGNET_PROGID,
+                );
+            }
             set(
                 "Software\\RegisteredApplications",
                 Some(REGISTERED_NAME),
@@ -8461,28 +8866,13 @@ pub fn set_torrent_handlers(on: bool) {
             );
         }
     } else {
-        let ours = get("Software\\Classes\\magnet\\shell\\open\\command", None)
-            .is_some_and(|c| c.contains(&exe));
-        let tree = |k: &str| {
-            let k = w(k);
-            // SAFETY: NUL-terminated key under HKCU.
-            unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, k.as_ptr()) };
-        };
-        if ours {
-            tree("Software\\Classes\\magnet");
-        }
+        forget_magnets();
         tree(&format!("Software\\Classes\\{TORRENT_PROGID}"));
-        let value = |key: &str, name: &str| {
-            let (k, n) = (w(key), w(name));
-            // SAFETY: NUL-terminated key and value names (empty: the default value).
-            unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, k.as_ptr(), n.as_ptr()) };
-        };
         if get("Software\\Classes\\.torrent", None).as_deref() == Some(TORRENT_PROGID) {
             value("Software\\Classes\\.torrent", "");
         }
         // Off Default apps' list too (#1091): what this user's registration wrote. A choice made
         // there for MDM then finds no program, and Windows asks again, as for an app removed.
-        tree(&format!("Software\\Classes\\{MAGNET_PROGID}"));
         tree(CAPABILITIES);
         if get("Software\\RegisteredApplications", Some(REGISTERED_NAME)).as_deref()
             == Some(CAPABILITIES)
@@ -8731,9 +9121,14 @@ mod default_apps_tests {
             ]
             .map(|(k, n)| reg_string(k, n))
         };
-        set_torrent_handlers(true);
+        set_torrent_handlers(true, true);
         let on = read();
-        set_torrent_handlers(false);
+        // #2669: "Leave magnet links to another program": .torrent stays, the magnet parts go.
+        set_torrent_handlers(true, false);
+        let torrents_only = read();
+        set_torrent_handlers(true, true);
+        let again = read();
+        set_torrent_handlers(false, true);
         let off = read();
         // SAFETY: back to the real HKEY_CURRENT_USER, then the scratch key is removed.
         unsafe {
@@ -8742,7 +9137,7 @@ mod default_apps_tests {
             RegDeleteTreeW(HKEY_CURRENT_USER, scratch.as_ptr());
             RegDeleteKeyW(HKEY_CURRENT_USER, scratch.as_ptr());
         }
-        println!("on: {on:#?}\noff: {off:#?}");
+        println!("on: {on:#?}\ntorrents only: {torrents_only:#?}\noff: {off:#?}");
         let open = format!("\"{exe}\" \"%1\"");
         assert_eq!(on[0].as_deref(), Some(open.as_str()));
         assert_eq!(on[1].as_deref(), Some(TORRENT_PROGID));
@@ -8756,6 +9151,15 @@ mod default_apps_tests {
             assert_eq!(on[8].as_deref(), Some(CAPABILITIES));
         }
         assert!(off.iter().all(Option::is_none), "{off:#?}");
+        // Magnets left to another program: the `magnet` class, MDM's magnet ProgID and its
+        // Default apps line are gone; .torrent's registration stays as it was.
+        for k in [0, 2, 3, 6] {
+            assert_eq!(torrents_only[k], None, "{k}: {torrents_only:#?}");
+        }
+        for k in [1, 4, 5, 7, 8] {
+            assert_eq!(torrents_only[k], on[k], "{k}: {torrents_only:#?}");
+        }
+        assert_eq!(again, on, "taken again: as before");
     }
 }
 
@@ -9722,9 +10126,23 @@ pub mod ole {
                 tracing::warn!("test drop: the window holds no drop target of ours");
                 return false;
             }
-            let data = Box::into_raw(Box::new(TestData {
-                vtbl: &TEST_DATA_VTBL,
-                text: text.encode_utf16().chain(Some(0)).collect(),
+            // `files:<path>|<path>`: those files, as Explorer drags them (CF_HDROP: a
+            // DROPFILES header, then each path, a second NUL at the end).
+            let data = Box::into_raw(Box::new(match text.strip_prefix("files:") {
+                Some(paths) => TestData {
+                    vtbl: &TEST_DATA_VTBL,
+                    text: paths
+                        .split('|')
+                        .flat_map(|p| p.encode_utf16().chain(Some(0)))
+                        .chain(Some(0))
+                        .collect(),
+                    files: true,
+                },
+                None => TestData {
+                    vtbl: &TEST_DATA_VTBL,
+                    text: text.encode_utf16().chain(Some(0)).collect(),
+                    files: false,
+                },
             }));
             let target = registered as *mut Target;
             let mut effect = DROPEFFECT_COPY;
@@ -9742,12 +10160,14 @@ pub mod ole {
         }
     }
 
-    /// The data object of [`Registration::test_drop`]: its text as a link (or plain text), in
-    /// memory the receiver frees (ReleaseStgMedium).
+    /// The data object of [`Registration::test_drop`]: its text as a link (or plain text), or
+    /// files, in memory the receiver frees (ReleaseStgMedium).
     #[repr(C)]
     struct TestData {
         vtbl: &'static TestDataVtbl,
+        /// The link, or (`files`) the files' paths, each ending in a NUL, then one more.
         text: Vec<u16>,
+        files: bool,
     }
 
     /// IDataObject's vtable up to GetData, all the receiver calls.
@@ -9799,16 +10219,29 @@ pub mod ole {
         unsafe {
             let name: Vec<u16> = "UniformResourceLocatorW\0".encode_utf16().collect();
             let url_format = RegisterClipboardFormatW(name.as_ptr()) as u16;
-            if (*fmt).cf != url_format && (*fmt).cf != CF_UNICODETEXT {
+            let files = (*this).files;
+            let asked = (*fmt).cf;
+            if files != (asked == CF_HDROP)
+                || (!files && asked != url_format && asked != CF_UNICODETEXT)
+            {
                 return DV_E_FORMATETC;
             }
+            // DROPFILES: where the paths start (after its 20 bytes), a point, "non-client",
+            // and that they are UTF-16.
+            let head: [u32; 5] = if files { [20, 0, 0, 0, 1] } else { [0; 5] };
+            let head_len = if files { 20 } else { 0 };
             let text = &(*this).text;
-            let h = GlobalAlloc(GMEM_MOVEABLE, text.len() * 2);
-            let p = GlobalLock(h) as *mut u16;
+            let h = GlobalAlloc(GMEM_MOVEABLE, head_len + text.len() * 2);
+            let p = GlobalLock(h) as *mut u8;
             if p.is_null() {
                 return DV_E_FORMATETC;
             }
-            std::ptr::copy_nonoverlapping(text.as_ptr(), p, text.len());
+            std::ptr::copy_nonoverlapping(head.as_ptr().cast::<u8>(), p, head_len);
+            std::ptr::copy_nonoverlapping(
+                text.as_ptr().cast::<u8>(),
+                p.add(head_len),
+                text.len() * 2,
+            );
             GlobalUnlock(h);
             *out = StgMedium {
                 tymed: TYMED_HGLOBAL,
@@ -10063,37 +10496,6 @@ pub fn map_file(path: &std::path::Path, max: u64) -> Option<MappedFile> {
             len: size as usize,
         })
     }
-}
-
-/// Move `files` to the Recycle Bin, silently (no confirmation, no progress, no error box): an
-/// archive and its volumes after extracting (#37), restorable from there. False when the shell
-/// refused or stopped part way; the files left are kept.
-pub fn to_recycle_bin(files: &[std::path::PathBuf]) -> bool {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::UI::Shell::{
-        FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHFILEOPSTRUCTW,
-        SHFileOperationW,
-    };
-    if files.is_empty() {
-        return true;
-    }
-    // Whole paths, each ended by a NUL, the list by another (the shell's own format).
-    let mut from: Vec<u16> = Vec::new();
-    for f in files {
-        let whole = std::path::absolute(f).unwrap_or_else(|_| f.clone());
-        from.extend(whole.as_os_str().encode_wide());
-        from.push(0);
-    }
-    from.push(0);
-    let mut op = SHFILEOPSTRUCTW {
-        wFunc: FO_DELETE,
-        pFrom: from.as_ptr(),
-        fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT) as u16,
-        ..Default::default()
-    };
-    // SAFETY: `op` points at `from`, a double-NUL-ended list alive for the call; no window.
-    let r = unsafe { SHFileOperationW(&mut op) };
-    r == 0 && op.fAnyOperationsAborted == 0
 }
 
 /// This process's hard page faults so far: the pages Windows had to read back from the disk
@@ -13566,6 +13968,12 @@ mod watch {
     }
 }
 
+/// Whether this process runs elevated (as an administrator, past Windows' admin prompt).
+pub fn elevated() -> bool {
+    // SAFETY: no arguments; reads this process's token.
+    unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 }
+}
+
 /// Starts `exe` with `arg` elevated (Windows' admin prompt) and waits for it: its exit code,
 /// or why it didn't run (the prompt answered No: "cancelled"). `shown`: its windows are shown
 /// (Windows Update Standalone Installer's), else hidden (a helper of MDM's own).
@@ -13686,9 +14094,11 @@ pub fn windows_is_64_bit() -> bool {
 pub mod netcheck {
     use std::path::Path;
 
-    use windows::Win32::Foundation::VARIANT_FALSE;
+    use windows::Win32::Foundation::{VARIANT_FALSE, VARIANT_TRUE};
     use windows::Win32::NetworkManagement::WindowsFirewall::{
-        INetFwPolicy2, INetFwRule, NET_FW_ACTION_BLOCK, NET_FW_RULE_DIR_OUT, NetFwPolicy2,
+        INetFwPolicy2, INetFwRule, NET_FW_ACTION_ALLOW, NET_FW_ACTION_BLOCK,
+        NET_FW_IP_PROTOCOL_ANY, NET_FW_IP_PROTOCOL_TCP, NET_FW_IP_PROTOCOL_UDP,
+        NET_FW_PROFILE2_ALL, NET_FW_RULE_DIR_IN, NET_FW_RULE_DIR_OUT, NetFwPolicy2, NetFwRule,
     };
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
@@ -13890,6 +14300,127 @@ pub mod netcheck {
             done.push(r.name);
         }
         Ok(done)
+    }
+
+    /// MDM's inbound rules (#1663, crate::firewall): an enabled inbound rule that allows `exe`
+    /// (this program), named [`crate::win32::REGISTERED_NAME`], and its protocol (6 TCP, 17
+    /// UDP, 256 any).
+    fn inbound_rules(all: Vec<(Rule, INetFwRule)>, exe: &Path) -> Vec<(Rule, INetFwRule, i32)> {
+        all.into_iter()
+            .filter(|(r, _)| {
+                r.name == crate::win32::REGISTERED_NAME
+                    && !r.outbound
+                    && !r.block
+                    && crate::netcheck::same_program(&r.program, exe)
+            })
+            .map(|(r, rule)| {
+                // SAFETY: a COM call on the rule interface held here.
+                let protocol = unsafe { rule.Protocol() }.unwrap_or(0);
+                (r, rule, protocol)
+            })
+            .collect()
+    }
+
+    /// Is `r` an enabled inbound rule that blocks `exe`, whatever its name? Windows' own alert makes
+    /// them (named after the program's description, "Mister Download Manager" too) when it is
+    /// shown for a program that starts listening and isn't allowed, and a block rule wins over
+    /// any allow rule.
+    fn blocks_inbound(r: &Rule, exe: &Path) -> bool {
+        r.enabled && !r.outbound && r.block && crate::netcheck::same_program(&r.program, exe)
+    }
+
+    /// Does Windows Firewall let other peers connect to `exe` (#1663): MDM's inbound rules for
+    /// it, enabled, cover TCP and UDP, and no enabled inbound rule blocks it. Read-only. On a
+    /// worker thread.
+    pub fn inbound_allowed(exe: &Path) -> Result<bool, String> {
+        let _com = Com::on();
+        let all = rules().map_err(|e| e.to_string())?;
+        let blocked = all.iter().any(|(r, _)| blocks_inbound(r, exe));
+        let ours = inbound_rules(all, exe);
+        let covers = |p: i32| {
+            ours.iter()
+                .any(|(r, _, q)| r.enabled && (*q == p || *q == NET_FW_IP_PROTOCOL_ANY.0))
+        };
+        Ok(!blocked && covers(NET_FW_IP_PROTOCOL_TCP.0) && covers(NET_FW_IP_PROTOCOL_UDP.0))
+    }
+
+    /// The elevated `--firewall-allow` helper's change (#1663): two inbound rules that allow
+    /// `exe` (this program's own file), TCP and UDP, on every network (domain, private, public),
+    /// named "Mister Download Manager"; this program's earlier ones are replaced. The inbound
+    /// rules that block `exe` (Windows' own alert makes them, see [`blocks_inbound`]) are turned
+    /// off, not deleted: they stay listed, as #2545's Unblock leaves outbound ones. Nothing else
+    /// is touched.
+    pub fn allow_inbound(exe: &Path) -> Result<(), String> {
+        let _com = Com::on();
+        remove_ours(exe)?;
+        let e = |e: windows::core::Error| e.to_string();
+        for (r, rule) in rules()
+            .map_err(e)?
+            .into_iter()
+            .filter(|(r, _)| blocks_inbound(r, exe))
+        {
+            // SAFETY: a COM call on the rule interface held here.
+            unsafe { rule.SetEnabled(VARIANT_FALSE) }.map_err(e)?;
+            tracing::info!("firewall: turned off the inbound block rule {:?}", r.name);
+        }
+        // SAFETY: COM calls on interfaces made and held here; the BSTRs live through each call.
+        unsafe {
+            let policy: INetFwPolicy2 =
+                CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER).map_err(e)?;
+            let all = policy.Rules().map_err(e)?;
+            for protocol in [NET_FW_IP_PROTOCOL_TCP, NET_FW_IP_PROTOCOL_UDP] {
+                let rule: INetFwRule =
+                    CoCreateInstance(&NetFwRule, None, CLSCTX_INPROC_SERVER).map_err(e)?;
+                rule.SetName(&BSTR::from(crate::win32::REGISTERED_NAME))
+                    .map_err(e)?;
+                rule.SetDescription(&BSTR::from(
+                    "Lets other peers connect to Mister Download Manager for torrents.",
+                ))
+                .map_err(e)?;
+                rule.SetApplicationName(&BSTR::from(exe.display().to_string()))
+                    .map_err(e)?;
+                rule.SetProtocol(protocol.0).map_err(e)?;
+                rule.SetDirection(NET_FW_RULE_DIR_IN).map_err(e)?;
+                rule.SetAction(NET_FW_ACTION_ALLOW).map_err(e)?;
+                rule.SetProfiles(NET_FW_PROFILE2_ALL.0).map_err(e)?;
+                rule.SetEnabled(VARIANT_TRUE).map_err(e)?;
+                all.Add(&rule).map_err(e)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `--firewall-remove` (#1663): MDM's inbound rules for `exe` go, another copy's (another
+    /// path) and every other rule stay. How many went; none there: nothing asked of Windows.
+    pub fn remove_inbound(exe: &Path) -> Result<usize, String> {
+        let _com = Com::on();
+        remove_ours(exe)
+    }
+
+    /// Removes MDM's inbound rules for `exe`, each by a name of its own given just before (the
+    /// rules' list removes by name, and other copies' rules share theirs).
+    fn remove_ours(exe: &Path) -> Result<usize, String> {
+        let e = |e: windows::core::Error| e.to_string();
+        let ours = inbound_rules(rules().map_err(e)?, exe);
+        if ours.is_empty() {
+            return Ok(0);
+        }
+        // SAFETY: COM calls on interfaces made and held here; the BSTRs live through each call.
+        unsafe {
+            let policy: INetFwPolicy2 =
+                CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER).map_err(e)?;
+            let all = policy.Rules().map_err(e)?;
+            for (k, (_, rule, _)) in ours.iter().enumerate() {
+                let alone = BSTR::from(format!(
+                    "{} (removing {} {k})",
+                    crate::win32::REGISTERED_NAME,
+                    std::process::id()
+                ));
+                rule.SetName(&alone).map_err(e)?;
+                all.Remove(&alone).map_err(e)?;
+            }
+        }
+        Ok(ours.len())
     }
 
     /// Opens Windows' "Allow an app through Windows Firewall" page (Control Panel's Windows

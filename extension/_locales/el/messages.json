@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Σε παύση: οι λήψεις παραμένουν στο πρόγραμμα περιήγησης"
   },
+  "status_site_paused": {
+    "message": "Σε παύση σε αυτόν τον ιστότοπο: οι λήψεις του παραμένουν στο πρόγραμμα περιήγησης"
+  },
   "status_not_installed": {
     "message": "Το Mister Download Manager δεν είναι εγκατεστημένο ή η ενσωμάτωση του προγράμματος περιήγησης δεν έχει ρυθμιστεί"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Παύση στο $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Οι λήψεις του πηγαίνουν στο πρόγραμμα περιήγησης μέχρι να το απενεργοποιήσετε ή να κλείσετε το πρόγραμμα περιήγησης"
   },
   "popup_open": {
     "message": "Άνοιγμα Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Απόκρυψη του κουμπιού λήψης σε πλήρη οθόνη"
+  },
+  "popup_video_miniplayer": {
+    "message": "Εμφάνιση του κουμπιού λήψης πάνω από το μίνι πρόγραμμα αναπαραγωγής του YouTube"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Όταν η σελίδα είναι σε πλήρη οθόνη, τα βίντεό της δεν εμφανίζουν το κουμπί «Λήψη βίντεο»"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Μόνο ήχος"
   },
+  "video_filter_silent": {
+    "message": "Μόνο βίντεο, χωρίς ήχο"
+  },
   "video_filter_kind": {
     "message": "Εμφάνιση"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Καθόλου"
+  },
+  "popup_video_qualities": {
+    "message": "Βίντεο σε αυτήν τη σελίδα"
   }
 }

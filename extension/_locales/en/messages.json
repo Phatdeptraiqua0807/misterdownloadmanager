@@ -67,6 +67,10 @@
     "message": "Paused: downloads stay with the browser",
     "description": "status when the user switched off taking downloads in the toolbar button's popup"
   },
+  "status_site_paused": {
+    "message": "Paused on this site: its downloads stay with the browser",
+    "description": "tooltip of the extension's toolbar button on a tab whose site the user paused with the popup's Pause on (site) switch"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager isn't installed, or its browser integration isn't set up",
     "description": "status when the browser can't find the app's connection; keep the name Mister Download Manager as it is"
@@ -126,6 +130,20 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Pause on $site$",
+    "description": "switch at the top of the toolbar button's popup: on, this web site's downloads go to the browser's own download manager for now (until the switch is turned off or the browser is closed); the site name follows",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Its downloads go to the browser until you turn this off or close the browser",
+    "description": "under the switch Pause on (site) at the top of the toolbar button's popup: what the switch does and how long it lasts"
   },
   "popup_open": {
     "message": "Open Mister Download Manager",
@@ -536,6 +554,10 @@
   "popup_video_hide_fullscreen": {
     "message": "Hide the download button in full screen",
     "description": "Option in the toolbar button's popup: while a web page is in full screen, the Download video button over its videos stays hidden"
+  },
+  "popup_video_miniplayer": {
+    "message": "Show the download button over YouTube's miniplayer",
+    "description": "Option in the toolbar button's popup, off by default: the Download video button also shows over YouTube's miniplayer (the small player in a corner of the page while you browse other videos)"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "While the page is in full screen, its videos show no Download video button",
@@ -1051,6 +1073,10 @@
     "message": "Audio only",
     "description": "chip in the menu of the download button over a video, filtering the list of qualities: show only the sound-only choices (MP3, Opus and the like); short"
   },
+  "video_filter_silent": {
+    "message": "Video only, no sound",
+    "description": "chip in the menu of the download button over a video, filtering the list of qualities: show only the picture without its sound (a video file with no audio track); also the caption above those lines; short"
+  },
   "video_filter_kind": {
     "message": "Show",
     "description": "label read by screen readers for the row of chips (All, Video, Audio only) that filters the list of qualities in the menu of the download button over a video; a verb, short"
@@ -1166,5 +1192,9 @@
   "video_sub_none": {
     "message": "None",
     "description": "video overlay menu chip to download video without subtitles"
+  },
+  "popup_video_qualities": {
+    "message": "Video on this page",
+    "description": "Heading in the toolbar button's popup, This page tab: the page's video with its qualities (1080p, 720p, audio only...) to download, as the Download video button's menu lists them"
   }
 }

@@ -11,6 +11,9 @@ MDM downloads the pictures of a gallery (a Wikimedia Commons category, a Flickr 
 5. Optionally, type a number in **Files at most** to download only the first ones the site lists. On most sites those are the newest. Leave it empty for all of them.
 6. Click **Download Now**, or **Later** to add it to the list without starting.
 
+![Download a gallery: the gallery's address, gallery-dl offered for install, the folder its files go to and how many at most](images/help/galleries-window.webp)
+*Download a gallery: the first time, Install gallery-dl; then check Save to and click Download Now.*
+
 The gallery gets one row in the list. Its size grows as the pictures arrive, and its log says how many were saved. Each picture is marked as downloaded from the internet, as any download is.
 
 ## How the pictures come down
@@ -49,7 +52,7 @@ A picture's own address (one ending in `.jpg` or `.png`) downloads as a file, as
 - **Your system's copy:** on Linux and macOS, MDM finds a gallery-dl on your `PATH` and in the usual package-manager folders, including Homebrew's, as it does yt-dlp. A program you chose yourself comes first, then MDM's own copy; the system's is used when neither is there, and your package manager keeps it up to date. If yours is too old for a site, **Use MDM's own copy** in **Helpers...** downloads MDM's (Windows and Linux x86-64), used from then on.
 - **Your own copy:** **Helpers...** (in the gallery window or the video window) lists yt-dlp, ffmpeg and gallery-dl, and **Use another program...** takes your own copy of each instead of MDM's.
 - **How it asks:** gallery-dl and MDM's downloader ask sites as MDM; MDM brings 4 pictures at a time, and gallery-dl, for what's left to it, one a second at most. Wikimedia's servers refuse tools that ask much faster or without a name. gallery-dl uses no configuration file of yours.
-- **Network adapter:** while one is chosen (**Options → Proxy / Socks → [Network adapter](options.md#proxy--socks)**), galleries go through it too, as video pages do: MDM gives gallery-dl a proxy of its own on this computer, opens every connection through the adapter and looks the names up with the DNS you chose. When the adapter disconnects, the gallery stops with the other downloads; nothing goes out through your normal connection.
+- **Network adapter:** while one is chosen (**Options → Proxy / Socks → [Network adapter](options-proxy.md#network-adapter)**), galleries go through it too, as video pages do: MDM gives gallery-dl a proxy of its own on this computer, opens every connection through the adapter and looks the names up with the DNS you chose. When the adapter disconnects, the gallery stops with the other downloads; nothing goes out through your normal connection.
 - **The gallery-dl of your Linux distribution:** the one your distribution ships works too, from 1.20 (Ubuntu 22.04) on. Found on its own, it gets only the options every one of those versions knows; chosen in **Helpers...**, the ones its version knows. One older than that (Debian 11's 1.17) is refused when you choose it, saying which version MDM needs; found on its own, its galleries fail, and **Use MDM's own copy** is the way out.
 
 ## On the command line

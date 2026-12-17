@@ -19,6 +19,8 @@ A `thunder://`, `flashget://` or `qqdl://` link is one of those addresses wrappe
 ![Enter new address to download, with the Address box, Use authorization and OK](images/help/add-url.webp)
 *The numbers are the steps above: 3 the address, 4 a login if the server needs one, 5 OK.*
 
+**Add the page's files instead of the page**, under the sign-in, is for a web page that links to files (`https://example.com/downloads/`): MDM reads the page and opens **Link grabber** with the files it links to, all ticked, so you pick the ones you want before any becomes a download. A page without files, or an address that isn't a web page, is added as any address is, and a message says so. MDM keeps the box as you left it. See [Link grabber](link-grabber.md#where-links-come-from).
+
 If the address is a video's page (YouTube, Vimeo, TikTok and others), the video window opens instead. See [Video downloads](video.md). A magnet link opens **Add torrent**; see [Torrents](torrents.md).
 
 ## FTP and FTPS
@@ -116,13 +118,13 @@ the browser, so the add-on leaves it there.
 
 ## Download File Info
 
-MDM asks the server for the file's name and size, and shows them in **Download File Info**. Drag its edge to make it wider: **URL**, **Save As** and **Description** widen with it, and the next one opens as wide as you left it. Hold the pointer over **Save As** to see the whole path.
+MDM asks the server for the file's name and size, and shows them in **Download File Info**. Drag its edges to make it larger: **URL**, **Save to**, **File name** and **Description** widen with it, the buttons stay at its bottom, and the next one opens at the size you left it (each display scale keeps its own size; a window never opens larger than the screen). Hold the pointer over **Save to** or **File name** to see the whole path.
 
 - **URL** — the address.
 - **Category** — chosen from the file's type (Compressed, Documents, Music, Programs, Video or General). Each category has its own folder. **+** beside it makes a new category.
-- **Save As** — the folder and file name. You can type another, pick one of the last 20 folders you saved to from the arrow at its end, or choose the folder and the file name in the system's Save dialog with **...** (a name typed there without an extension keeps the download's). If you choose a file that is already there and answer **Yes** when the dialog asks whether to replace it, the download replaces it once it is complete; until then the old file stays as it was, so it is kept if the download fails or you cancel it. A name of a file that is already there that you type in **Save As** itself is asked about as you press **Start Download** or **Download Later**: **Add the duplicate with a numbered file name** takes the next free name, such as `name (1).zip`; **Add the duplicate and overwrite the existing file** replaces it once the download is complete, as above; **Cancel** goes back to the dialog. A name MDM gave that is taken by the time the download starts is numbered without asking.
+- **Save to** and **File name** — the folder and the file's name, each in a box of its own. Type another folder or name, or a whole path in **File name** (it goes to the two boxes when you leave it), pick one of the last 20 folders you saved to from the arrow at the end of **Save to**, or choose the folder and the file name in the system's Save dialog with **...** (a name typed there without an extension keeps the download's). If you choose a file that is already there and answer **Yes** when the dialog asks whether to replace it, the download replaces it once it is complete; until then the old file stays as it was, so it is kept if the download fails or you cancel it. A name of a file that is already there that you type in **File name** itself is asked about as you press **Start Download** or **Download Later**: **Add the duplicate with a numbered file name** takes the next free name, such as `name (1).zip`; **Add the duplicate and overwrite the existing file** replaces it once the download is complete, as above; **Cancel** goes back to the dialog. A name MDM gave that is taken by the time the download starts is numbered without asking.
 - **Remember this path for "…" category** — tick it to make the folder you typed the category's folder from now on. With **Save every download in "General" category's folder** ticked in **Options → Save to**, every download starts in General's folder, and this box names General: the folder you typed becomes the one for every download.
-- **Free** — under the file's size, the free space in the folder in **Save As**, as the download counts it when it starts. It follows the folder as you change it, and turns red when the file won't fit there with the room MDM keeps free beyond it (128 MB); **Start Download** then says so and leaves the dialog open, so you can choose another folder, or use **Download Later** and start it once there is room.
+- **Free** — under the file's size, the free space in the folder in **Save to**, as the download counts it when it starts. It follows the folder as you change it, and turns red when the file won't fit there with the room MDM keeps free beyond it (128 MB); **Start Download** then says so and leaves the dialog open, so you can choose another folder, or use **Download Later** and start it once there is room.
 - **Description** — a note of your own. It shows in the list's **Description** column and Find can search it.
 - **Server** — where the server is: its country's flag and name, and how long a round trip to it takes. See [Where the server is](connections-and-speed.md#where-the-server-is). It stays blank when the browser handed the download over with its name and size, since MDM didn't need to ask the server.
 
@@ -150,7 +152,7 @@ As the window opens, MDM asks the server for the archive's last bytes, where a Z
 ![Zip preview listing the files inside a ZIP on its server, with their file name, packed size, size and date, the first three ticked, and OK and Cancel buttons](images/help/zip-preview.webp)
 *1 tick every file at once, 2 download the files ticked.*
 
-- They go into a folder named after the archive, in the folder **Save As** shows (`Downloads\Compressed\photos\` for `photos.zip`), each keeping its path from inside the ZIP (`photos\2025\beach.jpg`). A file of the same name already there is kept, and the new one numbered.
+- They go into a folder named after the archive, in the folder **Save to** shows (`Downloads\Compressed\photos\` for `photos.zip`), each keeping its path from inside the ZIP (`photos\2025\beach.jpg`). A file of the same name already there is kept, and the new one numbered.
 - MDM fetches only each file's own bytes, unpacks it, and checks it against the checksum (CRC-32) and size the archive gives for it. A file that doesn't match is not kept, and the download says so.
 - A stopped download goes on with the files not fetched yet; one stopped part-way is fetched again.
 - **Delete** with **Also delete the files from disk** leaves the folder and its files, as for an image gallery.
@@ -169,30 +171,31 @@ More about queues in [Queues and the Scheduler](queues-and-scheduler.md).
 
 ## From the clipboard
 
-With **Options → General → Offer to download links copied to the clipboard** ticked (it is, unless you turned it off), when you copy a link to a file type in **Options → File types** (ZIP, EXE, MP4, PDF and many more), **Download File Info** opens with it filled in, ready for **Start Download**. Links to other pages are left alone. With **Options → Downloads → Show start download dialog** off, the download starts at once instead. Only links copied while MDM runs are taken, never one that was already there.
+With **Options → General → Offer to download links copied to the clipboard** ticked (it is, unless you turned it off), when you copy a link to a file type in **Options → File types** (ZIP, EXE, MP4, PDF and many more), **Download File Info** opens with it filled in, ready for **Start Download**. Links to other pages are left alone. With **Options → Downloads → Show start download dialog** off, the download starts at once instead. Only links copied while MDM runs are taken, never one that was already there, and never a link already in the download list, finished or not: copying it again (to share it, say) brings nothing up. To download it again, paste it into **Add URL**: **Options → Downloads → If a duplicate download link is added** decides what happens, as for any duplicate.
 
-Copied several links at once, a list or a whole forum post? Choose **Tasks → Add batch download from clipboard** (**Ctrl+B**, also in the tray icon's menu). MDM reads the clipboard then, and only then, and finds every download link in the text: `http`, `https`, `ftp` and magnet links, one per line or among other words, in Markdown (`[name](link)`) or between `<` and `>`. Each one is listed once in **Link grabber**, ticked and sorted into packages: pick a folder for each package, then **Start** or **Add to queue**. Downloads added together end with one **Downloads complete** summary. Magnet links are added as torrents with all their files once their files are known. `thunder://`, `flashget://` and `qqdl://` links count as the address wrapped in them, here and for a single copied link. A copied address with a number in its name, such as `https://example.com/show/ep01.mp4`, opens **Batch download** instead (below). If the clipboard holds no text, or no link, MDM says so.
+Copied several links at once, a list or a whole forum post? Choose **Tasks → Add batch download from clipboard** (**Ctrl+B**, also in the tray icon's menu). MDM reads the clipboard then, and only then, and finds every download link in the text: `http`, `https`, `ftp` and magnet links, one per line or among other words, in Markdown (`[name](link)`) or between `<` and `>`. Each one is listed once in **Link grabber**, ticked and sorted into packages: pick a folder for each package, then **Start** or **Add to queue**. Downloads added together end with one **Downloads complete** summary. Magnet links are added as torrents with all their files once their files are known. `thunder://`, `flashget://` and `qqdl://` links count as the address wrapped in them, here and for a single copied link. A copied address with a number in its name, such as `https://example.com/show/ep01.mp4`, opens Link grabber's **Batch download** tab instead (below). Choose the queue they go to under the list. If the clipboard holds no text, or no link, MDM says so.
 
 ## Drag and drop
 
 1. Choose **Tasks → Show drop target**. A small box with the MDM icon appears and stays on top of other windows.
 2. Drag a link from your browser onto it. MDM adds it as if you had used **Add URL**.
 
-You can also drop magnet links, `.torrent` files and Windows Internet Shortcut (`.url`) files on it. Drag the box to move it, and double-click it to bring the main window back. Right-click it for **Show Mister Download Manager**, **Add new download** and **Hide drop target**.
+You can also drop magnet links, `.torrent` files and internet shortcuts on it: Windows' `.url` files and a Linux desktop's links (`.desktop` files of the Link type). A shortcut that points to a file on your computer or a script is not followed; MDM says why. Drag the box to move it, and double-click it to bring the main window back. Right-click it for **Show Mister Download Manager**, **Add new download** and **Hide drop target**.
 
 ## Batch download: many numbered files
 
 For files whose names differ only by a number or a letter, such as `photo001.jpg` to `photo150.jpg`:
 
-1. Choose **Tasks → Add batch download**. Copied one address with a number in its file name, such as `https://example.com/show/ep01.mp4`? **Tasks → Add batch download from clipboard** (**Ctrl+B**) puts the asterisk where the number was, sets **From** and **Wildcard size** from it (`ep*.mp4`, from 1, size 2) and waits in **To** for the last number.
+1. Choose **Tasks → Add batch download**: Link grabber opens on its **Batch download** tab. Copied one address with a number in its file name, such as `https://example.com/show/ep01.mp4`? **Tasks → Add batch download from clipboard** (**Ctrl+B**) puts the asterisk where the number was, sets **From** and **Wildcard size** from it (`ep*.mp4`, from 1, size 2) and waits in **To** for the last number.
 2. In **Address**, write the address with one asterisk where the number or letter changes: `https://example.com/photo*.jpg`.
 3. Under **Replace asterisk to**, choose **Numbers** or **Letters**, then **From** and **To**.
 4. For numbers, set **Wildcard size** to the number of digits. With 3, the files are `photo001.jpg`, `photo002.jpg` and so on.
 5. If the server needs a login, tick **Use authorization**.
 6. Check **First file**, **Second file** and **Last file**.
-7. Left empty, **Save to** puts each file in its category's folder (**Options → Save to**), or in General's folder when every download goes to one folder there. To put every file of the batch in one folder, type it there or choose it with **...**. Then click **OK**.
+7. Left empty, **Save to** puts each file in its category's folder (**Options → Save to**), or in General's folder when every download goes to one folder there. To put every file of the batch in one folder, type it there or choose it with **...**.
+8. Choose the queue under the tabs, then click **Add to queue** (or **Start** to start that queue now). **Add to list** puts the addresses in the **Links** tab instead, to have them looked up and tick the ones you want ([Batch download, in the same window](link-grabber.md#batch-download-in-the-same-window)).
 
-The downloads go to a queue. As with Download Later, MDM asks which queue unless you turn off **Options → Downloads → Show queue selection panel on closing batch download dialogs**.
+The queue row shows while **Options → Downloads → Show queue selection panel on closing batch download dialogs** is on (the default); turned off, the downloads go to the **Main download queue**. On a phone, Batch download keeps its own page and asks which queue after **OK**, as before.
 
 ![Batch download: an address with an asterisk, what replaces it, the first, second and last file, and the folder they go to](images/help/batch.webp)
 *One asterisk in the address, then numbers or letters from–to.*

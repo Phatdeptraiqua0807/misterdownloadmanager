@@ -239,6 +239,9 @@ pub(crate) fn plain_error(text: &str) -> String {
         "broken pipe",
         "connection closed",
         "connection was lost",
+        // The engine's words since #2730 name the server between them.
+        "lost while receiving data",
+        "was reset",
     ]) {
         // i18n: why a download failed (phone): the connection broke during the download
         return crate::i18n::t("The connection was cut. Try again.").to_owned();

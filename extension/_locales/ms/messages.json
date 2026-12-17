@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Dijeda: muat turun kekal bersama penyemak imbas"
   },
+  "status_site_paused": {
+    "message": "Dijeda di laman ini: muat turunnya kekal bersama penyemak imbas"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager tidak dipasang, atau penyepaduan penyemak imbasnya tidak disediakan"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Jeda di $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Muat turunnya pergi ke penyemak imbas sehingga anda mematikan ini atau menutup penyemak imbas"
   },
   "popup_open": {
     "message": "Buka Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Sembunyikan butang muat turun dalam skrin penuh"
+  },
+  "popup_video_miniplayer": {
+    "message": "Tunjukkan butang muat turun di atas pemain mini YouTube"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Semasa halaman dalam skrin penuh, videonya tidak menunjukkan butang Muat turun video"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Audio sahaja"
   },
+  "video_filter_silent": {
+    "message": "Video sahaja, tanpa bunyi"
+  },
   "video_filter_kind": {
     "message": "Tunjuk"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Tiada"
+  },
+  "popup_video_qualities": {
+    "message": "Video pada halaman ini"
   }
 }

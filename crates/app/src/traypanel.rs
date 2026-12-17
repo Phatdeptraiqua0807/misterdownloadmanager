@@ -21,12 +21,12 @@ use crate::model::{self, Item, Status};
 use crate::winui::{self, ButtonKind, r};
 
 /// The panel's width, and the heights of its parts, in points (English layout).
-const W: f32 = 380.0;
-const HEAD: f32 = 32.0;
-const ROW: f32 = 60.0;
+pub const W: f32 = 380.0;
+pub const HEAD: f32 = 32.0;
+pub const ROW: f32 = 60.0;
 /// The line saying there is nothing to show, or how many more there are.
-const NOTE: f32 = 30.0;
-const FOOT: f32 = 44.0;
+pub const NOTE: f32 = 30.0;
+pub const FOOT: f32 = 44.0;
 /// The most downloads listed; the others are counted under them.
 const MOST: usize = 5;
 /// Between the icon and the panel, and between the panel and the screen's edge.
@@ -135,13 +135,7 @@ impl Panel {
     /// that paused it, rather than going after the running ones (a click on Resume then landed
     /// on another download's Pause).
     pub fn rows(&self, items: &[Item]) -> Vec<Row> {
-        items
-            .iter()
-            .filter(|i| {
-                i.live.is_some() || (self.paused.contains(&i.id) && i.status != Status::Complete)
-            })
-            .map(row)
-            .collect()
+        followed(items, &self.paused)
     }
 
     /// Show the panel; what was asked in it this frame.
@@ -193,6 +187,22 @@ impl Panel {
         ctx.request_repaint_after(BEAT);
         events
     }
+}
+
+/// What a panel of running downloads lists (this one and mini mode's, #2689), in the list's
+/// order: every running download, and those paused from it (`paused`, not finished since). In
+/// that order a paused row stays where it was, under the pointer that paused it.
+pub fn followed(items: &[Item], paused: &[u64]) -> Vec<Row> {
+    followed_by(items, paused, |i| i.live.is_some())
+}
+
+/// [`followed`], `running` saying which downloads run (a test's have no job of their own).
+pub fn followed_by(items: &[Item], paused: &[u64], running: impl Fn(&Item) -> bool) -> Vec<Row> {
+    items
+        .iter()
+        .filter(|i| running(i) || (paused.contains(&i.id) && i.status != Status::Complete))
+        .map(row)
+        .collect()
 }
 
 /// The panel's height with `rows` downloads.
@@ -248,17 +258,23 @@ pub fn place(at: Option<Pos2>, size: Vec2, area: Option<Rect>, screen: Option<Ve
     .round()
 }
 
-/// `item` as a row: its progress as the progress window gives it.
+/// `item` as a row: its progress as the progress window gives it, its share first (#2689: mini
+/// mode's rows say it, and so the tray panel's, one row for both).
 fn row(item: &Item) -> Row {
     let done = model::size3(item.downloaded);
-    let mut parts = vec![match item.size.filter(|s| *s > 0) {
+    let mut parts = Vec::new();
+    if let Some(f) = item.fraction() {
+        parts.push(crate::i18n::percent(f, 0));
+    }
+    parts.push(match item.size.filter(|s| *s > 0) {
         Some(size) => crate::i18n::fmt(
             crate::i18n::t("{done} of {size}"),
             &[("done", &done), ("size", &model::size3(size))],
         ),
         None => done,
-    }];
+    });
     if item.live.is_some() {
+        // The shared speed formatter, as the list's Transfer rate column and the progress window.
         parts.push(model::rate(item.rate()));
         let left = item.time_left();
         if !left.is_empty() {
@@ -288,6 +304,11 @@ fn more(n: usize) -> String {
 /// The panel's contents at `o`: its title and ×, each download, and the button to the main
 /// window.
 fn draw(ui: &mut egui::Ui, p: &egui::Painter, o: Pos2, rows: &[Row], events: &mut Vec<Event>) {
+    let at = Spot {
+        o,
+        w: W,
+        salt: "tray-panel",
+    };
     winui::text_font(
         p,
         winui::tahoma_bold(),
@@ -301,8 +322,47 @@ fn draw(ui: &mut egui::Ui, p: &egui::Painter, o: Pos2, rows: &[Row], events: &mu
     if winui::close_button(ui, close, "tray-panel-close", "Close").clicked() {
         events.push(Event::Close);
     }
-    let mut y = HEAD;
-    winui::etched_h(p, o.x + 8.0, o.y + y - 2.0, W - 16.0);
+    winui::etched_h(p, o.x + 8.0, o.y + HEAD - 2.0, W - 16.0);
+    let y = draw_rows(ui, p, &at, HEAD, rows, MOST, events);
+    draw_open(ui, p, &at, y, events);
+}
+
+/// Where a list of downloads is drawn, for the pieces both panels share ([`draw_rows`],
+/// [`draw_open`]): the tray icon's panel and mini mode's (minimode.rs, #2689), one painter.
+pub struct Spot {
+    /// The panel's top-left (screen points, English layout).
+    pub o: Pos2,
+    /// Its width.
+    pub w: f32,
+    /// Its controls' ids, each panel its own.
+    pub salt: &'static str,
+}
+
+/// How many of `rows` downloads a panel with `room` points between its head and its foot lists:
+/// all that fit, or with more than that, as many as fit over the line counting the others
+/// ([`more`]); at least one.
+pub fn rows_in(room: f32, rows: usize) -> usize {
+    let all = (room / ROW).floor() as usize;
+    if rows <= all {
+        return all.max(1);
+    }
+    (((room - NOTE) / ROW).floor() as usize).max(1)
+}
+
+/// The downloads `rows` from `y` (down from `at.o`), `most` of them at most, each with its bar,
+/// Pause (or Resume) and Cancel, and a line under them when none runs or more do. Returns the y
+/// under them. Both panels draw their rows here, with the list's bar ([`winui::meter`]) and its
+/// speed ([`model::rate`]).
+pub fn draw_rows(
+    ui: &mut egui::Ui,
+    p: &egui::Painter,
+    at: &Spot,
+    mut y: f32,
+    rows: &[Row],
+    most: usize,
+    events: &mut Vec<Event>,
+) -> f32 {
+    let (o, w) = (at.o, at.w);
     // Pause and Cancel as wide as their labels in this language: Pause laid out for the widest
     // of the labels it can show, so it keeps its size as its label changes.
     let live_stream = rows.iter().any(|r| r.live_stream);
@@ -312,23 +372,23 @@ fn draw(ui: &mut egui::Ui, p: &egui::Painter, o: Pos2, rows: &[Row], events: &mu
     let buttons = winui::button_row(
         p,
         &[
-            (pause_for, W - 12.0 - 73.0 - 6.0 - 73.0, 73.0),
-            ("Cancel", W - 12.0 - 73.0, 73.0),
+            (pause_for, w - 12.0 - 73.0 - 6.0 - 73.0, 73.0),
+            ("Cancel", w - 12.0 - 73.0, 73.0),
         ],
         6.0,
-        W / 2.0,
+        w / 2.0,
         160.0,
     );
-    for row in rows.iter().take(MOST) {
-        draw_row(ui, p, o, y, row, &buttons, events);
+    for row in rows.iter().take(most) {
+        draw_row(ui, p, at, y, row, &buttons, events);
         y += ROW;
-        winui::etched_h(p, o.x + 8.0, o.y + y - 2.0, W - 16.0);
+        winui::etched_h(p, o.x + 8.0, o.y + y - 2.0, w - 16.0);
     }
     let note = if rows.is_empty() {
         // i18n: the notification-area icon's panel (#1365) when no download is running
         Some(crate::i18n::t("No downloads are running").to_owned())
-    } else if rows.len() > MOST {
-        Some(more(rows.len() - MOST))
+    } else if rows.len() > most {
+        Some(more(rows.len() - most))
     } else {
         None
     };
@@ -340,23 +400,30 @@ fn draw(ui: &mut egui::Ui, p: &egui::Painter, o: Pos2, rows: &[Row], events: &mu
             o.y + y + 19.0,
             &note,
             winui::MUTED(),
-            o.x + W - 12.0,
+            o.x + w - 12.0,
             // Its own id for each of the two notes (nothing running, or how many more).
-            ("tray-panel-note", rows.is_empty()),
+            (at.salt, "note", rows.is_empty()),
         );
         y += NOTE;
     }
+    y
+}
+
+/// The button that opens the main window, at the bottom right from `y`.
+pub fn draw_open(ui: &mut egui::Ui, p: &egui::Painter, at: &Spot, y: f32, events: &mut Vec<Event>) {
     // i18n: the notification-area icon's panel (#1365): its button that opens the main window (also the tray menu's first item)
     let open = crate::i18n::mark("Open Mister Download Manager");
     let rc = winui::button_rect_for(
         p,
-        r(o, W - 12.0 - 200.0, y + 11.0, 200.0, 23.0),
+        r(at.o, at.w - 12.0 - 200.0, y + 11.0, 200.0, 23.0),
         open,
-        W - 24.0,
+        at.w - 24.0,
     );
-    if winui::button(ui, rc, open, ButtonKind::Default, false, None).clicked() {
-        events.push(Event::OpenMain);
-    }
+    ui.push_id((at.salt, "open"), |ui| {
+        if winui::button(ui, rc, open, ButtonKind::Default, false, None).clicked() {
+            events.push(Event::OpenMain);
+        }
+    });
 }
 
 /// One download's row, from `y` down: its file type's icon and its name, its bar with the
@@ -366,7 +433,7 @@ fn draw(ui: &mut egui::Ui, p: &egui::Painter, o: Pos2, rows: &[Row], events: &mu
 fn draw_row(
     ui: &mut egui::Ui,
     p: &egui::Painter,
-    o: Pos2,
+    at: &Spot,
     y: f32,
     row: &Row,
     buttons: &[(f32, f32)],
@@ -375,6 +442,7 @@ fn draw_row(
     let [(pause_x, pause_w), (cancel_x, cancel_w)] = buttons[..] else {
         return;
     };
+    let (o, w, salt) = (at.o, at.w, at.salt);
     // Its file type's icon before its name (#2008), as every other list of downloads has it.
     crate::fileicons::paint_at(
         ui,
@@ -390,8 +458,8 @@ fn draw_row(
         o.y + y + 16.0,
         &crate::i18n::isolate(&row.name),
         winui::TEXT(),
-        o.x + W - 12.0,
-        ("tray-panel-name", row.id),
+        o.x + w - 12.0,
+        (salt, "name", row.id),
     );
     let bar = r(o, 12.0, y + 24.0, pause_x - 12.0 - 10.0, 14.0);
     winui::meter(p, bar, row.fraction.unwrap_or(0.0) as f32);
@@ -401,7 +469,7 @@ fn draw_row(
     } else {
         Event::Resume(row.id)
     };
-    ui.push_id(("tray-panel-row", row.id), |ui| {
+    ui.push_id((salt, "row", row.id), |ui| {
         let at = r(o, pause_x, y + 20.0, pause_w, 21.0);
         if winui::button(ui, at, label, kind, false, None).clicked() {
             events.push(event);
@@ -426,24 +494,20 @@ fn draw_row(
         o.y + y + 54.0,
         &row.line,
         winui::MUTED(),
-        o.x + W - 12.0,
-        ("tray-panel-line", row.id),
+        o.x + w - 12.0,
+        (salt, "line", row.id),
     );
-    // The row for screen readers: its name, how far, and the line under the bar.
-    let whole = r(o, 0.0, y, W, ROW);
+    // The row for screen readers: its name and the line under the bar (its share first).
+    let whole = r(o, 0.0, y, w, ROW);
     let resp = ui.interact(
         whole,
-        ui.scope_id().with(("tray-panel-read", row.id)),
+        ui.scope_id().with((salt, "read", row.id)),
         egui::Sense::hover(),
     );
-    let percent = row
-        .fraction
-        .map(|f| format!(", {}", crate::i18n::percent(f, 0)))
-        .unwrap_or_default();
     winui::expose(
         &resp,
         egui::Role::ListItem,
-        &format!("{}{percent}, {}", row.name, row.line),
+        &format!("{}, {}", row.name, row.line),
         true,
         None,
     );
@@ -510,6 +574,17 @@ mod tests {
         assert_eq!(place(None, size, None, None), pos2(0.0, TOP_BAR));
     }
 
+    /// A panel of a given height lists every download that fits, or with more, as many as fit
+    /// over the line that counts the others (mini mode, #2689).
+    #[test]
+    fn a_panel_lists_as_many_rows_as_fit() {
+        let room = 3.0 * ROW;
+        assert_eq!(rows_in(room, 2), 3);
+        assert_eq!(rows_in(room, 3), 3, "three fit, no line needed");
+        assert_eq!(rows_in(room, 4), 2, "two over the line saying 2 more");
+        assert_eq!(rows_in(ROW, 9), 1, "always one");
+    }
+
     /// Room for the downloads listed (five at most), and a line when none runs or more do.
     #[test]
     fn the_panel_grows_with_its_downloads_up_to_five() {
@@ -541,7 +616,7 @@ mod tests {
             Status::Stopped,
         ));
         assert_eq!(known.fraction, Some(0.25));
-        assert_eq!(known.line, "1.000 MB of 4.000 MB");
+        assert_eq!(known.line, "25% · 1.000 MB of 4.000 MB");
         assert_eq!(known.status, Status::Stopped);
         assert_eq!(known.status_icon, crate::icons::StatusIcon::Paused);
         assert!(known.live.is_none() && !known.live_stream);

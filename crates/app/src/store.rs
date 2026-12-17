@@ -3,10 +3,12 @@
 //!
 //! Generations: `downloads.json.bak` is the list before the last save; `.1.bak` and `.2.bak`
 //! are older, rotated at most every `GENERATION_EVERY` and only when the list changed. Loading
-//! takes the newest that parses. A damaged list is kept as `.corrupt-<unix time>.bak`, and a
-//! list that exists but can't be read is never overwritten.
+//! takes the newest that parses. A damaged list is kept as `.corrupt-<unix time>.bak` (a damaged
+//! generation as `.corrupt-<unix time>.gen<n>.bak`), its sign-ins stay in the keychain as long as
+//! it is there, and a list that exists but can't be read is never overwritten.
 
-use std::collections::HashSet;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -41,8 +43,8 @@ fn earlier_settings() -> Settings {
     }
 }
 
-/// The list format written now.
-const VERSION: u32 = 2;
+/// The list format written now (a list backup says it too, listbackup.rs).
+pub(crate) const VERSION: u32 = 2;
 
 pub struct Loaded {
     pub next_id: u64,
@@ -100,13 +102,60 @@ pub fn settings_only() -> Option<Settings> {
 /// How often an older generation is kept.
 const GENERATION_EVERY: Duration = Duration::from_secs(10 * 60);
 
-/// Lists that exist but couldn't be read (permissions, a lock): never saved over.
+/// Lists that exist but couldn't be read (permissions, a lock), or that don't read and couldn't
+/// be put aside: never saved over.
 fn blocked() -> &'static Mutex<HashSet<PathBuf>> {
     static BLOCKED: std::sync::OnceLock<Mutex<HashSet<PathBuf>>> = std::sync::OnceLock::new();
     BLOCKED.get_or_init(Default::default)
 }
 
-fn load_from(p: &Path, mut empty: Loaded) -> Loaded {
+/// What this process knows of a list's files without reading them again.
+#[derive(Default)]
+struct Remembered {
+    /// The list the path last held, as written by [`write`] or loaded from its own file: what
+    /// the next save's backups are made from, so the file isn't read again just before it is
+    /// replaced.
+    list: Option<Vec<u8>>,
+    /// A hash of what this process last wrote to its `.1.bak`: whether the list changed since is
+    /// told from it, so `.1.bak` isn't read just before it becomes `.2.bak`.
+    first_gen: Option<u64>,
+}
+
+fn remembered_lists() -> &'static Mutex<HashMap<PathBuf, Remembered>> {
+    static REMEMBERED: std::sync::OnceLock<Mutex<HashMap<PathBuf, Remembered>>> =
+        std::sync::OnceLock::new();
+    REMEMBERED.get_or_init(Default::default)
+}
+
+fn remember(p: &Path, bytes: &[u8]) {
+    remembered_lists()
+        .lock()
+        .unwrap()
+        .entry(p.to_owned())
+        .or_default()
+        .list = Some(bytes.to_vec());
+}
+
+fn remembered(p: &Path) -> Option<Vec<u8>> {
+    remembered_lists()
+        .lock()
+        .unwrap()
+        .get(p)
+        .and_then(|r| r.list.clone())
+}
+
+fn hash_of(bytes: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    bytes.hash(&mut h);
+    h.finish()
+}
+
+fn forget(p: &Path) {
+    remembered_lists().lock().unwrap().remove(p);
+}
+
+pub(crate) fn load_from(p: &Path, mut empty: Loaded) -> Loaded {
     let p = p.to_owned();
     // A list that is there, readable or not, or a generation of one: an earlier start's. Even
     // when none of them reads, this isn't a first start (category folders, `Settings`).
@@ -122,16 +171,21 @@ fn load_from(p: &Path, mut empty: Loaded) -> Loaded {
         ]
         .iter()
         .any(|g| there(g));
+    // Only a list read from its own file is remembered; one from a generation is not.
+    forget(&p);
     let parsed = match std::fs::read(&p) {
-        Ok(bytes) => parse_bytes(&bytes).or_else(|| {
-            // Damaged: keep it aside (never overwrite an earlier one) and use a generation.
-            let stamp = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs());
-            let _ = std::fs::rename(&p, p.with_extension(format!("json.corrupt-{stamp}.bak")));
-            newest_generation(&p)
-        }),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => newest_generation(&p),
+        Ok(bytes) => parse_bytes(&bytes)
+            .inspect(|_| remember(&p, &bytes))
+            .or_else(|| {
+                // Damaged: keep it aside (never overwrite an earlier one) and use a generation.
+                let stamp = now_stamp();
+                if !keep_aside(&p, &aside_path(&p, &format!("{stamp}.bak"))) {
+                    // The only copy, still in its place: not saved over.
+                    blocked().lock().unwrap().insert(p.clone());
+                }
+                generation_or_aside(&p, stamp)
+            }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => generation_or_aside(&p, now_stamp()),
         // There but unreadable: work from a generation, and don't save over the real list.
         Err(_) => {
             blocked().lock().unwrap().insert(p.clone());
@@ -215,6 +269,75 @@ fn generation_path(p: &Path, n: u32) -> PathBuf {
     p.with_extension(format!("json.{n}.bak"))
 }
 
+/// Seconds since 1970: what a copy put aside is named after.
+fn now_stamp() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// Where a copy of the list at `p` that doesn't read is put aside: `<its name>.corrupt-<rest>`.
+fn aside_path(p: &Path, rest: &str) -> PathBuf {
+    p.with_extension(format!("json.corrupt-{rest}"))
+}
+
+/// Put `file`, which doesn't read, aside as `to`: renamed, or copied when another program holds
+/// it open and Windows won't rename it. False when neither could be.
+fn keep_aside(file: &Path, to: &Path) -> bool {
+    let kept = std::fs::rename(file, to).or_else(|_| std::fs::copy(file, to).map(drop));
+    if let Err(e) = &kept {
+        tracing::warn!("the list: {} can't be put aside ({e})", file.display());
+    }
+    kept.is_ok()
+}
+
+/// The copies of the list at `p` put aside because they didn't read ([`aside_path`]). Their
+/// sign-ins stay in the keychain while they are there (secrets.rs).
+pub(crate) fn put_aside(p: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let (Some(dir), Some(name)) = (
+        p.parent(),
+        aside_path(p, "").file_name().map(|n| n.to_owned()),
+    ) else {
+        return Ok(Vec::new());
+    };
+    let name = name.to_string_lossy().into_owned();
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_name().to_string_lossy().starts_with(&name) && entry.file_type()?.is_file() {
+            found.push(entry.path());
+        }
+    }
+    Ok(found)
+}
+
+/// The newest generation of the list at `p` that parses. One that doesn't is put aside under
+/// `stamp`, as the list itself is: the saves that follow rotate the generations, and would write
+/// over what may be the only other copy of it.
+fn generation_or_aside(p: &Path, stamp: u64) -> Option<ListFile> {
+    let mut newest = None;
+    for (n, g) in [backup_path(p), generation_path(p, 1), generation_path(p, 2)]
+        .iter()
+        .enumerate()
+    {
+        let Ok(bytes) = std::fs::read(g) else {
+            continue;
+        };
+        // Past the newest, only whether it reads: its sign-ins aren't asked of the keychain.
+        let list = match newest {
+            None => parse_bytes(&bytes),
+            Some(_) => crate::secrets::prepared(|| parse_bytes(&bytes)),
+        };
+        match list {
+            Some(list) => newest = newest.or(Some(list)),
+            None => {
+                keep_aside(g, &aside_path(p, &format!("{stamp}.gen{n}.bak")));
+            }
+        }
+    }
+    newest
+}
+
 fn newest_generation(p: &Path) -> Option<ListFile> {
     [backup_path(p), generation_path(p, 1), generation_path(p, 2)]
         .iter()
@@ -224,36 +347,63 @@ fn newest_generation(p: &Path) -> Option<ListFile> {
 /// Before a save: the current list becomes `.bak`, and every `GENERATION_EVERY` (when it
 /// changed) also `.1.bak`, the old `.1.bak` moving to `.2.bak`. Only a list that parses is kept:
 /// a damaged file never replaces a good generation.
-fn keep_generations(p: &Path) {
-    let Ok(current) = std::fs::read(p) else {
-        return;
+///
+/// `previous` is the list as last written or loaded (it was a valid list then): the file isn't
+/// read again, which Acronis Active Protection counts as the first half of a ransomware's
+/// "read, then replace". Without it, the file is read and must parse.
+fn keep_generations(p: &Path, previous: Option<&[u8]>) {
+    let current: Cow<[u8]> = match previous {
+        Some(bytes) => Cow::Borrowed(bytes),
+        None => {
+            let Ok(bytes) = std::fs::read(p) else {
+                return;
+            };
+            // Read as it is on the disk: its keychain references aren't opened (secrets.rs),
+            // which would ask the keychain on every save, and on the window's thread at the last
+            // one.
+            if crate::secrets::prepared(|| parse_bytes(&bytes)).is_none() {
+                return;
+            }
+            Cow::Owned(bytes)
+        }
     };
-    // Read as it is on the disk: its keychain references aren't opened (secrets.rs), which
-    // would ask the keychain on every save, and on the window's thread at the last one.
-    if crate::secrets::prepared(|| parse_bytes(&current)).is_none() {
-        return;
-    }
-    let _ = std::fs::write(backup_path(p), &current);
+    let current = &*current;
+    let hash = std::cell::LazyCell::new(|| hash_of(current));
+    let _ = std::fs::write(backup_path(p), current);
     let (g1, g2) = (generation_path(p, 1), generation_path(p, 2));
     let g1_age = std::fs::metadata(&g1)
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| t.elapsed().ok());
+    // Changed since `.1.bak` was written: by what this process wrote there, else (after a
+    // start, before it has) by reading it.
+    let written = || remembered_lists().lock().unwrap().get(p)?.first_gen;
+    let changed = || match written() {
+        Some(h) => h != *hash,
+        None => std::fs::read(&g1).ok().as_deref() != Some(current),
+    };
     let due = match g1_age {
         None => true,
-        Some(age) => age >= GENERATION_EVERY && std::fs::read(&g1).ok().as_ref() != Some(&current),
+        Some(age) => age >= GENERATION_EVERY && changed(),
     };
     if due {
         if g1.exists() {
             let _ = std::fs::rename(&g1, &g2);
         }
-        let _ = std::fs::write(&g1, &current);
+        if std::fs::write(&g1, current).is_ok() {
+            remembered_lists()
+                .lock()
+                .unwrap()
+                .entry(p.to_owned())
+                .or_default()
+                .first_gen = Some(*hash);
+        }
     }
 }
 
 /// The list written here and now (tests; the app hands it to its [`Saver`]).
 #[cfg(test)]
-fn save_to(
+pub(crate) fn save_to(
     p: &Path,
     next_id: u64,
     items: &[Item],
@@ -320,11 +470,13 @@ fn write(p: &Path, json: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = p.parent() {
         mdm_ipc::private_dir(dir)?;
     }
-    keep_generations(p);
+    keep_generations(p, remembered(p).as_deref());
     // The list holds the saved logins: its owner's only (the folder too).
     mdm_ipc::private_write(p, json)?;
-    // On the disk now: keychain entries it no longer names can go.
-    crate::secrets::vault().after_write();
+    remember(p, json);
+    // On the disk now: keychain entries it no longer names can go, but those a copy of it put
+    // aside still names.
+    crate::secrets::vault().after_write_of(p);
     Ok(())
 }
 
@@ -641,6 +793,7 @@ mod tests {
                     chapter_files: Vec::new(),
                     duration: None,
                     part: None,
+                    container: Default::default(),
                 });
                 i
             })
@@ -798,6 +951,58 @@ mod tests {
     }
 
     #[test]
+    fn saving_backs_up_the_last_written_list_without_reading_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("downloads.json");
+        save_n(&p, 1);
+        save_n(&p, 2);
+        std::fs::write(&p, b"{ not a list").unwrap();
+        save_n(&p, 3);
+        assert_eq!(parse(&backup_path(&p)).unwrap().next_id, 2);
+    }
+
+    /// Whether the list changed since `.1.bak` was written is told from what this process wrote
+    /// there, not by reading it again; after a start, before it has written one, by reading it.
+    #[test]
+    fn the_older_backup_is_compared_without_reading_it_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("downloads.json");
+        let (g1, g2) = (generation_path(&p, 1), generation_path(&p, 2));
+        save_n(&p, 1);
+        save_n(&p, 2); // .1 = list 1
+        // What is in `.1.bak` now reads as the list as it is: it isn't read, so it is rotated.
+        std::fs::copy(&p, &g1).unwrap();
+        age_generation(&p, Duration::from_secs(11 * 60));
+        save_n(&p, 3);
+        assert_eq!(parse(&g2).map(|l| l.next_id), Some(2), "rotated");
+        assert_eq!(parse(&g1).unwrap().next_id, 2);
+        // After a start, nothing written to it yet: read, the same list, so not rotated.
+        forget(&p);
+        std::fs::remove_file(&g2).unwrap();
+        std::fs::copy(&p, &g1).unwrap();
+        age_generation(&p, Duration::from_secs(11 * 60));
+        save_n(&p, 4);
+        assert!(!g2.exists(), "not rotated");
+    }
+
+    /// A list loaded from its own file is remembered; one loaded from a generation is not.
+    #[test]
+    fn only_a_list_loaded_from_its_own_file_is_remembered() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("downloads.json");
+        save_n(&p, 1);
+        forget(&p);
+        load_from(&p, empty());
+        assert_eq!(remembered(&p), Some(std::fs::read(&p).unwrap()));
+
+        std::fs::copy(&p, generation_path(&p, 1)).unwrap();
+        std::fs::write(&p, b"damaged").unwrap();
+        forget(&p);
+        assert_eq!(load_from(&p, empty()).next_id, 1);
+        assert_eq!(remembered(&p), None);
+    }
+
+    #[test]
     fn loading_falls_back_through_the_generations() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("downloads.json");
@@ -936,6 +1141,8 @@ mod tests {
         save_to(&p, 3, &[], &layout, &Settings::default(), &[]).unwrap();
         save_to(&p, 4, &[], &layout, &Settings::default(), &[]).unwrap();
         std::fs::write(&p, b"garbage").unwrap();
+        // As after a restart: nothing remembered, so the file is read, and refused.
+        forget(&p);
         save_to(&p, 5, &[], &layout, &Settings::default(), &[]).unwrap();
         assert_eq!(parse(&backup_path(&p)).unwrap().next_id, 3);
     }
@@ -963,5 +1170,230 @@ mod tests {
         assert_eq!(loaded.items[0].status, Status::Stopped);
         assert!(loaded.items[0].live.is_none());
         assert_eq!(loaded.items[0].active_ms(), Some(12_345));
+    }
+
+    // ---- A list that doesn't read, and its sign-ins ----
+
+    use crate::secrets::{Memory, Vault, with_vault};
+    use std::sync::Arc;
+
+    fn vault_on(mem: &Arc<Memory>) -> Arc<Vault> {
+        Arc::new(Vault::new(
+            Box::new(mem.clone()),
+            "MDM-test-unit",
+            "cafe0001",
+            true,
+            false,
+        ))
+    }
+
+    fn kept(mem: &Memory) -> usize {
+        mem.entries.lock().unwrap().len()
+    }
+
+    /// Settings with three saved sign-ins: a proxy's, a debrid account's, a site's.
+    fn with_sign_ins() -> Settings {
+        Settings {
+            proxy_host: "10.0.0.1".into(),
+            proxy_port: "3128".into(),
+            proxy_pass: "proxy-s3cret".into(),
+            debrid_accounts: vec![crate::settings::DebridAccount {
+                id: 1,
+                user: "me".into(),
+                secret: r#"{"kind":"token","token":"rd-s3cret"}"#.into(),
+                ..Default::default()
+            }],
+            site_logins: vec![("example.com".into(), "me".into(), "site-s3cret".into())],
+            ..Default::default()
+        }
+    }
+
+    /// `rounds` saves of `settings`, each a change, ten minutes apart: the generations rotate.
+    fn saves(p: &Path, v: &Arc<Vault>, settings: &Settings, rounds: std::ops::Range<u64>) {
+        let layout = crate::list::ListState::default().layout();
+        for next_id in rounds {
+            if generation_path(p, 1).exists() {
+                age_generation(p, Duration::from_secs(11 * 60));
+            }
+            save_to(p, next_id, &[], &layout, settings, &[]).unwrap();
+            v.run_once();
+        }
+    }
+
+    /// A day of use: the list at `p` and its three generations, each naming the sign-ins.
+    fn a_days_saves(p: &Path, mem: &Arc<Memory>) -> [PathBuf; 4] {
+        let v = vault_on(mem);
+        with_vault(&v, || saves(p, &v, &with_sign_ins(), 40..46));
+        assert_eq!(kept(mem), 3);
+        let files = [
+            p.to_owned(),
+            backup_path(p),
+            generation_path(p, 1),
+            generation_path(p, 2),
+        ];
+        for f in &files {
+            assert!(parse(f).is_some(), "{}", f.display());
+        }
+        files
+    }
+
+    /// `f` with a setting's value this build doesn't know (a newer MDM's, a hand edit): its bytes.
+    fn made_unreadable(f: &Path) -> Vec<u8> {
+        let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(f).unwrap()).unwrap();
+        v["settings"]["view"] = "ViewThisBuildDoesntKnow".into();
+        let bytes = serde_json::to_vec_pretty(&v).unwrap();
+        std::fs::write(f, &bytes).unwrap();
+        assert!(parse(f).is_none(), "one unknown value: it doesn't parse");
+        bytes
+    }
+
+    fn corrupt_copies(dir: &Path) -> Vec<PathBuf> {
+        let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|f| f.to_string_lossy().contains(".corrupt-"))
+            .collect();
+        found.sort();
+        found
+    }
+
+    /// A list that doesn't read is put aside with every generation that doesn't either, and the
+    /// sign-ins they refer to stay in the keychain, at this start and the ones after it: mended
+    /// and put back, the list finds them. The first save of the empty list removed all three,
+    /// and the saves after it wrote over the generations.
+    #[test]
+    fn a_list_that_doesnt_read_keeps_its_sign_ins_and_its_copies() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("downloads.json");
+        let mem = Arc::new(Memory::default());
+        let originals = a_days_saves(&p, &mem).map(|f| made_unreadable(&f));
+
+        for start in 0..3 {
+            let v = vault_on(&mem);
+            with_vault(&v, || {
+                let loaded = load_from(&p, empty());
+                assert!(loaded.settings.proxy_pass.is_empty(), "starts empty");
+                saves(&p, &v, &loaded.settings, 1 + start * 10..5 + start * 10);
+            });
+            assert_eq!(kept(&mem), 3, "start {start} removed a sign-in");
+        }
+        let aside = corrupt_copies(dir.path());
+        assert_eq!(aside.len(), 4, "{aside:?}");
+        for original in &originals {
+            assert!(
+                aside.iter().any(|f| std::fs::read(f).unwrap() == *original),
+                "a copy of the list was written over"
+            );
+        }
+
+        // What this build couldn't read taken out of it, and put back.
+        let list = aside.iter().find(|f| !f.to_string_lossy().contains(".gen"));
+        let mut mended: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(list.unwrap()).unwrap()).unwrap();
+        mended["settings"].as_object_mut().unwrap().remove("view");
+        std::fs::write(&p, serde_json::to_vec(&mended).unwrap()).unwrap();
+        with_vault(&vault_on(&mem), || {
+            let s = load_from(&p, empty()).settings;
+            assert_eq!(s.proxy_pass, "proxy-s3cret");
+            assert_eq!(s.site_logins[0].2, "site-s3cret");
+            assert!(s.debrid_accounts[0].secret.contains("rd-s3cret"));
+        });
+
+        // The copies put aside deleted: the next save that names none takes them.
+        for f in &aside {
+            std::fs::remove_file(f).unwrap();
+        }
+        let v = vault_on(&mem);
+        with_vault(&v, || saves(&p, &v, &Settings::default(), 50..51));
+        assert_eq!(kept(&mem), 0);
+    }
+
+    /// A sign-in taken out of the settings leaves the keychain at the next save, as before: the
+    /// ordinary generations that still name it don't hold it there.
+    #[test]
+    fn a_removed_sign_in_still_goes_at_the_next_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("downloads.json");
+        let mem = Arc::new(Memory::default());
+        a_days_saves(&p, &mem);
+        let v = vault_on(&mem);
+        with_vault(&v, || {
+            let mut s = load_from(&p, empty()).settings;
+            s.site_logins.clear();
+            saves(&p, &v, &s, 50..51);
+        });
+        assert_eq!(kept(&mem), 2);
+    }
+
+    /// A list another program holds open (Windows then refuses to rename it) is copied aside: its
+    /// sign-ins stay all the same.
+    #[cfg(windows)]
+    #[test]
+    fn a_damaged_list_held_open_is_copied_aside() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("downloads.json");
+        let mem = Arc::new(Memory::default());
+        let files = a_days_saves(&p, &mem);
+        let original = made_unreadable(&p);
+        for f in &files[1..] {
+            std::fs::remove_file(f).unwrap();
+        }
+        // Read and written by others meanwhile, but neither renamed nor deleted.
+        let held = std::fs::File::options()
+            .read(true)
+            .share_mode(0x1 | 0x2)
+            .open(&p)
+            .unwrap();
+        assert!(std::fs::rename(&p, dir.path().join("moved")).is_err());
+        let v = vault_on(&mem);
+        with_vault(&v, || {
+            let loaded = load_from(&p, empty());
+            drop(held);
+            saves(&p, &v, &loaded.settings, 1..3);
+        });
+        let aside = corrupt_copies(dir.path());
+        assert_eq!(aside.len(), 1, "{aside:?}");
+        assert_eq!(std::fs::read(&aside[0]).unwrap(), original);
+        assert_eq!(kept(&mem), 3);
+    }
+
+    /// The copy put aside is read for its sign-ins whatever is wrong with it: bytes that aren't
+    /// text, an end cut off after them, a script's UTF-16.
+    #[test]
+    fn a_damaged_copys_sign_ins_are_found() {
+        type Damage = fn(Vec<u8>) -> Vec<u8>;
+        let damages: [(&str, Damage); 3] = [
+            ("bytes that aren't text", |mut b| {
+                b.splice(1..1, [0xff, 0x00, 0xc3, 0x28]);
+                b
+            }),
+            ("its end cut off", |mut b| {
+                b.truncate(b.len() - 3);
+                b
+            }),
+            ("UTF-16", |b| {
+                let text = String::from_utf8(b).unwrap();
+                let units = std::iter::once(0xfeff).chain(text.encode_utf16());
+                units.flat_map(u16::to_le_bytes).collect()
+            }),
+        ];
+        for (what, damage) in damages {
+            let dir = tempfile::tempdir().unwrap();
+            let p = dir.path().join("downloads.json");
+            let mem = Arc::new(Memory::default());
+            for f in a_days_saves(&p, &mem) {
+                let bytes = damage(std::fs::read(&f).unwrap());
+                std::fs::write(&f, bytes).unwrap();
+                assert!(parse(&f).is_none(), "{what}");
+            }
+            let v = vault_on(&mem);
+            with_vault(&v, || {
+                let loaded = load_from(&p, empty());
+                saves(&p, &v, &loaded.settings, 1..3);
+            });
+            assert_eq!(kept(&mem), 3, "{what}");
+        }
     }
 }

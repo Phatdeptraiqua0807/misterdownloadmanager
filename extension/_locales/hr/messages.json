@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Pauzirano: preuzimanja ostaju u pregledniku"
   },
+  "status_site_paused": {
+    "message": "Pauzirano na ovoj stranici: njezina preuzimanja ostaju u pregledniku"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager nije instaliran ili njegova integracija preglednika nije postavljena"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Pauziraj na $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Njegova preuzimanja idu pregledniku dok ovo ne isključite ili ne zatvorite preglednik"
   },
   "popup_open": {
     "message": "Otvori Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Sakrij gumb za preuzimanje u načinu cijelog zaslona"
+  },
+  "popup_video_miniplayer": {
+    "message": "Prikaži gumb za preuzimanje iznad YouTubeova mini playera"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Dok je stranica u načinu cijelog zaslona, njezini videozapisi ne prikazuju gumb Preuzmi videozapis"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Samo zvuk"
   },
+  "video_filter_silent": {
+    "message": "Samo video, bez zvuka"
+  },
   "video_filter_kind": {
     "message": "Prikaži"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Ništa"
+  },
+  "popup_video_qualities": {
+    "message": "Videozapis na ovoj stranici"
   }
 }

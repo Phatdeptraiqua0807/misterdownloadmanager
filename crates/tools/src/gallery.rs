@@ -482,6 +482,7 @@ impl ByEngine<'_> {
                     server: None,
                     // A gallery's files each have their own: its page stands for them.
                     address: None,
+                    growing: None,
                 });
                 if sh.progress.state == State::Stopped && !cancelled {
                     cancelled = true;

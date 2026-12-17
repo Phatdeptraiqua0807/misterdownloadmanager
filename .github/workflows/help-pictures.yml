@@ -36,3 +36,6 @@ jobs:
           python-version: "3.12"
       - name: Shot list, pages, files and the pictures' budget
         run: python tools/shots/make.py check
+      # make.py's arrows, crops, heading ids and colours (the drawing tests skip without Pillow).
+      - name: make.py's tests
+        run: python3 -I -m unittest discover -s tools/shots/tests -v

@@ -739,32 +739,55 @@ pub fn tools_and_advice(e: &mdm_tools::Error, name: &str) -> String {
     }
 }
 
-/// A network error in words a user can act on, with Windows' own description of the cause
-/// (Windows words it in its display language) but not the address, which the window shows.
+/// A network error in words a user can act on: the server it was asking (#2730: after a
+/// redirect, not the address the window shows; its name only, never a path or query), what
+/// happened, and the system's own description of the cause (Windows words it in its display
+/// language). The engine reads the error once for both its words and these
+/// (`mdm_engine::fault::http_failure`).
 fn http(e: &reqwest::Error) -> String {
-    let what = if e.is_timeout() {
-        t("the server did not answer in time")
-    } else if e.is_connect() {
-        t("cannot connect to the server")
-    } else if e.is_body() || e.is_decode() {
-        t("the connection was lost while receiving data")
-    } else if e.is_redirect() {
-        t("too many redirects")
-    } else {
-        t("network error")
+    use mdm_engine::fault::HttpWhat as W;
+    let f = mdm_engine::fault::http_failure(e);
+    let what = match f.host.as_deref() {
+        Some(host) => {
+            let text = match f.what {
+                // i18n: a download failed: its server ({host}, such as cdn.example.com or 192.168.1.5:8080) didn't answer in time
+                W::TimedOut => t("{host} did not answer in time"),
+                // i18n: a download failed: its server's name ({host}, such as cdn.example.com) has no address (not found by the DNS)
+                W::NoSuchHost => t("{host} could not be found"),
+                // i18n: a download failed: its server ({host}) or something on the way refused the connection
+                W::Refused => t("{host} refused the connection"),
+                // i18n: a download failed: the connection to its server ({host}) was reset (cut by the server or something on the way) before the answer came
+                W::Reset => t("the connection to {host} was reset"),
+                // i18n: a download failed: there is no way to its server ({host}); the network may be down
+                W::Unreachable => t("{host} could not be reached"),
+                // i18n: a download failed: the connection to its server ({host}) broke while the file was arriving
+                W::Lost => t("the connection to {host} was lost while receiving data"),
+                // i18n: a download failed: the secure (HTTPS) connection to its server ({host}) failed
+                W::Secure => t("the secure connection to {host} failed"),
+                // i18n: a download failed: MDM couldn't open a connection to its server ({host})
+                W::CannotConnect => t("cannot connect to {host}"),
+                W::Redirects => t("too many redirects"),
+                // i18n: a download failed: the connection to its server ({host}) failed, for the reason in brackets after it
+                W::Other => t("the connection to {host} failed"),
+            };
+            fmt(text, &[("host", &ltr(host))])
+        }
+        // No address in the error (none of the engine's requests): its words without one.
+        None => match f.what {
+            W::TimedOut => t("the server did not answer in time"),
+            W::Lost => t("the connection was lost while receiving data"),
+            W::Redirects => t("too many redirects"),
+            W::Other => t("network error"),
+            _ => t("cannot connect to the server"),
+        }
+        .to_owned(),
     };
-    let mut cause = None;
-    let mut source = std::error::Error::source(e);
-    while let Some(s) = source {
-        cause = Some(s.to_string());
-        source = s.source();
-    }
-    match cause.map(|c| os_text(&c)) {
-        Some(c) if !c.is_empty() && !c.contains("://") => fmt(
+    match f.cause.map(|c| os_text(&c)) {
+        Some(c) if !c.is_empty() => fmt(
             t("{problem} ({cause})"),
-            &[("problem", what), ("cause", &c)],
+            &[("problem", &what), ("cause", &c)],
         ),
-        _ => what.to_owned(),
+        _ => what,
     }
 }
 
@@ -781,6 +804,28 @@ fn os_text(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #2730: a download's network failure names its server and what happened, in the words
+    /// the list, the download's window and Properties show; never the path or query.
+    #[test]
+    fn a_network_failure_names_its_server() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        // Nothing listens on port 1.
+        let e = rt
+            .block_on(reqwest::get("http://127.0.0.1:1/file.bin?token=secret"))
+            .unwrap_err();
+        let text = describe(&Error::from(e));
+        assert!(
+            text.starts_with("127.0.0.1:1 refused the connection"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("token")
+                && !text.contains("file.bin")
+                && !text.contains("network error"),
+            "{text}"
+        );
+    }
 
     #[test]
     fn messages_carry_their_data() {

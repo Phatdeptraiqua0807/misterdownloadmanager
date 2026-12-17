@@ -176,6 +176,12 @@ impl Job {
     }
 }
 
+/// The folder a zip or a tar.gz is unpacked into, in [`folder`]: there until the next start.
+const UNPACKED: &str = "new";
+/// The one earlier versions (0.5.2, 0.6.0's previews) unpacked into: it says one of them made the
+/// update.
+const OLDER_UNPACKED: &str = "unpacked";
+
 /// Put `file` (checked) in place of this `install`. Long (unpacking, copying, programs waited
 /// for): never on the window's thread ([`Job`] runs it).
 fn apply(install: Install, file: &Path, cancelled: &AtomicBool) -> Result<Next, String> {
@@ -188,9 +194,10 @@ fn apply(install: Install, file: &Path, cancelled: &AtomicBool) -> Result<Next, 
         std::thread::sleep(Duration::from_secs(secs));
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = mdm_tools::update::program_place(exe);
     let dir = exe.parent().ok_or("no program folder")?.to_owned();
     let unpack_dir = || -> Result<PathBuf, String> {
-        let d = folder().ok_or("no data folder")?.join("unpacked");
+        let d = folder().ok_or("no data folder")?.join(UNPACKED);
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
         Ok(d)
@@ -323,13 +330,14 @@ pub fn lock_after_update() -> Option<std::fs::File> {
 }
 
 /// At start, once this is the running copy: what an update set aside (the old programs, a
-/// Mac's old app) and its downloaded files are removed.
-pub fn tidy() {
+/// Mac's old app) and its downloaded files are removed. `after_update`: this start is an
+/// update's restart ([`UPDATED`]).
+pub fn tidy(after_update: bool) {
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
     if let Some(dir) = exe.parent() {
-        mdm_tools::update::remove_old(dir);
+        tidy_programs(dir, folder().as_deref(), after_update);
     }
     if let Some(bundle) = mdm_tools::update::app_bundle(&exe) {
         let _ = std::fs::remove_dir_all(bundle.with_extension("app.old"));
@@ -341,11 +349,44 @@ pub fn tidy() {
     }
 }
 
+/// In the program's folder `dir`, only what an update itself set aside goes, never a file or a
+/// folder told by the end of its name: it may be the person's. Earlier versions renamed
+/// the files they replaced in place: an update one of them made is told by its [`OLDER_UNPACKED`]
+/// folder in `updates`, at the restart it ends with.
+fn tidy_programs(dir: &Path, updates: Option<&Path>, after_update: bool) {
+    mdm_tools::update::clear_replaced(dir);
+    if after_update && updates.is_some_and(|u| u.join(OLDER_UNPACKED).is_dir()) {
+        mdm_tools::update::remove_old_names(dir);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const X64: Option<Arch> = Some(Arch::X64);
+
+    /// The `.old` files an older MDM's update left go at the restart it ends with, and at no
+    /// other: not at an ordinary start, nor at the restart of an update this MDM made, when one
+    /// beside the program is a copy the person kept.
+    #[test]
+    fn old_names_go_only_after_an_older_versions_update() {
+        let root = tempfile::tempdir().unwrap();
+        let (dir, updates) = (root.path().join("app"), root.path().join("updates"));
+        let old = dir.join("misterdownloadmanager.exe.old");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("misterdownloadmanager.exe"), "new").unwrap();
+        std::fs::write(&old, "old").unwrap();
+        tidy_programs(&dir, None, true);
+        std::fs::create_dir_all(updates.join(UNPACKED)).unwrap();
+        tidy_programs(&dir, Some(&updates), true);
+        std::fs::create_dir_all(updates.join(OLDER_UNPACKED)).unwrap();
+        tidy_programs(&dir, Some(&updates), false);
+        assert!(old.exists());
+        tidy_programs(&dir, Some(&updates), true);
+        assert!(!old.exists());
+        assert!(dir.join("misterdownloadmanager.exe").exists());
+    }
 
     #[test]
     fn only_a_signed_release_with_this_copys_file_updates_it() {

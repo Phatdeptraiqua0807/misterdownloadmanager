@@ -1120,6 +1120,66 @@ async fn a_dead_link_is_not_retried() {
     assert_eq!(s.log().len(), 1, "one request, no retries");
 }
 
+/// #2687: the number of connections changed while the download runs. Lowered from 8 to 2, the
+/// six highest-numbered close within seconds and their parts go to the other two; raised to 6,
+/// four more open. Every byte arrives, the file is whole.
+#[tokio::test]
+async fn the_number_of_connections_changes_while_it_runs() {
+    use mdm_engine::download::ConnStatus;
+    // 128 KB/s a connection: 16 MiB takes long enough for both changes.
+    let s = server("rate=128K").await;
+    let dir = tempfile::tempdir().unwrap();
+    let opts = Options {
+        max_connections: 8,
+        ..fast_opts()
+    };
+    let dl = start_in(&s, "/gen/16M/live.bin?seed=2687", dir.path(), opts);
+    until("8 connections receive", || receiving(&dl) == 8).await;
+    assert_eq!(dl.connections(), Some(8));
+
+    dl.set_connections(2);
+    let closed = |dl: &Download| {
+        dl.snapshot()
+            .connections
+            .iter()
+            .filter(|c| matches!(c.status, ConnStatus::Closed { wanted: 2 }))
+            .count()
+    };
+    until("six connections close and two stay", || {
+        closed(&dl) == 6 && receiving(&dl) == 2
+    })
+    .await;
+    let snap = dl.snapshot();
+    let mut staying: Vec<u32> = snap
+        .connections
+        .iter()
+        .filter(|c| matches!(c.status, ConnStatus::Receiving))
+        .map(|c| c.id)
+        .collect();
+    staying.sort_unstable();
+    assert_eq!(staying, [0, 1], "the highest numbers closed");
+    assert!(said(
+        &snap,
+        "Connections: 2 wanted, changed while downloading"
+    ));
+    assert!(said(&snap, "Connection 8: closed, 2 connection(s) wanted"));
+
+    dl.set_connections(6);
+    until("four more connections open", || receiving(&dl) == 6).await;
+    assert!(said(&dl.snapshot(), "Connections: 4 more opened, 6 in all"));
+    assert_eq!(dl.connections(), Some(6));
+
+    // The rest at full speed.
+    s.set_faults(Faults::parse("").unwrap());
+    let out = dl.wait().await.expect("download succeeds");
+    assert_eq!(out.size, 16 << 20);
+    assert_eq!(
+        content_len(&out.path, 2687),
+        Some(16 << 20),
+        "every byte, once"
+    );
+}
+
 #[tokio::test]
 async fn respects_server_connection_limit() {
     let s = server("rate=4M&max_conns=2").await;

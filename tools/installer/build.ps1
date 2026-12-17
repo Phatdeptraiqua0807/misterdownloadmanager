@@ -95,7 +95,7 @@ if (-not $NoBuild) {
       # (crates/engine/src/browserlike.rs AVAILABLE).
       & (Join-Path $root "tools\win7\cargo.ps1") -Arch $Arch build --release --no-default-features -p mdm-app -p mdm-nmhost -p mdm-cli -p mdm-mcp
     } else {
-      & cargo build --release --target $target -p mdm-app -p mdm-nmhost -p mdm-cli -p mdm-mcp
+      & cargo build --locked --release --target $target -p mdm-app -p mdm-nmhost -p mdm-cli -p mdm-mcp
     }
     if ($LASTEXITCODE) { throw "cargo build failed" }
   } finally {
@@ -121,6 +121,37 @@ $iscc = @($env:ISCC, (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
 if (-not $iscc) { throw "Inno Setup 6 (ISCC.exe) not found" }
 $isccArgs = @("/Qp", "/DAppVersion=$version", "/DFileVersion=$($forms.win4)", "/DArch=$Arch")
 if ($Windows7) { $isccArgs += "/DWin7" }
+
+# MDM's own ffmpeg for this processor (#2350): the build tools/release/ffmpeg-builds.txt names (its
+# `own windows <processor>` line; release.yml signs and publishes that list), downloaded from its
+# release and checked against the list's SHA-256 (fetch_release.py), kept in target\ffmpeg-bundled
+# for the next build. The installer and the zips carry it as ffmpeg\ffmpeg.zip, byte for byte, and
+# MDM places it as its own copy at its first start (crates/tools/src/ffmpeg.rs BUNDLED). It is
+# mdm-ffmpeg's file: not signed here, which would make it another file than the list names.
+function Get-BundledFfmpeg {
+  $rust = @{ x64 = "x86_64"; arm64 = "aarch64"; x86 = "x86" }[$Arch]
+  $list = Join-Path $root "tools\release\ffmpeg-builds.txt"
+  $lines = @(Get-Content -LiteralPath $list | Where-Object { $_ -match "^own windows $rust " })
+  if ($lines.Count -ne 1) { throw "ffmpeg-builds.txt names no single build of MDM's own for windows $rust" }
+  $words = $lines[0].Trim() -split "\s+"
+  $sha, $url = $words[4], $words[5]
+  if ($url -notmatch "^https://github\.com/([^/]+/[^/]+)/releases/download/([^/]+)/([^/]+\.zip)$") {
+    throw "ffmpeg-builds.txt: not a zip of a GitHub release: $url"
+  }
+  $repo, $tag, $name = $Matches[1], $Matches[2], $Matches[3]
+  $cache = Join-Path $root "target\ffmpeg-bundled"
+  New-Item -ItemType Directory -Force $cache | Out-Null
+  $zip = Join-Path $cache $name
+  $sum = { (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower() }
+  if (-not (Test-Path -LiteralPath $zip) -or (& $sum) -ne $sha) {
+    & $python (Join-Path $root "tools\installer\fetch_release.py") $repo $tag $name $zip $sha
+    if ($LASTEXITCODE) { throw "ffmpeg's build couldn't be downloaded: $name" }
+  }
+  if ((& $sum) -ne $sha) { throw "not the ffmpeg build ffmpeg-builds.txt names: $zip" }
+  $zip
+}
+$ffmpeg = Get-BundledFfmpeg
+$isccArgs += "/DFfmpeg=$ffmpeg"
 
 if ($ToSign) {
   # With /DUninstallerDir, Inno Setup writes the uninstaller there unsigned and stops ("attach
@@ -172,6 +203,8 @@ function New-Zip([string]$name, [bool]$portable) {
   Copy-Item (Join-Path $root "target\extension\mdm-firefox.xpi") (Join-Path $stage "extension")
   Copy-Item (Join-Path $root "LICENSE") (Join-Path $stage "LICENSE.txt")
   Copy-Item (Join-Path $root "ATTRIBUTION.md") (Join-Path $stage "ATTRIBUTION.txt")
+  New-Item -ItemType Directory -Force (Join-Path $stage "ffmpeg") | Out-Null
+  Copy-Item -LiteralPath $ffmpeg (Join-Path $stage "ffmpeg\ffmpeg.zip")
   if ($portable) {
     New-Item -ItemType Directory -Force (Join-Path $stage "data") | Out-Null
     Set-Content -Encoding utf8 (Join-Path $stage "data\README.txt") @"

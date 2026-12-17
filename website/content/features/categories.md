@@ -39,7 +39,8 @@ folder in **Download File Info**. Downloads already in the list stay where they 
 The pane on the left has four branches. **All Downloads** holds everything, **Unfinished** what
 isn't complete yet and **Finished** what is, each by category. **Queues** lists each queue. The
 top branches show how many downloads they hold, and right-click → **Browse** opens a category's
-folder.
+folder. Drag finished downloads out of the list onto a folder, the desktop or another app, one or
+several at once, on Windows, Linux and macOS.
 
 ![The Categories pane: All Downloads with a category per file type, Unfinished, Finished and Queues](images/help/list-categories.webp)
 *All Downloads, Unfinished, Finished and Queues, each by category.*
@@ -86,3 +87,11 @@ their folder.
 
 A category can be limited to a site, so the same MP4 goes to a different folder depending on where
 it came from. More file types are sorted for you too.
+
+## Statistics: what MDM did for you
+
+**Downloads → Statistics...** sums up how much you downloaded, how fast, from which sites and
+categories, and how reliably, for today, the last 7 or 30 days, this year or all time, with a
+chart of the data per day. Removing downloads from the list keeps their statistics, and they stay
+on your computer: MDM never sends them anywhere. **Reset statistics...** empties them, and
+unticking **Options → General → Keep download statistics** stops MDM from keeping them.

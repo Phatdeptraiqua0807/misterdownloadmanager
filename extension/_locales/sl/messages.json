@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Začasno ustavljeno: prenosi ostanejo v brskalniku"
   },
+  "status_site_paused": {
+    "message": "Na tem spletnem mestu začasno ustavljeno: njegovi prenosi ostanejo v brskalniku"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager ni nameščen ali njegova integracija brskalnika ni nastavljena"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Začasno ustavi na $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Njegovi prenosi gredo v brskalnik, dokler tega ne izklopite ali zaprete brskalnika"
   },
   "popup_open": {
     "message": "Odpri Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Skrij gumb za prenos v celozaslonskem načinu"
+  },
+  "popup_video_miniplayer": {
+    "message": "Prikaži gumb za prenos nad mini predvajalnikom YouTube"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Ko je stran v celozaslonskem načinu, se na videoposnetkih ne prikaže gumb Prenesi video"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Samo zvok"
   },
+  "video_filter_silent": {
+    "message": "Samo video, brez zvoka"
+  },
   "video_filter_kind": {
     "message": "Pokaži"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Brez"
+  },
+  "popup_video_qualities": {
+    "message": "Videoposnetek na tej strani"
   }
 }

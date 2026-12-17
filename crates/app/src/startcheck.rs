@@ -233,6 +233,14 @@ impl StartCheck {
                 });
             }
             ctx.request_repaint();
+            // The ffmpeg MDM's Windows installer or zip brought, placed as MDM's own copy where
+            // none is there yet (#2350): once the helpers' folder is settled above, after the
+            // answer (unpacking it takes a moment).
+            if let Some(dir) = mdm_tools::tools_dir()
+                && let Some(placed) = mdm_tools::ffmpeg::place_bundled(&dir)
+            {
+                tracing::info!("start: ffmpeg {} ready, no download needed", placed.version);
+            }
         });
         StartCheck {
             found: Some(slot),

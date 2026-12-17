@@ -38,7 +38,7 @@ if [ "${1:-}" != "--no-build" ]; then
   # "cargo/..." for cargo's folder and "mdm/..." for this checkout. Encoded flags (unit separators),
   # as those paths may hold spaces.
   CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo"$'\x1f'"--remap-path-prefix=$root=mdm" \
-    cargo build --release -p mdm-app -p mdm-nmhost -p mdm-cli -p mdm-mcp
+    cargo build --locked --release -p mdm-app -p mdm-nmhost -p mdm-cli -p mdm-mcp
 fi
 pwsh -NoProfile -File "$root/tools/extension/pack.ps1"
 
@@ -74,6 +74,11 @@ import sys
 from PIL import Image
 Image.open(sys.argv[1]).convert("RGBA").resize((256, 256), Image.LANCZOS).save(sys.argv[2])
 EOF
+# The tray icon in one colour (#2665), which KDE Plasma and GNOME draw in the panel's own colour:
+# MDM finds it by name in the icon themes (unix.rs TRAY_SYMBOLIC), so it goes where the desktop's
+# tray looks for icons (hicolor, any size). The AppImage carries the same file in its tree.
+install -D -m 644 "$root/crates/app/assets/icons/app/mdm-symbolic.svg" \
+  "$tree/usr/share/icons/hicolor/scalable/apps/misterdownloadmanager-symbolic.svg"
 # StartupWMClass: the class every window of MDM carries (lib.rs APP_ID), so a window pinned to
 # the taskbar or the dock is this entry's, whatever name an AppImage manager gives the entry (#940).
 cat > "$tree/usr/share/applications/misterdownloadmanager.desktop" <<EOF
@@ -97,6 +102,9 @@ for p in "${programs[@]}"; do cp "$tree/usr/bin/$p" "$plain/"; done
 cp -r "$tree/usr/share/misterdownloadmanager/extension-chromium" "$plain/extension-chromium"
 cp "$tree/usr/share/misterdownloadmanager/mdm-firefox.xpi" "$plain/"
 cp "$root/LICENSE" "$root/ATTRIBUTION.md" "$plain/"
+# The one-colour tray icon, for those who copy the programs by hand: the tray uses it once it is in
+# ~/.local/share/icons/hicolor/scalable/apps/ (the colour icon until then).
+cp "$tree/usr/share/icons/hicolor/scalable/apps/misterdownloadmanager-symbolic.svg" "$plain/"
 tar -C "$stage" -czf "$dist/$name.tar.gz" "$name"
 
 # .deb. Its dependencies, and the .rpm's: the libraries the window loads at run time. Without
@@ -159,6 +167,7 @@ cp -a "$system/." %{buildroot}/
 /usr/bin/misterdownloadmanager-mcp
 /usr/share/applications/misterdownloadmanager.desktop
 /usr/share/icons/hicolor/256x256/apps/misterdownloadmanager.png
+/usr/share/icons/hicolor/scalable/apps/misterdownloadmanager-symbolic.svg
 /usr/share/misterdownloadmanager
 /usr/share/doc/misterdownloadmanager
 $(cd "$system" && find . -mindepth 1 -type d | sed 's|^\.||' | grep -Ev '^/(etc|etc/opt|usr|usr/lib|usr/lib64)$' | sort | sed 's|^|%dir |')

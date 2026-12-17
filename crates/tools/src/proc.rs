@@ -886,6 +886,15 @@ impl FromBrowser {
     /// yt-dlp's arguments for `url`'s page, and the cookie file they name. Cookies never go on
     /// the command line, where other programs can read them.
     pub fn args(&self, url: &str) -> Result<(Vec<String>, Option<CookieFile>), ProcError> {
+        self.args_with(url, crate::cookiefile::chosen().as_deref())
+    }
+
+    /// [`FromBrowser::args`] with `their_file` as Options' cookie file (None: not chosen).
+    fn args_with(
+        &self,
+        url: &str,
+        their_file: Option<&Path>,
+    ) -> Result<(Vec<String>, Option<CookieFile>), ProcError> {
         let mut args = Vec::new();
         if let Some(r) = given(&self.referer) {
             args.extend(["--referer".to_owned(), safe(r)?.to_owned()]);
@@ -907,6 +916,13 @@ impl FromBrowser {
         let text = match (given(&self.cookies), host) {
             _ if !self.jar.is_empty() => Some(jar_cookies(&self.jar)),
             (Some(cookies), Some(host)) => Some(header_cookies(&host, cookies)),
+            // Options' cookie file (#2691) when the browser passed none: its cookies for this
+            // page's site only, read now. Never for a private window's request, which keeps to
+            // that window's own cookies.
+            _ if !self.private && their_file.is_some() => {
+                let mine = their_file.map_or_else(Vec::new, |f| crate::cookiefile::for_url(f, url));
+                (!mine.is_empty()).then(|| jar_cookies(&mine))
+            }
             _ => None,
         };
         let file = match text {
@@ -1067,14 +1083,68 @@ fn header_domain(host: &str) -> &str {
     host
 }
 
+/// The start of the name of every cookie file MDM writes for a helper ([`cookie_file`]).
+const COOKIE_FILE_PREFIX: &str = "mdm-cookies-";
+
+/// Where the cookie files MDM writes for the helpers go: a `cookies` folder in MDM's data folder,
+/// readable by its owner only, else (it can't be made) the helpers' temporary folder. Unit
+/// tests keep to the temporary folder: they never write in a real data folder.
+fn cookie_dir() -> PathBuf {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let own = mdm_ipc::data_dir()
+            .filter(|_| !cfg!(test))
+            .map(|d| crate::workdir::absolute(&d.join("cookies")))
+            .filter(|d| mdm_ipc::private_dir(d).is_ok());
+        match own {
+            Some(dir) => {
+                sweep_cookie_files(&dir, Duration::from_secs(24 * 3600));
+                dir
+            }
+            None => crate::workdir::temp_dir(),
+        }
+    })
+    .clone()
+}
+
+/// Remove the cookie files in `dir` older than `age`: those of a run that ended without its
+/// clean-up (the power went). Only MDM's own ([`COOKIE_FILE_PREFIX`]); a newer one may be
+/// another MDM's (its command line) still running.
+fn sweep_cookie_files(dir: &Path, age: Duration) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let ours = name
+            .to_str()
+            .is_some_and(|n| n.starts_with(COOKIE_FILE_PREFIX) && n.ends_with(".txt"));
+        let old = entry
+            .metadata()
+            .ok()
+            .filter(std::fs::Metadata::is_file)
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|e| e > age);
+        if ours && old {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// A cookie file's `text` ([`jar_cookies`], [`header_cookies`]) in a file only this user can
-/// read, in the helpers' temporary folder ([`crate::workdir::temp_dir`]).
+/// read, in MDM's own folder for them ([`cookie_dir`]). Removed when the [`CookieFile`] is
+/// dropped, whichever way the run ended.
 fn cookie_file(text: &str) -> std::io::Result<CookieFile> {
+    cookie_file_in(&cookie_dir(), text)
+}
+
+fn cookie_file_in(dir: &Path, text: &str) -> std::io::Result<CookieFile> {
     use std::io::Write;
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
-    let path = crate::workdir::temp_dir().join(format!(
-        "mdm-cookies-{}-{}.txt",
+    let path = dir.join(format!(
+        "{COOKIE_FILE_PREFIX}{}-{}.txt",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
@@ -1725,7 +1795,11 @@ impl Spawned {
         let warnings = self.warnings.lock().unwrap();
         ProcError::Failed {
             tool: self.name.clone(),
-            message: with_cookie_trouble(message, &warnings, &tail),
+            message: with_runtime_trouble(
+                with_cookie_trouble(message, &warnings, &tail),
+                &warnings,
+                &tail,
+            ),
         }
     }
 }
@@ -1767,6 +1841,45 @@ fn with_cookie_trouble(message: String, warnings: &[String], tail: &VecDeque<Str
         Some(why) => format!("{message} ({why})"),
         None => message,
     }
+}
+
+/// What a failure's message carries ([`with_runtime_trouble`]) when yt-dlp found no format to
+/// choose after saying it had no JavaScript runtime.
+pub const NO_JS_RUNTIME: &str = "no supported JavaScript runtime";
+
+/// A failure's `message` with yt-dlp's earlier word that it had no JavaScript runtime, when the
+/// failure is that no format was left to choose (#3108): yt-dlp's `-J` chooses a format too,
+/// and without a runtime YouTube's formats are dropped ("Requested format is not available",
+/// "No video formats found"). The warning comes before the error and is otherwise lost, so the
+/// window couldn't say why nor offer the runtime ([`runtime_missing_failure`]).
+fn with_runtime_trouble(message: String, warnings: &[String], tail: &VecDeque<String>) -> String {
+    let lower = message.to_ascii_lowercase();
+    let no_format = lower.contains("requested format is not available")
+        || lower.contains("no video formats found");
+    if !no_format || lower.contains(&NO_JS_RUNTIME.to_ascii_lowercase()) {
+        return message;
+    }
+    let said = warnings
+        .iter()
+        .map(String::as_str)
+        .chain(tail.iter().map(String::as_str))
+        .any(|l| {
+            l.to_ascii_lowercase()
+                .contains("no supported javascript runtime")
+        });
+    if said {
+        format!("{message} ({NO_JS_RUNTIME})")
+    } else {
+        message
+    }
+}
+
+/// Whether a look-up's failure `message` is yt-dlp finding no format to choose for want of a
+/// JavaScript runtime ([`with_runtime_trouble`]): installing one is the remedy.
+pub fn runtime_missing_failure(message: &str) -> bool {
+    message
+        .to_ascii_lowercase()
+        .contains(&NO_JS_RUNTIME.to_ascii_lowercase())
 }
 
 /// Start `cmd` supervised: no window, in the job, stdout piped for the caller, stderr kept as a
@@ -3290,6 +3403,59 @@ foreach ($d in $env:PATH.Split(';')) {
         );
     }
 
+    /// #3108: yt-dlp with no JavaScript runtime drops YouTube's formats, and `-J` then fails to
+    /// choose one; its warning, said before the error, stays on the failure's message.
+    #[test]
+    fn a_format_left_out_for_want_of_a_runtime_says_so() {
+        const ERROR: &str = "[youtube] umsRVN0vIgI: Requested format is not available. Use --list-formats for a list of available formats";
+        let warning = "[youtube] No supported JavaScript runtime could be found. Only deno is enabled by default; to use another runtime add --js-runtimes RUNTIME[:PATH] to your command/config. YouTube extraction without a JS runtime has been deprecated, and some formats may be missing.".to_owned();
+        let said = with_runtime_trouble(
+            ERROR.into(),
+            std::slice::from_ref(&warning),
+            &VecDeque::new(),
+        );
+        assert_eq!(said, format!("{ERROR} (no supported JavaScript runtime)"));
+        assert!(runtime_missing_failure(&format!("yt-dlp failed: {said}")));
+        // In the tail only (a line the warnings didn't keep): the same.
+        let tail: VecDeque<String> =
+            [format!("WARNING: {warning}"), format!("ERROR: {ERROR}")].into();
+        assert_eq!(with_runtime_trouble(ERROR.into(), &[], &tail), said);
+        let none_found = "[youtube] x: No video formats found!";
+        assert!(runtime_missing_failure(&with_runtime_trouble(
+            none_found.into(),
+            std::slice::from_ref(&warning),
+            &VecDeque::new()
+        )));
+        // A runtime there (no such warning), or another failure: the message as it was.
+        assert_eq!(
+            with_runtime_trouble(
+                ERROR.into(),
+                &["some formats may be missing".into()],
+                &VecDeque::new()
+            ),
+            ERROR
+        );
+        let private = "[youtube] x: Private video. Sign in if you've been granted access";
+        assert_eq!(
+            with_runtime_trouble(
+                private.into(),
+                std::slice::from_ref(&warning),
+                &VecDeque::new()
+            ),
+            private
+        );
+        assert!(!runtime_missing_failure(ERROR));
+        // Said once, however often it is read.
+        assert_eq!(
+            with_runtime_trouble(
+                said.clone(),
+                std::slice::from_ref(&warning),
+                &VecDeque::new()
+            ),
+            said
+        );
+    }
+
     /// #955: yt-dlp's words for a certificate its own list doesn't trust (an antivirus or a
     /// proxy that reads HTTPS), as the reporter's yt-dlp 2026.10.26 said them on Windows.
     const UNTRUSTED: &str = "[youtube] X6ek6j1gTQA: Unable to download API page: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1085) (caused by CertificateVerifyError('[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1085)')); please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the appropriate issue template. Confirm you are on the latest version using  yt-dlp -U";
@@ -3672,5 +3838,90 @@ foreach ($d in $env:PATH.Split(';')) {
         let after_kill = size();
         std::thread::sleep(Duration::from_millis(1500));
         assert_eq!(size(), after_kill, "the child ended with the helper");
+    }
+
+    /// Options' cookie file (#2691): a run the browser passed no cookies to gets the file's
+    /// cookies for its own site only, in a private copy removed when the run ends; the browser's
+    /// own cookies win; a private window's request and another site get none of them.
+    #[test]
+    fn cookie_file_choice() {
+        let dir = tempfile::tempdir().unwrap();
+        let theirs = dir.path().join("cookies.txt");
+        let text = "# Netscape HTTP Cookie File\n\
+            .video.test\tTRUE\t/\tTRUE\t0\tsid\tfrom-the-file\n\
+            .other.test\tTRUE\t/\tTRUE\t0\tsid\tother-site\n";
+        std::fs::write(&theirs, text).unwrap();
+        let page = "https://www.video.test/watch?v=1";
+        let plain = FromBrowser::default();
+        let (args, file) = plain.args_with(page, Some(&theirs)).unwrap();
+        let at = args
+            .iter()
+            .position(|a| a == "--cookies")
+            .expect("--cookies");
+        let copy = PathBuf::from(&args[at + 1]);
+        assert_ne!(
+            copy, theirs,
+            "never the person's own file: yt-dlp writes it back"
+        );
+        let given = std::fs::read_to_string(&copy).unwrap();
+        assert!(given.contains("from-the-file") && !given.contains("other-site"));
+        drop(file);
+        assert!(!copy.exists(), "the copy is removed when the run ends");
+        assert_eq!(
+            std::fs::read_to_string(&theirs).unwrap(),
+            text,
+            "never changed"
+        );
+
+        let (args, file) = plain
+            .args_with("https://unrelated.test/v", Some(&theirs))
+            .unwrap();
+        assert!(!args.contains(&"--cookies".to_owned()) && file.is_none());
+
+        let private = FromBrowser {
+            private: true,
+            ..FromBrowser::default()
+        };
+        let (args, file) = private.args_with(page, Some(&theirs)).unwrap();
+        assert!(!args.contains(&"--cookies".to_owned()) && file.is_none());
+        assert!(args.contains(&NO_COOKIES.to_owned()));
+
+        let browser = FromBrowser {
+            cookies: Some("sid=from-the-browser".into()),
+            ..FromBrowser::default()
+        };
+        let (args, _file) = browser.args_with(page, Some(&theirs)).unwrap();
+        let at = args.iter().position(|a| a == "--cookies").unwrap();
+        let given = std::fs::read_to_string(&args[at + 1]).unwrap();
+        assert!(given.contains("from-the-browser") && !given.contains("from-the-file"));
+
+        let gone = dir.path().join("gone.txt");
+        let (args, file) = plain.args_with(page, Some(&gone)).unwrap();
+        assert!(!args.contains(&"--cookies".to_owned()) && file.is_none());
+    }
+
+    /// Cookie files left by a run that never cleaned up are removed once old; a newer one, or a
+    /// file that isn't MDM's, stays.
+    #[test]
+    fn old_cookie_files_swept() {
+        let dir = tempfile::tempdir().unwrap();
+        let fresh = cookie_file_in(dir.path(), NETSCAPE).unwrap();
+        let other = dir.path().join("notes.txt");
+        std::fs::write(&other, "x").unwrap();
+        let stale = cookie_file_in(dir.path(), NETSCAPE).unwrap();
+        let two_hours_ago = std::time::SystemTime::now() - Duration::from_secs(7200);
+        std::fs::File::options()
+            .write(true)
+            .open(&stale.0)
+            .unwrap()
+            .set_modified(two_hours_ago)
+            .unwrap();
+        sweep_cookie_files(dir.path(), Duration::from_secs(3600));
+        assert!(!stale.0.exists(), "an old one of ours goes");
+        assert!(
+            fresh.0.exists(),
+            "a newer one may be another MDM's, running"
+        );
+        assert!(other.exists(), "never another file");
     }
 }

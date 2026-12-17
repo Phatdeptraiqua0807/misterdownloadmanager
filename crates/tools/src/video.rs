@@ -101,6 +101,43 @@ impl Progress {
     }
 }
 
+/// Why Preview has nothing to play of a running video now (#2541, [`VideoJob::preview`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoPreview {
+    /// Nothing of it is on the disk yet (yt-dlp reads the page, the first piece is coming).
+    NotYet,
+    /// yt-dlp downloads it itself (a live stream, a protected one...): its file isn't MDM's to
+    /// open before the end.
+    Helper(crate::streams::Helper),
+    /// Its stream comes as one file, not in pieces: only a stream in pieces (HLS, DASH) is
+    /// joined from its start as it comes.
+    OneFile,
+    /// Its pieces are of a kind no player is known to open before they are made a file.
+    Unknown,
+    /// Every byte is in: its file is being made (joined, remade); it opens once it is done.
+    Finishing,
+}
+
+/// [`VideoJob::preview`] from a run's progress: the stream under way in pieces as far as it is
+/// joined (once a first piece is, and its kind is told), else why not.
+pub fn preview_of(p: &Progress) -> Result<crate::pieces::Growing, NoPreview> {
+    if let Some(h) = &p.helper {
+        return Err(NoPreview::Helper(h.clone()));
+    }
+    if let Some(g) = p.engine.as_ref().and_then(|v| v.growing.as_ref()) {
+        return match g {
+            g if g.bytes == 0 => Err(NoPreview::NotYet),
+            g if g.container.is_none() => Err(NoPreview::Unknown),
+            g => Ok(g.clone()),
+        };
+    }
+    match p.stage() {
+        Stage::Merging | Stage::Finishing => Err(NoPreview::Finishing),
+        Stage::Downloading if p.engine.is_some() && p.downloaded > 0 => Err(NoPreview::OneFile),
+        _ => Err(NoPreview::NotYet),
+    }
+}
+
 /// What a live stream's download does now ([`VideoJob::live_state`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LiveState {
@@ -222,6 +259,59 @@ pub struct Subs {
     pub automatic: bool,
     /// Put into the video file instead of beside it (needs ffmpeg; otherwise beside it).
     pub embed: bool,
+}
+
+/// The file a video is saved in (#2667): an MP4 (as before: the streams joined into one, a
+/// single file kept as the site has it), or an MKV, which takes every stream as it comes (any
+/// picture or sound codec, the subtitles as text tracks), copied, never encoded again. Only with
+/// ffmpeg, which joins and moves the streams; a sound alone and the subtitles alone keep their
+/// own files.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Container {
+    #[default]
+    Mp4,
+    Mkv,
+}
+
+impl Container {
+    /// Its file's extension.
+    pub fn ext(self) -> &'static str {
+        match self {
+            Container::Mp4 => "mp4",
+            Container::Mkv => "mkv",
+        }
+    }
+
+    /// As people write it on the command line (`mp4`, `MKV`); none for anything else.
+    pub fn parse(s: &str) -> Option<Container> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "mp4" => Some(Container::Mp4),
+            "mkv" => Some(Container::Mkv),
+            _ => None,
+        }
+    }
+
+    /// Whether it is the MP4, as before containers could be chosen (left out of a saved list).
+    pub fn is_default(&self) -> bool {
+        *self == Container::Mp4
+    }
+}
+
+/// yt-dlp's arguments for a video saved in `container` with ffmpeg: the streams merged into it
+/// (`--merge-output-format`), and, for an MKV, a choice of a single file moved into one too
+/// (`--remux-video`: the streams copied as they are, a WebM's or an HLS stream's alike). An MP4
+/// for a sound alone or the subtitles alone (`video`: false), which keep their own files.
+fn container_args(container: Container, video: bool) -> Vec<String> {
+    let container = if video { container } else { Container::Mp4 };
+    let mut out = vec![
+        "--merge-output-format".to_owned(),
+        container.ext().to_owned(),
+    ];
+    if container == Container::Mkv {
+        out.extend(["--remux-video".to_owned(), "mkv".to_owned()]);
+    }
+    out
 }
 
 /// `Subs::langs` for all of the uploader's subtitles.
@@ -893,6 +983,24 @@ fn split_chapter_args(split: bool, ffmpeg: bool, folder: &Path, stem: &str) -> V
         "-o".into(),
         chapter_template,
     ]
+}
+
+/// A run that saves only the subtitles (#2542, [`crate::resolve::SUBS_ONLY`]): yt-dlp skips
+/// the download. (A second run for refused subtitles has its own arguments.)
+fn saves_subtitles_only(ours: &[String]) -> bool {
+    ours.iter().any(|a| a == "--skip-download")
+}
+
+/// Subtitles saved alone (#2542), for `video` (where the video would be, `<stem>.srt`): the
+/// first of them, as the download's file, the others beside it. None: none was saved.
+fn saved_subtitles(video: &Path) -> Option<PathBuf> {
+    side_files(video).into_iter().next()
+}
+
+/// A subtitle file (`.srt`, `.vtt`, `.ass`, `.ttml`).
+fn is_subtitle(f: &Path) -> bool {
+    f.extension()
+        .is_some_and(|e| SUB_EXTS.contains(&e.to_string_lossy().to_ascii_lowercase().as_str()))
 }
 
 /// The subtitle files saved beside `video` (`<stem>.<lang>.<srt|vtt…>`, as yt-dlp names them).
@@ -2671,6 +2779,25 @@ fn supervise(
                 } else {
                     f
                 };
+                // Subtitles only (#2542): the first saved is the download's file.
+                let f = if saves_subtitles_only(&ours) {
+                    match saved_subtitles(&f) {
+                        Some(sub) => sub,
+                        None => {
+                            let mut p = progress.lock().unwrap();
+                            if p.state != State::Stopped {
+                                p.speed = 0.0;
+                                p.state = State::Failed(
+                                    "No subtitles were saved: the site gave none of those chosen"
+                                        .into(),
+                                );
+                            }
+                            return;
+                        }
+                    }
+                } else {
+                    f
+                };
                 done(progress, saved, f, problems, chapter_files);
                 return;
             }
@@ -2802,7 +2929,16 @@ fn done(
     // The saved file's own size: a merged video or a converted MP3 isn't the size of what came
     // down.
     let size = std::fs::metadata(&f).ok().map(|m| m.len());
-    let side = side_files(&f);
+    // Subtitles saved alone (#2542), `Talk.en.srt`: the others are those of the same name
+    // (`Talk.de.srt`), not of `Talk.en`.
+    let side = if is_subtitle(&f) {
+        side_files(&f.with_extension(""))
+            .into_iter()
+            .filter(|p| *p != f)
+            .collect()
+    } else {
+        side_files(&f)
+    };
     // Before Done, with the progress unlocked: a disk slow to take the mark keeps this thread
     // waiting, never a window reading the progress (#1103).
     if let Some(hook) = saved {
@@ -3600,7 +3736,9 @@ fn attempt(
     // A live stream, as this run finds it (the page says so, or the engine), never as an
     // earlier run did: this run's yt-dlp records it.
     let mut live = crate::streams::is_live(&info);
-    if let Some(e) = engine.filter(|_| part.is_none()) {
+    // Subtitles only (#2542): no stream is asked for, by the engine or by yt-dlp.
+    let subs_only = saves_subtitles_only(ours);
+    if let Some(e) = engine.filter(|_| part.is_none() && !subs_only) {
         // With the run's selector: the nearest quality once the chosen one wasn't offered
         // (#94), or the engine would ask for that one again (#1240).
         let selector = selector_of(ours);
@@ -3689,6 +3827,17 @@ fn attempt(
     let quality = ran.quality.clone();
     let chapter_files = ran.chapters;
     let video = match (&ran.status, ran.saved) {
+        // Subtitles only (#2542): where the video would be, the subtitles beside it
+        // (`supervise` finds them; none there fails it).
+        (Ok(s), _) if s.success() && subs_only => match template_of(ours) {
+            Some((dir, stem)) => dir.join(format!("{stem}.srt")),
+            None => {
+                return failed(
+                    "yt-dlp didn't say where it saved the subtitles".into(),
+                    rerouted,
+                );
+            }
+        },
         // A live stream's recording yt-dlp said it finished (a Stop after that ended it, or it
         // failed after the move): the file is there, whole, for MDM to make the MP4 of.
         (_, Some(f)) if live.is_some() && f.is_file() => f,
@@ -4460,6 +4609,7 @@ impl VideoJob {
             engine,
             None,
             None,
+            Container::Mp4,
         )
     }
 
@@ -4488,6 +4638,7 @@ impl VideoJob {
         engine: Option<crate::streams::Engine>,
         saved: Option<mdm_engine::FileHook>,
         part: Option<crate::part::Part>,
+        container: Container,
     ) -> Result<VideoJob, ProcError> {
         proc::safe(url)?;
         let preloaded = preloaded.filter(|p| p.selector == selector);
@@ -4499,6 +4650,9 @@ impl VideoJob {
             return Err(ProcError::PathTooLong(folder.join(stem)));
         }
         let output = folder.join(format!("{}.%(ext)s", template_text(stem)));
+        // Subtitles only (#2542): the page looked up and its subtitles saved, as beside a video
+        // (yt-dlp fetches them, as it does for a video); no video or sound asked for.
+        let subs_only = crate::resolve::subtitles_only(selector);
         // An MP3, Opus or FLAC choice (#32, #70): the best sound (in its language, #1961),
         // converted by ffmpeg.
         let convert = crate::resolve::audio_conversion(selector);
@@ -4528,9 +4682,12 @@ impl VideoJob {
             output.to_string_lossy().into_owned(),
             "--no-playlist".into(),
         ];
-        let mut ours: Vec<String> = vec![
-            "-f".into(),
-            format,
+        let mut ours: Vec<String> = if subs_only {
+            vec!["--skip-download".into(), "--ignore-no-formats-error".into()]
+        } else {
+            vec!["-f".into(), format]
+        };
+        ours.extend([
             "-o".into(),
             output.to_string_lossy().into_owned(),
             "--no-playlist".into(),
@@ -4549,7 +4706,7 @@ impl VideoJob {
             QUALITY.into(),
             "--print".into(),
             MERGE.into(),
-        ];
+        ]);
         ours.extend(limit_args(rate));
         // A subtitles-only second run, for the ones a site refuses (#68): the same output name.
         let mut retry_base: Vec<String> = vec![
@@ -4571,13 +4728,21 @@ impl VideoJob {
                     ours.extend(["--audio-quality".into(), q]);
                 }
             }
+            // Saved alone, they can't go into a video: beside where it would be.
+            None if subs_only => ours.extend(subtitle_args(
+                &Subs {
+                    embed: false,
+                    ..subs.clone()
+                },
+                ffmpeg.is_some(),
+            )),
             None if part.is_none() => ours.extend(subtitle_args(subs, ffmpeg.is_some())),
             None => {}
         }
         // A part's chapters would be the whole video's, at the whole's times (yt-dlp doesn't
         // move them): none.
         ours.extend(chapter_args(
-            CHAPTERS.load(std::sync::atomic::Ordering::Relaxed) && part.is_none(),
+            CHAPTERS.load(std::sync::atomic::Ordering::Relaxed) && part.is_none() && !subs_only,
             ffmpeg.is_some(),
             converted,
         ));
@@ -4592,7 +4757,9 @@ impl VideoJob {
         }
         // Split into chapters: not for a part, which has none.
         ours.extend(split_chapter_args(
-            SPLIT_CHAPTERS.load(std::sync::atomic::Ordering::Relaxed) && part.is_none(),
+            SPLIT_CHAPTERS.load(std::sync::atomic::Ordering::Relaxed)
+                && part.is_none()
+                && !subs_only,
             ffmpeg.is_some(),
             &folder,
             stem,
@@ -4602,12 +4769,14 @@ impl VideoJob {
         ours.extend(theirs.iter().cloned());
         choose.extend(theirs.iter().cloned());
         if let Some(dir) = ffmpeg.and_then(Path::parent) {
-            let merge = [
-                "--ffmpeg-location".into(),
+            // The file the video goes into (#2667): an MP4, or an MKV that copies every stream
+            // as it is; a sound alone and the subtitles alone keep their own.
+            let mut merge = vec![
+                "--ffmpeg-location".to_owned(),
                 dir.to_string_lossy().into_owned(),
-                "--merge-output-format".into(),
-                "mp4".into(),
             ];
+            let video = !converted && !subs_only && !crate::resolve::sound_only(selector, "");
+            merge.extend(container_args(container, video));
             ours.extend(merge.clone());
             choose.extend(merge);
             retry_base.extend([
@@ -4801,6 +4970,18 @@ impl VideoJob {
         self.progress.lock().unwrap().helper.clone()
     }
 
+    /// What Preview plays of it now (#2541): the stream under way in pieces, joined so far
+    /// from its start, or why there is nothing to play ([`preview_of`]).
+    pub fn preview(&self) -> Result<crate::pieces::Growing, NoPreview> {
+        preview_of(&self.progress.lock().unwrap())
+    }
+
+    /// The part files a player held as their stream's pieces were all in (copied to the stream's
+    /// file instead): Preview's leftovers, to remove once it lets go.
+    pub fn preview_kept(&self) -> Vec<PathBuf> {
+        self.current.kept()
+    }
+
     /// Stop and save: a live stream yt-dlp records (its recorder has opened its file) is stopped
     /// and its recording kept as a video, the download then done ([`finish_recording`]); yt-dlp
     /// never starts again for it. Before the recorder's first block is written there is nothing
@@ -4855,6 +5036,94 @@ impl VideoJob {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #2667: an MKV video is merged into one and a single file moved into one; a sound alone
+    /// or the subtitles alone keep their files (an MP4 merge, as before); a saved list without
+    /// the field reads as MP4.
+    #[test]
+    fn a_container_is_asked_of_yt_dlp_for_a_video_only() {
+        let s = |v: Vec<String>| v.join(" ");
+        assert_eq!(
+            s(container_args(Container::Mkv, true)),
+            "--merge-output-format mkv --remux-video mkv"
+        );
+        assert_eq!(
+            s(container_args(Container::Mp4, true)),
+            "--merge-output-format mp4"
+        );
+        assert_eq!(
+            s(container_args(Container::Mkv, false)),
+            "--merge-output-format mp4"
+        );
+        assert_eq!(Container::parse(" MKV "), Some(Container::Mkv));
+        assert_eq!(Container::parse("mp4"), Some(Container::Mp4));
+        assert_eq!(Container::parse("webm"), None);
+        assert_eq!(serde_json::to_string(&Container::Mkv).unwrap(), "\"mkv\"");
+        assert_eq!(
+            serde_json::from_str::<Container>("\"mp4\"").unwrap(),
+            Container::Mp4
+        );
+        assert!(Container::default().is_default());
+    }
+
+    /// #2541: what Preview plays of a running video, or why nothing: the stream under way in
+    /// pieces once a first piece is joined and its kind told; else yt-dlp's own download, a
+    /// stream that comes as one file, its file being finished, or nothing here yet.
+    #[test]
+    fn preview_plays_the_stream_in_pieces_or_says_why_not() {
+        use crate::pieces::{Container as Kind, Growing};
+        use crate::streams::{Helper, View};
+        let mut p = Progress {
+            state: State::Running,
+            downloaded: 0,
+            total: Some(1000),
+            speed: 0.0,
+            events: Vec::new(),
+            side_files: Vec::new(),
+            sub_problems: Vec::new(),
+            engine: None,
+            helper: None,
+            merging: None,
+            merge_failed: None,
+            chapter_files: Vec::new(),
+            recorded: 0,
+            recording: false,
+        };
+        assert_eq!(preview_of(&p), Err(NoPreview::NotYet), "the page is read");
+        let growing = |bytes, container| View {
+            growing: Some(Growing {
+                part: PathBuf::from("Clip.fhls-720.mp4.mdm.part"),
+                bytes,
+                container,
+            }),
+            ..Default::default()
+        };
+        p.engine = Some(growing(0, None));
+        assert_eq!(
+            preview_of(&p),
+            Err(NoPreview::NotYet),
+            "no piece joined yet"
+        );
+        p.downloaded = 300;
+        p.engine = Some(growing(250, None));
+        assert_eq!(preview_of(&p), Err(NoPreview::Unknown));
+        p.engine = Some(growing(250, Some(Kind::Ts)));
+        let g = preview_of(&p).unwrap();
+        assert_eq!((g.bytes, g.container), (250, Some(Kind::Ts)));
+        // The pieces all in: the stream's file is made.
+        p.engine = Some(View::default());
+        p.downloaded = 1000;
+        assert_eq!(preview_of(&p), Err(NoPreview::Finishing));
+        p.merging = Some(None);
+        assert_eq!(preview_of(&p), Err(NoPreview::Finishing));
+        // A stream that comes as one file.
+        p.merging = None;
+        p.downloaded = 300;
+        assert_eq!(preview_of(&p), Err(NoPreview::OneFile));
+        p.helper = Some(Helper::Live);
+        p.engine = Some(growing(250, Some(Kind::Ts)));
+        assert_eq!(preview_of(&p), Err(NoPreview::Helper(Helper::Live)));
+    }
 
     /// #2201: the stages a status line names, from what a run said.
     #[test]

@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Pristabdyta: atsisiuntimai lieka naršyklėje"
   },
+  "status_site_paused": {
+    "message": "Šioje svetainėje pristabdyta: jos atsisiuntimai lieka naršyklėje"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager neįdiegta arba jos naršyklės integracija nenustatyta"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Pristabdyti svetainėje $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Jos atsisiuntimai atitenka naršyklei, kol tai išjungsite arba uždarysite naršyklę"
   },
   "popup_open": {
     "message": "Atidaryti Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Slėpti atsisiuntimo mygtuką viso ekrano režimu"
+  },
+  "popup_video_miniplayer": {
+    "message": "Rodyti atsisiuntimo mygtuką virš YouTube mini grotuvo"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Kai puslapis yra viso ekrano režimu, jo vaizdo įrašuose nerodomas mygtukas „Atsisiųsti vaizdo įrašą“"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Tik garsas"
   },
+  "video_filter_silent": {
+    "message": "Tik vaizdas, be garso"
+  },
   "video_filter_kind": {
     "message": "Rodyti"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Nėra"
+  },
+  "popup_video_qualities": {
+    "message": "Vaizdo įrašas šiame puslapyje"
   }
 }

@@ -230,7 +230,7 @@ what it can with it):
 | Windows 10, Windows 7 with Aero | the system's | `fallback` | Windows' |
 | Windows 7 Basic and Classic | the theme's rings, drawn by MDM | cut by MDM | none |
 | Linux (the main window) | the theme's rings, drawn by MDM | the top ones rounded by MDM where a compositor runs, else `fallback` | MDM's, on X11 with a compositor |
-| macOS | the system's title bar for now | | |
+| macOS (the main window) | the theme's, drawn by MDM | rounded by macOS (about 10 points): a theme's can be rounder, not squarer | macOS's |
 
 **On Linux** the main window gets the theme's title bar and frame too, drawn by MDM inside an
 undecorated window (client-side decorations, on X11 and on Wayland), with any desktop: what MDM
@@ -259,6 +259,16 @@ does depends on what the session offers, never on the desktop's or the distribut
   the window where it was and as big as it looked: on X11 MDM measures its outline before the
   change and puts it back once the window manager has settled it, since window managers differ in
   what they keep when a frame or a shadow's margin comes or goes.
+
+**On macOS**, the main window gets the theme's title bar and
+frame the same way, in place of macOS's own: macOS's title and its three coloured buttons are
+hidden, and MDM draws the theme's bar, buttons and frame across the whole window. The window still
+moves by its bar and resizes from its edges as any Mac window does, and keeps macOS's shadow; a
+double-click on the bar does what System Settings → Desktop & Dock says for title bars (zoom,
+minimize or nothing), and a right-click opens MDM's window menu. macOS rounds every window's
+corners itself (about 10 points), so a theme's corners can be rounder there but not squarer: a
+square corner, such as Metro's red Close tile, shows macOS's rounding. The dialogs keep macOS's
+title bar for now, and Classic, Native and High contrast keep it everywhere.
 
 For now the colours are read for the `windows11`, `metro`, `adwaita`, `breeze`, `aero`, `luna` and
 `aqua` buttons; the other looks' colours are still MDM's own, and the log says so if a theme sets them.

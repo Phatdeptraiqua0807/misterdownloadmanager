@@ -2,17 +2,17 @@
 
 [← Back to docs index](README.md)
 
-MDM has a build of its own for **Windows 7 SP1**, 64-bit and 32-bit, **from a later release**:
-version 0.5.2 and the releases before it have no Windows 7 files. It is **experimental**: it was
+MDM has a build of its own for **Windows 7 SP1**, 64-bit and 32-bit, **from version 0.6.0**:
+version 0.5.2 and the releases before it have no Windows 7 files. It was
 tried on Windows 7 SP1 virtual machines (64-bit in English, 32-bit in French: the window, the
 notification-area icon, Options, HTTPS downloads, torrents, pause and resume, setup and its
 uninstaller), not yet on real PCs with their own graphics drivers. If you run Windows 7, you can
-help: tell us how it went in an [issue](https://github.com/anefzaoui/misterdownloadmanager/issues).
+help: tell me how it went in an [issue](https://github.com/anefzaoui/misterdownloadmanager/issues).
 
 ## Choose a download
 
-From a later release, the [Releases](https://github.com/anefzaoui/misterdownloadmanager/releases)
-page has Windows 7 files, with `win7` and the processor in their names:
+The [Releases](https://github.com/anefzaoui/misterdownloadmanager/releases)
+page has Windows 7 files, from version 0.6.0, with `win7` and the processor in their names:
 
 | Files | For |
 |---|---|
@@ -78,17 +78,18 @@ they are. **Not now** keeps the Windows 7 copy, and it isn't asked again.
   signed list names them, as it does its ffmpeg: each file's SHA-256 is in the list, which carries
   MDM's release key's signature, and a list older than one MDM has already used is refused. The
   first start's **Video helpers** step, **Helpers...** and **Download video from a page** offer it
-  as on Windows 10 and 11 (about 30 MB with ffmpeg), and MDM keeps it up to date from that list.
-  **Use another program...** still takes a yt-dlp of your own instead.
+  as on Windows 10 and 11 (only yt-dlp is downloaded: ffmpeg comes with MDM),
+  and MDM keeps it up to date from that list. **Use another program...** still takes a yt-dlp of
+  your own instead.
 - **YouTube:** Node.js, the JavaScript runtime MDM downloads for yt-dlp elsewhere, stopped running
   on Windows 7 with its version 14. Windows 7's yt-dlp comes with **QuickJS** (QuickJS-NG), a small
   JavaScript runtime that runs there, in the same folder and checked by the same list, and MDM
   tells yt-dlp to use it (`--js-runtimes quickjs:<its path>`). **Helpers...** shows it as MDM's own
   JavaScript runtime; **Use another program...** on that row takes another one.
-- **ffmpeg:** MDM downloads its own build, the same as on Windows 10 and 11, for 64-bit and 32-bit
-  Windows 7: [mdm-ffmpeg](https://github.com/anefzaoui/mdm-ffmpeg), a small LGPL ffmpeg built
-  from FFmpeg's release source by MDM's maintainer. It uses only what a bare Windows 7 SP1 has
-  (Windows' own `msvcrt.dll`, no Universal C Runtime), so it needs no update, and its HTTPS asks
+- **ffmpeg:** it comes with the Windows 7 installer and zips, 64-bit and 32-bit, and MDM puts it in
+  place at its first start, as on Windows 10 and 11: [mdm-ffmpeg](https://github.com/anefzaoui/mdm-ffmpeg),
+  a small LGPL ffmpeg built from FFmpeg's release source by MDM's maintainer. It uses only what a
+  bare Windows 7 SP1 has (Windows' own `msvcrt.dll`, no Universal C Runtime), so it needs no update, and its HTTPS asks
   Windows 7 for TLS 1.2, which Windows 7 leaves off for programs that don't. Windows 7's yt-dlp
   doesn't need the Universal C Runtime either: its C runtimes are inside it, so with KB3063858
   (above) it runs on a Windows 7 SP1 without KB2999226.

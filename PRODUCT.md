@@ -14,7 +14,7 @@ that works the same way. Many are not technical. Many arrive by searching "IDM a
 their own language: the site is published in 21 languages, Arabic and Persian right to left.
 
 Secondary visitors: Linux users (supported, tested on GNOME, KDE Plasma, Xfce and Cinnamon), Mac
-users (experimental builds), people reading the help pages
+users, people reading the help pages
 while using the app, and contributors (code, translations, bug reports) arriving from GitHub.
 
 ## Product Purpose
@@ -41,7 +41,7 @@ maker (Tonec), or as a crack or copy of it.
 
 - Visitors compare against IDM, often with IDM installed or remembered.
 - Download is from GitHub Releases: a Windows installer, a portable zip, a plain zip; Linux
-  packages (.deb, .rpm, AppImage, tar.gz); macOS builds marked experimental. The browser extension ships for Chrome, Edge, Brave, Opera,
+  packages (.deb, .rpm, AppImage, tar.gz); macOS builds (.dmg) for Apple Silicon and Intel. The browser extension ships for Chrome, Edge, Brave, Opera,
   Vivaldi and Firefox.
 - Help pages are read alongside the running app, often to find a menu or setting.
 - Contact and support happen on GitHub only (issues, discussions); there is no email or form.
@@ -88,7 +88,7 @@ maker (Tonec), or as a crack or copy of it.
 3. Free means free: no dark patterns, no upsell, no data collection beyond the visit counter and
    the stars a visitor chooses to give (kept without their IP address).
 4. Every language is first-class: no page reads as a translation of an English layout.
-5. Honest about limits: experimental builds (macOS), what Linux lacks yet, missing features and IDM's own strengths are stated
+5. Honest about limits: builds not yet tried on real hardware (macOS), what Linux lacks yet, missing features and IDM's own strengths are stated
    plainly.
 
 ## Accessibility & Inclusion

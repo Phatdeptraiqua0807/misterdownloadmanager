@@ -629,6 +629,13 @@ def translate_jsonld(doc: str, cat: Catalog, missing) -> str:
                     new[k] = html.unescape(got) if got is not None else v
                 elif k == "inLanguage":
                     new[k] = HREFLANG.get(cat.code, cat.code)
+                elif k in ("item", "url") and t not in LD_KEEP_TYPES | {"WebSite"} and isinstance(v, str) \
+                        and LD_PAGE.match(v) \
+                        and LD_PAGE.match(v).group(2) not in ENGLISH_ONLY:
+                    # A page of the site (a breadcrumb's step, the page's own address): this
+                    # language's copy, as the page's canonical and its visible links are.
+                    m = LD_PAGE.match(v)
+                    new[k] = m.group(1) + lang_path(m.group(2), cat.code)
                 else:
                     new[k] = tr_value(v, t if isinstance(t, str) else "")
             return new
@@ -648,6 +655,8 @@ def translate_jsonld(doc: str, cat: Catalog, missing) -> str:
 
 
 HREFLANG = {c: h for c, h, *_ in LANGS}
+# An address of one of the site's own pages in structured data: (origin, path).
+LD_PAGE = re.compile(r"^(https://misterdownloadmanager\.com)(/(?:[\w./-]*/)?(?:[\w.-]+\.html)?)$")
 
 
 # ---- Strings outside the pages: the scripts' and the language menu's -------------------------------
@@ -849,14 +858,18 @@ def localize(out: Path, site: str, langs_wanted: list[str] | None = None,
 
 
 def sitemaps(out: Path, site: str, pages: list[tuple[str, str]], available: dict[str, list[str]],
-             today: str) -> None:
-    """sitemap.xml: an index of one sitemap per language; each URL lists all its languages."""
+             lastmod: dict[str, str]) -> None:
+    """sitemap.xml: an index of one sitemap per language; each URL lists all its languages, and
+    the day its page last changed (`lastmod`, from build.py's page sources; none when unknown,
+    as Google uses a lastmod only while it is accurate). Each language's sitemap carries the
+    newest of its pages' days in the index."""
     tags = {c: t for c, t, *_ in [ENGLISH] + LANGS}
     codes = ["en"] + [c for c, *_ in LANGS if any(c in v for v in available.values())]
     order = sorted(pages, key=lambda x: (-float(x[1]), x[0]))
     names = []
     for code in codes:
         urls = []
+        newest = ""
         for path, pr in order:
             langs = available.get(path, ["en"])
             if code not in langs:
@@ -866,16 +879,20 @@ def sitemaps(out: Path, site: str, pages: list[tuple[str, str]], available: dict
                 alts = "".join(f'\n    <xhtml:link rel="alternate" hreflang="{tags[c]}" href="{site}{lang_path(path, c)}"/>'
                                for c in langs)
                 alts += f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{site}{path}"/>'
-            urls.append(f"  <url>\n    <loc>{site}{lang_path(path, code)}</loc>{alts}\n"
-                        f"    <lastmod>{today}</lastmod>\n    <priority>{pr}</priority>\n  </url>")
+            day = lastmod.get(path, "")
+            newest = max(newest, day)
+            when = f"\n    <lastmod>{day}</lastmod>" if day else ""
+            urls.append(f"  <url>\n    <loc>{site}{lang_path(path, code)}</loc>{alts}{when}\n"
+                        f"    <priority>{pr}</priority>\n  </url>")
         name = f"sitemap-{code}.xml"
         (out / name).write_text(
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
             'xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' + "\n".join(urls) + "\n</urlset>\n",
             "utf-8", newline="\n")
-        names.append(name)
-    index = "\n".join(f"  <sitemap><loc>{site}/{n}</loc><lastmod>{today}</lastmod></sitemap>" for n in names)
+        names.append((name, newest))
+    index = "\n".join(f"  <sitemap><loc>{site}/{n}</loc>" + (f"<lastmod>{d}</lastmod>" if d else "") + "</sitemap>"
+                      for n, d in names)
     (out / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         f"{index}\n</sitemapindex>\n", "utf-8", newline="\n")

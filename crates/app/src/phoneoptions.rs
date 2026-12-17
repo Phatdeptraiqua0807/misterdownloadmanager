@@ -190,6 +190,14 @@ impl App {
             .summary(&sample)
             .enabled(false);
         kit::row(ui, egui::Id::unique("phone-regional-example"), &r);
+        // #2674: every speed in Kbit/s, Mbit/s or Gbit/s, as on the desktop's Regional page.
+        switch(
+            ui,
+            &mut tap,
+            crate::i18n::t("Show download speeds in bits per second (Mbit/s)"),
+            self.settings.speed_bits,
+            |s| s.speed_bits = !s.speed_bits,
+        );
         tap
     }
 
@@ -499,7 +507,7 @@ impl App {
             |s| s.extract_auto = !s.extract_auto,
         );
         // Not on Android: "Then move the archives to the Trash" has no Trash there to move them
-        // to (unix.rs to_trash finds no `gio` or `trash-put`), so the archives would stay.
+        // to (trash.rs has no bin on Android), so the archives would stay.
         value_row(
             ui,
             &mut tap,

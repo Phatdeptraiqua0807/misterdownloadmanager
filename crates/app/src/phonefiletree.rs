@@ -169,6 +169,9 @@ pub struct FileTree {
     kinds: Vec<Kind>,
     /// On a phone: the node whose priority sheet is open ([`list`]).
     sheet: Option<u32>,
+    /// Rename... in that sheet (Torrent → Files..., #2738), and the node it was asked for on.
+    pub renames: bool,
+    rename: Option<u32>,
     /// How often the rows were flattened, and how many were drawn last frame (tests).
     pub(crate) flattened: u64,
     pub(crate) drawn: usize,
@@ -376,6 +379,8 @@ impl FileTree {
             note: None,
             kinds,
             sheet: None,
+            renames: false,
+            rename: None,
             flattened: 0,
             drawn: 0,
         };
@@ -461,6 +466,20 @@ impl FileTree {
     /// Node `m`'s file index in the torrent; None for a folder.
     pub fn file(&self, m: u32) -> Option<usize> {
         self.nodes[m as usize].file
+    }
+
+    /// The node Rename... was asked for on (the phone's priority sheet), once.
+    pub fn take_rename(&mut self) -> Option<u32> {
+        self.rename.take()
+    }
+
+    /// A file at or under node `m` (a folder's first), by its index in the torrent: with
+    /// [`Self::depth`], what renaming `m` names (`rename_plugin::plan`, #2738).
+    pub fn a_file_in(&self, m: u32) -> Option<usize> {
+        let end = self.nodes[m as usize].end as usize;
+        self.nodes[m as usize..end.max(m as usize + 1)]
+            .iter()
+            .find_map(|n| n.file)
     }
 
     /// Opens every folder less than `depth` deep, closes the others (as the tree starts).
@@ -1217,6 +1236,8 @@ fn priority_sheet(ctx: &egui::Context, id: Id, tree: &mut FileTree) {
     let title = crate::i18n::isolate(&tree.nodes[m as usize].name);
     let now = tree.priority(m);
     let mut picked = None;
+    let mut rename = false;
+    let renames = tree.renames;
     let (_, closed) = kit::sheet(ctx, id.with("priority-sheet"), Some(&title), |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         for p in FilePriority::ALL {
@@ -1226,8 +1247,19 @@ fn priority_sheet(ctx: &egui::Context, id: Id, tree: &mut FileTree) {
                 picked = Some(p);
             }
         }
+        // Rename, under the priorities (#2738).
+        if renames {
+            kit::divider(ui, 0.0);
+            let row = kit::Row::new(crate::i18n::t("Rename")).icon(crate::app::phone::Ico::Pencil);
+            if kit::row(ui, id.with("rename-option"), &row).clicked() {
+                rename = true;
+            }
+        }
     });
-    if let Some(p) = picked {
+    if rename {
+        tree.rename = Some(m);
+        tree.sheet = None;
+    } else if let Some(p) = picked {
         kit::haptic();
         tree.set_priority(&[m], p);
         tree.sheet = None;

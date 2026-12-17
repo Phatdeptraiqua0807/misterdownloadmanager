@@ -201,6 +201,10 @@ button, input { font: inherit; color: inherit; }
 .toggle-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .toggle-text .sub { color: var(--text-2); font-size: 12px; }
 .toggle-row.plain { cursor: default; }
+/* "Pause on this site" (#2741), above the tabs: a card of its own, the warning colour while on. */
+.site-pause { margin: 0 12px 8px; padding: 4px 12px; min-height: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.site-pause.on { border-color: var(--warn); }
+.site-pause #site-pause-label { overflow-wrap: anywhere; }
 .toggle {
   appearance: none; -webkit-appearance: none; flex: none; position: relative; margin: 0;
   width: 40px; height: 20px; border-radius: 10px; border: 1px solid var(--control-under);
@@ -253,6 +257,36 @@ button, input { font: inherit; color: inherit; }
 .what .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .what .meta { color: var(--text-2); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drm { flex: none; color: var(--bad); font-size: 11px; font-weight: 600; }
+
+/* This page: the tab's video's qualities (#1735, #1747), in a card as the media: its title and
+   length, the filters' chips, "Download best", then each kind's caption and its lines (number,
+   name, words, size), as the video button's menu lists them. */
+.vq { padding-bottom: 8px; }
+.vq-head { display: flex; flex-direction: column; margin: 0 0 6px; min-width: 0; }
+.vq-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.vq-sub { color: var(--text-2); font-size: 11px; }
+.vq-sub:empty { display: none; }
+.vq-filters { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); }
+.vq-chips { align-items: center; }
+.vq-fl { color: var(--text-2); font-size: 11px; margin-inline-end: 2px; }
+.media ul.vq-list li { padding: 0; }
+.media ul.vq-list li + li { border-top: 0; }
+.vq-row {
+  display: grid; grid-template-columns: 20px auto 1fr auto; align-items: baseline; column-gap: 8px; width: 100%;
+  min-height: 30px; padding: 5px 6px; border: 0; border-radius: var(--r); background: none; color: var(--text);
+  text-align: start; cursor: pointer; font: inherit;
+}
+.vq-row:hover { background: var(--btn-hover); }
+.vq-row:disabled { cursor: default; opacity: 0.6; }
+.vq-top .vq-row { grid-template-columns: auto 1fr auto; margin: 4px 0 2px; background: var(--accent-soft); font-weight: 600; }
+.vq-top .vq-row:hover { background: var(--btn-hover); }
+.vq-n { color: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; text-align: end; }
+.vq-q { font-weight: 600; white-space: nowrap; }
+.vq-f { color: var(--text-2); font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.vq-best { margin-inline-start: 6px; padding: 0 5px; border-radius: 3px; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 600; }
+.vq-z { color: var(--text-2); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 400; unicode-bidi: isolate; }
+.media ul.vq-list li.vq-cap { padding: 8px 6px 2px; color: var(--text-3); font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.vq #vq-said { padding: 6px 0 0; }
 
 /* This page: the page's images (#1781), in a card as the media: the size boxes, a button per
    type (pressed: kept), the count, Find and Send. */

@@ -759,6 +759,33 @@ pub fn resolve(exe: &Path, url: &str, browser: &proc::FromBrowser) -> Result<Vid
 
 /// The audio choice's label starts with this (the app translates it).
 pub const AUDIO_ONLY: &str = "Audio only";
+
+/// The selector of Download video's "Subtitles only" choice (#2542): the subtitles chosen are
+/// saved as files (`<name>.<language>.srt`, as beside a video), and no video or sound is
+/// downloaded.
+pub const SUBS_ONLY: &str = "subs:";
+/// That choice's label (the app translates it).
+pub const SUBS_ONLY_LABEL: &str = "Subtitles only";
+
+/// A selector that saves only the subtitles ([`SUBS_ONLY`]).
+pub fn subtitles_only(selector: &str) -> bool {
+    selector == SUBS_ONLY
+}
+
+/// Download video's "Subtitles only" line (#2542), after `choices` when the page has subtitles
+/// or automatic captions (and something to download at all). Not in the browser's quality menu,
+/// whose choice downloads at once, with no subtitles chosen.
+pub fn with_subtitles_only(mut choices: Vec<Choice>, v: &Video) -> Vec<Choice> {
+    if !choices.is_empty() && (!v.subtitles.is_empty() || !v.automatic.is_empty()) {
+        choices.push(Choice {
+            label: SUBS_ONLY_LABEL.into(),
+            selector: SUBS_ONLY.into(),
+            ext: "srt".into(),
+            ..Default::default()
+        });
+    }
+    choices
+}
 /// The sound as the site has it, not converted (#70): its label starts with this.
 pub const AUDIO_ORIGINAL: &str = "Audio only original";
 
@@ -1217,10 +1244,30 @@ fn video_label(
 /// format it was sized from, merged with the best sound (`audio`) when ffmpeg is there (#801:
 /// the size shown is the size that comes). Without ffmpeg only formats that carry both.
 fn videos(v: &Video, can_merge: bool, audio: Option<&Format>) -> Vec<Choice> {
-    let candidates = v
-        .formats
-        .iter()
-        .filter(|f| f.video && f.height.is_some() && (can_merge || f.audio));
+    lines_of(v, can_merge, audio, false)
+}
+
+/// The picture without its sound (#1735, the browser's "Video only, no sound"): one line for each
+/// height, frame rate, codec and range the page offers as a picture alone (YouTube's DASH
+/// formats, a stream's variants whose sound is a rendition of its own), best first, each that
+/// very format and nothing merged with it: in its own file (`webm`, `mp4`), no sound in it.
+/// Without ffmpeg (`can_merge` false) only those that come as a file: an HLS one's pieces need it.
+/// None for a page whose pictures all carry their sound (taking it out would need a conversion).
+pub fn silent_choices(v: &Video, can_merge: bool) -> Vec<Choice> {
+    lines_of(v, can_merge, None, true)
+}
+
+/// [`videos`], or with `silent` [`silent_choices`]: the pictures alone, each its own format.
+fn lines_of(v: &Video, can_merge: bool, audio: Option<&Format>, silent: bool) -> Vec<Choice> {
+    let candidates = v.formats.iter().filter(|f| {
+        f.video
+            && f.height.is_some()
+            && if silent {
+                !f.audio && (can_merge || !f.hls)
+            } else {
+                can_merge || f.audio
+            }
+    });
     // The format that stands for a line: one that comes as a file (an HLS variant's size is
     // its peak bitrate's guess), with an exact size, the bigger; with ffmpeg, a picture alone
     // (merged with the best sound, not with its own).
@@ -1250,7 +1297,7 @@ fn videos(v: &Video, can_merge: bool, audio: Option<&Format>) -> Vec<Choice> {
                 && l.fps == line.fps
                 && l.codec == line.codec
                 && l.range == line.range
-                && (can_merge || l.format.ext == line.format.ext)
+                && ((can_merge && !silent) || l.format.ext == line.format.ext)
         };
         match lines.iter_mut().find(|l| same(l)) {
             Some(l) if better(f, l.format).is_gt() => *l = line,
@@ -1283,8 +1330,9 @@ fn videos(v: &Video, can_merge: bool, audio: Option<&Format>) -> Vec<Choice> {
             let f = l.format;
             let h = l.height;
             let range = l.range.or_else(|| hdr.contains(&h).then_some("SDR"));
-            // With its sound: merged with the best one, unless it carries its own.
-            let sound = audio.filter(|_| can_merge && !f.audio);
+            // With its sound: merged with the best one, unless it carries its own (none for the
+            // picture alone).
+            let sound = audio.filter(|_| can_merge && !f.audio && !silent);
             let exact = match sound {
                 Some(a) => {
                     (plain_id(&f.id) && plain_id(&a.id)).then(|| format!("{}+{}", f.id, a.id))
@@ -1297,6 +1345,11 @@ fn videos(v: &Video, can_merge: bool, audio: Option<&Format>) -> Vec<Choice> {
             // rather than none.
             let same = l.codec.and(vcodec_family(f.vcodec.as_deref()));
             let near = match (can_merge, same) {
+                // The picture alone: the nearest picture alone (`bv`), never one with sound.
+                _ if silent => match same {
+                    Some(v) => format!("bv[height={h}][vcodec^={v}]/bv[height={h}]"),
+                    None => format!("bv[height={h}]"),
+                },
                 (true, Some(v)) => {
                     format!("bv*[height={h}][vcodec^={v}]+ba/bv*[height={h}]+ba/b[height={h}]")
                 }
@@ -1304,7 +1357,8 @@ fn videos(v: &Video, can_merge: bool, audio: Option<&Format>) -> Vec<Choice> {
                 (false, Some(v)) => format!("b[height={h}][vcodec^={v}]/b[height={h}]"),
                 (false, None) => format!("b[height={h}]"),
             };
-            let ext = if can_merge {
+            // Merged into an MP4; the picture alone (and any file without ffmpeg) in its own.
+            let ext = if can_merge && !silent {
                 "mp4".to_owned()
             } else {
                 f.ext.clone()
@@ -2268,6 +2322,62 @@ mod tests {
             plain[0].selector,
             "18/b[height=360][vcodec^=avc1]/b[height=360]"
         );
+    }
+
+    /// #1735: the picture without its sound. Only the pictures that come alone (360p carries its
+    /// sound: taking it out would be a conversion), each that very format, in its own file, sized
+    /// without any sound, and never a selector that could bring one (`bv`, never `+ba` or `b`).
+    #[test]
+    fn the_picture_alone() {
+        let v = parse(SAMPLE.as_bytes()).unwrap();
+        let silent = silent_choices(&v, true);
+        let lines: Vec<(&str, &str, &str, Option<u64>)> = silent
+            .iter()
+            .map(|c| {
+                (
+                    c.label.as_str(),
+                    c.selector.as_str(),
+                    c.ext.as_str(),
+                    c.size,
+                )
+            })
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                (
+                    "1080p MP4 · H.264 · 60 fps",
+                    "299/bv[height=1080][vcodec^=avc1]/bv[height=1080]",
+                    "mp4",
+                    Some(60_000_000)
+                ),
+                (
+                    "720p MP4 · H.264 · 30 fps",
+                    "136/bv[height=720][vcodec^=avc1]/bv[height=720]",
+                    "mp4",
+                    Some(20_000_000)
+                ),
+            ]
+        );
+        assert!(silent.iter().all(|c| !is_audio(c) && c.height.is_some()));
+        assert!(
+            silent[0].approx && !silent[1].approx,
+            "sizes as the site says them"
+        );
+        // Without ffmpeg: the same (they come as files; nothing is merged).
+        assert_eq!(silent_choices(&v, false), silent);
+        // An HLS picture alone needs ffmpeg for its pieces; a page whose pictures all carry their
+        // sound has none.
+        let hls = SAMPLE.replace(
+            r#""acodec": "none", "filesize": 20000000"#,
+            r#""acodec": "none", "filesize": 20000000, "protocol": "m3u8_native""#,
+        );
+        let v = parse(hls.as_bytes()).unwrap();
+        assert_eq!(silent_choices(&v, true).len(), 2);
+        assert_eq!(silent_choices(&v, false).len(), 1);
+        let muxed = r#"{"title": "t", "formats": [
+            {"format_id": "18", "ext": "mp4", "height": 360, "vcodec": "avc1", "acodec": "mp4a"}]}"#;
+        assert!(silent_choices(&parse(muxed.as_bytes()).unwrap(), true).is_empty());
     }
 
     /// Live (#352): `MDM_LIVE_YTDLP=<yt-dlp> MDM_LIVE_PAGE=<video page> cargo test -p mdm-tools

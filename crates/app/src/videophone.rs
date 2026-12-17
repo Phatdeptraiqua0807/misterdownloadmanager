@@ -634,7 +634,7 @@ impl VideoDialog {
             .cloned();
         let audio = choice.as_ref().is_some_and(mdm_tools::resolve::is_audio);
         let on = !self.subs.is_empty() && !audio && !self.part_on;
-        let items = sub_items(&self.subs, self.video.is_some());
+        let items = sub_items(&self.subs, self.video.is_some(), self.offers_all());
         let pick = if on { self.sub_pick } else { 0 };
         let shown = items
             .get(pick.min(items.len().saturating_sub(1)))

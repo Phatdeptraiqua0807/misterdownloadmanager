@@ -211,6 +211,7 @@ mod tests {
             file_done: vec![done],
             peers_live: 1,
             peers_seen: 1,
+            other_seeds: 0,
             error: None,
         }
     }

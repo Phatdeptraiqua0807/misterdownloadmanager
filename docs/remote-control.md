@@ -207,9 +207,9 @@ connection. A token from this pairing is another MDM's: `GET /api/about`, `POST 
 A handover's id is the same for the same file from the same device, so one cut off goes on
 after a restart of either side; one left a week is removed with its part file.
 
-### On Android (the next step)
+### On Android
 
-The Android app's side comes next, on the same code: the phone runs this same remote control.
+The Android app's side runs on the same code: the phone runs this same remote control.
 
 - **Phone → computer:** the phone pairs with a computer's remote control by scanning its QR
   code (the pin comes with it), then **Send to ▸ <computer>** on a download, or on a link shared

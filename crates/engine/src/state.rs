@@ -12,7 +12,8 @@ use url::Url;
 
 use crate::planner::SavedSegment;
 
-const VERSION: u32 = 1;
+/// The resume state's format (`ResumeState::version`); another is refused.
+pub const VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResumeState {
@@ -66,6 +67,11 @@ pub struct ResumeState {
     /// resume in another session asks over it too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ipv4: Option<bool>,
+    /// The file is asked for in pieces of at most this many bytes (`Options::request_cap`):
+    /// its server refused anything else (#2996), so a resume, which may come in another
+    /// session, asks so too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_cap: Option<u64>,
 }
 
 impl ResumeState {
@@ -87,6 +93,7 @@ impl ResumeState {
             final_get: false,
             browser_like: false,
             ipv4: None,
+            request_cap: None,
         }
     }
 
@@ -144,6 +151,23 @@ impl ResumeState {
             .map(|s| s.cursor.saturating_sub(s.start))
             .sum()
     }
+}
+
+/// A new part file for `dest`, `size` bytes long, for a download whose data so far comes from
+/// elsewhere (an unfinished download imported from another computer, #2698): made only where
+/// none is (never over another's), sparse first as the engine makes its own, so writing far into
+/// it doesn't make NTFS fill everything before with zeros.
+pub fn create_part(dest: &Path, size: u64) -> io::Result<File> {
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(crate::naming::part_path(dest))?;
+    if size >= crate::sparse::MIN_SIZE {
+        crate::sparse::set(&file, true);
+    }
+    file.set_len(size)?;
+    Ok(file)
 }
 
 /// What identifies a version of the file, for `If-Range` (RFC 9110 §13.1.5).

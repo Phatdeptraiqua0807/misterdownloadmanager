@@ -48,6 +48,13 @@ pub enum How {
     With(fn(&Value) -> Option<String>),
 }
 
+/// Cookies for video sites: off, a cookie file, else a browser's name, shown as it is.
+const VIDEO_COOKIES: &[(&str, &str)] = &[
+    ("", crate::i18n::mark("Off")),
+    // i18n: Import settings: Cookies for video sites: the cookies come from a file the person chose
+    ("file", crate::i18n::mark("From a file")),
+];
+
 const ON_OFF_ALLOWED: &[(&str, &str)] = &[
     // i18n: Import settings: a site Click'n'Load may send links from
     ("true", crate::i18n::mark("Allowed")),
@@ -104,6 +111,13 @@ const DATE_ORDERS: &[(&str, &str)] = &[
     ("dmy", crate::i18n::mark("Day, month, year")),
     ("mdy", crate::i18n::mark("Month, day, year")),
     ("ymd", crate::i18n::mark("Year, month, day")),
+];
+
+/// Torrent settings → Encryption (#2654), as the file writes it.
+const ENCRYPTION: &[(&str, &str)] = &[
+    ("prefer", crate::torrentdlg::ENCRYPTION[0]),
+    ("require", crate::torrentdlg::ENCRYPTION[1]),
+    ("disabled", crate::torrentdlg::ENCRYPTION[2]),
 ];
 
 const CLOCKS: &[(&str, &str)] = &[
@@ -333,6 +347,11 @@ pub const NAMES: &[(&str, &str, How)] = &[
         How::Unit(Unit::Count, None),
     ),
     (
+        "retry_failed",
+        crate::i18n::mark("Retries when a download fails:"),
+        How::Unit(Unit::Count, Some(crate::i18n::mark("Off"))),
+    ),
+    (
         "many_connections",
         // i18n: Import settings: Options → Connection: the number of connections may go above 32
         crate::i18n::mark("Allow more than 32 connections"),
@@ -362,6 +381,11 @@ pub const NAMES: &[(&str, &str, How)] = &[
         "delete_unfinished_files",
         // i18n: Import settings: Delete's last answer: an unfinished download's parts are deleted from the disk too
         crate::i18n::mark("Delete unfinished parts from the disk too"),
+        How::Plain,
+    ),
+    (
+        "delete_for_good",
+        crate::i18n::mark("Delete files for good, without the Recycle Bin"),
         How::Plain,
     ),
     (
@@ -475,6 +499,11 @@ pub const NAMES: &[(&str, &str, How)] = &[
         How::Plain,
     ),
     (
+        "stats_record",
+        crate::i18n::mark("Keep download statistics"),
+        How::Plain,
+    ),
+    (
         "show_hide_hotkey",
         crate::i18n::mark("Shortcut to show or hide window:"),
         How::Text(crate::i18n::mark("(none)")),
@@ -554,6 +583,11 @@ pub const NAMES: &[(&str, &str, How)] = &[
         "regional",
         crate::i18n::mark("Dates and times"),
         How::Fields(REGIONAL),
+    ),
+    (
+        "speed_bits",
+        crate::i18n::mark("Show download speeds in bits per second (Mbit/s)"),
+        How::Plain,
     ),
     (
         "category_dirs",
@@ -837,6 +871,12 @@ pub const NAMES: &[(&str, &str, How)] = &[
         How::Plain,
     ),
     (
+        "torrent_no_magnets",
+        // i18n: Torrent settings: MDM doesn't take magnet links (from the browser or the system); another torrent program gets them
+        crate::i18n::mark("Leave magnet links to another program"),
+        How::Plain,
+    ),
+    (
         "torrent_incoming",
         // i18n: Import settings: Torrent settings: accept connections from other peers
         crate::i18n::mark("Incoming torrent connections"),
@@ -900,6 +940,36 @@ pub const NAMES: &[(&str, &str, How)] = &[
         How::Plain,
     ),
     (
+        "torrent_watch_dir",
+        // i18n: Import settings: Torrent settings: the folder MDM watches for .torrent files
+        crate::i18n::mark("Watched folder for .torrent files"),
+        // i18n: Import settings: no watched folder
+        How::Text(crate::i18n::mark("None")),
+    ),
+    (
+        "torrent_watch_quiet",
+        crate::i18n::mark("Add them without asking"),
+        How::Plain,
+    ),
+    (
+        "torrent_banned",
+        // i18n: Import settings: Torrent settings: the peers' addresses torrents never connect to
+        crate::i18n::mark("Banned peers"),
+        How::Plain,
+    ),
+    (
+        "torrent_excluded",
+        // i18n: Import settings: Add torrent: the file names whose files start unticked (*.lnk, *.exe)
+        crate::i18n::mark("Excluded file names"),
+        How::Plain,
+    ),
+    (
+        "torrent_create_folder",
+        // i18n: Import settings: Add torrent: whether a torrent of several files gets a folder of its own in Save to
+        crate::i18n::mark("Create a folder for each torrent"),
+        How::Plain,
+    ),
+    (
         "torrent_stop_idle",
         crate::i18n::mark("Stop the torrent engine when no torrent is running"),
         How::Plain,
@@ -933,6 +1003,21 @@ pub const NAMES: &[(&str, &str, How)] = &[
         "torrent_stop_minutes",
         crate::i18n::mark("Sharing time"),
         How::Unit(Unit::Minutes, None),
+    ),
+    (
+        "torrent_stop_seeds_on",
+        crate::i18n::mark("Stop once enough other seeds share it"),
+        How::Plain,
+    ),
+    (
+        "torrent_stop_seeds",
+        crate::i18n::mark("Other seeds"),
+        How::Unit(Unit::Count, None),
+    ),
+    (
+        "torrent_encryption",
+        crate::i18n::mark("Encryption:"),
+        How::Words(ENCRYPTION, false),
     ),
     (
         "torrent_metered_pause",
@@ -981,6 +1066,18 @@ pub const NAMES: &[(&str, &str, How)] = &[
         How::Plain,
     ),
     (
+        "video_container",
+        // i18n: Import settings: the file type videos are saved in (Download video: MP4 or MKV)
+        crate::i18n::mark("Video file type"),
+        How::Plain,
+    ),
+    (
+        "playlist_name_template",
+        // i18n: Import settings: the template a playlist's videos are named with (Download video, File names)
+        crate::i18n::mark("Playlist file names"),
+        How::Plain,
+    ),
+    (
         "video_sound_language",
         crate::i18n::mark("Videos' sound"),
         How::With(sound_language),
@@ -988,7 +1085,7 @@ pub const NAMES: &[(&str, &str, How)] = &[
     (
         "video_cookies",
         crate::i18n::mark("Cookies for video sites"),
-        How::Text(crate::i18n::mark("Off")),
+        How::Words(VIDEO_COOKIES, true),
     ),
     (
         "video_cookies_profile",
@@ -996,6 +1093,12 @@ pub const NAMES: &[(&str, &str, How)] = &[
         crate::i18n::mark("Browser profile for cookies"),
         // i18n: Import settings: no profile chosen: the browser's last used one
         How::Text(crate::i18n::mark("The browser's last used")),
+    ),
+    (
+        "video_cookies_file",
+        // i18n: Import settings: Options → Sites Logins → Cookies for video sites: the cookie file chosen
+        crate::i18n::mark("Cookie file for video sites"),
+        How::Text(crate::i18n::mark("(none)")),
     ),
     (
         "ytdlp_config",
@@ -1053,6 +1156,11 @@ pub const NAMES: &[(&str, &str, How)] = &[
     (
         "grabber_hide_pages",
         crate::i18n::mark("Hide web pages"),
+        How::Plain,
+    ),
+    (
+        "add_url_page_files",
+        crate::pagefiles::TICK_LABEL,
         How::Plain,
     ),
     (

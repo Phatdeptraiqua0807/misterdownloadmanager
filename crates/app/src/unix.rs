@@ -1,4 +1,4 @@
-//! Linux and macOS counterparts of what `win32` does through Windows (macOS's build experimental):
+//! Linux and macOS counterparts of what `win32` does through Windows:
 //! starting with the session, the browsers' host registration, sounds, showing a file in its
 //! folder, and the torrent link handler. Each runs the system's own tool, so nothing here needs
 //! a library; the exceptions are the desktop's dark mode on Linux (D-Bus through zbus, the
@@ -1095,6 +1095,13 @@ pub fn os_version() -> String {
         .unwrap_or_else(|| "Linux".into())
 }
 
+/// macOS's version, "12.7.6" (`sw_vers -productVersion`), or None when it can't be read. It
+/// starts a program: never on the UI thread.
+#[cfg(target_os = "macos")]
+pub fn macos_version() -> Option<String> {
+    printed_within(Command::new("sw_vers").arg("-productVersion"), 2)
+}
+
 /// What `cmd` prints, trimmed, when it succeeds within `secs` seconds (`launch::output_within`).
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn printed_within(cmd: &mut Command, secs: u64) -> Option<String> {
@@ -1289,6 +1296,11 @@ const SHOW_ITEMS_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// the window for as long as `gdbus` waited (#222); when it doesn't answer within
 /// [`SHOW_ITEMS_LIMIT`], the folder is opened instead.
 ///
+/// Linux: when the person chose another file manager for folders than the one answering
+/// FileManager1 ([`folder_openers`], #2673), the folder opens in theirs, without the file
+/// selected (no way of asking for that works with every file manager). Open folder
+/// (`launch::open_folder`) already goes to that default through `xdg-open`.
+///
 /// `gdbus` rather than a zbus call: the same tool and call the desktops answered before, ended
 /// at the limit by crate::launch (zbus's blocking calls have no time limit of their own, and a
 /// connection to the session bus would be made for this one call).
@@ -1316,6 +1328,45 @@ pub fn show_in_folder(path: &Path) {
     let Ok(url) = url::Url::from_file_path(path) else {
         return;
     };
+    // Linux: the file manager the person chose for folders, when another one answers
+    // FileManager1 (#2673). Asked on a thread of its own, as it starts `xdg-mime` and `gdbus`.
+    // The BSDs (MDM isn't built for them) ask FileManager1 as before.
+    #[cfg(target_os = "linux")]
+    crate::launch::spawn("show in folder", move || {
+        match folder_openers() {
+            Some(o) if o.chosen_program != o.answering => {
+                // It can't be told which file to select in a way every file manager reads: its
+                // folder, in the program the person chose (`xdg-open` runs their default).
+                tracing::info!(
+                    "show in folder: folders open with {} ({}), not {} (which answers \
+                     FileManager1): the folder opened there",
+                    o.chosen,
+                    o.chosen_program,
+                    o.answering
+                );
+                if let Some(dir) = dir {
+                    let _ = open::that_detached(dir);
+                }
+            }
+            o => {
+                if let Some(o) = o {
+                    tracing::info!(
+                        "show in folder: FileManager1 ({}) is the folders' default ({})",
+                        o.answering,
+                        o.chosen
+                    );
+                }
+                show_items(&url, dir);
+            }
+        }
+    });
+    #[cfg(not(target_os = "linux"))]
+    show_items(&url, dir);
+}
+
+/// Ask the program answering `org.freedesktop.FileManager1` to show the file at `url` selected,
+/// and open its folder `dir` instead when it doesn't answer within [`SHOW_ITEMS_LIMIT`].
+fn show_items(url: &url::Url, dir: Option<PathBuf>) {
     let mut gdbus = Command::new("gdbus");
     gdbus.args([
         "call",
@@ -1336,23 +1387,272 @@ pub fn show_in_folder(path: &Path) {
     });
 }
 
+/// The two programs that may show a folder ([`folder_openers`]).
+#[cfg(target_os = "linux")]
+struct FolderOpeners {
+    /// The `.desktop` file the person chose to open folders with (`inode/directory`).
+    chosen: String,
+    /// The program it runs, as `xdgapps::program_key` names it (`nautilus`, `dolphin`).
+    chosen_program: String,
+    /// The program answering `org.freedesktop.FileManager1`, named the same way.
+    answering: String,
+}
+
+/// Which program opens folders and which one answers FileManager1 (#2673), or None when either
+/// can't be told (Show in folder then asks FileManager1, as before). Starts `xdg-mime` and
+/// `gdbus`, each bounded in time: never on the window's thread.
+///
+/// The default is the desktop's own answer (`xdg-mime query default inode/directory`, what
+/// `xdg-open` follows), else the `mimeapps.list` files read as the specification orders them.
+/// The program answering FileManager1 is the one running under that name (its process), else
+/// the one its D-Bus service file would start.
+///
+/// In a Flatpak, MDM sees neither the computer's `mimeapps.list` files nor its processes, and
+/// its folders open through the desktop's portal: FileManager1 as before. An AppImage runs
+/// outside any sandbox and reads them as an installed MDM does.
+#[cfg(target_os = "linux")]
+fn folder_openers() -> Option<FolderOpeners> {
+    use crate::xdgapps::{
+        config_dirs, default_for, desktop_file, mimeapps_lists, program_key, service_exec,
+        usable_entry,
+    };
+    use crate::xdgicons::{Dirs, ini_value};
+    if Path::new("/.flatpak-info").exists() {
+        return None;
+    }
+    let var = |n: &str| std::env::var(n).ok().filter(|v| !v.is_empty());
+    let home = var("HOME");
+    let dirs = Dirs::new(
+        home.as_deref(),
+        var("XDG_DATA_HOME").as_deref(),
+        var("XDG_DATA_DIRS").as_deref(),
+    );
+    let entry = |id: &str| {
+        desktop_file(&dirs.data, id)
+            .and_then(|f| std::fs::read_to_string(f).ok())
+            .filter(|t| usable_entry(t))
+    };
+    let asked = printed_within(
+        Command::new("xdg-mime").args(["query", "default", "inode/directory"]),
+        3,
+    )
+    .and_then(|o| o.lines().next().map(|l| l.trim().to_owned()))
+    .filter(|d| d.ends_with(".desktop") && entry(d).is_some());
+    let chosen = asked.or_else(|| {
+        let config_home = var("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .or_else(|| home.as_ref().map(|h| PathBuf::from(h).join(".config")));
+        let lists = mimeapps_lists(
+            config_home.as_deref(),
+            &config_dirs(var("XDG_CONFIG_DIRS").as_deref()),
+            &dirs.data,
+            &var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
+        );
+        default_for(
+            lists.iter().filter_map(|l| std::fs::read_to_string(l).ok()),
+            "inode/directory",
+            |d| entry(d).is_some(),
+        )
+    })?;
+    let chosen_program = entry(&chosen)
+        .and_then(|t| ini_value(&t, "Desktop Entry", "Exec"))
+        .and_then(|e| program_key(&e))?;
+    let answering = file_manager_running().or_else(|| {
+        service_exec(&dirs.data, "org.freedesktop.FileManager1").and_then(|e| program_key(&e))
+    })?;
+    Some(FolderOpeners {
+        chosen,
+        chosen_program,
+        answering,
+    })
+}
+
+/// The program running under `org.freedesktop.FileManager1` (its process's file, named as
+/// `xdgapps::program_key` names programs), or None when none is (or the bus doesn't say).
+#[cfg(target_os = "linux")]
+fn file_manager_running() -> Option<String> {
+    let said = printed_within(
+        Command::new("gdbus").args([
+            "call",
+            "--session",
+            "--dest",
+            "org.freedesktop.DBus",
+            "--object-path",
+            "/org/freedesktop/DBus",
+            "--method",
+            "org.freedesktop.DBus.GetConnectionUnixProcessID",
+            "org.freedesktop.FileManager1",
+        ]),
+        2,
+    )?;
+    // `(uint32 4242,)`
+    let pid: u32 = said
+        .trim_start_matches('(')
+        .strip_prefix("uint32")?
+        .split(',')
+        .next()?
+        .trim()
+        .parse()
+        .ok()?;
+    let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+    let exe = exe.to_string_lossy();
+    let exe = exe.strip_suffix(DELETED).unwrap_or(&exe);
+    Path::new(exe)
+        .file_name()
+        .map(|b| b.to_string_lossy().to_lowercase())
+}
+
 /// Torrent settings → open magnet links and .torrent files with Mister Download Manager: Linux
 /// records it with xdg-mime for the desktop entry the packages install, macOS with Launch
 /// Services for the app (`open_events::make_default`, #698). Turning it off leaves the choice to
 /// the desktop's settings (macOS: Finder's Get Info → Open with).
-pub fn set_torrent_handlers(on: bool) {
+///
+/// `magnets` false (Torrent settings' "Leave magnet links to another program", #2669): .torrent
+/// files only. Linux: MDM's entry is taken out of magnet links' handlers in the user's
+/// `mimeapps.list` and listed under Removed Associations, so the desktop never picks it for
+/// them even though its desktop entry says it can open them; true again undoes that. macOS:
+/// Launch Services can't unset a default, only hand it to another app: MDM no longer makes
+/// itself the default for magnet links, and the other program, chosen once (it asks at its
+/// start, or Finder's Get Info), keeps them.
+pub fn set_torrent_handlers(on: bool, magnets: bool) {
+    #[cfg(not(target_os = "macos"))]
+    if let Some(file) = mimeapps_file() {
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        let changed = mimeapps_magnets(&text, !magnets);
+        if changed != text
+            && let Err(e) = std::fs::write(&file, changed)
+        {
+            tracing::info!("torrents: mimeapps.list not written: {e}");
+        }
+    }
     if !on {
         return;
     }
     #[cfg(target_os = "macos")]
-    open_events::make_default();
+    open_events::make_default(magnets);
     #[cfg(not(target_os = "macos"))]
-    spawn(Command::new("xdg-mime").args([
-        "default",
-        "misterdownloadmanager.desktop",
-        "x-scheme-handler/magnet",
-        "application/x-bittorrent",
-    ]));
+    {
+        let mut types = vec!["application/x-bittorrent"];
+        if magnets {
+            types.insert(0, MAGNET_TYPE);
+        }
+        spawn(
+            Command::new("xdg-mime")
+                .args(["default", DESKTOP_ENTRY])
+                .args(types),
+        );
+    }
+}
+
+/// Magnet links' MIME type, and the desktop entry the packages install.
+#[cfg(not(target_os = "macos"))]
+const MAGNET_TYPE: &str = "x-scheme-handler/magnet";
+#[cfg(not(target_os = "macos"))]
+const DESKTOP_ENTRY: &str = "misterdownloadmanager.desktop";
+
+/// The user's `mimeapps.list` (`$XDG_CONFIG_HOME`, else `~/.config`), where xdg-mime writes.
+#[cfg(not(target_os = "macos"))]
+fn mimeapps_file() -> Option<PathBuf> {
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|c| !c.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))?;
+    Some(config.join("mimeapps.list"))
+}
+
+/// #2669: `text` (a `mimeapps.list`) with MDM left out of magnet links' handlers (`leave`):
+/// its entry gone from Default Applications and Added Associations, and listed under Removed
+/// Associations (the specification's way to say an app's desktop entry must not be used for a
+/// type it lists); `leave` false takes that Removed entry out again. Other apps' entries stay.
+#[cfg(not(target_os = "macos"))]
+fn mimeapps_magnets(text: &str, leave: bool) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut section = String::new();
+    let mut removed_line = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            section = t.to_owned();
+            out.push(line.to_owned());
+            continue;
+        }
+        let entry = t.split_once('=').filter(|(k, _)| k.trim() == MAGNET_TYPE);
+        let Some((_, apps)) = entry else {
+            out.push(line.to_owned());
+            continue;
+        };
+        let mut others: Vec<&str> = apps
+            .split(';')
+            .map(str::trim)
+            .filter(|a| !a.is_empty() && *a != DESKTOP_ENTRY)
+            .collect();
+        match section.as_str() {
+            "[Default Applications]" | "[Added Associations]" if leave => {}
+            "[Removed Associations]" => {
+                removed_line = true;
+                if leave {
+                    others.push(DESKTOP_ENTRY);
+                }
+            }
+            _ => {
+                out.push(line.to_owned());
+                continue;
+            }
+        }
+        if !others.is_empty() {
+            out.push(format!("{MAGNET_TYPE}={};", others.join(";")));
+        }
+    }
+    if leave && !removed_line {
+        let entry = format!("{MAGNET_TYPE}={DESKTOP_ENTRY};");
+        match out
+            .iter()
+            .position(|l| l.trim() == "[Removed Associations]")
+        {
+            Some(i) => out.insert(i + 1, entry),
+            None => {
+                if out.last().is_some_and(|l| !l.trim().is_empty()) {
+                    out.push(String::new());
+                }
+                out.push("[Removed Associations]".to_owned());
+                out.push(entry);
+            }
+        }
+    }
+    if out.is_empty() {
+        return String::new();
+    }
+    out.join("\n") + "\n"
+}
+
+#[cfg(all(test, not(target_os = "macos")))]
+mod magnet_tests {
+    use super::mimeapps_magnets;
+
+    /// #2669: left to another program, MDM leaves magnet links' Default and Added lines (other
+    /// apps' entries stay) and is listed under Removed Associations; taken again, only that
+    /// Removed entry goes. A file without any gets the section.
+    #[test]
+    fn magnet_links_leave_mdm_in_mimeapps_and_come_back() {
+        let before = "[Default Applications]\nx-scheme-handler/magnet=misterdownloadmanager.desktop\ntext/html=firefox.desktop\n\n[Added Associations]\nx-scheme-handler/magnet=misterdownloadmanager.desktop;org.qbittorrent.qBittorrent.desktop;\n";
+        let left = mimeapps_magnets(before, true);
+        assert_eq!(
+            left,
+            "[Default Applications]\ntext/html=firefox.desktop\n\n[Added Associations]\nx-scheme-handler/magnet=org.qbittorrent.qBittorrent.desktop;\n\n[Removed Associations]\nx-scheme-handler/magnet=misterdownloadmanager.desktop;\n"
+        );
+        assert_eq!(mimeapps_magnets(&left, true), left, "twice: the same");
+        let back = mimeapps_magnets(&left, false);
+        assert_eq!(
+            back,
+            "[Default Applications]\ntext/html=firefox.desktop\n\n[Added Associations]\nx-scheme-handler/magnet=org.qbittorrent.qBittorrent.desktop;\n\n[Removed Associations]\n"
+        );
+        assert_eq!(
+            mimeapps_magnets("", true),
+            "[Removed Associations]\nx-scheme-handler/magnet=misterdownloadmanager.desktop;\n"
+        );
+        assert_eq!(mimeapps_magnets("", false), "");
+    }
 }
 
 /// `win32::torrent_handler_is_ours`: is MDM what the desktop opens .torrent files with? Linux:
@@ -4620,6 +4920,63 @@ fn icon_lookup() -> &'static (crate::xdgicons::MimeDb, crate::xdgicons::Icons) {
     })
 }
 
+/// MDM's one-colour tray icon, by its name in the icon themes (#2665): MDM's artwork in one
+/// colour (`crates/app/assets/icons/app/mdm-symbolic.svg`), which the packages install as
+/// hicolor's `scalable/apps/misterdownloadmanager-symbolic.svg` (tools/installer/build-linux.sh).
+/// Linux only: macOS's menu bar draws its own template image, not a themed icon by name.
+#[cfg(target_os = "linux")]
+pub const TRAY_SYMBOLIC: &str = "misterdownloadmanager-symbolic";
+
+/// The icon name the tray icon is given instead of MDM's colour picture (#2665): [`TRAY_SYMBOLIC`],
+/// which the desktop's tray draws in the panel's own colour, light or dark, as it draws the
+/// other programs' icons there; or None, and the tray shows MDM's colour icon as before:
+/// - on a desktop whose tray isn't known to draw such an icon in the panel's colour
+///   ([`tray_recolours`]): it would stay grey there;
+/// - in a Flatpak, whose icons the desktop finds only under the application's own id;
+/// - when no icon theme folder has it (an AppImage, the tar.gz: their files aren't where the
+///   desktop's tray looks), as the tray would then draw no icon at all.
+///
+/// Reads the icon themes ([`icon_lookup`], which may ask `gsettings`): on the tray's own thread.
+#[cfg(target_os = "linux")]
+pub fn tray_icon_name() -> Option<&'static str> {
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let why_not = if Path::new("/.flatpak-info").exists() {
+        Some("in a Flatpak")
+    } else if !tray_recolours(&desktop) {
+        Some("this desktop's tray may not draw it in the panel's colour")
+    } else if icon_lookup()
+        .1
+        .find(&[TRAY_SYMBOLIC.to_owned()], 22)
+        .is_none()
+    {
+        Some("not in an icon theme folder")
+    } else {
+        None
+    };
+    match why_not {
+        None => {
+            tracing::info!("tray icon: {TRAY_SYMBOLIC}, in the panel's colour ({desktop})");
+            Some(TRAY_SYMBOLIC)
+        }
+        Some(why) => {
+            tracing::info!("tray icon: MDM's colour icon, not {TRAY_SYMBOLIC}: {why} ({desktop})");
+            None
+        }
+    }
+}
+
+/// Whether the trays of the desktop `desktops` (`XDG_CURRENT_DESKTOP`, a `:`-separated list) draw
+/// a one-colour (symbolic) icon in the panel's text colour: KDE Plasma (its colour scheme's
+/// text colour, `ColorScheme-Text`) and GNOME's AppIndicator extension (a `-symbolic` name,
+/// seen on the lab's Ubuntu). Other trays may draw it grey on any panel, so they keep
+/// MDM's colour icon until one is seen to.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn tray_recolours(desktops: &str) -> bool {
+    desktops
+        .split(':')
+        .any(|d| matches!(d.trim().to_lowercase().as_str(), "kde" | "gnome"))
+}
+
 /// Read the file icons' themes while the window opens ([`icon_lookup`]); the list's first
 /// icons only wait for what is still being read.
 #[cfg(target_os = "linux")]
@@ -5155,9 +5512,10 @@ pub mod open_events {
         handler.is_some_and(|h| h.to_string().eq_ignore_ascii_case(BUNDLE_ID))
     }
 
-    /// MDM the default app for magnet links and .torrent files (Torrent settings' switch). A
-    /// copy started outside its app (`cargo run`) has nothing to register: the log says so.
-    pub fn make_default() {
+    /// MDM the default app for magnet links (unless `magnets` is false, #2669) and .torrent
+    /// files (Torrent settings' switch). A copy started outside its app (`cargo run`) has
+    /// nothing to register: the log says so.
+    pub fn make_default(magnets: bool) {
         let id = NSString::from_str(BUNDLE_ID);
         let scheme = NSString::from_str("magnet");
         let torrent = NSString::from_str(TORRENT_TYPE);
@@ -5166,7 +5524,11 @@ pub mod open_events {
         // SAFETY: NSString is toll-free bridged to CFString; the strings outlive the calls.
         let (magnet, file) = unsafe {
             (
-                LSSetDefaultHandlerForURLScheme(cf(&scheme), cf(&id)),
+                if magnets {
+                    LSSetDefaultHandlerForURLScheme(cf(&scheme), cf(&id))
+                } else {
+                    0
+                },
                 LSSetDefaultRoleHandlerForContentType(cf(&torrent), ALL_ROLES, cf(&id)),
             )
         };
@@ -5756,44 +6118,23 @@ pub fn trim_heap() {
     }
 }
 
-/// Move `files` to the Trash (an archive and its volumes after extracting, #37), with the
-/// system's own tool: `gio trash` (GLib's, on most Linux desktops) or `trash-put`; on macOS
-/// `trash` (macOS 14 and later), else the Finder. False when none could: the files are kept.
-pub fn to_trash(files: &[PathBuf]) -> bool {
-    if files.is_empty() {
-        return true;
-    }
+/// Move `file` to the Trash with the system's own tool (`crate::trash`, when the home folder's
+/// Trash can't take it: a file on another drive): `gio trash` (GLib's, on most Linux desktops)
+/// or `trash-put`. Neither deletes for good: false when neither could, and the file is kept.
+/// A tool's success counts only with the file gone from its place (as Windows' is checked:
+/// `win32::recycle`): one that answers 0 and leaves it there didn't take it.
+#[cfg(not(any(target_os = "macos", target_os = "android")))]
+pub fn to_trash(file: &Path) -> bool {
     let run = |cmd: &mut Command| {
         cmd.stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
             .is_ok_and(|s| s.success())
+            && !file.exists()
     };
-    if cfg!(target_os = "macos") {
-        if run(Command::new("trash").args(files)) {
-            return true;
-        }
-        // The Finder moves them as a person would (it may ask once to let MDM drive it).
-        let list: Vec<String> = files
-            .iter()
-            .map(|f| {
-                let p = f
-                    .display()
-                    .to_string()
-                    .replace('\\', "\\\\")
-                    .replace('"', "\\\"");
-                format!("POSIX file \"{p}\"")
-            })
-            .collect();
-        let script = format!(
-            "tell application \"Finder\" to delete {{{}}}",
-            list.join(", ")
-        );
-        return run(Command::new("osascript").arg("-e").arg(script));
-    }
-    run(Command::new("gio").arg("trash").arg("--").args(files))
-        || run(Command::new("trash-put").arg("--").args(files))
+    run(Command::new("gio").arg("trash").arg("--").arg(file))
+        || run(Command::new("trash-put").arg("--").arg(file))
 }
 
 /// Is process `pid` still running?
@@ -6632,11 +6973,25 @@ pub fn macos_step_back_if_lifted() {
 #[allow(unsafe_code)]
 pub fn macos_window_miniaturized(title: &str) -> Option<bool> {
     use objc2::msg_send;
+    use objc2::runtime::Bool;
+    let win = macos_titled_window(title)?;
+    // SAFETY: on the main thread (`macos_titled_window` gives a window only there); reads the
+    // window's `isMiniaturized`, changing nothing.
+    let mini: Bool = unsafe { msg_send![win, isMiniaturized] };
+    Some(mini.as_bool())
+}
+
+/// macOS: MDM's titled window named `title` (`[NSApp windows]`, its title compared as
+/// [`crate::i18n::os_text`] gives it), or None: no such window, or off the main thread.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn macos_titled_window(title: &str) -> Option<*mut objc2::runtime::AnyObject> {
+    use objc2::msg_send;
     use objc2::runtime::{AnyObject, Bool};
     use objc2_foundation::NSString;
     let want = NSString::from_str(&crate::i18n::os_text(title));
-    // SAFETY: on the main thread (`ns_app`); iterates `[NSApp windows]` and reads the matching
-    // titled window's `isMiniaturized`, changing nothing.
+    // SAFETY: on the main thread (`ns_app`); iterates `[NSApp windows]`, reading each one's style
+    // and title, changing nothing.
     unsafe {
         let app = ns_app()?;
         let windows: *mut AnyObject = msg_send![app, windows];
@@ -6650,6 +7005,7 @@ pub fn macos_window_miniaturized(title: &str) -> Option<bool> {
                 continue;
             }
             let style: usize = msg_send![win, styleMask];
+            // NSWindowStyleMaskTitled = 1 << 0 (skips borderless status bar / internal windows).
             if (style & 1) == 0 {
                 continue;
             }
@@ -6659,8 +7015,7 @@ pub fn macos_window_miniaturized(title: &str) -> Option<bool> {
             }
             let same: Bool = msg_send![win_title, isEqualToString: &*want];
             if same.as_bool() {
-                let mini: Bool = msg_send![win, isMiniaturized];
-                return Some(mini.as_bool());
+                return Some(win);
             }
         }
         None
@@ -6965,6 +7320,66 @@ pub(crate) fn fallback_rename_no_replace(from: &Path, to: &Path) -> std::io::Res
 
 #[cfg(target_os = "macos")]
 pub use macos_hotkey::GlobalHotKeyOs;
+
+/// Whether `path` is on a local volume (`MNT_LOCAL`), whose Trash takes its files; a network
+/// one (SMB, NFS, AFP) deletes them for good (`crate::trash::Bins`, #2946). From the kernel's
+/// table of mounted volumes (`getfsstat` with `MNT_NOWAIT`: what it already knows, asking no
+/// drive) and the path alone: the longest mount point above it, as Linux reads its mount table.
+/// Nothing on the drive is looked at, so a dead network mount can't hold the window. True when
+/// the system can't tell (the Trash is then tried, and a file it turns down stays).
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+pub fn local_volume(path: &std::path::Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(path) = std::path::absolute(path) else {
+        return true;
+    };
+    // SAFETY: a null buffer asks only how many volumes there are.
+    let count = unsafe { libc::getfsstat(std::ptr::null_mut(), 0, libc::MNT_NOWAIT) };
+    if count <= 0 {
+        return true;
+    }
+    // Room for a few mounted meanwhile.
+    let room = count as usize + 8;
+    // SAFETY: plain C structs, all zeros valid values.
+    let mut table: Vec<libc::statfs> = vec![unsafe { std::mem::zeroed() }; room];
+    let bytes = (room * std::mem::size_of::<libc::statfs>()) as libc::c_int;
+    // SAFETY: `table` holds `room` structs, `bytes` long; getfsstat fills at most that many.
+    let filled = unsafe { libc::getfsstat(table.as_mut_ptr(), bytes, libc::MNT_NOWAIT) };
+    if filled <= 0 {
+        return true;
+    }
+    table
+        .iter()
+        .take(filled as usize)
+        .filter_map(|st| {
+            // SAFETY: the kernel's NUL-terminated mount point, inside the struct.
+            let on = unsafe { std::ffi::CStr::from_ptr(st.f_mntonname.as_ptr()) };
+            let on = std::path::Path::new(std::ffi::OsStr::from_bytes(on.to_bytes()));
+            path.starts_with(on)
+                .then_some((on.components().count(), st.f_flags))
+        })
+        .max_by_key(|(depth, _)| *depth)
+        .is_none_or(|(_, flags)| flags & libc::MNT_LOCAL as u32 != 0)
+}
+
+/// Foundation's own Trash for a deleted download's file (#2661, `crate::trash`): the file
+/// goes to the Trash of its volume.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+pub fn trash_item(file: &std::path::Path) -> std::io::Result<()> {
+    use objc2_foundation::{NSFileManager, NSString, NSURL};
+    use std::io;
+    let path = std::path::absolute(file)?;
+    let path = NSString::from_str(&path.to_string_lossy());
+    #[allow(unused_unsafe)]
+    // SAFETY: a file URL made from a path, and the default file manager, on this thread.
+    let done = unsafe {
+        let url = NSURL::fileURLWithPath(&path);
+        NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&url, None)
+    };
+    done.map_err(|e| io::Error::other(e.localizedDescription().to_string()))
+}
 
 #[cfg(test)]
 mod macos_focus_tests {
@@ -7493,6 +7908,8 @@ ID_LIKE=arch
         };
         tool("gdbus", "exec sleep 30".into());
         tool("xdg-open", format!("echo \"$1\" > '{}'", opened.display()));
+        // No default file manager for folders (#2673): FileManager1, as before.
+        tool("xdg-mime", "exit 1".into());
         // Only these tools and the system's (no Windows programs under WSL, no real opener).
         let path = format!("{}:/usr/bin:/bin", bin.display());
         let start = Instant::now();
@@ -7528,6 +7945,133 @@ ID_LIKE=arch
         // The folder opened after the limit, not after gdbus's 30 s.
         assert!(took < Duration::from_secs(20), "took {took:?}");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The child of [`show_in_folder_follows_the_chosen_file_manager`]: the file it shows.
+    const CHOSEN_CHILD: &str = "MDM_TEST_SHOW_IN_CHOSEN_CHILD";
+
+    /// #2673: with Nemo chosen for folders (`xdg-mime`) while Nautilus answers FileManager1 (its
+    /// D-Bus service file; nothing runs under the name), Show in folder opens the folder through
+    /// `xdg-open` and never asks FileManager1; with Nautilus chosen, FileManager1 is asked. Here
+    /// `gdbus` notes each call, `xdg-open` what it opened, in a made-up home and data folder.
+    #[test]
+    fn show_in_folder_follows_the_chosen_file_manager() {
+        use std::time::{Duration, Instant};
+        if let Some(file) = std::env::var_os(CHOSEN_CHILD) {
+            let file = std::path::PathBuf::from(file);
+            super::show_in_folder(&file);
+            // Its threads: wait for either program to be run before the child ends.
+            let (opened, asked) = (
+                file.with_file_name("opened.txt"),
+                file.with_file_name("asked.txt"),
+            );
+            let until = Instant::now() + Duration::from_secs(15);
+            while !opened.exists() && !asked.exists() && Instant::now() < until {
+                // sleep-ok: the poll interval while waiting for either program to run.
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            // sleep-ok: the point: a second program (ShowItems after it) runs in this time.
+            std::thread::sleep(Duration::from_millis(300));
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("mdm-show-2673-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (bin, folder, share) = (root.join("bin"), root.join("Downloads"), root.join("share"));
+        for d in [
+            &bin,
+            &folder,
+            &share.join("dbus-1/services"),
+            &share.join("applications"),
+        ] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let file = folder.join("done.zip");
+        std::fs::write(&file, b"test").unwrap();
+        let (opened, asked) = (folder.join("opened.txt"), folder.join("asked.txt"));
+        let tool = |name: &str, body: String| {
+            super::write_program(&bin.join(name), format!("#!/bin/sh\n{body}\n").as_bytes());
+        };
+        // Nothing owns the name (the bus's question fails); ShowItems is noted.
+        tool(
+            "gdbus",
+            format!(
+                "case \"$*\" in *GetConnectionUnixProcessID*) exit 1;; esac\necho \"$*\" >> '{}'",
+                asked.display()
+            ),
+        );
+        tool("xdg-open", format!("echo \"$1\" > '{}'", opened.display()));
+        std::fs::write(
+            share.join("dbus-1/services/org.freedesktop.FileManager1.service"),
+            "[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec=/usr/bin/nautilus --gapplication-service\n",
+        )
+        .unwrap();
+        std::fs::write(
+            share.join("applications/nemo.desktop"),
+            "[Desktop Entry]\nType=Application\nExec=nemo %U\n",
+        )
+        .unwrap();
+        std::fs::write(
+            share.join("applications/org.gnome.Nautilus.desktop"),
+            "[Desktop Entry]\nType=Application\nExec=nautilus --new-window %U\n",
+        )
+        .unwrap();
+        let path = format!("{}:/usr/bin:/bin", bin.display());
+        let run = |chosen: &str| {
+            let _ = std::fs::remove_file(&opened);
+            let _ = std::fs::remove_file(&asked);
+            tool("xdg-mime", format!("echo {chosen}"));
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "unix::tests::show_in_folder_follows_the_chosen_file_manager",
+                    "--exact",
+                    "--nocapture",
+                    "--test-threads=1",
+                ])
+                .env(CHOSEN_CHILD, &file)
+                .env("PATH", &path)
+                .env("HOME", root.join("home"))
+                .env("XDG_DATA_HOME", root.join("home/.local/share"))
+                .env("XDG_DATA_DIRS", &share)
+                .env("XDG_CONFIG_HOME", root.join("home/.config"))
+                .env_remove("XDG_CONFIG_DIRS")
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            (
+                std::fs::read_to_string(&opened).unwrap_or_default(),
+                std::fs::read_to_string(&asked).unwrap_or_default(),
+            )
+        };
+        let (shown, called) = run("nemo.desktop");
+        assert_eq!(
+            shown.trim(),
+            folder.display().to_string(),
+            "Nemo's folder wasn't opened"
+        );
+        assert_eq!(called, "", "FileManager1 was asked with Nemo chosen");
+        let (shown, called) = run("org.gnome.Nautilus.desktop");
+        assert!(
+            called.contains("ShowItems"),
+            "FileManager1 wasn't asked: {called:?}"
+        );
+        assert_eq!(shown, "", "the folder was opened beside ShowItems");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #2665: the one-colour tray icon only where the desktop's tray draws it in the panel's
+    /// colour; the colour icon elsewhere.
+    #[test]
+    fn the_tray_icon_is_one_colour_where_the_tray_recolours_it() {
+        for d in ["KDE", "GNOME", "ubuntu:GNOME", "GNOME-Classic:GNOME"] {
+            assert!(super::tray_recolours(d), "{d}");
+        }
+        for d in ["", "LXQt", "MATE", "sway", "Hyprland"] {
+            assert!(!super::tray_recolours(d), "{d}");
+        }
     }
 }
 
@@ -9325,13 +9869,902 @@ pub fn frame_apply(window: crate::chromeapply::Window, f: &crate::chromeapply::F
 
 // ---- The window's frame on macOS (theme API step 9 builds it here) -----------------------------
 
-/// What a macOS window can do with a drawn look's frame (`crate::chromeapply`): AppKit's title
-/// bar stays until step 9.
+/// What a macOS window can do with a drawn look's frame (`crate::chromeapply`, theme API step 9):
+/// MDM draws the title bar (AppKit's is hidden: no frame of
+/// its own to draw), AppKit keeps the window titled, so it still resizes it from its edges, rounds
+/// and shadows it ([`frame_apply`]); the window isn't opaque, so the painter leaves its corners'
+/// outside transparent, and AppKit's shadow follows the window's alpha. A double-click on the bar
+/// does what the user set for title bars ([`macos_title_double_click`]).
 #[cfg(target_os = "macos")]
 pub fn frame_capabilities(_window: crate::chromeapply::Window) -> crate::chromeapply::Capabilities {
-    crate::chromeapply::Capabilities::NATIVE
+    use crate::chromeapply::{Capabilities, Shadow, Shape};
+    Capabilities {
+        csd: true,
+        draws_frame: false,
+        border_over_client: [false; 4],
+        shape: Shape::Alpha,
+        shadow: Shadow::System,
+        system_resizes: true,
+        double_click: macos_title_double_click(),
+    }
 }
 
-/// Give a macOS window the frame MDM asks for: nothing until step 9 (AppKit's frame).
+/// macOS: the main window isn't opaque now (a drawn look's title bar, [`frame_apply`]).
 #[cfg(target_os = "macos")]
-pub fn frame_apply(_window: crate::chromeapply::Window, _f: &crate::chromeapply::FrameApply) {}
+static MAIN_TRANSPARENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// macOS: whether the main window is cleared to nothing before MDM paints it (lib.rs
+/// `clear_color`): while a theme draws its title bar, so the outside of the corners MDM cuts
+/// (`caption::frame_clip`) shows what is under the window.
+#[cfg(target_os = "macos")]
+pub fn macos_main_transparent() -> bool {
+    MAIN_TRANSPARENT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Give a macOS window the frame MDM asks for: a drawn look's chrome on it, or AppKit's own back
+/// ([`macos_drawn_chrome`]), once each time `f.drawn` changes for that window. `window.handle`
+/// is its NSWindow, or 0 for the main window (found by its title: the app hands the main window
+/// over without a handle). Nothing while the window isn't there yet (the first frames): asked
+/// again at the next.
+#[cfg(target_os = "macos")]
+pub fn frame_apply(window: crate::chromeapply::Window, f: &crate::chromeapply::FrameApply) {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    /// What each window was last given (by its NSWindow): drawn or not.
+    static APPLIED: Mutex<Option<HashMap<isize, bool>>> = Mutex::new(None);
+    let main = window.handle == 0;
+    let id = match window.handle {
+        0 => match macos_titled_window(crate::MAIN_TITLE) {
+            Some(w) => w as isize,
+            None => return,
+        },
+        h => h,
+    };
+    let mut applied = APPLIED.lock().unwrap_or_else(|e| e.into_inner());
+    let applied = applied.get_or_insert_with(HashMap::new);
+    if applied.get(&id) == Some(&f.drawn) {
+        return;
+    }
+    if macos_drawn_chrome(id, f.drawn) {
+        applied.insert(id, f.drawn);
+        if main {
+            MAIN_TRANSPARENT.store(f.drawn, std::sync::atomic::Ordering::Relaxed);
+        }
+        // The content view now starts at the window's top (or below AppKit's bar again): a
+        // frame at the new size.
+        window.ctx.request_repaint();
+    }
+}
+
+/// macOS: the NSWindow `id` if it is still one of MDM's windows (a window
+/// closed since is never touched), else None.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn macos_window_by_id(id: isize) -> Option<*mut objc2::runtime::AnyObject> {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    // SAFETY: on the main thread (`ns_app`); compares `[NSApp windows]`' pointers with `id`,
+    // never using `id` itself unless it is one of them.
+    unsafe {
+        let app = ns_app()?;
+        let windows: *mut AnyObject = msg_send![app, windows];
+        if windows.is_null() {
+            return None;
+        }
+        let count: usize = msg_send![windows, count];
+        (0..count).find_map(|i| {
+            let w: *mut AnyObject = msg_send![windows, objectAtIndex: i];
+            (!w.is_null() && w as isize == id).then_some(w)
+        })
+    }
+}
+
+/// macOS: a drawn look's chrome on MDM's window `id` (its NSWindow), or AppKit's own back
+/// (`drawn` false: the System look). Drawn, the window stays titled, so AppKit still resizes it
+/// from its edges (winit can't start a resize on macOS: its `drag_resize_window` is unsupported
+/// there), zooms it, rounds and shadows it. Its content view takes the whole window (a full-size
+/// content view), the title bar is transparent with its title and its three buttons (close,
+/// minimize, zoom) hidden, so MDM's bar is the only one seen; and the window isn't opaque, so
+/// what MDM leaves unpainted (the outside of rounded corners: shape Alpha) shows what is behind
+/// it. The shadow is AppKit's, made again from the window's alpha. False when there is no such
+/// window (gone, or off the main thread).
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn macos_drawn_chrome(id: isize, drawn: bool) -> bool {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject, Bool};
+    use objc2_foundation::{NSPoint, NSRect};
+    /// NSWindowStyleMaskFullSizeContentView.
+    const FULL_SIZE_CONTENT_VIEW: usize = 1 << 15;
+    let Some(win) = macos_window_by_id(id) else {
+        return false;
+    };
+    // SAFETY: on the main thread (`macos_window_by_id` gives a window only there), one of NSApp's
+    // windows; NSWindow's documented setters with their own types (the style mask an
+    // NSUInteger, the title's visibility an NSInteger, a standard button's kind an NSUInteger,
+    // BOOLs, the frame an NSRect, its corner an NSPoint, the content view an NSView the window
+    // keeps), and NSColor's class colours.
+    unsafe {
+        let style: usize = msg_send![win, styleMask];
+        let want = if drawn {
+            style | FULL_SIZE_CONTENT_VIEW
+        } else {
+            style & !FULL_SIZE_CONTENT_VIEW
+        };
+        if want != style {
+            // AppKit keeps the content's rect, so the frame's top moves by the title bar's
+            // height: the window's top-left corner is put back where it was. Else a start in a
+            // drawn look (made with AppKit's bar, then switched) saved its place that much lower,
+            // and the window crept down the screen at every start.
+            let before: NSRect = msg_send![win, frame];
+            let _: () = msg_send![win, setStyleMask: want];
+            let top_left = NSPoint::new(before.origin.x, before.origin.y + before.size.height);
+            let _: () = msg_send![win, setFrameTopLeftPoint: top_left];
+            // A new style mask can leave the window without a first responder, and the keys
+            // then go nowhere until a click (winit's own setter does the same, for that reason).
+            // The content view is the one egui draws in and takes the keys.
+            let view: *mut AnyObject = msg_send![win, contentView];
+            if !view.is_null() {
+                let _: Bool = msg_send![win, makeFirstResponder: view];
+            }
+        }
+        let _: () = msg_send![win, setTitlebarAppearsTransparent: Bool::new(drawn)];
+        // NSWindowTitleHidden = 1, NSWindowTitleVisible = 0.
+        let _: () = msg_send![win, setTitleVisibility: isize::from(drawn)];
+        // NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton: the traffic lights.
+        for kind in 0usize..3 {
+            let button: *mut AnyObject = msg_send![win, standardWindowButton: kind];
+            if !button.is_null() {
+                let _: () = msg_send![button, setHidden: Bool::new(drawn)];
+            }
+        }
+        let _: () = msg_send![win, setOpaque: Bool::new(!drawn)];
+        if let Some(cls) = AnyClass::get(c"NSColor") {
+            let colour: *mut AnyObject = if drawn {
+                msg_send![cls, clearColor]
+            } else {
+                msg_send![cls, windowBackgroundColor]
+            };
+            if !colour.is_null() {
+                let _: () = msg_send![win, setBackgroundColor: colour];
+            }
+        }
+        let _: () = msg_send![win, invalidateShadow];
+    }
+    tracing::info!(
+        "macOS: the title bar is {}",
+        if drawn { "MDM's" } else { "AppKit's" }
+    );
+    true
+}
+
+/// What a double-click on a title bar does, as the user set it on macOS (System Settings →
+/// Desktop & Dock → "Double-click a window's title bar to"): the global default
+/// `AppleActionOnDoubleClick`, read each time (it can change while MDM runs; NSUserDefaults
+/// keeps it in memory).
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn macos_title_double_click() -> crate::chromeapply::DoubleClick {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2_foundation::NSString;
+    let key = NSString::from_str("AppleActionOnDoubleClick");
+    // SAFETY: NSUserDefaults' class method and `stringForKey:`, which gives an NSString or nil
+    // (NSUserDefaults is safe to read from any thread).
+    let action = unsafe {
+        AnyClass::get(c"NSUserDefaults").and_then(|cls| {
+            let defaults: *mut AnyObject = msg_send![cls, standardUserDefaults];
+            if defaults.is_null() {
+                return None;
+            }
+            let value: *const NSString = msg_send![defaults, stringForKey: &*key];
+            value.as_ref().map(|s| s.to_string())
+        })
+    };
+    mac_double_click(action.as_deref())
+}
+
+/// `AppleActionOnDoubleClick`'s value read: "Minimize" minimizes, "None" does nothing, and
+/// "Maximize" (shown as Zoom), "Fill" (macOS 15) or no setting zoom (egui's Maximized: AppKit's
+/// zoom).
+#[cfg(any(target_os = "macos", test))]
+fn mac_double_click(value: Option<&str>) -> crate::chromeapply::DoubleClick {
+    use crate::chromeapply::DoubleClick;
+    match value {
+        Some("Minimize") => DoubleClick::Minimize,
+        Some("None") => DoubleClick::Nothing,
+        _ => DoubleClick::Maximize,
+    }
+}
+
+#[cfg(test)]
+mod mac_chrome_tests {
+    use super::*;
+
+    /// macOS's title-bar double-click setting, read as its System Settings choices: Zoom (and
+    /// Fill, and nothing set) maximize, Minimize minimizes, Do Nothing does nothing.
+    #[test]
+    fn a_title_bar_double_click_follows_the_macos_setting() {
+        use crate::chromeapply::DoubleClick;
+        assert_eq!(mac_double_click(Some("Minimize")), DoubleClick::Minimize);
+        assert_eq!(mac_double_click(Some("None")), DoubleClick::Nothing);
+        assert_eq!(mac_double_click(Some("Maximize")), DoubleClick::Maximize);
+        assert_eq!(mac_double_click(Some("Fill")), DoubleClick::Maximize);
+        assert_eq!(mac_double_click(None), DoubleClick::Maximize);
+    }
+}
+
+/// A drag of downloads' files out of MDM is under way ([`drag_files_out`]): one at a time, the
+/// mouse holds only one.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+static DRAGGING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// When the last drag out ended.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+static DRAG_ENDED: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// A drag out is under way, or ended a moment ago (`win32::dragging_out`'s counterpart): Enter
+/// and Escape pressed for the drag aren't the list's or the window's.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub fn dragging_out() -> bool {
+    use std::sync::atomic::Ordering;
+    DRAGGING.load(Ordering::Acquire)
+        || DRAG_ENDED
+            .lock()
+            .ok()
+            .and_then(|t| *t)
+            .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(500))
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn drag_ended() {
+    if let Ok(mut t) = DRAG_ENDED.lock() {
+        *t = Some(std::time::Instant::now());
+    }
+    DRAGGING.store(false, std::sync::atomic::Ordering::Release);
+}
+
+/// Linux: Escape was pressed in the window during a drag out ([`xdnd`] has no keys of its own).
+#[cfg(target_os = "linux")]
+static DRAG_CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Linux: whether the window under the pointer takes the files: 0 none or not said, 1 refused,
+/// 2 taken.
+#[cfg(target_os = "linux")]
+static DRAG_TAKEN: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Linux: end the drag out under way without dropping (Escape in the window).
+#[cfg(target_os = "linux")]
+pub fn cancel_drag_out() {
+    DRAG_CANCEL.store(true, std::sync::atomic::Ordering::Release);
+}
+
+/// Linux: during a drag out, whether the window under the pointer takes the files, for the
+/// pointer's shape (the window keeps the pointer during the drag, so its shape shows); `None`
+/// with no drag.
+#[cfg(target_os = "linux")]
+pub fn drag_out_taken() -> Option<bool> {
+    use std::sync::atomic::Ordering;
+    DRAGGING
+        .load(Ordering::Acquire)
+        .then(|| DRAG_TAKEN.load(Ordering::Acquire) == 2)
+}
+
+/// Linux: drag `files` out of MDM's window, as a file manager drags files
+/// (`win32::drag_files_out`'s counterpart, #1210): XDND, the drag protocol of X11, offering the
+/// files' addresses (`text/uri-list`) as a copy, to a file manager's folder, the desktop, a mail
+/// or a chat. The download keeps its file: nothing to follow. The drag runs on a thread of its
+/// own, with a connection of its own (none is opened on the window's thread, #1292), and the
+/// files are looked for there (#743): those that aren't there are left out, and with none there
+/// is no drag.
+///
+/// The window keeps the pointer while the button is held (X11 gives it to the window it was
+/// pressed in), so the drag follows the pointer by asking where it is, sees the button let go,
+/// and drops there; the window shows whether the window under the pointer takes the files
+/// ([`drag_out_taken`]) and gives Escape to [`cancel_drag_out`]. A window of MDM's own takes
+/// nothing: a file dropped back isn't added as a download.
+///
+/// MDM's own Wayland windows (`MDM_WAYLAND=1`, View → Window system, or a scaled screen without
+/// XSETTINGS, `choose_window_system`) have no drag out: a Wayland drag starts from the button
+/// press's serial (`wl_data_device.start_drag`), which winit 0.30 keeps to itself and gives no
+/// way to use. XWayland's windows, MDM's default in a Wayland session, have it.
+#[cfg(target_os = "linux")]
+pub fn drag_files_out(ctx: &egui::Context, files: Vec<PathBuf>) {
+    use std::sync::atomic::Ordering;
+    if on_wayland() {
+        tracing::info!("drag out: none on Wayland's windows (winit gives no drag source there)");
+        return;
+    }
+    if DRAGGING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    DRAG_CANCEL.store(false, Ordering::Release);
+    DRAG_TAKEN.store(0, Ordering::Release);
+    let wake = ctx.clone();
+    let spawned = std::thread::Builder::new()
+        .name("drag out".into())
+        .spawn(move || {
+            let there: Vec<PathBuf> = files.into_iter().filter(|f| f.exists()).collect();
+            let urls = crate::dialogs::file_urls(&there);
+            let changed = || wake.request_repaint();
+            if !urls.is_empty() {
+                match xdnd::drag(&crate::dialogs::uri_list(&urls), &changed) {
+                    Ok(true) => tracing::info!("drag out: {} file(s) dropped", urls.len()),
+                    Ok(false) => tracing::info!("drag out: not dropped"),
+                    Err(e) => tracing::warn!("drag out: {e}"),
+                }
+            }
+            drag_ended();
+            wake.request_repaint();
+        });
+    if let Err(e) = spawned {
+        tracing::warn!("drag out: {e}");
+        DRAGGING.store(false, Ordering::Release);
+    }
+}
+
+/// Linux: the source side of XDND (freedesktop.org's Drag-and-Drop Protocol for the X Window
+/// System, version 5), for [`drag_files_out`].
+#[cfg(target_os = "linux")]
+mod xdnd {
+    use std::error::Error;
+    use std::sync::atomic::Ordering;
+    use std::time::{Duration, Instant};
+
+    use x11rb::connection::Connection;
+    use x11rb::protocol::Event;
+    use x11rb::protocol::xproto::{
+        AtomEnum, ClientMessageEvent, ConnectionExt as _, CreateWindowAux, EventMask, KeyButMask,
+        PropMode, SELECTION_NOTIFY_EVENT, SelectionNotifyEvent, SelectionRequestEvent, WindowClass,
+    };
+    use x11rb::rust_connection::RustConnection;
+    use x11rb::wrapper::ConnectionExt as _;
+
+    x11rb::atom_manager! {
+        Atoms: AtomsCookie {
+            XdndAware,
+            XdndProxy,
+            XdndEnter,
+            XdndPosition,
+            XdndStatus,
+            XdndLeave,
+            XdndDrop,
+            XdndFinished,
+            XdndSelection,
+            XdndActionCopy,
+            TARGETS,
+            _NET_WM_PID,
+            MDM_DRAG_TIME,
+            URI_LIST: b"text/uri-list",
+        }
+    }
+
+    /// The protocol's version MDM speaks; targets of version 3 and later are spoken to in theirs.
+    const VERSION: u32 = 5;
+    /// How often the pointer is asked where it is.
+    const POLL: Duration = Duration::from_millis(10);
+    /// How long a target that was dropped on has to ask for the files and say it's done.
+    const FINISH_WAIT: Duration = Duration::from_secs(10);
+    /// How long the last position's answer is waited for once the button is let go.
+    const STATUS_WAIT: Duration = Duration::from_millis(500);
+
+    /// The window under the pointer that takes drops: `to` gets the messages (its proxy, or
+    /// itself).
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    struct Target {
+        window: u32,
+        to: u32,
+        version: u32,
+    }
+
+    struct Drag<'a> {
+        conn: RustConnection,
+        atoms: Atoms,
+        root: u32,
+        /// Our window: the selection's owner and the messages' source.
+        me: u32,
+        uris: &'a str,
+        over: Option<Target>,
+        /// The target said it takes the files at the last position.
+        taken: bool,
+        /// A position went to the target and its answer hasn't come.
+        waiting: bool,
+        /// The target that was dropped on said it's done (and whether it took them).
+        finished: Option<bool>,
+        /// The server's time at the start, and when that was.
+        time: (u32, Instant),
+    }
+
+    /// Drag the files of `uris` (`text/uri-list`) from where the pointer is until the button is
+    /// let go (or Escape): whether a target took them. `changed`: the target under the pointer
+    /// or its answer changed (the window shows it).
+    pub fn drag(uris: &str, changed: &dyn Fn()) -> Result<bool, Box<dyn Error>> {
+        let (conn, screen) = RustConnection::connect(None)?;
+        let root = conn.setup().roots.get(screen).ok_or("no such screen")?.root;
+        let atoms = Atoms::new(&conn)?.reply()?;
+        let me = conn.generate_id()?;
+        conn.create_window(
+            0,
+            me,
+            root,
+            -10,
+            -10,
+            1,
+            1,
+            0,
+            WindowClass::INPUT_ONLY,
+            0,
+            &CreateWindowAux::new()
+                .override_redirect(1)
+                .event_mask(EventMask::PROPERTY_CHANGE),
+        )?;
+        let started = server_time(&conn, me, atoms.MDM_DRAG_TIME)?;
+        let mut d = Drag {
+            conn,
+            atoms,
+            root,
+            me,
+            uris,
+            over: None,
+            taken: false,
+            waiting: false,
+            finished: None,
+            time: (started, Instant::now()),
+        };
+        d.conn
+            .set_selection_owner(me, d.atoms.XdndSelection, started)?;
+        if d.conn
+            .get_selection_owner(d.atoms.XdndSelection)?
+            .reply()?
+            .owner
+            != me
+        {
+            return Err("the drag's selection couldn't be taken".into());
+        }
+        d.run(changed)
+    }
+
+    /// The server's time now: a property changed on our window says it (ICCCM's way to get one
+    /// without an event from the user).
+    fn server_time(conn: &RustConnection, me: u32, atom: u32) -> Result<u32, Box<dyn Error>> {
+        conn.change_property8(PropMode::APPEND, me, atom, AtomEnum::STRING, &[])?;
+        conn.flush()?;
+        loop {
+            if let Event::PropertyNotify(e) = conn.wait_for_event()?
+                && e.window == me
+            {
+                return Ok(e.time);
+            }
+        }
+    }
+
+    impl Drag<'_> {
+        fn now(&self) -> u32 {
+            let (t, at) = self.time;
+            t.wrapping_add(at.elapsed().as_millis() as u32)
+        }
+
+        fn run(&mut self, changed: &dyn Fn()) -> Result<bool, Box<dyn Error>> {
+            let mut last = None;
+            let mut moved = false;
+            loop {
+                let was = (self.over, self.taken);
+                self.events()?;
+                if super::DRAG_CANCEL.load(Ordering::Acquire) {
+                    self.leave()?;
+                    return Ok(false);
+                }
+                let p = self.conn.query_pointer(self.root)?.reply()?;
+                if !p.mask.contains(KeyButMask::BUTTON1) {
+                    return self.drop_here();
+                }
+                let at = (p.root_x, p.root_y);
+                if last != Some(at) {
+                    last = Some(at);
+                    moved = true;
+                    let found = if p.same_screen {
+                        self.target_at()?
+                    } else {
+                        None
+                    };
+                    if found != self.over {
+                        self.leave()?;
+                        if let Some(t) = found {
+                            let data = [self.me, t.version << 24, self.atoms.URI_LIST, 0, 0];
+                            self.send(t, self.atoms.XdndEnter, data)?;
+                            self.over = Some(t);
+                        }
+                    }
+                }
+                if moved
+                    && !self.waiting
+                    && let Some(t) = self.over
+                {
+                    let xy = ((at.0 as u16 as u32) << 16) | at.1 as u16 as u32;
+                    let data = [self.me, 0, xy, self.now(), self.atoms.XdndActionCopy];
+                    self.send(t, self.atoms.XdndPosition, data)?;
+                    self.waiting = true;
+                    moved = false;
+                }
+                if was != (self.over, self.taken) {
+                    let taken = if self.over.is_some() && self.taken {
+                        2
+                    } else {
+                        1
+                    };
+                    super::DRAG_TAKEN.store(taken, Ordering::Release);
+                    changed();
+                }
+                // sleep-ok: a poll's pause (X11 tells the drag nothing of the pointer)
+                std::thread::sleep(POLL);
+            }
+        }
+
+        /// The button was let go: drop on the target if it takes the files, and serve them
+        /// until it says it's done.
+        fn drop_here(&mut self) -> Result<bool, Box<dyn Error>> {
+            let Some(t) = self.over else {
+                return Ok(false);
+            };
+            let asked = Instant::now();
+            while self.waiting && asked.elapsed() < STATUS_WAIT {
+                // sleep-ok: a poll's pause (X11 tells the drag nothing of the pointer)
+                std::thread::sleep(POLL);
+                self.events()?;
+            }
+            if !self.taken {
+                self.leave()?;
+                return Ok(false);
+            }
+            self.send(t, self.atoms.XdndDrop, [self.me, 0, self.now(), 0, 0])?;
+            let dropped = Instant::now();
+            while self.finished.is_none() && dropped.elapsed() < FINISH_WAIT {
+                // sleep-ok: a poll's pause (X11 tells the drag nothing of the pointer)
+                std::thread::sleep(POLL);
+                self.events()?;
+            }
+            Ok(self.finished.unwrap_or(false))
+        }
+
+        fn leave(&mut self) -> Result<(), Box<dyn Error>> {
+            if let Some(t) = self.over.take() {
+                self.send(t, self.atoms.XdndLeave, [self.me, 0, 0, 0, 0])?;
+            }
+            self.taken = false;
+            self.waiting = false;
+            Ok(())
+        }
+
+        fn send(&self, t: Target, kind: u32, data: [u32; 5]) -> Result<(), Box<dyn Error>> {
+            let message = ClientMessageEvent::new(32, t.window, kind, data);
+            self.conn
+                .send_event(false, t.to, EventMask::NO_EVENT, message)?;
+            self.conn.flush()?;
+            Ok(())
+        }
+
+        /// What came: the target's answers, and its requests for the files.
+        fn events(&mut self) -> Result<(), Box<dyn Error>> {
+            while let Some(event) = self.conn.poll_for_event()? {
+                match event {
+                    Event::ClientMessage(m) if m.format == 32 => {
+                        let d = m.data.as_data32();
+                        let from_target = self.over.is_some_and(|t| t.window == d[0]);
+                        if m.type_ == self.atoms.XdndStatus && from_target {
+                            self.waiting = false;
+                            self.taken = d[1] & 1 != 0;
+                        } else if m.type_ == self.atoms.XdndFinished && from_target {
+                            // Before version 5 a target says nothing of the outcome.
+                            let version = self.over.map_or(VERSION, |t| t.version);
+                            self.finished = Some(version < 5 || d[1] & 1 != 0);
+                        }
+                    }
+                    Event::SelectionRequest(r) => self.give(&r)?,
+                    _ => {}
+                }
+            }
+            Ok(())
+        }
+
+        /// A request for the drag's data: the files' addresses, or the forms they come in.
+        fn give(&self, r: &SelectionRequestEvent) -> Result<(), Box<dyn Error>> {
+            let (atoms, conn) = (&self.atoms, &self.conn);
+            // ICCCM: a requestor of the old kind names no property; the target's name is used.
+            let property = if r.property == x11rb::NONE {
+                r.target
+            } else {
+                r.property
+            };
+            let given = if r.selection != atoms.XdndSelection {
+                false
+            } else if r.target == atoms.TARGETS {
+                let forms = [atoms.TARGETS, atoms.URI_LIST];
+                conn.change_property32(
+                    PropMode::REPLACE,
+                    r.requestor,
+                    property,
+                    AtomEnum::ATOM,
+                    &forms,
+                )?;
+                true
+            } else if r.target == atoms.URI_LIST {
+                conn.change_property8(
+                    PropMode::REPLACE,
+                    r.requestor,
+                    property,
+                    atoms.URI_LIST,
+                    self.uris.as_bytes(),
+                )?;
+                true
+            } else {
+                false
+            };
+            let said = SelectionNotifyEvent {
+                response_type: SELECTION_NOTIFY_EVENT,
+                sequence: 0,
+                time: r.time,
+                requestor: r.requestor,
+                selection: r.selection,
+                target: r.target,
+                property: if given { property } else { x11rb::NONE },
+            };
+            conn.send_event(false, r.requestor, EventMask::NO_EVENT, said)?;
+            conn.flush()?;
+            Ok(())
+        }
+
+        /// The window under the pointer that takes drops: from the root down, the first that
+        /// says so (XdndAware, itself or through its proxy), not one of MDM's own.
+        fn target_at(&self) -> Result<Option<Target>, Box<dyn Error>> {
+            let mut w = self.root;
+            loop {
+                let child = self.conn.query_pointer(w)?.reply()?.child;
+                if child == x11rb::NONE {
+                    return Ok(None);
+                }
+                let to = self.proxy(child)?.unwrap_or(child);
+                if let Some(version) = self.aware(to)? {
+                    if self.ours(child)? {
+                        return Ok(None);
+                    }
+                    return Ok(Some(Target {
+                        window: child,
+                        to,
+                        version: version.min(VERSION),
+                    }));
+                }
+                w = child;
+            }
+        }
+
+        /// The XDND version `w` speaks, if it takes drops in one MDM can speak (3 and later).
+        fn aware(&self, w: u32) -> Result<Option<u32>, Box<dyn Error>> {
+            let r = self
+                .conn
+                .get_property(false, w, self.atoms.XdndAware, AtomEnum::ATOM, 0, 1)?
+                .reply()?;
+            Ok(r.value32().and_then(|mut v| v.next()).filter(|v| *v >= 3))
+        }
+
+        /// The window `w` has its drops go to, if one: a proxy names itself as its own proxy.
+        fn proxy(&self, w: u32) -> Result<Option<u32>, Box<dyn Error>> {
+            let read = |w: u32| -> Result<Option<u32>, Box<dyn Error>> {
+                let r = self
+                    .conn
+                    .get_property(false, w, self.atoms.XdndProxy, AtomEnum::WINDOW, 0, 1)?
+                    .reply()?;
+                Ok(r.value32().and_then(|mut v| v.next()))
+            };
+            Ok(match read(w)? {
+                Some(p) if read(p).ok().flatten() == Some(p) => Some(p),
+                _ => None,
+            })
+        }
+
+        /// `w` is one of MDM's windows.
+        fn ours(&self, w: u32) -> Result<bool, Box<dyn Error>> {
+            if w == super::MAIN_X11_WINDOW.load(Ordering::Relaxed) {
+                return Ok(true);
+            }
+            let r = self
+                .conn
+                .get_property(false, w, self.atoms._NET_WM_PID, AtomEnum::CARDINAL, 0, 1)?
+                .reply()?;
+            Ok(r.value32().and_then(|mut v| v.next()) == Some(std::process::id()))
+        }
+    }
+}
+
+/// macOS: drag `files` out of MDM's window, as Finder drags files (`win32::drag_files_out`'s
+/// counterpart, #1210): an AppKit dragging session whose items are the files' URLs (the
+/// pasteboard's file URLs, [`crate::dialogs::file_urls`]), offered as a copy, to a Finder window,
+/// the desktop, Mail or a chat. The download keeps its file: nothing to follow. AppKit starts it
+/// on the window's thread from the mouse event that moved the pointer, runs it in its own event
+/// tracking, and doesn't wait for it. The files aren't looked for first (no file call on the
+/// window's thread, #1292): a file that's gone is refused where it's dropped.
+#[cfg(target_os = "macos")]
+pub fn drag_files_out(_ctx: &egui::Context, files: Vec<PathBuf>) {
+    use std::sync::atomic::Ordering;
+    let urls = crate::dialogs::file_urls(&files);
+    if urls.is_empty() || DRAGGING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    if let Err(e) = mac_drag::drag(&urls) {
+        tracing::warn!("drag out: {e}");
+        DRAGGING.store(false, Ordering::Release);
+    }
+}
+
+/// macOS: AppKit's side of [`drag_files_out`].
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod mac_drag {
+    use std::cell::OnceCell;
+    use std::sync::atomic::{AtomicIsize, Ordering};
+
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
+    use objc2::{AllocAnyThread as _, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+    use objc2_app_kit::{
+        NSApplication, NSDragOperation, NSDraggingContext, NSDraggingItem, NSDraggingSession,
+        NSDraggingSource, NSEvent, NSEventModifierFlags, NSEventType, NSImage,
+    };
+    use objc2_foundation::{NSArray, NSObject, NSPoint, NSRect, NSSize, NSString, NSURL};
+
+    /// The window the drag started from, by its number: it gets the button's release.
+    static FROM: AtomicIsize = AtomicIsize::new(0);
+
+    define_class!(
+        // SAFETY: NSObject has no subclassing requirements, and DragOut doesn't implement Drop.
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "MDMDragOut"]
+        struct DragOut;
+
+        unsafe impl NSObjectProtocol for DragOut {}
+
+        unsafe impl NSDraggingSource for DragOut {
+            /// A copy, wherever it goes: the download keeps its file.
+            #[unsafe(method(draggingSession:sourceOperationMaskForDraggingContext:))]
+            fn operations(
+                &self,
+                _session: &NSDraggingSession,
+                _context: NSDraggingContext,
+            ) -> NSDragOperation {
+                NSDragOperation::Copy
+            }
+
+            #[unsafe(method(draggingSession:endedAtPoint:operation:))]
+            fn ended(
+                &self,
+                _session: &NSDraggingSession,
+                _at: NSPoint,
+                operation: NSDragOperation,
+            ) {
+                if operation == NSDragOperation::None {
+                    tracing::info!("drag out: not dropped");
+                } else {
+                    tracing::info!("drag out: dropped");
+                }
+                super::drag_ended();
+                release_button(self.mtm());
+            }
+        }
+    );
+
+    thread_local! {
+        /// The drags' source, made once: a session doesn't keep its source.
+        static SOURCE: OnceCell<Retained<DragOut>> = const { OnceCell::new() };
+    }
+
+    /// Start the session for `urls` (file URLs) from the event that moved the pointer.
+    pub fn drag(urls: &[String]) -> Result<(), String> {
+        let mtm = MainThreadMarker::new().ok_or("not on the window's thread")?;
+        let app = NSApplication::sharedApplication(mtm);
+        let current = app.currentEvent().ok_or("no event")?;
+        let window = current
+            .window(mtm)
+            .or_else(|| app.keyWindow())
+            .ok_or("no window")?;
+        let view = window.contentView().ok_or("no view")?;
+        // AppKit starts a drag from the press or a move with the button held; the window's frame
+        // may run on another event (a timer's): a move is made for it, at the pointer.
+        let event = match current.r#type() {
+            NSEventType::LeftMouseDragged | NSEventType::LeftMouseDown => current,
+            _ => mouse_event(
+                &window,
+                NSEventType::LeftMouseDragged,
+                current.timestamp(),
+                1.0,
+            )
+            .ok_or("no event to start from")?,
+        };
+        FROM.store(window.windowNumber(), Ordering::Relaxed);
+        let at = view.convertPoint_fromView(event.locationInWindow(), None);
+        let picture = NSImage::imageNamed(&NSString::from_str(if urls.len() > 1 {
+            "NSMultipleDocuments"
+        } else {
+            "NSGenericDocument"
+        }));
+        let items: Vec<Retained<NSDraggingItem>> = urls
+            .iter()
+            .filter_map(|u| NSURL::URLWithString(&NSString::from_str(u)))
+            .enumerate()
+            .map(|(i, url)| {
+                let item = NSDraggingItem::initWithPasteboardWriter(
+                    NSDraggingItem::alloc(),
+                    ProtocolObject::from_ref(&*url),
+                );
+                // Fanned out a little under the pointer, as Finder shows several.
+                let step = (i.min(4) as f64) * 6.0;
+                let frame = NSRect::new(
+                    NSPoint::new(at.x - 16.0 + step, at.y - 16.0 - step),
+                    NSSize::new(32.0, 32.0),
+                );
+                let contents: Option<&AnyObject> = picture.as_deref().map(|p| {
+                    let p: &AnyObject = p;
+                    p
+                });
+                // SAFETY: an image is what a dragging item's contents may be (or none).
+                unsafe { item.setDraggingFrame_contents(frame, contents) };
+                item
+            })
+            .collect();
+        if items.is_empty() {
+            return Err("no file address".into());
+        }
+        let source = SOURCE.with(|s| {
+            s.get_or_init(|| {
+                let this = DragOut::alloc(mtm).set_ivars(());
+                // SAFETY: NSObject's init, on the object just allocated.
+                unsafe { msg_send![super(this), init] }
+            })
+            .clone()
+        });
+        let session = view.beginDraggingSessionWithItems_event_source(
+            &NSArray::from_retained_slice(&items),
+            &event,
+            ProtocolObject::from_ref(&*source),
+        );
+        session.setAnimatesToStartingPositionsOnCancelOrFail(true);
+        Ok(())
+    }
+
+    /// A mouse event of `kind` in `window`, at the pointer.
+    fn mouse_event(
+        window: &objc2_app_kit::NSWindow,
+        kind: NSEventType,
+        time: f64,
+        pressure: f32,
+    ) -> Option<Retained<NSEvent>> {
+        NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+            kind,
+            window.convertPointFromScreen(NSEvent::mouseLocation()),
+            NSEventModifierFlags::empty(),
+            time,
+            window.windowNumber(),
+            None,
+            0,
+            1,
+            pressure,
+        )
+    }
+
+    /// AppKit's drag took the button's release, so the window never saw it: told now, at the
+    /// pointer, as `win32::release_button` does (without it the window still thought the button
+    /// held, and its next click only ended that).
+    fn release_button(mtm: MainThreadMarker) {
+        if NSEvent::pressedMouseButtons() & 1 != 0 {
+            return;
+        }
+        let app = NSApplication::sharedApplication(mtm);
+        let Some(window) = app
+            .windowWithWindowNumber(FROM.load(Ordering::Relaxed))
+            .or_else(|| app.keyWindow())
+        else {
+            return;
+        };
+        let time = app.currentEvent().map_or(0.0, |e| e.timestamp());
+        if let Some(up) = mouse_event(&window, NSEventType::LeftMouseUp, time, 0.0) {
+            app.postEvent_atStart(&up, false);
+        }
+    }
+}

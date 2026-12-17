@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Pozastavené: sťahovania zostávajú v prehliadači"
   },
+  "status_site_paused": {
+    "message": "Na tomto webe pozastavené: jeho sťahovania zostávajú v prehliadači"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager nie je nainštalovaný alebo jeho integrácia prehliadača nie je nastavená"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Pozastaviť na webe $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Jeho sťahovania prevezme prehliadač, kým toto nevypnete alebo nezatvoríte prehliadač"
   },
   "popup_open": {
     "message": "Otvoriť Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Skryť tlačidlo sťahovania v režime celej obrazovky"
+  },
+  "popup_video_miniplayer": {
+    "message": "Zobraziť tlačidlo sťahovania nad miniprehrávačom YouTube"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Keď je stránka v režime celej obrazovky, pri jej videách sa nezobrazuje tlačidlo Stiahnuť video"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Len zvuk"
   },
+  "video_filter_silent": {
+    "message": "Len video, bez zvuku"
+  },
   "video_filter_kind": {
     "message": "Zobraziť"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Žiadne"
+  },
+  "popup_video_qualities": {
+    "message": "Video na tejto stránke"
   }
 }

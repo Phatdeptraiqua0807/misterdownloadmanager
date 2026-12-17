@@ -306,6 +306,26 @@ pub fn isolate(value: &str) -> String {
     craft_i18n::isolate(value)
 }
 
+/// A file name shown where interface text goes, alone or in a sentence (#2685), so that its
+/// extension follows it as the window reads. In a left-to-right interface, a left-to-right
+/// isolate: an Arabic name reads right to left inside it and `.mp4` comes after it, on the right
+/// (as a first-strong isolate, [`isolate`], it was laid out right to left and `mp4.` stood ahead
+/// of the name, at its left). In a right-to-left interface, craft-i18n's file name: a
+/// first-strong isolate with a left-to-right mark before a short extension, so an Arabic name's
+/// extension comes after it, on its left, and reads `.mp4` (not `mp4.`), and a Latin name reads
+/// left to right.
+pub fn file_name(name: &str) -> String {
+    file_name_in(name, rtl())
+}
+
+fn file_name_in(name: &str, rtl: bool) -> String {
+    if rtl {
+        craft_i18n::file_name(name, craft_i18n::Direction::Rtl)
+    } else {
+        craft_i18n::ltr(name)
+    }
+}
+
 /// Whether text `s` is laid out right to left where interface text goes (MDM's own drawing,
 /// [`crate::winui`]): in a right-to-left interface, unless every letter it has outside its
 /// isolates is a left-to-right one (#2731). That is text MDM doesn't translate, shown alone: a
@@ -318,7 +338,8 @@ pub fn reads_rtl(s: &str) -> bool {
     reads_rtl_in(s, rtl())
 }
 
-fn reads_rtl_in(s: &str, rtl: bool) -> bool {
+/// [`reads_rtl`] in an interface whose direction is given (a surface's, [`crate::winui::rtl`]).
+pub(crate) fn reads_rtl_in(s: &str, rtl: bool) -> bool {
     if !rtl {
         return false;
     }
@@ -873,6 +894,37 @@ mod tests {
                 !matches!(*c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
             })
             .collect()
+    }
+
+    /// #2685: a file name in a sentence (a playlist's "First file: {name}") keeps its extension
+    /// after it as the window reads: in a left-to-right window on its right, in a right-to-left
+    /// one on its left and read as `.mp4`; a Latin name reads left to right in both.
+    #[test]
+    fn a_file_name_keeps_its_extension_after_it() {
+        let arabic = "\u{633}\u{648}\u{631}\u{629} (1).mp4"; // data
+        let letters: String = "\u{633}\u{648}\u{631}\u{629}".chars().rev().collect();
+        // As a first-strong isolate in English (what the preview line did): `mp4.` ahead of it.
+        let before = shown(
+            &fmt("First file: {name}", &[("name", &isolate(arabic))]),
+            Some(false),
+        );
+        assert!(before.starts_with("First file: mp4."), "{before:?}");
+        let ltr_shown = shown(
+            &fmt(
+                "First file: {name}",
+                &[("name", &file_name_in(arabic, false))],
+            ),
+            Some(false),
+        );
+        assert!(ltr_shown.ends_with(".mp4"), "{ltr_shown:?}");
+        assert!(ltr_shown.contains(&letters), "{ltr_shown:?}");
+        let rtl_shown = shown(&file_name_in(arabic, true), Some(true));
+        assert!(rtl_shown.starts_with(".mp4"), "{rtl_shown:?}");
+        assert!(rtl_shown.ends_with(&letters), "{rtl_shown:?}");
+        for rtl in [false, true] {
+            let latin = shown(&file_name_in("video (1).mp4", rtl), Some(rtl));
+            assert_eq!(latin, "video (1).mp4", "rtl {rtl}");
+        }
     }
 
     /// #919: what goes to the system has no isolate (Windows 10's taskbar drew them as boxes),

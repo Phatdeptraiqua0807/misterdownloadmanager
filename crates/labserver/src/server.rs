@@ -463,6 +463,7 @@ impl LabServer {
             .route("/page", get(pages::page))
             .route("/feed", get(pages::feed))
             .route("/feed/post/{n}", get(pages::feed_post))
+            .route("/ytmini", get(pages::ytmini))
             .route("/leadon", get(pages::leadon))
             .route("/declared", get(pages::declared))
             .route("/formpage", get(pages::formpage))
@@ -913,6 +914,9 @@ GET|HEAD /gen/{size}[/{name}]?seed=N&<file params>&<faults>   size: 12345, 64K, 
     refuse_ranges=STATUS    every request with a Range answered with STATUS (the whole file
                    still served): with browser_only=1, a site that lets the browser-like
                    connection download a file only whole (#668)
+    pieces_only=SIZE   a CDN's edge that serves files only in bounded ranges of at most SIZE
+                   (Bilibili's Akamai mirrors, #2996): a request without a Range, with an open
+                   one or a larger one gets 403 with Server: AkamaiGHost and an HTML page
     once=1         a one-time link: the first request for this path and query is served, every
                    later one (HEAD and ranges too) gets 410 Gone; vary seed= for a fresh link
   "every Nth" counts file requests (/gen and /form) only.
@@ -1022,6 +1026,8 @@ GET /feed   a feed whose page names no video (#1092): three posts whose players 
     no video), #feed2 the HLS stream (/hls/master.m3u8, 12 s), #feed3 only the start of
     /gen/3M/feed-b.mp4?movie=33000 (the next video, 33 s); <body data-feed=done> when loaded
 GET /feed/post/N   a post's own page, without its video
+GET /ytmini   a watch page marked up as YouTube's player and its miniplayer (#2652): mini(true)
+              moves the player into the miniplayer, mini(false) back (the lab's clip)
 GET /declared?film=PATH&hidden=PATH&name=TEXT&title=TEXT&how=jsonld|og|twitter|none   a page
     that declares its video (#1076) and plays only another, hidden one: hidden (default
     /gen/1M/welcome.mp4?seed=2&inline=1) in a <video> inside <div hidden>; film (default
@@ -1034,6 +1040,8 @@ STREAMS  3 segments of 4 s per track. HLS: real MPEG-TS, a grey H.264 picture (2
 GET /hls/master.m3u8   two variants (720p: 1280x720, 1280000 b/s; 360p: 640x360, 640000 b/s)
     and an audio rendition (GROUP-ID="aud"): /hls/{720p,360p,audio}/index.m3u8 -> seg0..2.ts
     of 48128, 24064, 6016 bytes (application/vnd.apple.mpegurl, video/mp2t)
+GET /hls/{720p,360p,audio}/long.m3u8  one track five minutes long (seg0..74.ts), to watch with
+    Preview while it downloads under a rate limit (#2541); longenc.m3u8 the same, AES-128
 GET /hls/broken-audio.m3u8  the same, its sound /hls/audio/broken.m3u8 -> broken0..2.ts: seeded
     bytes, no MPEG-TS, so ffmpeg can't join it with a picture (a video's failed merge)
 GET /dash/manifest.mpd  (application/dash+xml) the same tracks as Representations with a
@@ -2110,6 +2118,15 @@ pub(crate) async fn serve(
         shared.record(entry, status.as_u16(), "fault:refuse_ranges");
         return status.into_response();
     }
+    if let Some(most) = f.pieces_only
+        && !entry
+            .range
+            .as_deref()
+            .is_some_and(|r| bounded_within(r, most))
+    {
+        shared.record(entry, 403, "fault:pieces_only");
+        return edge_refusal();
+    }
     if let Some(ms) = f.latency_ms {
         tokio::time::sleep(Duration::from_millis(ms)).await;
     }
@@ -2363,6 +2380,34 @@ pub(crate) async fn serve(
     builder
         .body(Body::from_stream(transfer.into_stream()))
         .unwrap()
+}
+
+/// `bytes=A-B` asking for at most `most` bytes (`pieces_only`).
+fn bounded_within(range: &str, most: u64) -> bool {
+    let Some((a, b)) = range
+        .trim()
+        .strip_prefix("bytes=")
+        .and_then(|r| r.split_once('-'))
+    else {
+        return false;
+    };
+    match (a.trim().parse::<u64>(), b.trim().parse::<u64>()) {
+        (Ok(a), Ok(b)) => b >= a && b - a < most,
+        _ => false,
+    }
+}
+
+/// A CDN edge's own 403 page (Akamai's "Access Denied", `pieces_only`).
+fn edge_refusal() -> Response {
+    let mut r = (
+        StatusCode::FORBIDDEN,
+        "<HTML><HEAD><TITLE>Access Denied</TITLE></HEAD><BODY>Access Denied</BODY></HTML>\n",
+    )
+        .into_response();
+    let h = r.headers_mut();
+    h.insert(header::SERVER, HeaderValue::from_static("AkamaiGHost"));
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html"));
+    r
 }
 
 /// A busy server's 503, with `retry_after`'s `Retry-After` when it is set (#2730).

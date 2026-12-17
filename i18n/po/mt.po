@@ -88,6 +88,18 @@ msgstr[2] "Żgur li trid tħassar dawn {n} tniżżiliet mil-lista tat-tniżżil 
 msgstr[3] "Żgur li trid tħassar dawn {n} tniżżiliet mil-lista tat-tniżżil ta’ Mister Download Manager?"
 msgstr[4] "Żgur li trid tħassar dawn {n} tniżżiliet mil-lista tat-tniżżil ta’ Mister Download Manager?"
 
+#. count in a download's progress window
+#. a connection closed because the user lowered the download's number of connections while it ran (what it received is kept)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "Closed: {n} connection wanted"
+msgid_plural "Closed: {n} connections wanted"
+msgstr[0] "Magħluqa: hemm bżonn konnessjoni waħda ({n})"
+msgstr[1] "Magħluqa: hemm bżonn żewġ konnessjonijiet ({n})"
+msgstr[2] "Magħluqa: hemm bżonn {n} konnessjonijiet"
+msgstr[3] "Magħluqa: hemm bżonn {n}-il konnessjoni"
+msgstr[4] "Magħluqa: hemm bżonn {n} konnessjoni"
+
 #. count in the Add torrent window
 #. while a magnet link's file list is fetched; {n} = peers that answered
 #. {n} = a number (keep the braces as they are)
@@ -150,6 +162,18 @@ msgstr[2] "Instabu {n} peers, qed jikkonnettjaw..."
 msgstr[3] "Instabu {n} peers, qed jikkonnettjaw..."
 msgstr[4] "Instabu {n} peers, qed jikkonnettjaw..."
 
+#. count in listbackup.rs
+#. Import download list: how many downloads Import adds to the list
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "Import adds {n} download to the list."
+msgid_plural "Import adds {n} downloads to the list."
+msgstr[0] "L-importazzjoni żżid tniżżil wieħed ({n}) mal-lista."
+msgstr[1] "L-importazzjoni żżid żewġ tniżżiliet ({n}) mal-lista."
+msgstr[2] "L-importazzjoni żżid {n} tniżżiliet mal-lista."
+msgstr[3] "L-importazzjoni żżid {n}-il tniżżil mal-lista."
+msgstr[4] "L-importazzjoni żżid {n} tniżżil mal-lista."
+
 #. count in rssdlg.rs
 #. RSS feeds window, Download rules: how many articles the feeds hold now that the rule matches (it adds only new ones)
 #. {n} = a number (keep the braces as they are)
@@ -161,6 +185,18 @@ msgstr[1] "Jaqbel ma' {n} artikli issa (jiżdiedu dawk ġodda biss):"
 msgstr[2] "Jaqbel ma' {n} artikli issa (jiżdiedu dawk ġodda biss):"
 msgstr[3] "Jaqbel ma' {n} artikli issa (jiżdiedu dawk ġodda biss):"
 msgstr[4] "Jaqbel ma' {n} artikli issa (jiżdiedu dawk ġodda biss):"
+
+#. count in the main window
+#. tip beside the pointer while downloads are dragged onto a queue in the Categories pane: what letting go does; {queue} is the queue's name
+#. {n} = a number; {queue} = a queue name such as "Main queue" (keep the braces as they are)
+msgctxt "@plural"
+msgid "Move {n} download to {queue}"
+msgid_plural "Move {n} downloads to {queue}"
+msgstr[0] "Mexxi tniżżil wieħed ({n}) lejn {queue}"
+msgstr[1] "Mexxi żewġ tniżżiliet ({n}) lejn {queue}"
+msgstr[2] "Mexxi {n} tniżżiliet lejn {queue}"
+msgstr[3] "Mexxi {n}-il tniżżil lejn {queue}"
+msgstr[4] "Mexxi {n} tniżżil lejn {queue}"
 
 #. count in a dialog box
 #. confirmation dialog for Delete Missing; {n} = number of missing completed list entries
@@ -199,7 +235,43 @@ msgstr[3] "Hemm {n} tniżżil ieħor qed jistenna. Trid tikkanċellahom ukoll?"
 msgstr[4] "Hemm {n} tniżżil ieħor qed jistenna. Trid tikkanċellahom ukoll?"
 
 #. count in a dialog box
-#. under "Also delete the files from disk", while it is ticked: how many of the downloads being deleted are finished, whose complete files are deleted from the disk too
+#. under "Also delete the files from disk", while it is ticked: how many finished files are deleted for good, with no way to restore them (Options → General → "Delete files for good" is ticked)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also deletes {n} finished file for good."
+msgid_plural "This also deletes {n} finished files for good."
+msgstr[0] "Dan iħassar ukoll b'mod permanenti fajl wieħed ({n}) komplut."
+msgstr[1] "Dan iħassar ukoll b'mod permanenti żewġ fajls ({n}) kompluti."
+msgstr[2] "Dan iħassar ukoll b'mod permanenti {n} fajls kompluti."
+msgstr[3] "Dan iħassar ukoll b'mod permanenti {n}-il fajl komplut."
+msgstr[4] "Dan iħassar ukoll b'mod permanenti {n} fajl komplut."
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked (Windows): how many finished files are deleted for good, with no way to restore them, because the Recycle Bin can't take them (their drive has none, such as a network share or a USB stick, or the bin is turned off or too small for them)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also deletes {n} finished file for good: the Recycle Bin can't take it."
+msgid_plural "This also deletes {n} finished files for good: the Recycle Bin can't take them."
+msgstr[0] "Dan iħassar ukoll b'mod permanenti fajl wieħed ({n}) komplut: ir-Recycle Bin ma tistax teħodu."
+msgstr[1] "Dan iħassar ukoll b'mod permanenti żewġ fajls ({n}) kompluti: ir-Recycle Bin ma tistax teħodhom."
+msgstr[2] "Dan iħassar ukoll b'mod permanenti {n} fajls kompluti: ir-Recycle Bin ma tistax teħodhom."
+msgstr[3] "Dan iħassar ukoll b'mod permanenti {n}-il fajl komplut: ir-Recycle Bin ma tistax teħodhom."
+msgstr[4] "Dan iħassar ukoll b'mod permanenti {n} fajl komplut: ir-Recycle Bin ma tistax teħodhom."
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked (macOS, Linux): how many finished files are deleted for good, with no way to restore them, because the Trash can't take them (their drive has none, such as a network drive or one other than the home folder's)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also deletes {n} finished file for good: the Trash can't take it."
+msgid_plural "This also deletes {n} finished files for good: the Trash can't take them."
+msgstr[0] "Dan iħassar ukoll b'mod permanenti fajl wieħed ({n}) komplut: it-Trash ma tistax teħodu."
+msgstr[1] "Dan iħassar ukoll b'mod permanenti żewġ fajls ({n}) kompluti: it-Trash ma tistax teħodhom."
+msgstr[2] "Dan iħassar ukoll b'mod permanenti {n} fajls kompluti: it-Trash ma tistax teħodhom."
+msgstr[3] "Dan iħassar ukoll b'mod permanenti {n}-il fajl komplut: it-Trash ma tistax teħodhom."
+msgstr[4] "Dan iħassar ukoll b'mod permanenti {n} fajl komplut: it-Trash ma tistax teħodhom."
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked: how many of the downloads being deleted are finished, whose complete files are deleted from the disk too (for good: their drive has no Recycle Bin or Trash)
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
 msgid "This also deletes {n} finished file."
@@ -209,6 +281,30 @@ msgstr[1] "Dan iħassar ukoll {n} fajls mitmuma."
 msgstr[2] "Dan iħassar ukoll {n} fajls mitmuma."
 msgstr[3] "Dan iħassar ukoll {n} fajls mitmuma."
 msgstr[4] "Dan iħassar ukoll {n} fajls mitmuma."
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked (Windows): how many finished files go to the Recycle Bin, where they can be restored from
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also moves {n} finished file to the Recycle Bin."
+msgid_plural "This also moves {n} finished files to the Recycle Bin."
+msgstr[0] "Dan imexxi wkoll fajl wieħed ({n}) komplut lejn ir-Recycle Bin."
+msgstr[1] "Dan imexxi wkoll żewġ fajls ({n}) kompluti lejn ir-Recycle Bin."
+msgstr[2] "Dan imexxi wkoll {n} fajls kompluti lejn ir-Recycle Bin."
+msgstr[3] "Dan imexxi wkoll {n}-il fajl komplut lejn ir-Recycle Bin."
+msgstr[4] "Dan imexxi wkoll {n} fajl komplut lejn ir-Recycle Bin."
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked (macOS, Linux): how many finished files go to the Trash, where they can be restored from
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also moves {n} finished file to the Trash."
+msgid_plural "This also moves {n} finished files to the Trash."
+msgstr[0] "Dan imexxi wkoll fajl wieħed ({n}) komplut lejn it-Trash."
+msgstr[1] "Dan imexxi wkoll żewġ fajls ({n}) kompluti lejn it-Trash."
+msgstr[2] "Dan imexxi wkoll {n} fajls kompluti lejn it-Trash."
+msgstr[3] "Dan imexxi wkoll {n}-il fajl komplut lejn it-Trash."
+msgstr[4] "Dan imexxi wkoll {n} fajl komplut lejn it-Trash."
 
 #. count in the Options window; count in phonesettings.rs
 #. Import settings: above the list of changes; {n} is how many settings Apply changes
@@ -269,6 +365,18 @@ msgstr[1] "{chosen} minn {n} fajls · {size}"
 msgstr[2] "{chosen} minn {n} fajls · {size}"
 msgstr[3] "{chosen} minn {n}-il fajl · {size}"
 msgstr[4] "{chosen} minn {n} fajl · {size}"
+
+#. count in listbackup.rs
+#. Import download list: what the file holds; {file} = its name; {version} = the MDM that saved it (like 0.6.0); {n} = how many downloads
+#. {version} = a version number; {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{file} was saved by Mister Download Manager {version} and holds {n} download."
+msgid_plural "{file} was saved by Mister Download Manager {version} and holds {n} downloads."
+msgstr[0] "{file} ġie ssalvat minn Mister Download Manager {version} u fih tniżżil wieħed ({n})."
+msgstr[1] "{file} ġie ssalvat minn Mister Download Manager {version} u fih żewġ tniżżiliet ({n})."
+msgstr[2] "{file} ġie ssalvat minn Mister Download Manager {version} u fih {n} tniżżiliet."
+msgstr[3] "{file} ġie ssalvat minn Mister Download Manager {version} u fih {n}-il tniżżil."
+msgstr[4] "{file} ġie ssalvat minn Mister Download Manager {version} u fih {n} tniżżil."
 
 #. count in a download's progress window
 #. a connection closed because the server allows only that many
@@ -364,6 +472,18 @@ msgstr[2] "{n} tniżżil"
 msgstr[3] "{n} tniżżil"
 msgstr[4] "{n} tniżżil"
 
+#. count in listbackup.rs
+#. Import download list is done: how many downloads were added to the list
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} download added to the list."
+msgid_plural "{n} downloads added to the list."
+msgstr[0] "Tniżżil wieħed ({n}) miżjud mal-lista."
+msgstr[1] "Żewġ tniżżiliet ({n}) miżjuda mal-lista."
+msgstr[2] "{n} tniżżiliet miżjuda mal-lista."
+msgstr[3] "{n}-il tniżżil miżjud mal-lista."
+msgstr[4] "{n} tniżżil miżjud mal-lista."
+
 #. count in android.rs
 #. a notification's title over several downloads that completed at once; {n} = how many
 #. {n} = a number (keep the braces as they are)
@@ -388,6 +508,18 @@ msgstr[2] "{n} tniżżil tlestew"
 msgstr[3] "{n} tniżżil tlestew"
 msgstr[4] "{n} tniżżil tlestew"
 
+#. count in listbackup.rs
+#. Import download list: downloads of the file that are already in the list (same address, same file): not added again
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} download is in the list already and stays as it is."
+msgid_plural "{n} downloads are in the list already and stay as they are."
+msgstr[0] "Tniżżil wieħed ({n}) diġà qiegħed fil-lista u se jibqa' kif inhu."
+msgstr[1] "Żewġ tniżżiliet ({n}) diġà qegħdin fil-lista u se jibqgħu kif inhuma."
+msgstr[2] "{n} tniżżiliet diġà qegħdin fil-lista u se jibqgħu kif inhuma."
+msgstr[3] "{n}-il tniżżil diġà qiegħed fil-lista u se jibqa' kif inhu."
+msgstr[4] "{n} tniżżil diġà qiegħed fil-lista u se jibqa' kif inhu."
+
 #. count in phonekit.rs
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
@@ -399,6 +531,18 @@ msgstr[2] "{n} tniżżiliet issospenduti"
 msgstr[3] "{n} tniżżiliet issospenduti"
 msgstr[4] "{n} tniżżiliet issospenduti"
 
+#. count in listbackup.rs
+#. Export download list saved the file; {n} = how many downloads; {file} = the file's name
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} download saved to {file}, with the queues, categories and settings (no passwords or sign-ins)."
+msgid_plural "{n} downloads saved to {file}, with the queues, categories and settings (no passwords or sign-ins)."
+msgstr[0] "Tniżżil wieħed ({n}) ġie ssalvat f'{file}, bil-kjuwijiet, il-kategoriji u s-settings (mingħajr passwords jew id-dħul)."
+msgstr[1] "Żewġ tniżżiliet ({n}) ġew issalvati f'{file}, bil-kjuwijiet, il-kategoriji u s-settings (mingħajr passwords jew id-dħul)."
+msgstr[2] "{n} tniżżiliet ġew issalvati f'{file}, bil-kjuwijiet, il-kategoriji u s-settings (mingħajr passwords jew id-dħul)."
+msgstr[3] "{n}-il tniżżil ġie ssalvat f'{file}, bil-kjuwijiet, il-kategoriji u s-settings (mingħajr passwords jew id-dħul)."
+msgstr[4] "{n} tniżżil ġie ssalvat f'{file}, bil-kjuwijiet, il-kategoriji u s-settings (mingħajr passwords jew id-dħul)."
+
 #. count in preview.rs
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
@@ -409,6 +553,30 @@ msgstr[1] "{n} tniżżiliet magħżula"
 msgstr[2] "{n} tniżżiliet magħżula"
 msgstr[3] "{n} tniżżiliet magħżula"
 msgstr[4] "{n} tniżżiliet magħżula"
+
+#. count in listbackup.rs
+#. Import download list: rows of a newer MDM's list this version can't read: left out
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} download was saved by a newer MDM in a way this version can't read: it is left out."
+msgid_plural "{n} downloads were saved by a newer MDM in a way this version can't read: they are left out."
+msgstr[0] "Tniżżil wieħed ({n}) ġie ssalvat minn verżjoni aktar ġdida ta' MDM b'mod li din il-verżjoni ma tistax taqra: tħalla barra."
+msgstr[1] "Żewġ tniżżiliet ({n}) ġew issalvati minn verżjoni aktar ġdida ta' MDM b'mod li din il-verżjoni ma tistax taqra: tħallew barra."
+msgstr[2] "{n} tniżżiliet ġew issalvati minn verżjoni aktar ġdida ta' MDM b'mod li din il-verżjoni ma tistax taqra: tħallew barra."
+msgstr[3] "{n}-il tniżżil ġie ssalvat minn verżjoni aktar ġdida ta' MDM b'mod li din il-verżjoni ma tistax taqra: tħalla barra."
+msgstr[4] "{n} tniżżil ġie ssalvat minn verżjoni aktar ġdida ta' MDM b'mod li din il-verżjoni ma tistax taqra: tħalla barra."
+
+#. count in listbackup.rs
+#. Import download list: downloads whose folder in the file isn't on this computer or is a system folder or a startup folder: they save to their category's folder on this computer instead
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} download will save to its category's folder on this computer instead: its folder in the file isn't here or isn't one downloads may go to."
+msgid_plural "{n} downloads will save to their category's folder on this computer instead: their folders in the file aren't here or aren't ones downloads may go to."
+msgstr[0] "Tniżżil wieħed ({n}) se jiġi ssalvat fil-folder tal-kategorija tiegħu fuq dan il-kompjuter minflok: il-folder tiegħu fil-fajl mhux qiegħed hawnhekk jew mhux wieħed fejn jista' jmur it-tniżżil."
+msgstr[1] "Żewġ tniżżiliet ({n}) se jiġu ssalvati fil-folder tal-kategorija tagħhom fuq dan il-kompjuter minflok: il-folders tagħhom fil-fajl mhumiex qegħdin hawnhekk jew mhumiex dawk fejn jista' jmur it-tniżżil."
+msgstr[2] "{n} tniżżiliet se jiġu ssalvati fil-folder tal-kategorija tagħhom fuq dan il-kompjuter minflok: il-folders tagħhom fil-fajl mhumiex qegħdin hawnhekk jew mhumiex dawk fejn jista' jmur it-tniżżil."
+msgstr[3] "{n}-il tniżżil se jiġi ssalvat fil-folder tal-kategorija tiegħu fuq dan il-kompjuter minflok: il-folders tiegħu fil-fajl mhumiex qegħdin hawnhekk jew mhumiex dawk fejn jista' jmur it-tniżżil."
+msgstr[4] "{n} tniżżil se jiġi ssalvat fil-folder tal-kategorija tiegħu fuq dan il-kompjuter minflok: il-folders tiegħu fil-fajl mhumiex qegħdin hawnhekk jew mhumiex dawk fejn jista' jmur it-tniżżil."
 
 #. count in android/notices.rs; count in the main window; count in phone.rs; count in phonesystem.rs
 #. {n} = a number (keep the braces as they are)
@@ -446,9 +614,10 @@ msgstr[2] "{n} fallew"
 msgstr[3] "{n} fallew"
 msgstr[4] "{n} fallew"
 
-#. count in the main window; count in the Batch download window; count in batchphone.rs; count in a dialog box; count in the Link grabber window; count in the Add torrent window; count in torrentfiles.rs; count in torrentphone.rs; count in zipphone.rs; count in zippreview.rs
+#. count in the main window; count in the Batch download window; count in batchphone.rs; count in a dialog box; count in the Link grabber window; count in statswin.rs; count in the Add torrent window; count in torrentfiles.rs; count in torrentphone.rs; count in zipphone.rs; count in zippreview.rs
 #. how many files the pattern gives in all
 #. Link grabber: a package's row: {n} is its number of links
+#. Statistics window: how many downloads finished, in a list's row
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
 msgid "{n} file"
@@ -599,6 +768,18 @@ msgstr[1] "{n} peers"
 msgstr[2] "{n} peers"
 msgstr[3] "{n} peers"
 msgstr[4] "{n} peers"
+
+#. count in the main window
+#. event log entry: Add peers: the torrent connects to the peers typed
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} peer added"
+msgid_plural "{n} peers added"
+msgstr[0] "Żdied peer wieħed ({n})"
+msgstr[1] "Żdiedu żewġ peers ({n})"
+msgstr[2] "Żdiedu {n} peers"
+msgstr[3] "Żdiedu {n}-il peer"
+msgstr[4] "Żdiedu {n} peer"
 
 #. count in phoneoptions.rs
 #. the phone's Settings → Connection: how many site rules there are
@@ -754,6 +935,18 @@ msgstr[2] "Hemm {n} tniżżiliet fil-kju"
 msgstr[3] "Hemm {n} tniżżiliet fil-kju"
 msgstr[4] "Hemm {n} tniżżiliet fil-kju"
 
+#. count in listbackup.rs
+#. Import download list is done: how many of the file's downloads were in the list already (not added twice)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} was in the list already."
+msgid_plural "{n} were in the list already."
+msgstr[0] "Wieħed ({n}) diġà kien fil-lista."
+msgstr[1] "Tnejn ({n}) diġà kienu fil-lista."
+msgstr[2] "{n} diġà kienu fil-lista."
+msgstr[3] "{n} diġà kienu fil-lista."
+msgstr[4] "{n} diġà kienu fil-lista."
+
 #. count in the main window
 #. the tip of MDM's notification area (tray) icon: {n} windows of MDM (Download complete...) wait while a full-screen game, app or presentation is on, and show when the user is back
 #. {n} = a number (keep the braces as they are)
@@ -847,11 +1040,24 @@ msgstr "Il-messaġġ “Tniżżil lest” u t-twieqi l-oħra li MDM jiftaħ waħ
 msgid "\"{what}\" isn't an IP address."
 msgstr "\"{what}\" mhuwiex indirizz IP."
 
+#. text in a download's progress window
+#. a torrent's Trackers tab, right-click menu: opens the Add trackers window
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it is still going on: keep it
+msgid "&Add trackers..."
+msgstr "Żi&d trackers..."
+
 #. text in the Scheduler window
 #. verb: save the changes
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&Apply"
 msgstr "&Applika"
+
+#. text in a download's progress window
+#. a torrent's Peers tab, right-click menu: never connect to this peer's address again (any torrent)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgid "&Ban this peer"
+msgstr "I&pprojbixxi dan il-peer"
 
 #. text in the Link grabber window
 #. Link grabber, right-click menu of the highlighted rows: tick them (their links will be downloaded)
@@ -871,6 +1077,13 @@ msgstr "&Agħlaq"
 msgid "&Delete"
 msgstr "&Ħassar"
 
+#. text in a download's progress window
+#. a torrent's Trackers tab, right-click menu: change this tracker's address
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it is still going on: keep it
+msgid "&Edit tracker..."
+msgstr "E&ditja t-tracker..."
+
 #. text in the Scheduler window
 #. noun: button that opens the help
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -881,7 +1094,13 @@ msgstr "&Għajnuna"
 #. a torrent's files, right-click menu: give the highlighted files (and folders) a high download priority
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&High"
-msgstr ""
+msgstr "&Għoli"
+
+#. message or event log entry in the main window
+#. View menu: a check item; mini mode, a small window of the running downloads that can stay while the main window is hidden
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgid "&Mini mode"
+msgstr "Modalità &minjatura"
 
 #. button in the Scheduler window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -892,7 +1111,20 @@ msgstr "Kju &ġdid"
 #. a torrent's files, right-click menu: give the highlighted files (and folders) the usual download priority
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&Normal"
-msgstr ""
+msgstr "&Normali"
+
+#. text in a download's progress window
+#. a torrent's Trackers tab, right-click menu: take this tracker away from the torrent
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgid "&Remove tracker"
+msgstr "&Neħħi t-tracker"
+
+#. text in filetreeview.rs
+#. a torrent's files, right-click menu: rename the highlighted file or folder (on the disk too); F2
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it is still going on: keep it
+msgid "&Rename..."
+msgstr "I&bdel l-isem..."
 
 #. text in phonesystem.rs
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -903,7 +1135,7 @@ msgstr "Sk&eduler u kjuwijiet"
 #. a torrent's files, right-click menu: don't download the highlighted files (untick them)
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&Skip"
-msgstr ""
+msgstr "Aqbe&ż"
 
 #. text in the Scheduler window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -1020,9 +1252,19 @@ msgid "<< Hide details"
 msgstr "<< Aħbi d-dettalji"
 
 #. text in the Options window
+#. Options → Sites Logins → Cookies for video sites → From a file: the tooltip of the choice and of its box
+msgid "A cookie file you exported from your browser (cookies.txt, or a JSON export). MDM only reads it, again each time, and gives each video's site only that site's cookies. Used when the browser's extension didn't pass the page's own."
+msgstr "Fajl tal-cookies li esportajt mill-brawżer tiegħek (cookies.txt, jew esportazzjoni JSON). MDM jaqrah biss, kull darba mill-ġdid, u jagħti lil kull sit tal-vidjo l-cookies ta' dak is-sit biss. Jintuża meta l-estensjoni tal-brawżer ma tgħaddix dawk tal-paġna stess."
+
+#. text in the Options window
 #. Options → Accounts: what these accounts are, and the services' rule against sharing
 msgid "A debrid service downloads a file host's link with your own paid account and gives MDM a direct link. Use only your own account: sharing an account or its links breaks the services' terms and can get it suspended. Downloads the browser already started stay as they are."
 msgstr "Servizz ta’ debrid iniżżel fajl minn link ta’ host tal-fajls billi juża l-kont imħallas tiegħek, u jagħti lil MDM link dirett. Uża l-kont tiegħek biss: il-qsim ta’ kont jew tal-links tiegħu jikser it-termini tas-servizzi u jista’ jwassal biex il-kont jiġi sospiż. It-tniżżil li l-brawżer ikun diġà beda jibqa’ kif inhu."
+
+#. text in the Options window
+#. tooltip of Options → Connection's "Retries when a download fails:" (#2694)
+msgid "A download that fails because of the network, a busy or unreachable server or a timeout starts again by itself this many times, a short wait apart, and goes on from where it stopped. It keeps its place in its queue meanwhile. Never for a missing file, a refused password or a full disk. 0: off"
+msgstr "Tniżżil li jfalli minħabba n-netwerk, server okkupat jew li ma jintlaħaqx, jew timeout jerġa' jibda minnu nnifsu daqstant drabi, wara ftit ħin ta' stennija bejniethom, u jkompli minn fejn waqaf. Sadanittant iżomm postu fil-kju. Qatt ma jerġa' jipprova għal fajl nieqes, password miċħuda jew disk mimli. 0: mitfi"
 
 #. message or event log entry in the main window
 #. the phone's empty Failed filter: under its title
@@ -1099,6 +1341,11 @@ msgstr "Torrent privat: il-lista pubblika tat-trackers ma ġietx miżjuda"
 msgid "A private torrent: your own trackers aren't added"
 msgstr "Torrent privat: it-trackers tiegħek stess ma jiżdiedux."
 
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason: the disk (full, gone, a path too long, the file in use)
+msgid "A problem with the disk"
+msgstr "Problema bid-disk"
+
 #. text in the Options window
 #. Options → Sites Logins → Cookies for video sites: the tooltip of the profile box
 msgid "A profile's name or its folder. Empty: the profile used last. For a browser built on Chromium that isn't listed (Helium, Thorium...), choose Chromium and its profile's folder."
@@ -1160,7 +1407,7 @@ msgstr "Server fuq dan il-kompjuter idderieġa t-tniżżil x'imkien ieħor, u da
 msgid "A setting that runs a program is not ticked: tick it only if you trust where the file comes from."
 msgstr "Setting li jħaddem programm mhux immarkat: immarkah biss jekk tafda minn fejn ġej il-fajl."
 
-#. message or event log entry in the main window
+#. message or event log entry in the main window; text in torrent downloads
 #. tooltip on the disabled Rename box for a single-file torrent
 msgid "A single-file torrent keeps its name"
 msgstr "Torrent b'fajl wieħed iżomm ismu"
@@ -1289,6 +1536,13 @@ msgstr "L-imblukkar tar-reklami jibda dalwaqt"
 msgid "Add"
 msgstr "Żid"
 
+#. text in phonetorrent.rs; text in a download's progress window
+#. a torrent's Peers tab, right-click menu: opens a window to type peers' addresses to connect to
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it is still going on: keep it
+msgid "Add &peers..."
+msgstr "Żid &peers..."
+
 #. text in phonedl.rs
 #. the phone's ⋮ menu
 msgid "Add a batch download"
@@ -1297,6 +1551,11 @@ msgstr "Żid tniżżil tal-lott"
 #. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 msgid "Add a download (Add URL)"
 msgstr "Żid tniżżil (Żid URL)"
+
+#. text in playlistdlg.rs
+#. a menu button beside the file name template of a playlist's videos: it adds a field (the number, the title...) to the template
+msgid "Add a field"
+msgstr "Żid qasam"
 
 #. text in a download's Properties window
 #. a download's Connection settings on a phone: the row that adds a request header
@@ -1418,6 +1677,16 @@ msgstr "Żid tniżżiliet ġodda mingħajr ma tibdahom"
 msgid "Add one to download file-host links through it."
 msgstr "Żid kont biex tniżżel fajls minn ħoloq ta’ file-host permezz tiegħu."
 
+#. text in the Add torrent window
+#. Add peers window title
+msgid "Add peers"
+msgstr "Żid peers"
+
+#. text in the Add torrent window
+#. Torrent settings: a folder MDM watches; each .torrent file saved in it is added (empty: none)
+msgid "Add the .torrent files saved in this folder:"
+msgstr "Żid il-fajls .torrent salvati f'dan il-folder:"
+
 #. text in the Options window
 msgid "Add the duplicate and overwrite the existing file"
 msgstr "Żid id-duplikat u ssostitwixxi l-fajl eżistenti"
@@ -1446,6 +1715,11 @@ msgstr "Żid l-estensjoni ma' {name}"
 msgid "Add the free extension: files you download in your browser come here, and videos get a Download button."
 msgstr "Żid l-estensjoni b’xejn: il-fajls li tniżżel fil-brawżer tiegħek jiġu hawn, u l-vidjows ikollhom buttuna Niżżel."
 
+#. text in pagefiles.rs
+#. Add URL window: the check box under the address; when ticked, OK reads the web page at the address and lists the files linked from it to pick from, instead of downloading the page itself
+msgid "Add the page's files instead of the page"
+msgstr "Żid il-fajls tal-paġna minflok il-paġna"
+
 #. text in settingsnames.rs; text in the Add torrent window
 #. Torrent settings: add the trackers of a public tracker list (its address in the box below) to torrents that aren't private, so they find more peers
 msgid "Add the trackers of this public list to public torrents:"
@@ -1456,10 +1730,24 @@ msgstr "Żid it-trackers ta’ din il-lista pubblika ma’ torrents pubbliċi:"
 msgid "Add them"
 msgstr "Żidhom"
 
+#. text in settingsnames.rs
+msgid "Add them without asking"
+msgstr "Żidhom mingħajr ma tistaqsi"
+
+#. text in the Add torrent window
+#. Torrent settings, under the watched folder: add its .torrent files straight away (every file, to the Torrents folder, started) instead of opening Add torrent for each
+msgid "Add them without asking (every file, to the Torrents folder)"
+msgstr "Żidhom mingħajr ma tistaqsi (kull fajl, fil-folder tat-Torrents)"
+
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: add the torrents to the list without starting them
 msgid "Add them without starting them"
 msgstr "Żidhom mingħajr ma tibdahom"
+
+#. text in the Batch download window
+#. Link grabber's Batch download tab, a button: the addresses the pattern makes go to the Links tab's list (a package of their own), to be looked up and ticked there before they are added
+msgid "Add to list"
+msgstr "Żid mal-lista"
 
 #. text in phonebrowser.rs
 #. the phone's browser's menu: hand the page's address to MDM's Add link
@@ -1491,7 +1779,7 @@ msgstr "Żid trackers"
 msgid "Add trackers gives the torrent in the list the new trackers."
 msgstr "L-għażla “Żid it-trackers” iżżid trackers ġodda mat-torrent fil-lista."
 
-#. text in the Add torrent window
+#. text in phonetorrent.rs; text in the Add torrent window
 #. the trailing ... means it is still going on: keep it
 msgid "Add trackers..."
 msgstr "Żid trackers..."
@@ -1512,6 +1800,11 @@ msgstr "Żid..."
 #. event log entry: an RSS download rule added this torrent; {rule} is the rule's name, {feed} the feed's
 msgid "Added by the RSS rule {rule} from {feed}"
 msgstr "Miżjud mir-regola RSS {rule} minn {feed}"
+
+#. message or event log entry in the main window
+#. event log entry: added from Torrent settings' watched folder; {file} is the .torrent's name
+msgid "Added from the watched folder ({file})"
+msgstr "Miżjud mill-folder sorveljat ({file})"
 
 #. text in phonedl.rs
 #. the phone's message after downloads were put in a new queue; {queue} = its name
@@ -1586,6 +1879,11 @@ msgstr "Indirizzi li qatt ma jittieħdu f'idejn il-programm"
 #. hint under the category window's Sites box; keep a.com *.a.com as they are
 msgid "Addresses separated by spaces, for example a.com *.a.com; empty takes files from every site"
 msgstr "Indirizzi separati b'spazji, per eżempju a.com *.a.com; vojta jieħu fajls minn kull sit"
+
+#. text in the Add torrent window
+#. Banned peers: above the multi-line box
+msgid "Addresses torrents never connect to, one a line:"
+msgstr "Indirizzi li t-torrents qatt ma jikkonnettjaw magħhom, wieħed f'kull linja:"
 
 #. text in phonebrowser.rs
 #. the phone's browser: the shield's sheet: the counts; {ads} = ads and trackers blocked on this page
@@ -1664,7 +1962,7 @@ msgstr "Id-Downloads Kollha"
 msgid "All file types"
 msgstr "It-tipi kollha tal-fajls"
 
-#. message or event log entry in the main window; text in settingsio.rs; text in standard windows
+#. message or event log entry in the main window; text in the Options window; text in settingsio.rs; text in standard windows
 msgid "All files"
 msgstr "Il-fajls kollha"
 
@@ -1696,11 +1994,22 @@ msgstr "Kollha tal-uploaders"
 msgid "All three are open source. MDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 140 MB, once."
 msgstr "It-tlieta huma open source. MDM iniżżilhom mir-rilaxxi uffiċjali tagħhom permezz tad-downloader tiegħu stess u jiċċekkja l-firma ta’ kull fajl qabel ma jħaddmu. Madwar 140 MB, darba."
 
-#. text in cnl.rs; text in phonesystem.rs
+#. text in stats.rs
+#. Statistics window: period picker: everything recorded
+msgid "All time"
+msgstr "Minn dejjem"
+
+#. message or event log entry in the main window; text in cnl.rs; text in phonesystem.rs
+#. the Windows Firewall question: the button that adds the rule (asks Windows for an administrator's permission)
 #. button in the Click'n'Load window: let this site send links (remembered)
 #. the phone's notice's button: turn MDM's notifications on in Android's settings
 msgid "Allow"
 msgstr "Ħalli"
+
+#. message or event log entry in the main window
+#. the Windows Firewall question, a point: what Allow does
+msgid "Allow adds a rule to Windows Firewall for this program only, for incoming connections. Windows asks for an administrator's permission once."
+msgstr "Permezz ta' \"Ippermetti\" tiżdied regola fil-Windows Firewall għal dan il-programm biss, għal konnessjonijiet li deħlin. Il-Windows jistaqsi darba għall-permess ta' amministratur."
 
 #. text in phonesystem.rs
 #. the phone's queue page: a row under the start time when Android's "Alarms & reminders" doesn't allow MDM's alarms; a tap opens that setting
@@ -1732,6 +2041,12 @@ msgstr "Ħalli aktar minn {n} konnessjoni"
 #. Click'n'Load window, under the question: nothing happens to the links before the user adds them in Link grabber
 msgid "Allow only sites you use. Nothing is looked up or downloaded before you add it in Link grabber."
 msgstr "Ħalli biss siti li tuża. Xejn ma jiġi mfittex jew imniżżel qabel ma żżidu f'Link grabber."
+
+#. text in the Add torrent window
+#. Torrent settings: button that adds MDM's Windows Firewall rule (asks Windows for an administrator's permission)
+#. the trailing ... means it is still going on: keep it
+msgid "Allow..."
+msgstr "Ippermetti..."
 
 #. text in settingsnames.rs
 #. Import settings: a site Click'n'Load may send links from
@@ -1780,6 +2095,11 @@ msgstr "Ħassar ukoll il-fajl mid-disk"
 #. Options → Remote → aria2 RPC check box: also take calls from other devices, on the addresses chosen in Remote's "Listen on"
 msgid "Also from the local network (Remote's Listen on)"
 msgstr "Anke min-netwerk lokali (Isma’ fuq ta’ Remote)"
+
+#. text in listbackup.rs
+#. Import download list: tick to bring the file's settings too; Options' import review then shows each change before it is made
+msgid "Also import the settings (you see each change before it is made)"
+msgstr "Importa wkoll is-settings (tara kull bidla qabel ma ssir)"
 
 #. checkbox in helpers.rs
 #. Helpers: checkbox under "Keep MDM's helpers up to date automatically": also check and update on a connection the system marks as metered (a phone's hotspot, a capped data plan)
@@ -1877,6 +2197,12 @@ msgstr "Tniżżil ieħor diġà qed juża d-destinazzjoni ta’ dan it-torrent"
 #. said when a torrent would write a file another download in the list already uses; {file} is its path
 msgid "Another download already claims {file}. Choose a different destination."
 msgstr "Tniżżil ieħor diġà qed juża {file}. Agħżel destinazzjoni differenti."
+
+#. text in torrent downloads
+#. Rename inside a torrent refused: another of its files or folders has this name already; {name} its path in the torrent
+#. {name} = a file name (keep the braces as they are)
+msgid "Another file or folder of this torrent is already named {name}"
+msgstr "Fajl jew folder ieħor f'dan it-torrent diġà għandu l-isem {name}"
 
 #. text in batchphone.rs; text in videophone.rs
 #. the phone's Download video page, Save to: another folder, chosen in Android's folder picker
@@ -2057,6 +2383,11 @@ msgstr "Staqsi kull darba"
 msgid "Ask it with:"
 msgstr "Staqsiha permezz ta’:"
 
+#. text in the Add torrent window
+#. Add peers: under the box
+msgid "Asked at once; forgotten once the torrent engine stops."
+msgstr "Mitluba mill-ewwel; jintesew hekk kif tieqaf il-magna tat-torrent."
+
 #. message or event log entry in the main window
 #. event log entry: the torrent's trackers were asked for peers again (Reannounce)
 msgid "Asked the trackers for peers again"
@@ -2144,6 +2475,22 @@ msgstr "Awtomatikament ibda t-tniżżil tat-tipi ta' fajls li ġejjin:"
 msgid "Automation API"
 msgstr "API tal-awtomazzjoni"
 
+#. text in a download's Properties window; text in statswin.rs
+#. Statistics window, Where from: the column of a site's average speed
+msgid "Average speed"
+msgstr "Veloċità medja"
+
+#. text in a download's Properties window
+#. Properties of a finished download, under "Time taken": its average speed over the time it took. {rate} like "11.300 MB/sec"
+#. {rate} = a speed such as "1.2 MB/sec" (keep the braces as they are)
+msgid "Average speed  {rate}"
+msgstr "Veloċità medja  {rate}"
+
+#. text in statswin.rs
+#. Statistics window, Summary: the data over the time spent downloading
+msgid "Average speed:"
+msgstr "Veloċità medja:"
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Azerbaijan"
@@ -2165,17 +2512,45 @@ msgstr "Baħamas"
 msgid "Bahrain"
 msgstr "Baħrejn"
 
+#. text in the Add torrent window
+#. Banned peers: under the box; a peer banned from a torrent's Peers tab lands in this list
+msgid "Ban this peer in a torrent's Peers tab adds one. A line taken away is lifted when no torrent is running."
+msgstr "Billi tagħżel Ipprojbixxi lil dan il-peer fit-tab Peers tat-torrent iżżid wieħed. Linja mneħħija titneħħa meta ma jkun qed jaħdem l-ebda torrent."
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Bangladesh"
 msgstr "Bangladexx"
+
+#. text in settingsnames.rs; text in the Add torrent window
+#. Import settings: Torrent settings: the peers' addresses torrents never connect to
+#. Banned peers window title
+msgid "Banned peers"
+msgstr "Peers ipprojbiti"
+
+#. button in the Add torrent window; text in the Add torrent window
+#. Torrent settings: button opening the Banned peers window (the addresses torrents never connect to)
+#. the trailing ... means it opens a window: keep it
+msgid "Banned peers..."
+msgstr "Peers ipprojbiti..."
+
+#. message or event log entry in the main window
+#. event log entry: Ban this peer; {address} is the peer's IP address
+msgid "Banned {address}: torrents never connect to it again"
+msgstr "{address} ġie pprojbit: it-torrents qatt ma jerġgħu jikkonnettjaw miegħu"
+
+#. message or event log entry in the main window
+#. event log entry: Ban this peer: the address is banned, but a torrent talking to it couldn't let it go, with the reason
+#. {error} = an error message (keep the braces as they are)
+msgid "Banned, but a torrent couldn't let the peer go: {error}"
+msgstr "Ipprojbit, iżda torrent ma setax jitlaq il-peer: {error}"
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Barbados"
 msgstr "Barbados"
 
-#. window title in the Batch download window; text in batchphone.rs
+#. message or event log entry in the main window; window title in the Batch download window; text in batchphone.rs; text in the Link grabber window
 msgid "Batch download"
 msgstr "Tniżżil f'lott"
 
@@ -2307,7 +2682,7 @@ msgstr "Agħżel"
 msgid "Browse with the built-in browser"
 msgstr "Ibbrawżja bil-browser inkorporat"
 
-#. button in categories.rs; button in the Options window
+#. button in categories.rs; button in the Options window; button in partpack.rs
 #. the trailing ... means it opens a window: keep it
 msgid "Browse..."
 msgstr "Agħżel..."
@@ -2371,6 +2746,11 @@ msgstr "Burkina Faso"
 msgid "Burundi"
 msgstr "Burundi"
 
+#. text in statswin.rs
+#. Statistics window, Reliability → Records: the day with the most data finished
+msgid "Busiest day:"
+msgstr "L-aktar ġurnata attiva:"
+
 #. text in the Link grabber window
 #. Link grabber, a link's status: the server asked to try later (429, 503)
 msgid "Busy, try later"
@@ -2384,6 +2764,16 @@ msgstr "Daqs tal-buttuna:"
 #. message or event log entry in the main window
 msgid "by batch download"
 msgstr "permezz ta' tniżżil f'lott"
+
+#. text in statswin.rs
+#. Statistics window, Where from: the list of categories (Video, Music...) with their data and files
+msgid "By category"
+msgstr "Skont il-kategorija"
+
+#. text in statswin.rs
+#. Statistics window, Where from: the list of kinds of download (files, videos, torrents...) with their data and files
+msgid "By kind"
+msgstr "Skont it-tip"
 
 #. message or event log entry in the main window
 msgid "by Link grabber"
@@ -2424,11 +2814,16 @@ msgstr "ma jistax jitkompla: waqfien jerġa' jibda t-tniżżil mill-bidu"
 msgid "Canada"
 msgstr "Kanada"
 
-#. text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
+#. text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
 #. button: stop downloading the update
 #. the phone's browser: a button, cancel
 msgid "Cancel"
 msgstr "Ikkanċella"
+
+#. text in partpack.rs
+#. Export or Import unfinished download was stopped with Cancel while it copied
+msgid "Cancelled"
+msgstr "Ikkanċellat"
 
 #. text in errors.rs
 msgid "cancelled"
@@ -2437,6 +2832,12 @@ msgstr "ikkanċellat"
 #. text in errors.rs
 msgid "cannot connect to the server"
 msgstr "ma tistax tikkonnettja mas-server"
+
+#. text in errors.rs
+#. a download failed: MDM couldn't open a connection to its server ({host})
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "cannot connect to {host}"
+msgstr "ma jistax jikkonnettja ma' {host}"
 
 #. message or event log entry in the main window
 #. {text} = text the user searched for (keep the braces as they are)
@@ -2575,6 +2976,11 @@ msgstr "Bidliet"
 msgid "Changes to check first"
 msgstr "Bidliet li għandek tiċċekkja l-ewwel"
 
+#. text in playlistdlg.rs
+#. a field of a playlist's file name template: the video's channel or uploader
+msgid "Channel"
+msgstr "Kanal"
+
 #. text in startcheck.rs
 #. button in the window that says what MDM found missing at its start: look again (after fixing it)
 msgid "Check again"
@@ -2636,6 +3042,16 @@ msgid "Checked, a crash, freeze or internal error is reported to MDM's developer
 msgstr "Jekk magħżula, rapport dwar ħabta, waqfien jew żball intern jintbagħat awtomatikament lill-iżviluppaturi ta' MDM: fejn seħħ fil-kodiċi ta' MDM, u fuq liema verżjoni ta' MDM u sistema kien qed jaħdem. L-ebda dettall personali. Jekk mhux magħżula, it-tieqa tar-rapport tal-ħabta toffrilek li tibgħat kull rapport mill-brawżer tiegħek"
 
 #. text in the Options window
+#. tooltip of "Delete files for good, without the Recycle Bin" (Windows)
+msgid "Checked, a finished file deleted with its download is deleted for good and can't be restored; unchecked, it goes to the Recycle Bin where its drive has one. The question before deleting says which"
+msgstr "Jekk immarkata, fajl lest li jitħassar mat-tniżżil tiegħu jitħassar għal kollox u ma jistax jiġi rkuprat; jekk mhux immarkata, imur fir-Recycle Bin jekk id-drajv tiegħu għandu waħda. Il-mistoqsija qabel it-tħassir tgħid liema minnhom"
+
+#. text in the Options window
+#. tooltip of "Delete files for good, without the Trash" (macOS, Linux)
+msgid "Checked, a finished file deleted with its download is deleted for good and can't be restored; unchecked, it goes to the Trash where its drive has one. The question before deleting says which"
+msgstr "Jekk immarkata, fajl lest li jitħassar mat-tniżżil tiegħu jitħassar għal kollox u ma jistax jiġi rkuprat; jekk mhux immarkata, imur fit-Trash jekk id-drajv tiegħu għandu wieħed. Il-mistoqsija qabel it-tħassir tgħid liema minnhom"
+
+#. text in the Options window
 #. tooltip of the close-setting: checked keeps MDM running when the window closes, in the notification area when available or else the taskbar; downloads continue; unchecked closing quits
 msgid "Checked, closing the window keeps MDM running: it hides in the notification area when available, or minimizes to the taskbar otherwise, and downloads continue; unchecked, closing quits MDM"
 msgstr "Jekk tkun magħżula, meta tagħlaq it-tieqa MDM jibqa’ jaħdem: jinħeba fiż-żona tan-notifiki jekk disponibbli, jew inkella jimminimizza għat-taskbar, u t-tniżżil ikompli; jekk ma tkunx magħżula, meta tagħlaq MDM jagħlaq għal kollox"
@@ -2644,6 +3060,11 @@ msgstr "Jekk tkun magħżula, meta tagħlaq it-tieqa MDM jibqa’ jaħdem: jinħ
 #. tooltip of "Keep private-window downloads in the list": checked, downloads from a browser's private (incognito) window are saved in the list and survive MDM closing or restarting; unchecked, they are kept in memory only and are gone when MDM closes. Their cookies are never saved.
 msgid "Checked, downloads from a browser's private window are saved in the list and are still there when MDM restarts; unchecked, they are kept in memory only and are gone when MDM closes. Their cookies are never saved"
 msgstr "Jekk tkun iċċekkjata, it-tniżżil minn tieqa privata tal-brawżer jiġi ssejvjat fil-lista u jibqa’ hemm meta l-MDM jerġa’ jibda; jekk ma tkunx iċċekkjata, jinżammu fil-memorja biss u jisparixxu meta l-MDM jagħlaq. Il-cookies tagħhom qatt ma jiġu ssejvjati"
+
+#. text in the Options window
+#. tooltip of "Keep download statistics": what the statistics record keeps and what happens when it is unticked
+msgid "Checked, each download that finishes, fails or is removed before finishing is counted in Downloads → Statistics: its size, time, site name and outcome, kept on this computer only. Unchecked, nothing is counted"
+msgstr "Jekk immarkata, kull tniżżil li jitlesta, ifalli jew jitneħħa qabel ma jitlesta jingħadd f'Tniżżil → Statistika: id-daqs, il-ħin, l-isem tas-sit u r-riżultat jinżammu fuq dan il-kompjuter biss. Jekk mhux immarkata, xejn ma jingħadd"
 
 #. message or event log entry in the main window
 #. event log entry after Recheck: {have} and {total} are sizes ("1.2 GB of 4 GB there")
@@ -2671,7 +3092,7 @@ msgstr "Qed jiċċekkja għal aġġornamenti..."
 #. Download video: MDM is still looking for its helper programs (yt-dlp, ffmpeg) on this computer; shown for a moment where a missing helper would be offered
 #. the trailing ... means it is still going on: keep it
 msgid "Checking helpers..."
-msgstr ""
+msgstr "Qed jiċċekkja l-programmi ta' għajnuna..."
 
 #. text in gallerydlg.rs; text in galleryphone.rs
 #. in Download a gallery, while gallery-dl checks the address (offline)
@@ -2765,6 +3186,16 @@ msgstr "Agħżel il-kolonni li trid turi"
 msgid "Choose files"
 msgstr "Agħżel il-fajls"
 
+#. text in the Options window
+#. Options → Sites Logins → Cookies for video sites → From a file: the title of the window, and the tooltip of the button, that pick the cookie file
+msgid "Choose the cookie file"
+msgstr "Agħżel il-fajl tal-cookies"
+
+#. text in the Options window
+#. Options → Sites Logins → Cookies for video sites: From a file chosen, no file named yet
+msgid "Choose the cookie file: until then, no cookies are used."
+msgstr "Agħżel il-fajl tal-cookies: sakemm jintgħażel, ma jintużaw l-ebda cookies."
+
 #. text in langpick.rs
 msgid "Choose the language Mister Download Manager shows its windows in:"
 msgstr "Agħżel il-lingwa li Mister Download Manager juri t-twieqi tiegħu fiha:"
@@ -2773,6 +3204,11 @@ msgstr "Agħżel il-lingwa li Mister Download Manager juri t-twieqi tiegħu fiha
 #. Options → Sites Logins → Cookies for video sites: the title of the window, and the tooltip of the button, that pick a browser profile's folder
 msgid "Choose the profile's folder"
 msgstr "Agħżel il-folder tal-profil"
+
+#. text in the Download video window
+#. why Download Now is greyed in Download video: "Subtitles only" is chosen, and no subtitles are chosen in the Subtitles list
+msgid "Choose the subtitles to save"
+msgstr "Agħżel is-sottotitoli li trid issalva"
 
 #. text in netcheck.rs
 #. the network notice's steps (#2545) for the DNS chosen in MDM's Options that doesn't answer; Connection and DNS are names in MDM's Options
@@ -2862,7 +3298,7 @@ msgstr "Clipboard"
 msgid "Clock:"
 msgstr "Arloġġ:"
 
-#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); text in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in rssdlg.rs; button in setup.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
+#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); text in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; text in minimode.rs; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in rssdlg.rs; button in setup.rs; button in statswin.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
 #. both verbs: Verify = check the file now; Close = close the window
 #. tooltip of the × that closes the Categories pane
 #. verb: closes this window
@@ -2921,6 +3357,10 @@ msgstr "Kodiċi:"
 #. a country's name (where a download's server is)
 msgid "Colombia"
 msgstr "Kolombja"
+
+#. text in settingsnames.rs
+msgid "Colored icons"
+msgstr ""
 
 #. window title in a dialog box; text in a dialog box
 #. what a screen reader calls the Columns dialog's list of the download list's columns
@@ -3099,6 +3539,16 @@ msgstr "kontributuri"
 msgid "Cook Islands"
 msgstr "Gżejjer Cook"
 
+#. text in settingsnames.rs
+#. Import settings: Options → Sites Logins → Cookies for video sites: the cookie file chosen
+msgid "Cookie file for video sites"
+msgstr "Fajl tal-cookies għal siti tal-vidjows"
+
+#. text in the Options window
+#. Options → Sites Logins → Cookies for video sites → From a file: the file type in its window
+msgid "Cookie files"
+msgstr "Fajls tal-cookies"
+
 #. group box title in the Options window; text in settingsnames.rs
 #. Options → Sites Logins: group box title: yt-dlp signs in to video sites with a browser's cookies
 msgid "Cookies for video sites"
@@ -3209,7 +3659,7 @@ msgstr "Ma setax jintlaħaq {host} ({cause})"
 #. in the Refresh download address window, when MDM couldn't read the video's page to look for its new address; {error} = the reason
 #. {error} = an error message (keep the braces as they are)
 msgid "Could not read its page: {error}"
-msgstr ""
+msgstr "Ma setax jaqra l-paġna tiegħu: {error}"
 
 #. text in helpers.rs
 #. Helpers: the last update check failed (no network...); MDM checks again later by itself
@@ -3242,6 +3692,11 @@ msgstr "Rapport tal-ħabta"
 #. text in a dialog box
 msgid "Create"
 msgstr "Oħloq"
+
+#. text in settingsnames.rs
+#. Import settings: Add torrent: whether a torrent of several files gets a folder of its own in Save to
+msgid "Create a folder for each torrent"
+msgstr "Oħloq folder għal kull torrent"
 
 #. checkbox in the Add torrent window; text in torrentphone.rs
 #. Add torrent: keep a multi-file torrent inside its own outer folder; untick to use Save to directly
@@ -3337,6 +3792,21 @@ msgstr "Skur"
 msgid "Dark Mode support"
 msgstr "Appoġġ għall-Modalità Skura"
 
+#. text in statswin.rs
+#. Statistics window, Summary: the data in the downloads finished in the period
+msgid "Data downloaded:"
+msgstr "Dejta mniżżla:"
+
+#. text in statswin.rs
+#. Statistics window, Summary: the chart's title: data finished each day
+msgid "Data per day"
+msgstr "Dejta kuljum"
+
+#. text in statswin.rs
+#. Statistics window, Summary: the chart's title: data finished each month
+msgid "Data per month"
+msgstr "Dejta kull xahar"
+
 #. text in the Options window; text in phoneoptions.rs; text in settingsnames.rs
 msgid "Date order:"
 msgstr "Ordni tad-data:"
@@ -3401,6 +3871,21 @@ msgstr "Ħassar l-arkivji wara l-estrazzjoni"
 #. text in a dialog box; window title in a dialog box
 msgid "Delete category"
 msgstr "Ħassar kategorija"
+
+#. text in statswin.rs
+#. Statistics → Reset statistics...: the question before the statistics record is deleted
+msgid "Delete every download counted in the statistics, for all periods? This can't be undone. The downloads in the list and their files stay as they are."
+msgstr "Trid tħassar kull tniżżil magħdud fl-istatistika, għall-perjodi kollha? Dan ma jistax jitreġġa' lura. It-tniżżil fil-lista u l-fajls tagħhom jibqgħu kif inhuma."
+
+#. text in the Options window; text in settingsnames.rs
+#. checkbox, Options → General (Windows): a finished file deleted with its download is deleted for good, not moved to the Recycle Bin (unticked: it goes to the Recycle Bin where its drive has one)
+msgid "Delete files for good, without the Recycle Bin"
+msgstr "Ħassar il-fajls għal kollox, mingħajr ir-Recycle Bin"
+
+#. text in the Options window
+#. checkbox, Options → General (macOS, Linux): a finished file deleted with its download is deleted for good, not moved to the Trash (unticked: it goes to the Trash where its drive has one)
+msgid "Delete files for good, without the Trash"
+msgstr "Ħassar il-fajls għal kollox, mingħajr it-Trash"
 
 #. message or event log entry in the main window
 #. title of the notice when Delete Missing finds no finished download whose file is gone
@@ -3632,7 +4117,7 @@ msgstr "Tibdiex tniżżel awtomatikament mis-siti li ġejjin:"
 msgid "Don't take files smaller than (KB, 0 = any size):"
 msgstr "Tiħux fajls iżgħar minn (KB, 0 = kwalunkwe daqs):"
 
-#. text in the Options window; text in phonesystem.rs; text in a download's progress window; text in torrentfiles.rs
+#. text in the Options window; text in phonesystem.rs; text in torrentfiles.rs
 #. button: close the window (the device is paired)
 #. the phone's queue page: a download of the queue that is done
 #. column title in a torrent's files: how much of each file is downloaded
@@ -3793,12 +4278,12 @@ msgstr "Kaxxa tad-djalogu tal-progress tat-tniżżil"
 #. text in settingsnames.rs
 #. Import settings: a download's progress window opens with its details (connections, segments) shown, as Show details / Hide details last left it
 msgid "Download progress: show details"
-msgstr ""
+msgstr "Progress tat-tniżżil: uri d-dettalji"
 
 #. text in settingsnames.rs
 #. Import settings: download windows (progress, Download complete) open stacked in a corner of the screen
 msgid "Download progress: stack in a corner"
-msgstr ""
+msgstr "Progress tat-tniżżil: ġbor f'rokna"
 
 #. text in settingsnames.rs
 #. Import settings: a download's progress window opens minimized, on the taskbar
@@ -3809,6 +4294,11 @@ msgstr "Progress tat-tniżżil: ibda mminimizzat"
 #. RSS feeds window: the tab of the rules that add articles by themselves
 msgid "Download rules"
 msgstr "Regoli tat-tniżżil"
+
+#. text in the Options window
+#. the title of the question that comes when "Keep download statistics" is unticked in Options → General
+msgid "Download statistics"
+msgstr "Statistika tat-tniżżil"
 
 #. text in a download's progress window
 #. tab title: how the download is going
@@ -4109,6 +4599,11 @@ msgstr "Editja login"
 msgid "Edit site rule"
 msgstr "Editja r-regola tas-sit"
 
+#. text in the Add torrent window
+#. Edit tracker window title
+msgid "Edit tracker"
+msgstr "Editja t-tracker"
+
 #. button in the Options window
 #. verb: edit the item
 #. the trailing ... means it opens a window: keep it
@@ -4150,6 +4645,17 @@ msgstr "Vojt: tal-browser, jew dik issettjata fl-Għażliet"
 msgid "empty: {n}, as in Options"
 msgstr "vojt: {n}, bħal fl-Għażliet"
 
+#. text in a download's progress window; text in torrent downloads
+#. column title (narrow): whether the connection to the peer is encrypted (#2654); its cells say Yes or nothing
+#. a torrent's Peers tab: the connection to this peer is encrypted (its program unknown)
+msgid "Encrypted"
+msgstr "Ikkriptat"
+
+#. text in phonesettings.rs; text in settingsnames.rs; text in the Add torrent window
+#. Torrent settings: the caption before the encryption choice (connections to peers encrypted or not)
+msgid "Encryption:"
+msgstr "Kriptaġġ:"
+
 #. text in crashui.rs
 #. crash report window button: end the frozen MDM and start it again
 msgid "End and restart MDM"
@@ -4167,6 +4673,11 @@ msgstr "Daħħal isem għall-kju l-ġdid li se jkun"
 #. Share limits: a minutes box holds no whole number above 0
 msgid "Enter a number of minutes above 0"
 msgstr "Daħħal numru ta' minuti akbar minn 0"
+
+#. text in the Add torrent window
+#. Add peers: OK with an empty box
+msgid "Enter a peer's address and port, one a line"
+msgstr "Daħħal l-indirizz u l-port tal-peer, wieħed f'kull linja"
 
 #. text in sharelimits.rs
 #. Share limits: the share ratio box holds no number above 0
@@ -4253,6 +4764,11 @@ msgstr "Kull konnessjoni tgħaddi minnha, minn {ip}."
 msgid "Every day"
 msgstr "Kuljum"
 
+#. text in listbackup.rs
+#. Import download list: every download of the file is in the list already (same address, same file), so there is nothing to add
+msgid "Every download in this file is in your list already."
+msgstr "Kull tniżżil f'dan il-fajl diġà jinsab fil-lista tiegħek."
+
 #. text in the Options window; text in settingsnames.rs
 #. Options → Remote → Listen on: the default: each of the computer's private local network addresses (never one the internet reaches)
 msgid "Every local network address"
@@ -4286,6 +4802,17 @@ msgstr "Eżempju:"
 msgid "Exceptions:"
 msgstr "Eċċezzjonijiet:"
 
+#. text in settingsnames.rs; text in the Add torrent window; text in torrentphone.rs
+#. Import settings: Add torrent: the file names whose files start unticked (*.lnk, *.exe)
+#. Excluded names window title (Add torrent → Excluded names...)
+msgid "Excluded file names"
+msgstr "Ismijiet ta' fajls esklużi"
+
+#. button in the Add torrent window
+#. the trailing ... means it opens a window: keep it
+msgid "Excluded names..."
+msgstr "Ismijiet esklużi..."
+
 #. text in the tray icon's menu
 #. verb: quit the app
 msgid "Exit"
@@ -4294,11 +4821,16 @@ msgstr "Agħlaq"
 #. text in the Options window; text in settingsnames.rs
 #. checkbox, Options → Downloads (#2487): MDM exits once every download is finished
 msgid "Exit MDM when all downloads finish"
-msgstr ""
+msgstr "MDM jagħlaq meta jitlestew it-tniżżiliet kollha"
 
 #. checkbox in a download's progress window; checkbox in the Scheduler window
 msgid "Exit Mister Download Manager when done"
 msgstr "Agħlaq Mister Download Manager meta jitlesta t-tniżżil"
+
+#. text in a dialog box
+#. button, the Exit when done window's countdown (#2487): MDM exits at once
+msgid "Exit now"
+msgstr "Oħroġ issa"
 
 #. text in the Checksum window
 msgid "Expected checksum (MD5, SHA-1, SHA-256, SHA-512 or CRC32):"
@@ -4340,6 +4872,11 @@ msgstr "Esporta / Importa..."
 msgid "Export and import"
 msgstr "Esportazzjoni u importazzjoni"
 
+#. message or event log entry in the main window
+#. title of the Save dialog of Tasks → Export → Download list backup...
+msgid "Export download list"
+msgstr "Esporta l-lista tat-tniżżil"
+
 #. text in settingsio.rs
 msgid "Export settings"
 msgstr "Esporta s-settings"
@@ -4350,7 +4887,14 @@ msgstr "Esporta s-settings"
 msgid "Export to a file..."
 msgstr "Esporta f'fajl..."
 
-#. button in the Options window
+#. message or event log entry in the main window; text in partpack.rs
+#. title of the Save dialog of Export unfinished download
+#. title of the window that exports a stopped download (its data so far) to one file, to go on with it on another computer
+msgid "Export unfinished download"
+msgstr "Esporta t-tniżżil mhux lest"
+
+#. button in the Options window; text in partpack.rs
+#. button of the Export unfinished download window: asks where to save the file
 #. the trailing ... means it opens a window: keep it
 msgid "Export..."
 msgstr "Esporta..."
@@ -4405,8 +4949,9 @@ msgstr "Qed jiġi estratt..."
 msgid "Failed"
 msgstr "Falluti"
 
-#. text in a dialog box
+#. text in a dialog box; text in statswin.rs
 #. label over the list of the downloads of the group that failed
+#. Statistics window, Reliability: downloads that failed in the period (each failure counts)
 msgid "Failed:"
 msgstr "Falluti:"
 
@@ -4434,6 +4979,11 @@ msgstr "Tniżżiliet veloċi li jibqgħu għaddejjin, minn kwalunkwe app jew mil
 #. tooltip of "Quick cut, at keyframes" in Download video: what it does
 msgid "Fast: the streams are copied as they are, so the part may start a little before From"
 msgstr "Mgħaġġel: l-istreams jiġu kkupjati kif inhuma, għalhekk il-parti tista' tibda ftit qabel Minn"
+
+#. text in statswin.rs
+#. Statistics window, Reliability → Records: the highest average speed of one download
+msgid "Fastest download:"
+msgstr "L-aktar tniżżil veloċi:"
 
 #. text in phonedl.rs
 #. the phone's sort dialog: the fastest downloads at the top
@@ -4474,12 +5024,17 @@ msgstr "Miġjuba darba kuljum. Qatt ma tiżdied ma’ torrents privati."
 msgid "ffmpeg: joins picture and sound"
 msgstr "ffmpeg: jgħaqqad stampa u ħoss"
 
+#. text in playlistdlg.rs
+#. hover text over the file name template of a playlist's videos; keep the fields in braces as they are
+msgid "Fields: {number} {title} {channel} {date} {id}, with any text between them"
+msgstr "Oqsma: {number} {title} {channel} {date} {id}, bi kwalunkwe test bejniethom"
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Fiji"
 msgstr "Fiġi"
 
-#. text in a download's progress window; text in a download's Properties window
+#. text in a download's Properties window
 #. noun: a file of no known type
 msgid "File"
 msgstr "Fajl"
@@ -4488,6 +5043,10 @@ msgstr "Fajl"
 #. window title: the question asked when the name typed in Download File Info's Save As is a file already there
 msgid "File already exists"
 msgstr "Fajl diġà jeżisti"
+
+#. text in settingsnames.rs
+msgid "File icons"
+msgstr ""
 
 #. text in the download list
 #. spoken by a screen reader and shown in tooltips for a completed download whose file is missing on disk
@@ -4505,6 +5064,7 @@ msgid "File Name"
 msgstr "Isem il-Fajl"
 
 #. text in a dialog box; text in phoneforms.rs; text in the Download video window; text in videophone.rs
+#. Download File Info: label before the file's name (its folder is in Save to, above)
 #. Move/Rename on a phone: the label over the file's new name
 msgid "File name"
 msgstr "Isem il-fajl"
@@ -4513,6 +5073,17 @@ msgstr "Isem il-fajl"
 msgid "File name or part of the name"
 msgstr "Isem il-fajl jew parti mill-isem"
 
+#. text in the Download video window
+#. label in Download video before the template a playlist's files are named with ({number} - {title}...)
+msgid "File names"
+msgstr "Ismijiet tal-fajls"
+
+#. message or event log entry in the main window; item in the Categories tree in the download list; value in a column's filter list in the download list; text in the download list (sizes, speeds, status)
+#. a download's status (state it is in, not a command): finished, but the saved file was deleted or moved from its folder
+#. a download's status (state it is in, not a command)
+msgid "File not found"
+msgstr ""
+
 #. window title in a download's Properties window
 msgid "File Properties"
 msgstr "Proprjetajiet tal-Fajl"
@@ -4520,6 +5091,11 @@ msgstr "Proprjetajiet tal-Fajl"
 #. text in a download's progress window
 msgid "File size"
 msgstr "Daqs tal-fajl"
+
+#. text in the Download video window
+#. the name screen readers give the drop-down after File name in Download video: the file type the video is saved in (MP4 or MKV)
+msgid "File type"
+msgstr "Tip ta' fajl"
 
 #. text in the Options window; text in settingsnames.rs
 #. tab title
@@ -4535,9 +5111,10 @@ msgstr "Tipi ta' fajls:"
 msgid "File:"
 msgstr "Fajl:"
 
-#. text in batchphone.rs; text in filetreeview.rs; text in phonefiletree.rs; text in phonetorrent.rs; text in a download's progress window; text in torrentphone.rs
+#. text in batchphone.rs; text in filetreeview.rs; text in phonefiletree.rs; text in phonetorrent.rs; text in a download's progress window; text in stats.rs; text in torrentphone.rs
 #. the phone's Batch download: the heading over the files the pattern makes
 #. tab title: the torrent's files
+#. Statistics window: a kind of download: an ordinary file from a web address
 msgid "Files"
 msgstr "Fajls"
 
@@ -4550,6 +5127,11 @@ msgstr "Fajls diġà jeżistu"
 msgid "Files at most"
 msgstr "Fajls l-aktar"
 
+#. text in statswin.rs
+#. Statistics window, Summary: how many downloads finished in the period
+msgid "Files finished:"
+msgstr "Fajls lesti:"
+
 #. text in the Add torrent window; text in torrentphone.rs
 #. {folder} = the folder the torrent's files are saved in
 msgid "Files go to: {folder}"
@@ -4558,6 +5140,16 @@ msgstr "Il-fajls imorru f': {folder}"
 #. text in the Scheduler window; tab in the Scheduler window
 msgid "Files in the queue"
 msgstr "Fajls fil-kju"
+
+#. text in the Add torrent window
+#. Excluded names: above the multi-line box; keep *.lnk and *.exe as they are
+msgid "Files named like these start unticked (*.lnk, *.exe), one a line:"
+msgstr "Fajls b'dawn l-ismijiet ma jintgħażlux fil-bidu (*.lnk, *.exe), wieħed f'kull linja:"
+
+#. message or event log entry in the main window
+#. why a .torrent from the watched folder wasn't added: files of its names are already in the folder (MDM never writes into them unasked)
+msgid "files of its names are already in {folder}"
+msgstr "fajls b'dawn l-ismijiet diġà qegħdin f'{folder}"
 
 #. text in the download list (sizes, speeds, status)
 #. why files being taken out of a ZIP on its server (#1775) can't be moved or renamed yet: those already out are in its folder, the others still to come there
@@ -4638,8 +5230,9 @@ msgstr "It-tniżżil li tlesta jidher hawn."
 msgid "Finished files stay; unfinished parts are deleted"
 msgstr "Il-fajls kompluti jibqgħu; il-partijiet mhux kompluti jitħassru"
 
-#. text in preview.rs
+#. text in preview.rs; text in statswin.rs
 #. label in the preview pane: when the download finished
+#. Statistics window, Reliability: downloads that finished in the period
 msgid "Finished:"
 msgstr "Lest:"
 
@@ -4672,6 +5265,12 @@ msgstr "L-ewwel jum tal-ġimgħa:"
 #. text in the Batch download window; text in batchphone.rs
 msgid "First file:"
 msgstr "L-ewwel fajl:"
+
+#. text in playlistdlg.rs
+#. under a playlist's file name template: the name the first video will be saved under; {name} is a file name
+#. {name} = a file name (keep the braces as they are)
+msgid "First file: {name}"
+msgstr "L-ewwel fajl: {name}"
 
 #. text in the Download video window; text in videophone.rs
 #. a note in Download video while FLAC is chosen: FLAC keeps the site's (already lossy) sound exactly, it can't make it better, the file is only bigger
@@ -4731,6 +5330,11 @@ msgstr "Għal 30 minuta"
 #. Snooze menu of the Download complete window: show no Download complete window for this long
 msgid "For 8 hours"
 msgstr "Għal 8 sigħat"
+
+#. text in the Add torrent window
+#. Excluded names: under the box; they apply to every torrent added from now on, RSS rules included
+msgid "For every torrent added from now on; RSS rules leave these files out."
+msgstr "Għal kull torrent miżjud minn issa 'l quddiem; ir-regoli ta' RSS jeskludu dawn il-fajls."
 
 #. text in the Batch download window
 #. {address} = an example web address with a * in the file name
@@ -4840,6 +5444,16 @@ msgstr "Minn"
 msgid "From 1 to 65535; empty for any free port"
 msgstr "Minn 1 sa 65535; vojt għal kull port liberu"
 
+#. text in settingsnames.rs
+#. Import settings: Cookies for video sites: the cookies come from a file the person chose
+msgid "From a file"
+msgstr "Minn fajl"
+
+#. option (radio button) in the Options window
+#. Options → Sites Logins → Cookies for video sites: read the cookies of the file named in the box after it
+msgid "From a file:"
+msgstr "Minn fajl:"
+
 #. message or event log entry in the main window
 #. where a download came from, in its log: an image gallery, by gallery-dl
 msgid "from a gallery (gallery-dl)"
@@ -4925,6 +5539,11 @@ msgstr "Minn {low} sa {high}"
 msgid "From:"
 msgstr "Minn:"
 
+#. text in stats.rs
+#. Statistics window: a kind of download: from an FTP server
+msgid "FTP"
+msgstr "FTP"
+
 #. checkbox in the Options window
 msgid "ftp"
 msgstr "ftp"
@@ -4943,6 +5562,11 @@ msgstr "Sħiħ"
 #. a country's name (where a download's server is)
 msgid "Gabon"
 msgstr "Gabon"
+
+#. text in stats.rs
+#. Statistics window: a kind of download: image galleries (gallery-dl)
+msgid "Galleries"
+msgstr "Galleriji"
 
 #. text in galleryphone.rs
 #. the phone's Download a gallery: gallery-dl has no copy for Android that MDM can install
@@ -5228,7 +5852,7 @@ msgstr "Aħbi l-paġni tal-web"
 #. text in phonefiletree.rs
 #. a torrent file's download priority: before the Normal ones
 msgid "High"
-msgstr ""
+msgstr "Għolja"
 
 #. text in phonebrowser.rs
 #. the phone's browser's menu: the pages seen
@@ -5297,8 +5921,10 @@ msgstr "Kif iżżid l-estensjoni ma' {name}"
 msgid "How to allow it"
 msgstr "Kif tippermettih"
 
-#. button in the Options window
+#. button in the Options window; text in the Download video window; text in videolookup.rs
 #. button in Test browser integration: open the help page's section for the problem
+#. link after the note that a failed video look-up used the system's yt-dlp: opens the help page that explains how MDM updates its own helpers
+#. link in the browser's video menu, after the note that a failed look-up used the system's yt-dlp: opens the help page that explains how MDM updates its own helpers
 msgid "How to fix it"
 msgstr "Kif tirranġa dan"
 
@@ -5358,9 +5984,16 @@ msgstr "Jekk tuża proxy, issettjah f'Għażliet → {proxy}. Jew niżżel {name
 msgid "Ignore file modification time changes when resuming a download"
 msgstr "Injora l-bidliet fil-ħin tal-modifika tal-fajl meta terġa' tibda tniżżil"
 
-#. message or event log entry in the main window; text in the Options window
+#. message or event log entry in the main window; text in listbackup.rs; text in the Options window; text in partpack.rs
+#. button of the Import download list window: adds the file's downloads to the list
+#. button of the Import unfinished download window: writes the data into the folder and adds the download to the list
 msgid "Import"
 msgstr "Importazzjoni"
+
+#. message or event log entry in the main window; text in listbackup.rs
+#. title of the window that shows what a download list file holds before it is imported
+msgid "Import download list"
+msgstr "Importa l-lista tat-tniżżil"
 
 #. text in settingsio.rs
 #. button (and the phone's row): Options → Export / Import settings: reads settings from a file, then shows what they change
@@ -5372,6 +6005,11 @@ msgstr "Importa minn fajl..."
 #. window title: the settings an import would change, shown before they are applied
 msgid "Import settings"
 msgstr "Importazzjoni tas-settings"
+
+#. message or event log entry in the main window; text in partpack.rs
+#. title of the window that imports an unfinished download exported on another computer, to go on with it here
+msgid "Import unfinished download"
+msgstr "Importa t-tniżżil mhux lest"
 
 #. button in the Options window
 #. the trailing ... means it opens a window: keep it
@@ -5442,6 +6080,11 @@ msgstr "F'Windows Security, iftaħ Firewall & network protection → Allow an ap
 #. the network notice's steps (#2545) when an antivirus's HTTPS scanning may break MDM's secure connections; {program} = the antivirus
 msgid "In {program}, add MDM ({program_file}) to the exceptions of its web or HTTPS scanning."
 msgstr "F'{program}, żid lil MDM ({program_file}) mal-eċċezzjonijiet tal-iskannjar tal-web jew tal-HTTPS tiegħu."
+
+#. text in partpack.rs
+#. Export unfinished download: tick to put the download's request headers and cookies in the file too
+msgid "Include request headers and cookies"
+msgstr "Inkludi l-headers tat-talba u l-cookies"
 
 #. text in settingsnames.rs
 #. Import settings: Torrent settings: accept connections from other peers
@@ -5614,6 +6257,11 @@ msgstr "Maħruġ lil"
 msgid "Issuer: {issuer}"
 msgstr "Emittent: {issuer}"
 
+#. text in partpack.rs
+#. Import unfinished download: what happens after Import
+msgid "It comes into the list stopped: Resume goes on from where it stopped. If the file changed on the server since, it starts again from the beginning."
+msgstr "Jiżdied fil-lista bħala mwaqqaf: Kompli jissokta minn fejn waqaf. Jekk il-fajl inbidel fuq is-server minn dak iż-żmien 'l hawn, jerġa' jibda mill-bidu."
+
 #. text in the Options window
 msgid "It could not be paired."
 msgstr "Ma setax jiġi mqabbad."
@@ -5624,6 +6272,18 @@ msgstr "Ma setax jiġi mqabbad."
 msgid "It could not start: {error}"
 msgstr "Ma setax jibda: {error}"
 
+#. text in torrent downloads
+#. Rename inside a torrent failed on the disk; {error} the system's reason
+#. {error} = an error message (keep the braces as they are)
+msgid "It couldn't be renamed on the disk: {error}"
+msgstr "Ma setax jingħata isem ġdid fuq id-diska: {error}"
+
+#. message or event log entry in the main window
+#. event log entry: a file or folder inside a torrent couldn't be renamed, with the reason
+#. {error} = an error message (keep the braces as they are)
+msgid "It couldn't be renamed: {error}"
+msgstr "Ma setax jingħata isem ġdid: {error}"
+
 #. message or event log entry in the main window
 msgid "it does not answer. Check that MDM runs there, on the same network."
 msgstr "ma jweġibx. Iċċekkja li l-MDM qed jaħdem hemm, fuq l-istess netwerk."
@@ -5632,6 +6292,11 @@ msgstr "ma jweġibx. Iċċekkja li l-MDM qed jaħdem hemm, fuq l-istess netwerk.
 #. "Keep sharing?" window, a point: no limit is set, sharing goes on until the user stops it
 msgid "It goes on until you stop it."
 msgstr "Jibqa' għaddej sakemm twaqqfu."
+
+#. text in partpack.rs
+#. Import unfinished download: the file carries request headers or cookies (sign-ins) from the computer it was exported on
+msgid "It holds request headers or cookies (private data, sign-ins) from the computer it was exported on: they are used for this download only."
+msgstr "Fih headers tat-talba jew cookies (dejta privata, dħul) mill-kompjuter li ġie esportat minnu: jintużaw għal dan it-tniżżil biss."
 
 #. text in extracting archives (a download's log, the Archive password window)
 #. why an archive wasn't extracted (after "Couldn't extract {name}: ")
@@ -5744,6 +6409,11 @@ msgstr "Tista’ żżid grupp ta’ ismijiet ta’ fajls sekwenzjali, bħal img0
 msgid "Italy"
 msgstr "Italja"
 
+#. text in partpack.rs
+#. Import unfinished download refuses the file: its address isn't http, https or ftp (a file: or javascript: address, for example)
+msgid "Its address isn't a web or FTP address (http, https, ftp), so it isn't imported."
+msgstr "L-indirizz tiegħu mhuwiex indirizz tal-web jew tal-FTP (http, https, ftp), għalhekk mhux se jiġi importat."
+
 #. text in rssdlg.rs
 #. RSS feeds window: in the empty list of articles of a feed not read yet
 msgid "Its articles show here once the feed is read."
@@ -5757,6 +6427,11 @@ msgstr "iċ-ċertifikat tiegħu nbidel minn meta kien imqabbad. Qabbad mill-ġdi
 #. Options → Remote → Send to devices: the device's certificate is not the one expected
 msgid "Its certificate is not the one expected. Pair it again from its own code."
 msgstr "Iċ-ċertifikat tiegħu mhuwiex dak mistenni. Qabbad mill-ġdid mill-kodiċi tiegħu stess."
+
+#. text in partpack.rs
+#. Import unfinished download: the file's data didn't read back as it was written (damaged on the drive or cut short); nothing of it was kept
+msgid "Its data is damaged (it doesn't read back as it was written), so it isn't imported."
+msgstr "Id-dejta tiegħu għandha l-ħsara (ma tinqarax kif inkitbet), għalhekk mhux se jiġi importat."
 
 #. text in phonesystem.rs
 #. the phone's first start: under "Browse with the built-in browser"
@@ -5797,7 +6472,7 @@ msgstr "Il-limiti tiegħu stess:"
 #. text in the Refresh download address window
 #. in the Refresh download address window, after MDM looked on the video's page for its new address by itself and found none
 msgid "Its page has no new link for it. Open the page and pick it again, or copy the new link."
-msgstr ""
+msgstr "Il-paġna m'għandha l-ebda ħolqa ġdida għalih. Iftaħ il-paġna u agħżlu mill-ġdid, jew ikkopja l-ħolqa l-ġdida."
 
 #. text in the download list (sizes, speeds, status)
 #. why a video download failed: ffmpeg couldn't join its picture and sound into one file; {error} = ffmpeg's reason, in English
@@ -5819,6 +6494,11 @@ msgstr "l-informazzjoni tar-rilaxx tiegħu mhix kif mistenni: {detail}"
 #. the phone's Help page: the answer to "Why did a download stop?"
 msgid "Its row says why. Tap Resume to go on from where it stopped. Keep notifications on, so Android lets downloads run when you leave the app."
 msgstr "Ir-ringiela tiegħu tgħid għaliex. Tektek Issokta biex tkompli minn fejn waqaf. Żomm in-notifiki mixgħula, biex Android iħalli t-tniżżil jaħdem meta titlaq l-app."
+
+#. text in partpack.rs
+#. Import unfinished download refuses the file: the parts it lists don't match its data (outside the file, overlapping, or more or less data than they say)
+msgid "Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported."
+msgstr "Id-daqsijiet ma jaqblux (il-partijiet elenkati ma jaqblux mad-dejta fih), għalhekk mhux se jiġi importat."
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -5875,6 +6555,11 @@ msgstr "KB/s"
 msgid "KBytes/sec"
 msgstr "KBytes/sek"
 
+#. text in the Options window; text in settingsnames.rs
+#. checkbox, Options → General: MDM keeps its statistics record (one line for each download that finishes, fails or is removed before finishing, read by Downloads → Statistics...); unticked, nothing is recorded
+msgid "Keep download statistics"
+msgstr "Żomm l-istatistika tat-tniżżil"
+
 #. text in helpers.rs
 #. Helpers: checkbox: MDM checks for and installs newer versions of its own yt-dlp, ffmpeg, gallery-dl and Node.js by itself
 msgid "Keep MDM's helpers up to date automatically"
@@ -5904,10 +6589,20 @@ msgstr "Żomm dak fil-lista, imkompli jekk mhux lest"
 msgid "Kenya"
 msgstr "Kenja"
 
+#. text in statswin.rs
+#. Statistics window: a note at its foot: the statistics are kept and shown on this computer only
+msgid "Kept on this computer only."
+msgstr "Miżmuma fuq dan il-kompjuter biss."
+
 #. text in the Add torrent window
 #. Add trackers: under the box
 msgid "Kept with the torrent, after the trackers it has."
 msgstr "Miżmuma mat-torrent, wara t-trackers li diġà għandu."
+
+#. text in the Add torrent window
+#. Edit tracker: under the box
+msgid "Kept with the torrent, in the tracker's place. Empty, it is removed."
+msgstr "Miżmum mat-torrent, minflok it-tracker. Jekk jitħalla vojt, jitneħħa."
 
 #. window title in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 msgid "Keyboard shortcuts"
@@ -5968,10 +6663,25 @@ msgstr "Laos"
 msgid "larger than a feed can be"
 msgstr "akbar minn kemm jista' jinqara feed"
 
+#. text in statswin.rs
+#. Statistics window, Reliability → Records: the largest file finished
+msgid "Largest file:"
+msgstr "L-akbar fajl:"
+
 #. text in phonedl.rs
 #. the phone's sort dialog: the biggest files at the top
 msgid "Largest first"
 msgstr "L-akbar l-ewwel"
+
+#. text in stats.rs
+#. Statistics window: period picker: today and the 29 days before
+msgid "Last 30 days"
+msgstr "L-aħħar 30 jum"
+
+#. text in stats.rs
+#. Statistics window: period picker: today and the 6 days before
+msgid "Last 7 days"
+msgstr "L-aħħar 7 ijiem"
 
 #. text in the Batch download window; text in batchphone.rs
 msgid "Last file:"
@@ -6007,6 +6717,11 @@ msgstr "Latvja"
 msgid "Launch Mister Download Manager on startup"
 msgstr "Ibda Mister Download Manager mal-istartjar"
 
+#. text in settingsnames.rs; checkbox in the Add torrent window
+#. Torrent settings: MDM doesn't take magnet links (from the browser or the system); another torrent program gets them
+msgid "Leave magnet links to another program"
+msgstr "Ħalli l-ħoloq magnet f'idejn programm ieħor"
+
 #. text in filetreeview.rs; text in phonefiletree.rs
 #. a torrent's files: a button that leaves out every file the search shows
 #. the phone's torrent files: a button that leaves out every file the search and the kind filter show
@@ -6022,6 +6737,11 @@ msgstr "Libanu"
 #. a country's name (where a download's server is)
 msgid "Lesotho"
 msgstr "Lesoto"
+
+#. message or event log entry in the main window
+#. the Windows Firewall question's headline: may other torrent users' computers (peers) connect to MDM?
+msgid "Let other peers connect to Mister Download Manager?"
+msgstr "Tħalli lil peers oħra jikkonnettjaw ma' Mister Download Manager?"
 
 #. checkbox in the Options window; text in settingsnames.rs
 #. Options → Remote check box (off by default)
@@ -6134,6 +6854,7 @@ msgid "Link grabber"
 msgstr "Link grabber"
 
 #. text in the Link grabber window
+#. Link grabber's first tab: the list of links to tick
 #. what a screen reader calls Link grabber's list
 msgid "Links"
 msgstr "Links"
@@ -6301,7 +7022,7 @@ msgstr "Lussemburgu"
 #. a torrent's files, right-click menu: give the highlighted files (and folders) the highest download priority
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "Ma&ximum"
-msgstr ""
+msgstr "&Massimu"
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -6332,6 +7053,11 @@ msgstr "Madagaskar"
 #. Link grabber, a link's status: a magnet link (a torrent, its files looked up once it is added)
 msgid "Magnet link"
 msgstr "Ħolqa manjetika"
+
+#. text in the Add torrent window
+#. Torrent settings: the hover text of "Leave magnet links to another program"
+msgid "Magnet links from the browser and from other apps go to your other torrent program. .torrent files are not affected."
+msgstr "Il-ħoloq magnet mill-brawżer u minn apps oħra jmorru fil-programm l-ieħor tat-torrents tiegħek. Il-fajls .torrent mhumiex affettwati."
 
 #. message or event log entry in the main window
 msgid "Main download queue"
@@ -6437,7 +7163,7 @@ msgstr "Immassimizza"
 #. text in phonefiletree.rs
 #. a torrent file's download priority: its pieces are downloaded before all others
 msgid "Maximum"
-msgstr ""
+msgstr "Massimu"
 
 #. text in a dialog box
 #. {kb} is an input box (kilobytes per second), drawn where it stands in the translation
@@ -6518,7 +7244,7 @@ msgstr "L-MDM ma setax jagħmlu."
 #. text in videolookup.rs
 #. the browser's video menu, when MDM had just started and couldn't find out in time whether yt-dlp is installed
 msgid "MDM couldn't check its helpers in time. Try again in a moment."
-msgstr ""
+msgstr "MDM ma setax jiċċekkja l-għodod tiegħu fil-ħin. Erġa' pprova fi ftit mumenti."
 
 #. text in torrent downloads
 #. question before starting/resuming a torrent that would modify files MDM did not create; Yes authorizes writes, No leaves files unchanged
@@ -6704,7 +7430,7 @@ msgstr "Imkejjel: {speed}. It-torrents itellgħu l-iktar b'{cap}."
 msgid "medium"
 msgstr "medja"
 
-#. text in phonebrowser.rs
+#. text in minimode.rs; text in phonebrowser.rs
 #. the phone's browser: a button, its menu
 msgid "Menu"
 msgstr "Menu"
@@ -6750,6 +7476,11 @@ msgstr "Messiku"
 #. a country's name (where a download's server is)
 msgid "Micronesia"
 msgstr "Mikroneżja"
+
+#. text in minimode.rs; text in the tray icon's menu
+#. mini mode (#2689): a small window of the running downloads, its title (also the View menu's and the tray menu's item)
+msgid "Mini mode"
+msgstr "Modalità minima"
 
 #. text in standard windows
 #. a window's title-bar button: minimizes the window
@@ -6814,6 +7545,13 @@ msgstr "Mister Download Manager ma jistax jiftaħ it-twieqi tiegħu: fuq Windows
 msgid "Mister Download Manager can't open its windows: on Windows 7 it needs a graphics driver with OpenGL 2.1 or later, and this computer's has none. Install your graphics card's driver (from its maker or Windows Update), then start Mister Download Manager again.\n\n{details}"
 msgstr "Mister Download Manager ma jistax jiftaħ it-twieqi tiegħu: fuq Windows 7 jeħtieġ driver tal-grafika b'OpenGL 2.1 jew aktar ġdid, u dan il-kompjuter m'għandux wieħed. Installa d-driver tal-kard tal-grafika tiegħek (mingħand min għamilha jew minn Windows Update), imbagħad erġa' ibda Mister Download Manager.\n\n{details}"
 
+#. text in softgl.rs
+#. 32-bit Windows 10 and 11: a system message box (Yes / No) when Mister Download Manager can't draw its windows: no graphics driver it can draw with (a PC without its graphics card's driver, a virtual machine, Remote Desktop), and on 32-bit Windows, Windows' own software renderer can't draw them either; Mesa's software renderer (llvmpipe, keep the name) can draw them instead; {size} = its download's size (e.g. 66.3 MB); {details} = the system's error, in English
+#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
+#. \\n starts a new line: break lines where they fit the translation
+msgid "Mister Download Manager can't open its windows: this computer has no graphics driver it can draw them with, and on 32-bit Windows, Windows' own software renderer can't draw them either.\n\nMesa's software renderer (llvmpipe) can draw them without one. Download it now ({size}, from Mesa's builds on GitHub)? Mister Download Manager then starts again and draws with it.\n\nOr choose No, install your graphics card's driver (from its maker or Windows Update), and start Mister Download Manager again.\n\n{details}"
+msgstr "Mister Download Manager ma jistax jiftaħ it-twieqi tiegħu: dan il-kompjuter m'għandux sewwieq tal-grafika li jista' juri biha, u fuq Windows ta' 32 bit, ir-renderatur tas-softwer ta' Windows stess lanqas ma jista' jurihom.\n\nIr-renderatur tas-softwer ta' Mesa (llvmpipe) jista' jurihom mingħajru. Trid tniżżlu issa ({size}, mill-verżjonijiet ta' Mesa fuq GitHub)? Mister Download Manager imbagħad jerġa' jibda u juri bih.\n\nJew agħżel Le, installa s-sewwieq tal-kard tal-grafika tiegħek (mill-manifattur tagħha jew minn Windows Update), u erġa' ibda Mister Download Manager.\n\n{details}"
+
 #. text in crashui.rs
 #. crash report window heading: MDM crashed and is gone
 msgid "Mister Download Manager closed unexpectedly"
@@ -6863,6 +7601,12 @@ msgstr "Mister Download Manager waqaf jirrispondi"
 msgid "Mister Download Manager stopped responding for a while"
 msgstr "Mister Download Manager waqaf jirrispondi għal ftit"
 
+#. text in a dialog box
+#. the Exit when done window (#2487), once every download has finished: a countdown, Cancel keeps MDM open
+#. {n} = a number (keep the braces as they are)
+msgid "Mister Download Manager will exit in {n} seconds."
+msgstr "Mister Download Manager se joħroġ fi żmien {n} sekondi."
+
 #. text in the Options window
 #. \\n starts a new line: break lines where they fit the translation
 msgid "Mister Download Manager writes every connection straight into the final\nfile (a sparse part file next to it), so no temporary directory and no\nassembling step are needed."
@@ -6887,7 +7631,12 @@ msgstr "It-tieqa X11 ta' Mister Download Manager teħtieġ {libraries}, li din i
 #. text in phonefiletree.rs
 #. a torrent folder's download priority when its files have different ones
 msgid "Mixed"
-msgstr ""
+msgstr "Imħallat"
+
+#. text in the Download video window
+#. tooltip of the file type drop-down in Download video (MP4 or MKV); keep MKV and MP4 as they are
+msgid "MKV keeps every sound and subtitle track as it comes, without converting; MP4 plays on more devices"
+msgstr "MKV iżomm kull korsa tal-awdjo u tas-sottotitoli kif inhi, mingħajr konverżjoni; MP4 jaħdem fuq aktar apparati"
 
 #. text in the Scheduler window
 #. Monday, as short as a calendar's column head (two letters in English)
@@ -6957,6 +7706,10 @@ msgstr "Aktar kwalitajiet u formati"
 msgid "Morocco"
 msgstr "Marokk"
 
+#. text in statswin.rs
+msgid "Most common failure reasons"
+msgstr "L-aktar raġunijiet komuni għall-falliment"
+
 #. text in playlistdlg.rs
 #. a quality in Download video for a whole playlist: each video's best H.264 video with AAC sound, an MP4 that every video editor, TV and phone plays; keep "(H.264 + AAC)" as it is
 msgid "Most compatible (H.264 + AAC)"
@@ -6966,6 +7719,12 @@ msgstr "L-aktar kompatibbli (H.264 + AAC)"
 #. a choice in the Download video window: the best H.264 video with AAC sound, an MP4 that every video editor, TV and phone plays; keep "(H.264 + AAC)" as it is; {height} is the resolution (1080p)
 msgid "Most compatible (H.264 + AAC) · {height}"
 msgstr "L-aktar kompatibbli (H.264 + AAC) · {height}"
+
+#. text in statswin.rs
+#. Statistics window, Summary: beside the chart: its tallest bar's data; {size} is e.g. 1.2 GB
+#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
+msgid "Most: {size}"
+msgstr "L-ogħla: {size}"
 
 #. text in phoneforms.rs; button in a download's Properties window
 #. verb: move the file to another folder
@@ -7100,7 +7859,7 @@ msgstr "Mjanmar"
 msgid "N."
 msgstr "N."
 
-#. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in settingsnames.rs
+#. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in settingsnames.rs; text in torrentfiles.rs
 #. the phone's dialog: a queue's name
 #. a request header's name (X-Token), in its form on a phone
 msgid "Name"
@@ -7115,6 +7874,11 @@ msgstr "Isem (A sa Z)"
 #. the phone's sort dialog: by file name, Z to A
 msgid "Name (Z to A)"
 msgstr "Isem (Z sa A)"
+
+#. text in filematch.rs
+#. Excluded file names: a line starting with ! or - (which would name every other file); {line} is the line
+msgid "Name the files to leave out, without ! or -: {line}"
+msgstr "Semmi l-fajls li trid tħalli barra, mingħajr ! jew -: {line}"
 
 #. text in filematch.rs
 #. the hint in the search box over a torrent's files: type part of a name, a pattern such as *.srt, or a regular expression between slashes; keep "*.srt" and "/regex/" as they are
@@ -7224,7 +7988,7 @@ msgstr "Ġdid"
 #. event log: MDM read the page a video was picked on and found its stream's new address there by itself; it goes on from it; {host} = the new address's server
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "New address found on its page ({host}): going on from it"
-msgstr ""
+msgstr "Instab indirizz ġdid fuq il-paġna tiegħu ({host}): qed ikompli minnu"
 
 #. message or event log entry in the main window
 #. event log: the browser's new download of the same file gave a download that waited for a new address (its link had expired) its address, and it goes on from there; {host} = the new address's server
@@ -7254,12 +8018,23 @@ msgid "New downloads of every category go to this one folder; their categories s
 msgstr "It-tniżżiliet il-ġodda ta’ kull kategorija jmorru f’dan il-folder wieħed; il-kategoriji tagħhom xorta jissortjaw il-lista. Il-folder ta’ kull tniżżil xorta jista’ jinbidel fit-tieqa minn fejn tibda t-tniżżil, u t-tniżżiliet li diġà jinsabu fil-lista jibqgħu fejn qegħdin."
 
 #. text in the Options window
+#. the question when "Keep download statistics" is unticked: Yes deletes the statistics record now kept (when OK closes Options), No keeps it
+msgid "New downloads won't be counted any more. Delete the statistics kept so far as well? Yes deletes them when you press OK; No keeps them."
+msgstr "It-tniżżil il-ġdid mhux se jibqa' jingħadd. Trid tħassar ukoll l-istatistika miżmuma s'issa? Jekk tagħżel Iva, titħassar meta tagħfas OK; Le jżommha."
+
+#. text in the Options window
 msgid "New exception"
 msgstr "Eċċezzjoni ġdida"
 
 #. text in the Options window; text in phoneoptions.rs
 msgid "New login"
 msgstr "Login ġdid"
+
+#. text in torrentfiles.rs
+#. Rename inside a torrent: above the box; {name} the file's or folder's name now. On the disk too, while it downloads or shares
+#. {name} = a file name (keep the braces as they are)
+msgid "New name for {name}:"
+msgstr "Isem ġdid għal {name}:"
 
 #. text in phonebrowser.rs
 #. the phone's browser: a command, a new private tab (no history, its own cookies)
@@ -7269,6 +8044,11 @@ msgstr "Tab privata ġdida"
 #. message or event log entry in the main window; text in phonesystem.rs
 msgid "New queue"
 msgstr "Kju ġdid"
+
+#. text in listbackup.rs
+#. Import download list: the queues and categories Import adds; {queues} and {categories} are counts
+msgid "New queues: {queues}. New categories: {categories}."
+msgstr "Kjuwijiet ġodda: {queues}. Kategoriji ġodda: {categories}."
 
 #. text in rssdlg.rs
 #. RSS feeds window: the name a new download rule starts with
@@ -7479,6 +8259,11 @@ msgstr "L-ebda fajl f'din il-kju"
 msgid "No files match"
 msgstr "Ebda fajl ma jaqbel"
 
+#. message or event log entry in the main window
+#. message after Add URL was given a web page's address with "Add the page's files instead of the page" ticked, when no file was found (or the address wasn't a web page): the address is then added as a download as usual
+msgid "No files were found on this page, or the address isn't a web page. The address itself is added instead."
+msgstr "Ma nstab l-ebda fajl fuq din il-paġna, jew l-indirizz mhuwiex paġna web. L-indirizz stess se jiżdied minflok."
+
 #. text in a dialog box
 msgid "No folders yet"
 msgstr "Għad m'hemmx fowlders"
@@ -7492,6 +8277,10 @@ msgstr "Agħżel Le biex tmur lura u tagħżel folder ieħor."
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 msgid "No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start."
 msgstr "L-ebda graphics card hawn m’għandha driver li MDM jista’ jiġbed bih, għalhekk il-renderer tas-software tal-Windows (WARP) jiġbed it-twieqi tiegħu u jżomm il-proċessur okkupat. Il-renderer tas-software ta’ Mesa (llvmpipe) jiġbedhom b’ħafna inqas. Niżżlu darba ({size}, mill-builds ta’ Mesa fuq GitHub)? MDM jiġbed bih mill-bidu li jmiss tiegħu."
+
+#. text in settingsnames.rs
+msgid "No icons"
+msgstr ""
 
 #. text in phonesystem.rs
 #. why a download failed (phone): no network at all
@@ -7647,9 +8436,11 @@ msgstr "Le, taqsamx"
 msgid "Node.js: unlocks YouTube's qualities"
 msgstr "Node.js: jiftaħ il-kwalitajiet ta’ YouTube"
 
-#. text in the Options window; text in phone.rs; text in the Add torrent window; text in the Download video window
+#. text in the Options window; text in phone.rs; text in settingsnames.rs; text in the Add torrent window; text in torrentphone.rs; text in the Download video window
 #. the phone's Home page: no queue has a start time set
 #. the phone's Home page: nothing is uploading (a speed's place)
+#. Import settings: no watched folder
+#. Torrent settings: the watched folder's box when it is empty
 #. Torrent settings on a phone: no block list's address given
 #. in the Subtitles list of Download video: download no subtitles
 msgid "None"
@@ -7665,6 +8456,11 @@ msgstr "Xejn f'din il-paġna"
 msgid "None ticked: every feed."
 msgstr "Ebda feed immarkat: kull feed."
 
+#. text in statswin.rs
+#. Statistics window: no speed to show (nothing timed in the period)
+msgid "None yet"
+msgstr "Għad m'hemm xejn"
+
 #. text in phonetorrent.rs; text in a download's progress window
 msgid "None: peers come from the DHT and other peers"
 msgstr "Xejn: il-pari ġejjin mid-DHT u minn pari oħra"
@@ -7677,7 +8473,7 @@ msgstr "Gżira Norfolk"
 #. text in phonefiletree.rs
 #. a torrent file's download priority: the usual one
 msgid "Normal"
-msgstr ""
+msgstr "Normali"
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -7703,6 +8499,11 @@ msgstr "Norveġja"
 msgid "Not a checksum this can read"
 msgstr "Mhux checksum li dan jista' jaqra"
 
+#. text in the Add torrent window
+#. Add peers: a line that isn't a peer's address with its port (203.0.113.5:6881)
+msgid "Not a peer's address and port: {line}"
+msgstr "Mhuwiex indirizz u port ta' peer: {line}"
+
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: a regular expression that can't be read, with why
 #. {error} = an error message (keep the braces as they are)
@@ -7719,6 +8520,11 @@ msgstr "Mhux indirizz ta' tracker: {line}"
 msgid "Not a valid regular expression: every file is shown"
 msgstr "Mhux espressjoni regolari valida: qed jintwerew il-fajls kollha"
 
+#. text in filematch.rs
+#. Excluded file names: a line between slashes that isn't a valid regular expression; {line} is the line
+msgid "Not a valid regular expression: {line}"
+msgstr "Mhijiex espressjoni regolari valida: {line}"
+
 #. text in requestedit.rs
 #. a download's Connection settings: a line of the Mirrors box isn't a web address; {address} is what was typed; keep https:// as it is
 msgid "Not a web address: {address} (type each mirror whole, from https://)"
@@ -7728,6 +8534,31 @@ msgstr "Mhux indirizz tal-web: {address} (ikteb kull mirror sħiħ, minn https:/
 #. why a web page couldn't be opened on the phone: the address isn't a web page
 msgid "not a web page"
 msgstr "mhix paġna web"
+
+#. message or event log entry in the main window
+#. a dropped internet shortcut's address isn't a web address at all; {item} is its file name
+msgid "Not added: the shortcut {item} doesn't point to a web address. MDM downloads only http, https, ftp and magnet links."
+msgstr "Ma żdiedx: ix-shortcut {item} ma jippuntax lejn indirizz web. MDM iniżżel biss ħoloq http, https, ftp u magnet."
+
+#. message or event log entry in the main window
+#. a dropped internet shortcut (.url or .desktop file) has no address in it; {item} is its file name
+msgid "Not added: the shortcut {item} has no address in it."
+msgstr "Ma żdiedx: ix-shortcut {item} ma fih l-ebda indirizz."
+
+#. message or event log entry in the main window
+#. a dropped internet shortcut points to an address MDM won't download; {item} is its file name, {scheme} the address's kind as written ("file:", "javascript:")
+msgid "Not added: the shortcut {item} points to a {scheme} address. MDM downloads only http, https, ftp and magnet links."
+msgstr "Ma żdiedx: ix-shortcut {item} jipponta lejn indirizz ta' tip {scheme}. MDM iniżżel biss ħoloq http, https, ftp u magnet."
+
+#. message or event log entry in the main window
+#. a file dropped on MDM ends in .url or .desktop but is far bigger than a shortcut; {item} is its file name
+msgid "Not added: {item} is too large to be an internet shortcut."
+msgstr "Ma żdiedx: {item} huwa kbir wisq biex ikun shortcut tal-internet."
+
+#. text in the Add torrent window
+#. Banned peers: a line that isn't an IP address
+msgid "Not an IP address: {line}"
+msgstr "Mhuwiex indirizz IP: {line}"
 
 #. text in playlistphone.rs
 #. the phone's Download video page, a playlist's video that can't be downloaded (private, deleted)
@@ -7786,7 +8617,8 @@ msgstr "Mhux magħruf s'issa"
 msgid "Not looked up"
 msgstr "Mhux imfittex"
 
-#. text in cnl.rs; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in softgl.rs; text in startcheck.rs
+#. message or event log entry in the main window; text in cnl.rs; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in softgl.rs; text in startcheck.rs
+#. the Windows Firewall question: the button that leaves Windows Firewall as it is (never asked again)
 #. button in the Click'n'Load window: refuse these links, ask again next time
 #. button: keep MDM's Windows 7 copy (the offer to switch isn't made again)
 msgid "Not now"
@@ -7875,10 +8707,25 @@ msgstr "Xejn ma jweġib hemm. Iċċekkja li l-kontroll mill-bogħod tiegħu huwa
 msgid "Nothing finished yet"
 msgstr "Xejn komplut s'issa"
 
+#. text in listbackup.rs
+#. Import download list: imported downloads come in stopped and imported queues with their schedule off; the user turns a schedule on in Scheduler (the queue's settings)
+msgid "Nothing imported starts by itself: unfinished downloads come in stopped and new queues with their schedule off (turn it on in the queue's settings)."
+msgstr "Xejn minn dak importat ma jibda waħdu: it-tniżżiliet mhux mitmuma jidħlu sospiżi u l-kjuwijiet il-ġodda jkollhom l-iskeda mitfija (ixgħelha fis-settings tal-kju)."
+
+#. text in listbackup.rs
+#. Import download list: what an import never does
+msgid "Nothing in your list is changed or removed. Passwords and sign-ins are never in the file."
+msgstr "Xejn fil-lista tiegħek ma jinbidel jew jitneħħa. Il-passwords u l-identifikaturi tal-aċċess qatt ma jkunu fil-fajl."
+
 #. message or event log entry in the main window
 #. the phone's empty Downloading filter: its title
 msgid "Nothing is downloading"
 msgstr "Xejn mhu qed jitniżżel"
+
+#. text in statswin.rs
+#. Statistics window: nothing recorded in the period
+msgid "Nothing recorded in this period yet. Downloads count here once they finish, fail or are removed before finishing."
+msgstr "Għadu ma ġie rreġistrat xejn f'dan il-perjodu. It-tniżżiliet jingħaddu hawnhekk ladarba jitlestew, ifallu jew jitneħħew qabel ma jispiċċaw."
 
 #. message or event log entry in the main window
 msgid "Nothing to download in {item}: drop links, a .torrent file, or a list of addresses (.txt, .ef2)."
@@ -7917,7 +8764,13 @@ msgstr "Bħalissa: {value}"
 msgid "Number"
 msgstr "Numru"
 
-#. text in requestedit.rs
+#. text in playlistdlg.rs
+#. a field of a playlist's file name template: the video's number in the list (01, 02...)
+msgid "Number in the list"
+msgstr "Numru fil-lista"
+
+#. text in a download's progress window; text in requestedit.rs
+#. a download's progress window, Speed Limiter tab: label above the number box of the download's connections, which applies at once while it downloads
 #. Site rule / a download's Connection settings: check box before the number box; unticked, the number set in Options → Connection applies
 msgid "Number of connections:"
 msgstr "Numru ta' konnessjonijiet:"
@@ -7936,9 +8789,15 @@ msgid "October"
 msgstr "Ottubru"
 
 #. option (radio button) in the Options window; text in settingsnames.rs
+#. Options → Sites Logins → Cookies for video sites: don't read any browser's cookies (the default)
 #. Import settings: an on/off setting's value: off
 msgid "Off"
 msgstr "Mitfi"
+
+#. text in the Add torrent window
+#. Torrent settings → Encryption: never encrypt connections to peers
+msgid "Off (plain connections only)"
+msgstr "Mitfi (konnessjonijiet mhux kriptati biss)"
 
 #. tooltip (why a control is greyed) in the Add torrent window
 #. why "Connect over uTP too" is greyed in Torrent settings: the proxy is on
@@ -7988,7 +8847,7 @@ msgstr "Mhux konness"
 msgid "Offline ({status})"
 msgstr "Offline ({status})"
 
-#. button in the Batch download window; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; text in extracting archives (a download's log, the Archive password window); text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; text in moved.rs; button in the Options window; text in phonebrowser.rs; text in phonekit.rs; button in a download's Properties window; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; text in zipphone.rs; text in zippreview.rs
+#. button in the Batch download window; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; text in extracting archives (a download's log, the Archive password window); text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; text in moved.rs; button in the Options window; text in phonebrowser.rs; text in phonekit.rs; button in a download's Properties window; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in zipphone.rs; text in zippreview.rs
 #. the phone's browser: OK
 msgid "OK"
 msgstr "OK"
@@ -8109,6 +8968,11 @@ msgstr "Fajls ta' folder biss ta' dawn it-tipi, miktuba bħal fil-paġna tat-Tip
 #. checkbox in Download video: download only a part of the video or sound; the From and To boxes follow it
 msgid "Only a part"
 msgstr "Parti biss"
+
+#. text in the Download video window
+#. why the file type (MP4 or MKV) is greyed in Download video: the choice is a sound alone or the subtitles alone, which keep their own file types
+msgid "Only a video can be saved as MKV: a sound alone and subtitles keep their own files"
+msgstr "Vidjow biss jista' jiġi ssejvjat bħala MKV: awdjo waħdu u sottotitoli jżommu l-formati tal-fajls tagħhom stess"
 
 #. text in the Scheduler window
 #. the Scheduler, under "Wake the computer to run this queue" (Linux): the computer's wake alarm can be set by an administrator only
@@ -8245,7 +9109,7 @@ msgstr "Iftaħ links manjetiċi u fajls .torrent b'Mister Download Manager"
 msgid "Open McAfee → Firewall → Settings → Internet Connections for Programs, and give Mister Download Manager full access (or Add {program})."
 msgstr "Iftaħ McAfee → Firewall → Settings → Internet Connections for Programs, u agħti aċċess sħiħ lil Mister Download Manager (jew Add {program})."
 
-#. text in the tray icon's menu; text in traypanel.rs
+#. text in minimode.rs; text in the tray icon's menu; text in traypanel.rs
 #. the notification-area icon's panel (#1365): its button that opens the main window (also the tray menu's first item)
 msgid "Open Mister Download Manager"
 msgstr "Iftaħ Mister Download Manager"
@@ -8396,6 +9260,12 @@ msgstr "Oħrajn"
 #. a download's Connection settings on a phone: the label of the box of its mirrors, other addresses of the same file
 msgid "Other addresses of the same file, separated by spaces"
 msgstr "Indirizzi oħra tal-istess fajl, separati bi spazji"
+
+#. text in phonesettings.rs; text in a download's progress window; text in settingsnames.rs
+#. the phone's Settings → Torrents: a row; the number of other seeds (peers that have the whole torrent) at which sharing stops
+#. a torrent's General tab: how many others have the whole torrent and share it (seeds), as the trackers and peers report
+msgid "Other seeds"
+msgstr "Seeds oħra"
 
 #. text in settingsio.rs
 #. Import settings: heading over the rest of the changes
@@ -8631,9 +9501,20 @@ msgid "Peers"
 msgstr "Sħab"
 
 #. text in the Add torrent window
+#. Add peers: above the box; {name} is the torrent's name
+#. {name} = a file name (keep the braces as they are)
+msgid "Peers to connect to for {name}, one address and port a line:"
+msgstr "Peers li għandek tikkonnettja magħhom għal {name}, indirizz u port wieħed f'kull linja:"
+
+#. text in the Add torrent window
 #. a magnet link's lookup, after 30 seconds: peers are known but none answered
 msgid "Peers were found, but none answered yet. A firewall or a VPN may be blocking the connections."
 msgstr "Instabu peers, iżda ħadd ma wieġeb s'issa. Firewall jew VPN jistgħu jkunu qed jimblukkaw il-konnessjonijiet."
+
+#. text in statswin.rs
+#. Statistics window: label before the period picker
+msgid "Period:"
+msgstr "Perjodu:"
 
 #. option (radio button) in the Scheduler window
 msgid "Periodic synchronization"
@@ -8689,6 +9570,11 @@ msgstr "Ippjana bil-kjuwijiet"
 msgid "Play"
 msgstr "Daqq"
 
+#. text in settingsnames.rs
+#. Import settings: the template a playlist's videos are named with (Download video, File names)
+msgid "Playlist file names"
+msgstr "Ismijiet tal-fajls tal-playlist"
+
 #. text in regional.rs; text in the Scheduler window
 #. after noon, after a time of day (12-hour clock). Its pair is "AM": write both the same way (this language's own short marks, or both kept as AM and PM)
 msgid "PM"
@@ -8723,6 +9609,11 @@ msgstr "Kopja portabbli"
 #. a country's name (where a download's server is)
 msgid "Portugal"
 msgstr "Portugall"
+
+#. text in the Add torrent window
+#. Torrent settings → Encryption: encrypt connections to peers, but connect to peers without encryption too
+msgid "Prefer encrypted connections"
+msgstr "Konnessjonijiet kriptati preferuti"
 
 #. text in debrid.rs
 #. Options → Accounts: a debrid account with premium (no end date given)
@@ -8763,12 +9654,12 @@ msgstr "Preċedenti"
 #. text in filetreeview.rs
 #. column title in a torrent's files: each file's download priority (Maximum, High, Normal, Skip)
 msgid "Priority"
-msgstr ""
+msgstr "Prijorità"
 
 #. text in phonefiletree.rs
 #. the phone's torrent files: what a screen reader says for the button that sets a file's (or folder's) download priority; {file} is the file's or folder's name, {priority} its priority now
 msgid "Priority of {file}: {priority}"
-msgstr ""
+msgstr "Prijorità ta' {file}: {priority}"
 
 #. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
 msgid "Privacy policy"
@@ -8971,6 +9862,11 @@ msgstr "L-ipproċessar tal-kju beda"
 msgid "Queue processing stopped/finished"
 msgstr "L-ipproċessar tal-kju waqaf/tlesta"
 
+#. text in the Link grabber window
+#. Link grabber: label before the list of queues the downloads go to
+msgid "Queue:"
+msgstr "Kju:"
+
 #. text in remote.rs
 #. remote control page (on a phone): a download's state: added, waiting to start
 msgid "Queued"
@@ -9010,6 +9906,12 @@ msgstr "Qed naqraw id-dejta tal-ħabta…"
 #. the trailing ... means it is still going on: keep it
 msgid "Reading the file list..."
 msgstr "Qed tinqara l-lista tal-fajls..."
+
+#. text in statswin.rs
+#. Statistics window: while the record is being read
+#. the trailing ... means it is still going on: keep it
+msgid "Reading the statistics..."
+msgstr "Qed jinqraw l-istatistika..."
 
 #. text in the Add torrent window; text in torrentphone.rs
 #. the trailing ... means it is still going on: keep it
@@ -9083,6 +9985,11 @@ msgstr "Recheck falla: {error}"
 msgid "Recording..."
 msgstr "Qed jirrekordja..."
 
+#. text in statswin.rs
+#. Statistics window, Reliability: the period's records (largest file, fastest download, busiest day)
+msgid "Records"
+msgstr "Rekords"
+
 #. message or event log entry in the main window; text in archtest.rs
 #. window title, verb: download the file again from the start
 msgid "Redownload"
@@ -9126,6 +10033,11 @@ msgstr "Reġjonali"
 #. RSS feeds window, Download rules: the two boxes above hold regular expressions
 msgid "Regular expressions"
 msgstr "Espressjonijiet regolari"
+
+#. text in statswin.rs
+#. Statistics window: the tab with finished, failed and cancelled downloads, failure reasons and records
+msgid "Reliability"
+msgstr "Affidabbiltà"
 
 #. text in phonebrowser.rs
 #. the phone's browser: a button, load the page again
@@ -9208,6 +10120,21 @@ msgstr "Neħħih mil-lista"
 msgid "Remove its downloads from the list (running ones move to General)"
 msgstr "Neħħi t-tniżżil tagħha mil-lista (dawk li qed jaħdmu jmorru għal Ġenerali)"
 
+#. text in the Add torrent window
+#. Torrent settings: button that takes MDM's Windows Firewall rule away (asks Windows for an administrator's permission)
+msgid "Remove rule"
+msgstr "Neħħi r-regola"
+
+#. message or event log entry in the main window
+#. the question before a torrent's tracker is removed (Trackers tab → Remove tracker); {tracker} is its address
+msgid "Remove the tracker {tracker} from this torrent? Add trackers can put it back."
+msgstr "Trid tneħħi t-tracker {tracker} minn dan it-torrent? \"Żid trackers\" tista' terġa' żżidu."
+
+#. message or event log entry in the main window
+#. the title of the question before a torrent's tracker is removed
+msgid "Remove tracker"
+msgstr "Neħħi t-tracker"
+
 #. text in remote.rs
 #. remote control page (on a phone): question before removing a download; {name} its file name
 #. {name} = a file name (keep the braces as they are)
@@ -9220,15 +10147,21 @@ msgstr "Neħħi {name} mil-lista?"
 msgid "Removed \"{name}\""
 msgstr "Tneħħa \"{name}\""
 
+#. text in statswin.rs
+#. Statistics window, Reliability: downloads removed from the list before they finished, in the period
+msgid "Removed before finishing:"
+msgstr "Tneħħew qabel ma tlestew:"
+
 #. text in phonesystem.rs
 #. the phone's message after a download left a queue
 msgid "Removed from the queue"
 msgstr "Tneħħa mill-kju"
 
-#. text in phonesystem.rs; text in a download's progress window; text in torrent_rename.rs
+#. message or event log entry in the main window; text in phonefiletree.rs; text in phonesystem.rs; text in a download's progress window; text in torrent_rename.rs; window title in torrentfiles.rs; text in torrentfiles.rs
 #. the phone's queue page: the top bar's button that renames the queue
 #. noun: label before the deferred new file or folder name in the progress window
 #. noun: label before the new file or folder name in Add torrent
+#. title of the box that renames a file or folder inside a torrent (Torrent → Files..., right-click → Rename...)
 msgid "Rename"
 msgstr "Semmi mill-ġdid"
 
@@ -9236,6 +10169,17 @@ msgstr "Semmi mill-ġdid"
 #. a button on the phone's Add a link sheet: renames the file to download
 msgid "Rename the file"
 msgstr "Agħti isem ġdid lill-fajl"
+
+#. text in torrentfiles.rs
+#. Rename inside a torrent: under the box
+msgid "Renamed on the disk too; the torrent goes on sharing it under the new name."
+msgstr "Imsemmi mill-ġdid fuq id-diska wkoll; it-torrent ikompli jaqsamha taħt l-isem il-ġdid."
+
+#. message or event log entry in the main window
+#. event log entry: a file or folder inside a torrent was renamed (Torrent → Files..., Rename); {name} its new name
+#. {name} = a file name (keep the braces as they are)
+msgid "Renamed to {name}"
+msgstr "Imsemmi mill-ġdid għal {name}"
 
 #. text in the Batch download window
 #. group box title: what the * in the address is replaced with (numbers or letters)
@@ -9273,10 +10217,26 @@ msgstr "Request headers, waħda għal kull linja (Isem: valur):"
 msgid "Requests on this page: {n}"
 msgstr "Talbiet f'din il-paġna: {n}"
 
+#. text in the Add torrent window
+#. Torrent settings → Encryption: connect only to peers that encrypt (fewer peers)
+msgid "Require encrypted connections"
+msgstr "Irrikjedi konnessjonijiet kriptati"
+
 #. text in a dialog box
 #. button in the Columns dialog: put the columns back as they first were (order, widths, all shown)
 msgid "Reset"
 msgstr "Irrisettja"
+
+#. text in statswin.rs
+#. the title of the question Statistics → Reset statistics... asks
+msgid "Reset statistics"
+msgstr "Irrisettja l-istatistika"
+
+#. text in statswin.rs; button in statswin.rs
+#. Statistics window: a button: deletes the statistics record, after a question
+#. the trailing ... means it opens a window: keep it
+msgid "Reset statistics..."
+msgstr "Irrisettja l-istatistika..."
 
 #. text in crashui.rs
 #. crash report window button: start MDM again
@@ -9333,6 +10293,11 @@ msgstr "Kompli {name}"
 msgid "Resumed"
 msgstr "Tkompla"
 
+#. text in the Options window; text in settingsnames.rs
+#. Options → Connection (#2694): label before a number box: how many times a download that failed for a reason that may pass (the network, a busy server) starts again by itself; 0 = never
+msgid "Retries when a download fails:"
+msgstr "Provi mill-ġdid meta t-tniżżil ifalli:"
+
 #. button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonedl.rs; text in phonesystem.rs
 #. button: check for updates again
 msgid "Retry"
@@ -9343,6 +10308,12 @@ msgstr "Erġa' pprova"
 #. {name} = a file name (keep the braces as they are)
 msgid "Retry {name}"
 msgstr "Erġa' pprova {name}"
+
+#. text in the download list (sizes, speeds, status)
+#. a download's status (#2694): it failed for a reason that may pass (the network, a busy server) and starts again by itself in {n} seconds; this is try {try} of the {of} set in Options → Connection
+#. {n} = a number (keep the braces as they are)
+msgid "Retrying in {n} s ({try} of {of})"
+msgstr "Se jerġa' jipprova fi {n} s (prova {try} minn {of})"
 
 #. text in a download's progress window
 #. a connection's state: it failed and tries again, with the reason
@@ -9504,7 +10475,13 @@ msgstr "Issejvja kull tniżżil fil-folder tal-kategorija \"{category}\""
 msgid "Save the .torrent file"
 msgstr "Issejvja l-fajl .torrent"
 
+#. text in partpack.rs
+#. title of the folder picker of Import unfinished download
+msgid "Save the unfinished download to"
+msgstr "Salva t-tniżżil mhux lest f'"
+
 #. text in batchphone.rs; text in a dialog box; text in gallerydlg.rs; text in galleryphone.rs; text in grabberphone.rs; text in the Options window; text in phonesettings.rs; text in a download's Properties window; text in the Add torrent window; text in torrentphone.rs; text in the Download video window; text in videophone.rs
+#. Download File Info: label before the folder the file is saved in (its name has a box of its own under it)
 #. the phone's Add a link sheet: where the file is saved
 #. tab title: where downloads are saved
 #. the phone's Properties: the folder the file is saved in
@@ -9520,9 +10497,10 @@ msgstr "Issejvja F'..."
 msgid "Save To:"
 msgstr "Issejvja F':"
 
-#. text in the Batch download window; text in the Link grabber window; text in rssdlg.rs
+#. text in the Batch download window; text in the Link grabber window; text in partpack.rs; text in rssdlg.rs
 #. Batch download: the folder every file goes to (a label before its box)
 #. Link grabber: the folder the package's files go to (a label before its box)
+#. Import unfinished download: the label of the folder the file is saved to
 #. RSS feeds window, Download rules: the folder the rule's torrents go to
 msgid "Save to:"
 msgstr "Issejvja f':"
@@ -9542,6 +10520,12 @@ msgstr "Issejvjat f'"
 #. title of the window that says a download went to another folder than its own
 msgid "Saved to another folder"
 msgstr "Issejvjat f'folder ieħor"
+
+#. text in partpack.rs
+#. Export unfinished download is done; {file} = the package's name; {so_far} = like "1.20 GB of 2.00 GB (60%)"
+#. the trailing ... means it is still going on: keep it
+msgid "Saved to {file}, with {so_far} downloaded. Import it on the other computer with Tasks → Import → Unfinished download..."
+msgstr "Issejvjat f'{file}, b'{so_far} imniżżla. Importah fuq il-kompjuter l-ieħor permezz ta' Kompiti → Importa → Tniżżil mhux lest..."
 
 #. text in settingsio.rs
 #. Options → Export / Import settings: Export to a file saved them; {file} is the file's name
@@ -9625,6 +10609,11 @@ msgstr "Ara r-rapport"
 #. crash report window link: shows exactly the data an automatic crash report sends
 msgid "See what's sent"
 msgstr "Ara x'jintbagħat"
+
+#. text in the Add torrent window
+#. Torrent settings: the hover text of "Stop sharing once other seeds reach"
+msgid "Seeds are peers that have the whole torrent. MDM counts them from what the trackers report and from the peers it meets."
+msgstr "Is-seeds huma peers li għandhom it-torrent kollu. MDM jgħoddhom minn dak li jirrappurtaw it-trackers u mill-peers li jiltaqa' magħhom."
 
 #. text in preview.rs
 #. the preview pane when no download is selected, under its title
@@ -9960,6 +10949,12 @@ msgid "Sharing stopped: the share ratio reached {ratio}"
 msgstr "Il-qsim waqaf: il-proporzjon tal-qsim laħaq {ratio}"
 
 #. message or event log entry in the main window
+#. event log entry, past tense: a finished torrent stopped being shared because enough other people now have the whole torrent (seeds), the number set in Torrent settings; {count} = e.g. 2
+#. {count} = a number (keep the braces as they are)
+msgid "Sharing stopped: {count} other seeds have the whole torrent"
+msgstr "Il-qsim waqaf: hemm {count} seeds oħra li għandhom it-torrent kollu"
+
+#. message or event log entry in the main window
 #. event log entry on a finished torrent when re-attaching it to keep sharing failed; {error} = why
 #. {error} = an error message (keep the braces as they are)
 msgid "Sharing stopped: {error}"
@@ -10040,6 +11035,11 @@ msgstr "Uri djalogu ta' tniżżil komplut"
 #. text in the Options window
 msgid "Show download progress dialog when a download starts"
 msgstr "Uri l-kaxxa tad-djalogu tal-progress tat-tniżżil meta jibda tniżżil"
+
+#. text in the Options window; text in phoneoptions.rs; text in settingsnames.rs
+#. checkbox, Options → Regional: every download speed shown (the list, the progress window, the tray) in Kbit/s, Mbit/s or Gbit/s instead of KB/sec and MB/sec; sizes and speed limits stay in bytes
+msgid "Show download speeds in bits per second (Mbit/s)"
+msgstr "Uri l-veloċitajiet tat-tniżżil f'bits kull sekonda (Mbit/s)"
 
 #. text in the Options window; text in settingsnames.rs
 #. checkbox: a click on MDM's icon in the notification area (system tray) shows a small panel over it with the downloads now running, their progress, Pause and Cancel; unticked, the click shows or hides the main window
@@ -10180,6 +11180,10 @@ msgstr "ma dħaltx: idħol mill-ġdid"
 #. the phone's browser's settings: under "Clear cookies and site data"
 msgid "Signs you out of sites, and forgets the history and the open tabs' pages."
 msgstr "Joħroġk mis-siti, u jinsa l-istorja u l-paġni tat-tabs miftuħa."
+
+#. text in settingsnames.rs
+msgid "Simple icons"
+msgstr ""
 
 #. message or event log entry in the main window
 #. View → Draw with: a greyed note under why a graphics system doesn't draw MDM; {date}: the day that was found
@@ -10329,10 +11333,9 @@ msgstr "Daqs:"
 #. text in phonefiletree.rs
 #. a torrent file's download priority: not downloaded at all (as its checkbox unticked)
 msgid "Skip"
-msgstr ""
+msgstr "Aqbeż"
 
-#. text in a download's progress window; text in torrentfiles.rs
-#. a torrent file the user chose not to download
+#. text in torrentfiles.rs
 #. status of a torrent file the user chose not to download
 msgid "Skipped"
 msgstr "Maqbuża"
@@ -10400,6 +11403,17 @@ msgstr "xi volumi tiegħu għadhom qed jitniżżlu"
 #. text in a dialog box
 msgid "Some of the torrent's files are already in this folder:"
 msgstr "Xi wħud mill-fajls tat-torrent diġà jinsabu f'dan il-folder:"
+
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason none of the others
+msgid "Something else"
+msgstr "Xi ħaġa oħra"
+
+#. text in torrent downloads
+#. Rename inside a torrent refused: something with the new name is already in its folder on the disk; {name} the new name
+#. {name} = a file name (keep the braces as they are)
+msgid "Something named {name} is already in the torrent's folder"
+msgstr "Diġà hemm xi ħaġa bl-isem {name} fil-folder tat-torrent"
 
 #. text in phonedl.rs
 msgid "Sort"
@@ -10530,7 +11544,7 @@ msgstr "Sri Lanka"
 #. checkbox in the Options window
 #. Options → Downloads → Edit...: progress and Download complete windows open one beside the other in the bottom corner of the screen, not over the main window
 msgid "Stack download windows in a corner of the screen"
-msgstr ""
+msgstr "It-twieqi tat-tniżżil jitqiegħdu f'kantuniera tal-iskrin"
 
 #. text in the Link grabber window; text in grabberphone.rs; text in phonesystem.rs; text in remote.rs
 #. Link grabber button: download the ticked links now
@@ -10688,12 +11702,26 @@ msgstr "tibda mal-app"
 msgid "State"
 msgstr "Stat"
 
+#. text in statswin.rs
+#. the Statistics window's title (Downloads → Statistics...)
+msgid "Statistics"
+msgstr "Statistika"
+
+#. text in statswin.rs
+#. Statistics window, at the right of the period: the statistics record is turned off (Options → General → Keep download statistics), so downloads that end now aren't counted
+msgid "Statistics are off: new downloads aren't counted."
+msgstr "L-istatistika mitfija: tniżżil ġdid mhux qed jingħadd."
+
 #. text in the Link grabber window; group box title in the Options window; text in phonedl.rs; text in a download's progress window; text in the Scheduler window; text in torrentfiles.rs
 #. the phone's sort dialog: grouped by status (downloading, paused, finished...)
 #. noun: label before the download's state
 #. column title: the download's state
 msgid "Status"
 msgstr "Status"
+
+#. text in settingsnames.rs
+msgid "Status icons"
+msgstr ""
 
 #. text in preview.rs; text in a download's Properties window
 #. label before the download's state
@@ -10775,6 +11803,11 @@ msgstr "Waqqaf l-elenkar"
 msgid "Stop main download queue"
 msgstr "Waqqaf il-kju prinċipali tat-tniżżil"
 
+#. text in phonesettings.rs; text in settingsnames.rs
+#. the phone's Settings → Torrents: a switch; the number of other seeds (peers with the whole torrent) is under it
+msgid "Stop once enough other seeds share it"
+msgstr "Waqqaf malli jkun hemm biżżejjed seeds oħra li qed jaqsmuh"
+
 #. text in phonetorrent.rs; text in sharelimits.rs
 #. the phone's torrent page: a button: stop sharing a finished torrent with other people
 #. Share limits, what happens once a limit is reached: the torrent stops being shared and stays in the list
@@ -10790,6 +11823,11 @@ msgstr "Waqqaf il-qsim wara li nqasam għal"
 #. Torrent settings, under "Keep sharing": stop sharing a finished torrent once its share ratio (sent ÷ received) reaches the number in the box after it
 msgid "Stop sharing at a share ratio of"
 msgstr "Waqqaf il-qsim bi proporzjon ta' qsim ta'"
+
+#. text in the Add torrent window
+#. Torrent settings, under "Keep sharing": or stop sharing a finished torrent once the number of other seeds (peers that have the whole torrent) reaches the number in the box after it
+msgid "Stop sharing once other seeds reach"
+msgstr "Waqqaf il-qsim meta seeds oħra jilħqu"
 
 #. text in phonesettings.rs; text in settingsnames.rs; checkbox in the Add torrent window
 #. Torrent settings: stop listening when nothing needs the torrent engine
@@ -10884,10 +11922,30 @@ msgstr "Is-sottotitli ta' {language} ma setgħux jitniżżlu: {reason}"
 msgid "Subtitles in {language} couldn't be downloaded: {site} refused (too many requests)."
 msgstr "Is-sottotitli ta' {language} ma setgħux jitniżżlu: {site} irrifjuta (wisq talbiet)."
 
+#. text in the Download video window
+#. a choice in the Download video window, after the "Audio only" ones: only the subtitles chosen in the Subtitles list, saved as files (.srt), without the video
+msgid "Subtitles only"
+msgstr "Sottotitoli biss"
+
+#. text in the Download video window
+#. why Part (and the chapters) are greyed in Download video: "Subtitles only" is chosen, which downloads no video
+msgid "Subtitles only downloads no video"
+msgstr "\"Sottotitoli biss\" ma jniżżel l-ebda vidjo"
+
+#. text in the Download video window
+#. why "Put them into the video" is greyed in Download video: "Subtitles only" is chosen, which saves them as files without the video
+msgid "Subtitles only saves them as files, without the video"
+msgstr "\"Sottotitoli biss\" jissalvahom bħala fajls, mingħajr il-vidjo"
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Sudan"
 msgstr "Sudan"
+
+#. text in statswin.rs
+#. Statistics window: the tab with the totals and the chart of data per day
+msgid "Summary"
+msgstr "Sommarju"
 
 #. text in the Options window; text in phoneoptions.rs; text in the Scheduler window; text in settingsnames.rs
 msgid "Sunday"
@@ -11102,7 +12160,7 @@ msgstr "Dak mhuwiex il-programm tal-linja tal-kmand ta’ 7-Zip (7z.exe)."
 #. message or event log entry in the main window
 #. error in the Refresh download address window when a video download gets a link that is neither its stream's new address nor its page
 msgid "That link is not this video's stream or page."
-msgstr ""
+msgstr "Dik il-ħolqa mhijiex l-istream jew il-paġna ta' dan il-vidjo."
 
 #. text in the Refresh download address window
 #. error in the Refresh download address window when the new link leads to an HTML page
@@ -11331,16 +12389,39 @@ msgstr "Il-kompjuter se jintefa fi {n} sekondi."
 msgid "the connection closed before the part was complete"
 msgstr "il-konnessjoni ngħalqet qabel ma l-parti kienet kompluta"
 
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason: the connection failed (no network, a timeout, a refused connection)
+msgid "The connection failed"
+msgstr "Il-konnessjoni falliet"
+
 #. text in the Download video window
 #. the phone's Download video page: the connection to the site broke off while the page was read (a network filter, a weak connection)
 msgid "The connection to the site broke off. Check the phone's internet connection, then look it up again."
 msgstr "Il-konnessjoni mas-sit inqatgħet. Iċċekkja l-konnessjoni tal-internet tat-telefon, imbagħad erġa' fittex."
 
 #. text in errors.rs
+#. a download failed: the connection to its server ({host}) failed, for the reason in brackets after it
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "the connection to {host} failed"
+msgstr "il-konnessjoni ma' {host} falliet"
+
+#. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: the connection to its server ({host}) was cut as it opened
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "the connection to {host} was cut: a firewall, or a network that blocks it"
 msgstr "Il-konnessjoni ma' {host} inqatgħet: firewall, jew netwerk li jimblokkaha"
+
+#. text in errors.rs
+#. a download failed: the connection to its server ({host}) broke while the file was arriving
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "the connection to {host} was lost while receiving data"
+msgstr "il-konnessjoni ma' {host} ntilfet waqt li kienet qed tasal id-dejta"
+
+#. text in errors.rs
+#. a download failed: the connection to its server ({host}) was reset (cut by the server or something on the way) before the answer came
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "the connection to {host} was reset"
+msgstr "il-konnessjoni ma' {host} ġiet interrotta"
 
 #. text in phonesystem.rs
 #. why a download failed (phone): the connection broke during the download
@@ -11466,6 +12547,11 @@ msgstr "il-fajl wasal bil-ħsara. Ibgħatu mill-ġdid."
 msgid "The file at that address has changed on the server."
 msgstr "Il-fajl f'dak l-indirizz inbidel fuq is-server."
 
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason: the file on the server changed, or the server couldn't resume it
+msgid "The file changed on the server"
+msgstr "Il-fajl inbidel fuq is-server"
+
 #. text in errors.rs
 msgid "the file changed on the server"
 msgstr "il-fajl inbidel fuq is-server"
@@ -11479,7 +12565,14 @@ msgstr "Il-fajl ma setax jiġi mċaqlaq"
 msgid "The file could not be moved: {error}"
 msgstr "Il-fajl ma setax jitċaqlaq: {error}"
 
-#. message or event log entry in the main window; text in the Options window; text in settingsio.rs
+#. text in partpack.rs
+#. Export or Import unfinished download couldn't read or write a file; {error} is the system's reason
+#. {error} = an error message (keep the braces as they are)
+msgid "The file could not be read or written: {error}"
+msgstr "Il-fajl ma setax jinqara jew jinkiteb: {error}"
+
+#. message or event log entry in the main window; text in listbackup.rs; text in the Options window; text in settingsio.rs
+#. Import download list couldn't open or read the file picked; {error} is the system's reason
 #. Options → Export / Import settings: Import from a file couldn't open or read the file picked; {error} is the system's reason
 #. {error} = an error message (keep the braces as they are)
 msgid "The file could not be read: {error}"
@@ -11490,10 +12583,20 @@ msgstr "Il-fajl ma setax jinqara: {error}"
 msgid "The file does NOT match ({algorithm})"
 msgstr "Il-fajl MHUX jaqbel ({algorithm})"
 
+#. text in partpack.rs
+#. Export unfinished download: what the file holds and how it is used on the other computer (Tasks → Import → Unfinished download...)
+msgid "The file holds the data downloaded so far, its address, referrer and file name. On another computer, Tasks → Import → Unfinished download... goes on from where it stopped."
+msgstr "Il-fajl fih id-dejta mniżżla s'issa, l-indirizz tagħha, ir-referrer u l-isem tal-fajl. Fuq kompjuter ieħor, Kompiti → Importa → Tniżżil mhux lest... ikompli minn fejn waqaf."
+
 #. text in errors.rs
 #. why a file taken out of a ZIP on its server failed (#1775): its bytes aren't what the ZIP's list of files says (its size or its CRC-32 checksum)
 msgid "the file in the ZIP doesn't match the ZIP's list of files (its size or checksum): download the whole archive"
 msgstr "il-fajl fiż-ZIP ma jaqbilx mal-lista tal-fajls taż-ZIP (id-daqs jew iċ-checksum tiegħu): niżżel l-arkivju kollu"
+
+#. text in partpack.rs
+#. Import unfinished download: another download of MDM is saving to the same place right now
+msgid "The file is in use"
+msgstr "Il-fajl qed jintuża"
 
 #. text in phonesystem.rs
 #. why a download failed (phone): the server says the file doesn't exist (404)
@@ -11504,6 +12607,11 @@ msgstr "Il-fajl m'għadux fuq is-server (404). Iċċekkja l-indirizz."
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 msgid "The file matches ({algorithm})"
 msgstr "Il-fajl jaqbel ({algorithm})"
+
+#. text in partpack.rs
+#. Import unfinished download refuses the file: the file name in it has a folder, .. or a device name in it
+msgid "The file name in it isn't a plain file name (it has a folder or .. in it), so it isn't imported."
+msgstr "L-isem tal-fajl fih mhuwiex sempliċi isem ta' fajl (fih folder jew ..), għalhekk ma ġiex importat."
 
 #. text in a dialog box
 #. why Start Download is greyed in Download File Info (and Save As is red): the name typed, with the temporary files saved beside it while it downloads, is longer than the system allows in that folder
@@ -11568,6 +12676,11 @@ msgstr "Il-fajls inżammu għax dan it-tniżżil antik m’għandux rekord ta’
 #. {error} = an error message (keep the braces as they are)
 msgid "The folder could not be created: {error}"
 msgstr "Il-folder ma setax jinħoloq: {error}"
+
+#. text in partpack.rs
+#. Import unfinished download: the folder typed or picked isn't there
+msgid "The folder isn't there."
+msgstr "Il-folder ma jinstabx."
 
 #. text in errors.rs
 msgid "the folder {path} is not available (drive removed or network share offline?)"
@@ -11647,6 +12760,12 @@ msgstr "il-password hija ħażina"
 msgid "the path is too long for Windows: at most {limit} characters with the files saved while it downloads. Choose a shorter file name or folder ({path})"
 msgstr "il-path huwa twil wisq għal Windows: l-aktar {limit} karattri bil-fajls salvati waqt li jitniżżel. Agħżel isem ta' fajl jew folder iqsar ({path})"
 
+#. message or event log entry in the main window
+#. event log entry: Add peers failed, with the reason
+#. {error} = an error message (keep the braces as they are)
+msgid "The peers could not be added: {error}"
+msgstr "Il-peers ma setgħux jiżdiedu: {error}"
+
 #. text in netcheck.rs
 #. added to a download's error (#2545): {proxy} = the proxy's address (host:port)
 msgid "the proxy {proxy} doesn't answer"
@@ -11662,6 +12781,16 @@ msgstr "L-isem tal-utent u l-password tal-proxy ma jistgħux ikun fihom karattri
 #. {queue} = a queue name such as "Main queue" (keep the braces as they are)
 msgid "The queue \"{queue}\" is due to start"
 msgstr "Il-kju \"{queue}\" wasal biex jibda"
+
+#. text in trash.rs
+#. after "{file} could not be deleted from the disk: ": the Recycle Bin wouldn't take the file, so it stayed (Windows would have deleted it for good)
+msgid "the Recycle Bin can't take it (it is turned off for that drive, or the file is too big for it)"
+msgstr "ir-Recycle Bin ma tistax teħdu (hija mitfija għal dik id-drajv, jew il-fajl huwa kbir wisq għaliha)"
+
+#. text in win32.rs
+#. after "{file} could not be deleted from the disk: ": the Recycle Bin didn't take the file, which is still in its folder
+msgid "the Recycle Bin didn't take it"
+msgstr "ir-Recycle Bin ma ħaditx il-fajl"
 
 #. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 #. why updates could not be checked: the newest release on the site has no number
@@ -11728,6 +12857,12 @@ msgid "the secure connection failed"
 msgstr "il-konnessjoni sigura falliet"
 
 #. text in errors.rs
+#. a download failed: the secure (HTTPS) connection to its server ({host}) failed
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "the secure connection to {host} failed"
+msgstr "il-konnessjoni sigura ma' {host} falliet"
+
+#. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: the secure connection to its server ({host}) failed, usually because an antivirus or a proxy reads secure (HTTPS) connections with a certificate of its own
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "the secure connection to {host} failed: an antivirus's web filter or a proxy may be reading HTTPS"
@@ -11776,6 +12911,11 @@ msgstr "Is-server għandu problema. Erġa' pprova aktar tard."
 #. text in errors.rs
 msgid "the server is busy ({status}); try again later"
 msgstr "is-server huwa okkupat ({status}); erġa' pprova aktar tard"
+
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason: the server answered with an error code; {code} is its number (404, 503)
+msgid "The server refused (HTTP {code})"
+msgstr "Is-server irrifjuta (HTTP {code})"
 
 #. text in phonesystem.rs
 #. why a download failed (phone): the server refused access (403); the link may have expired
@@ -11828,6 +12968,11 @@ msgstr "Is-sit ma setax jintlaħaq: iċċekkja l-indirizz u l-konnessjoni tal-in
 msgid "The site doesn't say how long this video is"
 msgstr "Is-sit ma jgħidx kemm idum dan il-video"
 
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason: the site sent a web page, a bot check or asked to wait
+msgid "The site held it back"
+msgstr "Is-sit waqqfu"
+
 #. text in errors.rs
 #. why a download failed (#701): a file host answered with its own web page (a countdown before the link, a captcha, a sign-in) where the file was expected. The browser gets past it; MDM's browser extension then hands the real file back to MDM
 msgid "the site sent a web page instead of the file (a waiting page, a captcha or a sign-in): open the link in your browser, finish there, and the download comes back to MDM"
@@ -11837,6 +12982,11 @@ msgstr "is-sit bagħat paġna web minflok il-fajl (paġna ta' stennija, captcha 
 #. the Download video window: the site's page came cut short or the connection dropped while yt-dlp read it (asked twice already)
 msgid "The site stopped sending the page partway through. Check the connection and look the page up again in a moment."
 msgstr "Is-sit waqaf jibgħat il-paġna fin-nofs. Iċċekkja l-konnessjoni u erġa' fittex il-paġna fi ftit tal-ħin."
+
+#. text in the Download video window
+#. the Download video window: the site asked for a sign-in; Options → Sites Logins → Cookies for video sites is From a file, and that file gave no working sign-in for the site
+msgid "The site wants you signed in, and your cookie file has no working sign-in for it. Sign in to the site in your browser, export its cookies to that file again, then try again."
+msgstr "Is-sit jirrikjedi li tidħol, u l-fajl tal-cookies m'għandux dħul validu għalih. Idħol fis-sit mill-brawżer tiegħek, erġa' esporta l-cookies lejn dak il-fajl, u mbagħad erġa' pprova."
 
 #. text in the Download video window
 #. the Download video window: the site asked for a sign-in although the browser's extension passed the page's cookies
@@ -11917,6 +13067,23 @@ msgstr "iċ-ċertifikat tas-sigurtà tas-sit ġie rrifjutat, għalhekk MDM ma ji
 msgid "the site's security certificate was revoked by its issuer, so MDM won't trust it"
 msgstr "iċ-ċertifikat tas-sigurtà tas-sit ġie revokat mill-emittent tiegħu, għalhekk MDM mhux se jafdaha"
 
+#. text in statswin.rs
+#. Statistics window: the record couldn't be read; {error} is the system's reason
+#. {error} = an error message (keep the braces as they are)
+msgid "The statistics couldn't be read: {error}"
+msgstr "L-istatistika ma setgħetx tinqara: {error}"
+
+#. text in statswin.rs
+#. Statistics window: a note at its foot: Reset statistics... failed; {error} is the system's reason
+#. {error} = an error message (keep the braces as they are)
+msgid "The statistics couldn't be reset: {error}"
+msgstr "L-istatistika ma setgħetx tiġi ssettjata mill-ġdid: {error}"
+
+#. text in statswin.rs
+#. Statistics window: a note at its foot after Reset statistics...: the record was emptied
+msgid "The statistics were reset."
+msgstr "L-istatistika ġiet issettjata mill-ġdid."
+
 #. text in crashui.rs
 #. crash report window: the symbols couldn't be downloaded; the report still works
 msgid "The symbols couldn't be fetched: some lines of the report show addresses instead of names (the developers can still read them)."
@@ -11958,9 +13125,19 @@ msgid "The torrent could not be saved: {error}"
 msgstr "It-torrent ma setax jiġi ssejvjat: {error}"
 
 #. text in torrent downloads
+#. an error: Edit or Remove tracker on a tracker the torrent doesn't have (any more)
+msgid "the torrent doesn't have this tracker"
+msgstr "it-torrent m'għandux dan it-tracker"
+
+#. text in torrent downloads
 #. an error: the torrent is gone from the torrent session
 msgid "the torrent is no longer there"
 msgstr "it-torrent m'għadux hemm"
+
+#. text in torrent downloads
+#. an error: Add peers on a torrent that isn't running
+msgid "the torrent isn't running"
+msgstr "it-torrent mhux qed jaħdem"
 
 #. text in torrent_ownership.rs
 #. unsafe path found in a saved torrent ownership record
@@ -11985,8 +13162,23 @@ msgstr "It-torrent ma nbediex għax il-permess biex jintużaw fajls eżistenti �
 
 #. message or event log entry in the main window
 #. {error} = an error message (keep the braces as they are)
+msgid "The tracker could not be changed: {error}"
+msgstr "It-tracker ma setax jinbidel: {error}"
+
+#. text in the Add torrent window
+#. Edit tracker: above the box with the tracker's address
+msgid "The tracker's address (more lines put more trackers in its place):"
+msgstr "L-indirizz tat-tracker (aktar linji jpoġġu aktar trackers minfloku):"
+
+#. message or event log entry in the main window
+#. {error} = an error message (keep the braces as they are)
 msgid "The trackers could not be added: {error}"
 msgstr "It-trackers ma setgħux jiżdiedu: {error}"
+
+#. text in trash.rs
+#. after "{file} could not be deleted from the disk: ": the Trash (macOS, Linux) wouldn't take the file, so it stayed
+msgid "the Trash can't take it"
+msgstr "it-Trash ma tistax teħdu"
 
 #. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 #. {error} = an error message (keep the braces as they are)
@@ -12025,6 +13217,10 @@ msgstr "iż-ZIP inbidel fuq is-server minn meta ġew elenkati l-fajls tiegħu: e
 msgid "Theme"
 msgstr "Tema"
 
+#. text in settingsnames.rs
+msgid "Theme icons"
+msgstr ""
+
 #. message or event log entry in the main window
 #. the kind of file View → Theme → Add a theme file lists: MDM's themes (TOML, JSON), Base16 schemes (YAML) and pywal's colors.json
 msgid "Themes and colour schemes"
@@ -12059,6 +13255,11 @@ msgstr "Diġà hemm kju b'dan l-isem"
 msgid "there is not enough free space on it."
 msgstr "m'hemmx biżżejjed spazju ħieles fuqu."
 
+#. text in listbackup.rs
+#. Import download list: the file picked is empty
+msgid "There is nothing to import: the file is empty."
+msgstr "M'hemm xejn x'timporta: il-fajl huwa vojt."
+
 #. text in settingsio.rs
 #. Options → Export / Import settings: Paste text or Import from a file found nothing to read
 msgid "There is nothing to import: the text is empty."
@@ -12091,6 +13292,11 @@ msgstr "Dawn is-settings mhumiex disponibbli meta \"Uri djalogu ta' tniżżil ko
 #. Import settings: the settings were exported by a newer version of MDM
 msgid "They come from a newer Mister Download Manager: what this version doesn't know is kept for when it is updated."
 msgstr "Ġejjin minn verżjoni aktar ġdida ta’ Mister Download Manager: dak li din il-verżjoni ma tagħrafx jinżamm sakemm tiġi aġġornata."
+
+#. text in partpack.rs
+#. Export unfinished download, under "Include request headers and cookies": why they are left out unless ticked
+msgid "They hold private data: whoever has the file can use your sign-ins on that site."
+msgstr "Fihom data privata: kull min għandu l-fajl jista' juża d-dettalji tad-dħul tiegħek fuq dak is-sit."
 
 #. text in helpers.rs
 msgid "They keep downloading if you close this window."
@@ -12173,10 +13379,26 @@ msgstr "Din id-data għaddiet: il-kju mhux se jibda"
 msgid "This device's name"
 msgstr "Isem dan l-apparat"
 
+#. text in partpack.rs
+#. Export unfinished download: the download has nothing on the disk to go on from (its server can't resume, or its unfinished file was removed)
+msgid "This download can't go on from where it stopped (its unfinished file isn't there), so there is nothing to export."
+msgstr "Dan it-tniżżil ma jistax ikompli minn fejn waqaf (il-fajl mhux lest tiegħu ma jeżistix), għalhekk m'hemm xejn x'tesporta."
+
+#. text in partpack.rs
+#. Export unfinished download, under "Include request headers and cookies" when the download has none
+msgid "This download has no request headers or cookies of its own."
+msgstr "Dan it-tniżżil m'għandux headers tat-talba jew cookies tiegħu stess."
+
 #. text in phonebrowser.rs
 #. the phone's browser: a page's download MDM can't take (made by the page itself, a blob: or data: address)
 msgid "This download is made by the page itself, and can't be handed to Mister Download Manager."
 msgstr "Dan it-tniżżil huwa magħmul mill-paġna nnifisha, u ma jistax jiġi mgħoddi lil Mister Download Manager."
+
+#. text in listbackup.rs
+#. Import download list: the file was saved by a newer version of MDM whose list this one can't read; {version} = that version, like 0.9.0
+#. {version} = a version number (keep the braces as they are)
+msgid "This download list was saved by a newer Mister Download Manager ({version}), and this version can't read its downloads. Update MDM, then import it again."
+msgstr "Din il-lista tat-tniżżil ġiet issejvjata minn verżjoni aktar ġdida ta' Mister Download Manager ({version}), u din il-verżjoni ma tistax taqra t-tniżżil tagħha. Aġġorna MDM, imbagħad erġa' importaha."
 
 #. text in rssdlg.rs
 #. RSS feeds window: in the empty list of articles of a feed that has none
@@ -12209,10 +13431,35 @@ msgstr "dan il-fajl m'għadux fiż-ZIP fuq is-server"
 msgid "this file is packed in a way MDM can't unpack from the server ({method}): download the whole archive"
 msgstr "dan il-fajl huwa ppakkjat b'mod li MDM ma jistax jippakkja mis-server ({method}): niżżel l-arkivju kollu"
 
+#. text in listbackup.rs
+msgid "This file is too large to be a download list."
+msgstr "Dan il-fajl huwa kbir wisq biex ikun lista tat-tniżżil."
+
 #. text in remote.rs
 #. remote control page (on a phone): the file chosen is too large for a .torrent file
 msgid "This file is too large to be a torrent."
 msgstr "Dan il-fajl huwa kbir wisq biex ikun torrent."
+
+#. text in listbackup.rs
+#. Import download list: the file picked is something else than a download list saved with Tasks → Export → Download list backup...
+msgid "This file isn't a Mister Download Manager download list. Save one with Tasks → Export → Download list backup... in the other MDM."
+msgstr "Dan il-fajl mhuwiex lista tat-tniżżil ta' Mister Download Manager. Issejvja waħda permezz ta' Xogħlijiet → Esporta → Backup tal-lista tat-tniżżil... fl-MDM l-ieħor."
+
+#. text in partpack.rs
+#. Import unfinished download: the file picked isn't one (not made by Export unfinished download, or cut short while it was copied)
+msgid "This file isn't an unfinished download exported by Mister Download Manager, or it is cut short."
+msgstr "Dan il-fajl mhuwiex tniżżil mhux lest esportat minn Mister Download Manager, jew inkella huwa maqtugħ."
+
+#. text in torrent downloads
+#. Rename inside a torrent: the file or folder isn't in it (any more)
+msgid "This file isn't in the torrent"
+msgstr "Dan il-fajl mhux qiegħed fit-torrent"
+
+#. text in partpack.rs
+#. Import unfinished download: the file was made by a newer MDM; {version} is its version number (like 0.7.0)
+#. {version} = a version number (keep the braces as they are)
+msgid "This file was exported by a newer Mister Download Manager ({version}): update this one to import it."
+msgstr "Dan il-fajl ġie esportat minn verżjoni aktar ġdida ta' Mister Download Manager ({version}): aġġorna din il-verżjoni biex timportah."
 
 #. message or event log entry in the main window
 #. a download's log: its folder can't be written, so it goes on in another folder; {folder} = that folder
@@ -12286,6 +13533,11 @@ msgstr "Din il-lista m'għandhiex vidjos"
 msgid "This magnet link names no trackers and the DHT is off, so no peer can be found."
 msgstr "Din il-link manjetika ma ssemmix trackers u d-DHT huwa mitfi, għalhekk ma jistax jinstab l-ebda peer."
 
+#. text in torrent downloads
+#. Rename inside a torrent refused: the name typed can't be a file or folder name
+msgid "This name can't be used: it is empty, holds a character such as / \\ : * ? \" < > |, or ends with a dot or a space"
+msgstr "Dan l-isem ma jistax jintuża: huwa vojt, fih karattru bħal / \\ : * ? \" < > |, jew jispiċċa b'tikka jew spazju"
+
 #. text in a download's progress window
 #. reason shown on the Rename box when the entered name is a reserved device name on Windows (CON, NUL, COM1…)
 msgid "This name is reserved by Windows"
@@ -12296,6 +13548,7 @@ msgstr "Dan l-isem huwa riżervat minn Windows"
 #. why "Split into chapters" is greyed: ffmpeg (a helper program) is not installed
 #. why Part is greyed in Download video: ffmpeg (a helper program) is not installed
 #. why the thumbnail-as-cover checkbox is greyed: ffmpeg (a helper program) is not installed
+#. why the file type (MP4 or MKV) is greyed in Download video: ffmpeg (a helper program) is not installed
 #. why "Put them into the video" is greyed: ffmpeg (a helper program) is not installed
 msgid "This needs ffmpeg"
 msgstr "Dan jeħtieġ ffmpeg"
@@ -12434,6 +13687,11 @@ msgstr "Dan il-vidjo huwa protett (DRM): l-ebda għodda ma tista’ tissejvjah."
 msgid "This video needs you to be signed in. Use the Download video button over it in your browser, which passes your sign-in on, or choose your browser in Options → Sites Logins → Cookies for video sites."
 msgstr "Dan il-vidjo jeħtieġ li tkun illoggjat. Uża l-buttuna Niżżel il-vidjo fuqu fil-browser tiegħek, li tgħaddi l-login tiegħek, jew agħżel il-browser tiegħek f'Għażliet → Logins tas-Siti → Cookies għal siti tal-vidjo."
 
+#. text in stats.rs
+#. Statistics window: period picker: since January 1
+msgid "This year"
+msgstr "Din is-sena"
+
 #. text in errors.rs
 #. Zip preview (#1775): a ZIP split over several files (volumes): its files can't be fetched one by one
 msgid "this ZIP is split over several files, so its files can't be downloaded one by one: download every part"
@@ -12485,6 +13743,10 @@ msgstr "Permezz ta' {service}"
 msgid "Through {service}: the service downloads the torrent, then MDM its files"
 msgstr "Permezz ta' {service}: is-servizz iniżżel it-torrent, imbagħad MDM iniżżel il-fajls tiegħu"
 
+#. text in settingsnames.rs
+msgid "Thumbnails and file icons"
+msgstr ""
+
 #. text in the Scheduler window
 msgid "Thursday"
 msgstr "Il-Ħamis"
@@ -12504,6 +13766,32 @@ msgstr "Immarkati: {files}, {size}"
 msgid "Time left"
 msgstr "Ħin li fadal"
 
+#. text in statswin.rs
+#. Statistics window, Summary: the time downloads were receiving data (paused, queued or waiting doesn't count)
+msgid "Time spent downloading:"
+msgstr "Ħin imqatta' tniżżel:"
+
+#. text in a download's Properties window
+#. the phone's Properties of a finished download: the label before how long it took (only the time it was receiving data)
+msgid "Time taken"
+msgstr "Ħin meħud"
+
+#. text in a download's Properties window
+#. Properties of a finished download, a line in the place of "Last try": how long it took (only the time it was receiving data: pauses, queues and waits to retry don't count). {duration} like "6 min 12 sec"
+msgid "Time taken  {duration}"
+msgstr "Ħin meħud  {duration}"
+
+#. text in a dialog box
+#. Download complete, under the size: how long the download took (only the time it was receiving data), when no average speed can be given. {duration} like "6 min 12 sec"
+msgid "Time taken: {duration}"
+msgstr "Ħin meħud: {duration}"
+
+#. text in a dialog box
+#. Download complete, under the size: how long the download took (only the time it was receiving data: pauses, queues and waits to retry don't count) and its average speed over that time. {duration} like "6 min 12 sec", {rate} like "11.300 MB/sec"
+#. {rate} = a speed such as "1.2 MB/sec" (keep the braces as they are)
+msgid "Time taken: {duration}, average speed: {rate}"
+msgstr "Ħin meħud: {duration}, veloċità medja: {rate}"
+
 #. text in sharelimits.rs
 #. the phone's Share limits page: how long a finished torrent may share without sending anything to anyone
 msgid "Time without uploading"
@@ -12513,6 +13801,11 @@ msgstr "Ħin mingħajr tlugħ"
 #. a country's name (where a download's server is)
 msgid "Timor-Leste"
 msgstr "Timor-Leste"
+
+#. text in playlistdlg.rs
+#. a field of a playlist's file name template: the video's title
+msgid "Title"
+msgstr "Titlu"
 
 #. text in videophone.rs
 #. the phone's Download video page, Only a part: where the part ends
@@ -12542,6 +13835,11 @@ msgstr "Biex il-kju jibda fil-ħin tal-bidu tiegħu waqt li Mister Download Mana
 #. text in the Batch download window; text in batchphone.rs
 msgid "To:"
 msgstr "Lil:"
+
+#. text in stats.rs
+#. Statistics window: period picker: since midnight
+msgid "Today"
+msgstr "Illum"
 
 #. text in phone.rs
 #. the phone's download row: when it finished, today; {time} = 10:42 or 10:42 AM
@@ -12578,6 +13876,11 @@ msgstr "Tonga"
 #. text in errors.rs
 msgid "too many redirects"
 msgstr "wisq redirects"
+
+#. text in statswin.rs
+#. Statistics window, Where from: the sites MDM downloaded the most data from (host names only)
+msgid "Top sites"
+msgstr "L-aqwa siti"
 
 #. text in settingsnames.rs
 #. Import settings: Speed Limiter: the top speed of all downloads together
@@ -12632,16 +13935,27 @@ msgstr "Settings tat-torrent"
 msgid "Torrent settings say to use the proxy, but Proxy / Socks has no SOCKS5 proxy"
 msgstr "Is-settings tat-torrent jgħidu biex tuża l-proxy, iżda Proxy / Socks m'għandux proxy SOCKS5"
 
-#. text in the download list (sizes, speeds, status); text in phonesettings.rs
+#. text in the download list (sizes, speeds, status); text in phonesettings.rs; text in stats.rs
 #. category name: torrent downloads (BitTorrent)
+#. Statistics window: a kind of download: torrents and magnet links
 msgid "Torrents"
 msgstr "Torrents"
+
+#. message or event log entry in the main window
+#. the Windows Firewall question's window title (asked once, the first time a torrent starts, Windows)
+msgid "Torrents and Windows Firewall"
+msgstr "It-torrents u Windows Firewall"
 
 #. text in torrent downloads
 #. an error, with the reason
 #. {error} = an error message (keep the braces as they are)
 msgid "torrents could not start: {error}"
 msgstr "it-torrents ma setgħux jibdew: {error}"
+
+#. message or event log entry in the main window
+#. the Windows Firewall question: why it matters, for someone who never used torrents
+msgid "Torrents find more peers, and download faster, when other computers can connect to yours. Windows Firewall blocks them until you allow it."
+msgstr "It-torrents isibu aktar peers, u jniżżlu aktar malajr, meta kompjuters oħra jistgħu jikkonnettjaw ma' tiegħek. Windows Firewall jimblukkahom sakemm tippermettilu."
 
 #. text in settingsnames.rs
 #. Import settings: Torrent settings: torrents' connections through the proxy too
@@ -12661,6 +13975,16 @@ msgstr "Tracker"
 #. text in the Add torrent window
 msgid "Tracker address"
 msgstr "Indirizz tat-tracker"
+
+#. message or event log entry in the main window
+#. event log entry: Edit tracker; {from} the tracker's address before, {to} after
+msgid "Tracker {from} changed to {to}"
+msgstr "It-tracker {from} inbidel għal {to}"
+
+#. message or event log entry in the main window
+#. event log entry: Remove tracker; {tracker} is its address
+msgid "Tracker {tracker} removed"
+msgstr "It-tracker {tracker} tneħħa"
 
 #. text in phonetorrent.rs; text in a download's progress window
 #. tab title: the servers that list the peers
@@ -12758,11 +14082,12 @@ msgstr "Itfi l-kompjuter"
 msgid "Turn off computer when done"
 msgstr "Itfi l-kompjuter meta lest"
 
-#. button in a dialog box
+#. text in a dialog box
 msgid "Turn off now"
 msgstr "Itfi issa"
 
-#. text in the tray icon's menu
+#. text in statswin.rs; button in statswin.rs; text in the tray icon's menu
+#. Statistics window: a button: turns the statistics record back on (Options → General → Keep download statistics)
 #. verb: turn the Speed Limiter on
 msgid "Turn on"
 msgstr "Ixgħel"
@@ -12855,15 +14180,11 @@ msgstr "Ittajpja mill-inqas indirizz wieħed tas-server."
 msgid "Type the category's name"
 msgstr "Ikteb l-isem tal-kategorija"
 
-#. text in phoneforms.rs
+#. text in a dialog box; text in phoneforms.rs
+#. why Start Download is greyed in Download File Info: the File name box is empty, or names a folder
 #. Move/Rename on a phone: the file name field is empty
 msgid "Type the file's name"
 msgstr "Daħħal l-isem tal-fajl"
-
-#. text in a dialog box
-#. why Start Download is greyed in Download File Info
-msgid "Type the file's name in Save As"
-msgstr "Ikteb l-isem tal-fajl f'Issejvja Bħala"
 
 #. text in the settings
 #. Options → DNS over TLS: the server's name (as its certificate shows it) is missing
@@ -12949,6 +14270,11 @@ msgstr "Annulla"
 #. remote control page (on a phone): tab: downloads not finished yet
 msgid "Unfinished"
 msgstr "Mhux lest"
+
+#. message or event log entry in the main window
+#. the file type of an unfinished download's package in the Save and Open dialogs
+msgid "Unfinished download"
+msgstr "Tniżżil mhux lest"
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -13080,6 +14406,11 @@ msgstr "Qed jiġu aġġornati…"
 msgid "Upload"
 msgstr "Tlugħ"
 
+#. text in playlistdlg.rs
+#. a field of a playlist's file name template: the day the video was uploaded
+msgid "Upload date"
+msgstr "Data tat-tlugħ"
+
 #. text in phonesettings.rs; text in settingsnames.rs
 #. the phone's Settings → Torrents: the speed all torrents upload at, at most
 msgid "Upload limit"
@@ -13157,8 +14488,9 @@ msgstr "Uża fajls torrent eżistenti"
 msgid "Use FTP in PASV mode"
 msgstr "Uża FTP fil-modalità PASV"
 
-#. text in helpers.rs
+#. text in helpers.rs; text in the Download video window
 #. Video helpers: button: go back to the copy MDM downloads and checks itself
+#. button in Download video: install MDM's own yt-dlp instead of the system's copy
 msgid "Use MDM's own copy"
 msgstr "Uża l-kopja ta' MDM stess"
 
@@ -13388,6 +14720,11 @@ msgstr "Verżjoni {version} hija lesta: tintuża ladarba jintemmu t-tniżżil ta
 msgid "Video"
 msgstr "Vidjo"
 
+#. text in settingsnames.rs
+#. Import settings: the file type videos are saved in (Download video: MP4 or MKV)
+msgid "Video file type"
+msgstr "Tip ta' fajl tal-vidjow"
+
 #. text in phonebrowser.rs
 #. the phone's browser: a chip over the page: a video was found
 msgid "Video found"
@@ -13397,6 +14734,11 @@ msgstr "Video misjub"
 #. a step of the first start's setup window: yt-dlp, ffmpeg and Node.js, the programs that download videos
 msgid "Video helpers"
 msgstr "Għajnuniet tal-vidjo"
+
+#. text in playlistdlg.rs
+#. a field of a playlist's file name template: the video's id on its site
+msgid "Video id"
+msgstr "ID tal-vidjow"
 
 #. text in the Download video window
 msgid "Video lookups use yt-dlp (about 23 MB, checked against its signature)."
@@ -13417,8 +14759,9 @@ msgstr "Għodod tal-video"
 msgid "Video: {folder}"
 msgstr "Video: {folder}"
 
-#. text in phonesettings.rs; text in playlistdlg.rs
+#. text in phonesettings.rs; text in playlistdlg.rs; text in stats.rs
 #. what a screen reader calls the list of a playlist's videos
+#. Statistics window: a kind of download: videos from a page (yt-dlp)
 msgid "Videos"
 msgstr "Vidjos"
 
@@ -13526,6 +14869,12 @@ msgstr "Qed jistenna l-kju..."
 msgid "Waiting for Windows' permission..."
 msgstr "Qed jistenna l-permess ta' Windows..."
 
+#. text in the Add torrent window
+#. Torrent settings: waiting for Windows' administrator prompt and the change
+#. the trailing ... means it is still going on: keep it
+msgid "Waiting for Windows..."
+msgstr "Qed jistenna lil Windows..."
+
 #. text in torrent downloads
 #. a finished torrent's sharing in its progress window: it waits for the answer to "Keep sharing?"
 msgid "Waiting for your answer"
@@ -13551,6 +14900,16 @@ msgstr "Qajjem il-kompjuter biex jibda dan il-kju"
 msgid "Wallis and Futuna"
 msgstr "Wallis u Futuna"
 
+#. message or event log entry in the main window
+#. the title of the message saying a .torrent from the watched folder (Torrent settings) wasn't added
+msgid "Watched folder"
+msgstr "Folder sorveljat"
+
+#. text in settingsnames.rs
+#. Import settings: Torrent settings: the folder MDM watches for .torrent files
+msgid "Watched folder for .torrent files"
+msgstr "Folder sorveljat għal fajls .torrent"
+
 #. text in the Scheduler window
 #. Wednesday, as short as a calendar's column head (two letters in English)
 msgid "We"
@@ -13565,6 +14924,21 @@ msgstr "Web"
 #. label in the preview pane: the web page the download was found on
 msgid "Web page:"
 msgstr "Paġna web:"
+
+#. text in torrent downloads
+#. a torrent's Peers tab: a web seed (a web server with the torrent's files) the torrent uses
+msgid "Web seed"
+msgstr "Web seed"
+
+#. text in torrent downloads
+#. a torrent's Peers tab: a web seed (a web server with the torrent's files) a piece is being downloaded from now
+msgid "Web seed, downloading"
+msgstr "Web seed, qed jitniżżel"
+
+#. text in torrent downloads
+#. a torrent's Peers tab: a web seed (a web server with the torrent's files) MDM stopped using: it sent bad data or kept failing
+msgid "Web seed, dropped"
+msgstr "Web seed, imwaqqaf"
 
 #. text in the Scheduler window
 msgid "Wednesday"
@@ -13642,7 +15016,7 @@ msgstr "Meta \"Staqsi qabel kull tniżżil\" tkun mitfija"
 #. text in the Options window
 #. tooltip of "Exit MDM when all downloads finish"
 msgid "When a download finishes and nothing else is downloading, waiting in a running queue or waiting for a queue's start time, MDM exits. Torrents that are only sharing don't keep it open, and exiting stops their sharing"
-msgstr ""
+msgstr "Meta jitlesta tniżżil u ma jkun hemm ebda tniżżil ieħor għaddej, fil-kju jew jistenna l-ħin tal-bidu tal-kju, MDM jagħlaq. Torrents li qed jaqsmu biss ma jżommux lil MDM miftuħ, u meta jagħlaq jieqaf il-qsim tagħhom."
 
 #. text in sharelimits.rs
 #. Share limits: before the list of what happens once a limit is reached
@@ -13679,6 +15053,11 @@ msgstr "Meta {name} jieqaf milli jinqasam wara li jitlesta:"
 #. Import settings: what a changed setting does (the categories' folders)
 msgid "Where downloads are saved"
 msgstr "Fejn jiġu ssalvati t-tniżżil"
+
+#. text in statswin.rs
+#. Statistics window: the tab with data by category, by kind of download and by site
+msgid "Where from"
+msgstr "Minn fejn"
 
 #. text in settingsio.rs
 #. Import settings: what a changed setting does (the proxy, DNS, site rules)
@@ -13738,6 +15117,32 @@ msgstr "Windows jiċċekkja l-fajls immarkati b’dan il-mod: SmartScreen qabel 
 #. Options → Accounts: Windows Credential Manager didn't answer, so the sign-ins stay in MDM's settings, encrypted so that only this Windows account can read them
 msgid "Windows Credential Manager didn't answer, so sign-ins and passwords are kept in MDM's settings, encrypted for your Windows account."
 msgstr "Il-Windows Credential Manager ma wieġebx, għalhekk id-dħul u l-passwords jinżammu fis-settings tal-MDM, kriptati għall-kont tal-Windows tiegħek."
+
+#. text in win32.rs
+#. after "{file} could not be deleted from the disk: ": the file was meant for the Recycle Bin, but Windows erased it instead (it can't be restored)
+msgid "Windows deleted it for good instead of moving it to the Recycle Bin"
+msgstr "Windows ħassru għal dejjem minflok ma ċaqlaqh lejn ir-Recycle Bin"
+
+#. text in the Add torrent window
+#. Torrent settings: Windows Firewall has MDM's rule, other peers can connect
+msgid "Windows Firewall lets other peers connect."
+msgstr "Windows Firewall jippermetti lil peers oħra jikkonnettjaw."
+
+#. text in the Add torrent window
+#. Torrent settings: Windows Firewall has no rule for MDM, it may block peers that connect
+msgid "Windows Firewall may block peers that connect."
+msgstr "Windows Firewall jista' jimblokka peers li jikkonnettjaw."
+
+#. text in the Add torrent window
+#. Torrent settings: Windows Firewall's rules couldn't be read (another firewall, a policy)
+msgid "Windows Firewall's rules couldn't be read."
+msgstr "Ir-regoli ta' Windows Firewall ma setgħux jinqraw."
+
+#. text in the Add torrent window
+#. Torrent settings, under "Connect over uTP too": Windows Firewall's rules for MDM are being read
+#. the trailing ... means it is still going on: keep it
+msgid "Windows Firewall: checking..."
+msgstr "Windows Firewall: qed jiċċekkja..."
 
 #. text in winupdate.rs
 #. Windows 7: Windows' own installer is installing the update (its window and the administrator prompt are Windows'); {kb} = its number
@@ -13835,7 +15240,8 @@ msgstr "Sena, xahar, jum"
 msgid "Yemen"
 msgstr "Jemen"
 
-#. button in a dialog box; text in a dialog box; text in the Options window; text in a download's progress window
+#. button in a dialog box; text in a dialog box; text in the Options window; text in a download's progress window; text in torrent downloads
+#. a torrent's Peers tab, the Encrypted column: the connection to this peer is encrypted
 msgid "Yes"
 msgstr "Iva"
 
@@ -13867,6 +15273,7 @@ msgstr "Tista' tbiddel dan fi kwalunkwe ħin f'Settings → Torrents."
 
 #. message or event log entry in the main window
 #. "Keep sharing?" window, a point: where the answer can be changed later
+#. the Windows Firewall question, a point: where the answer can be changed later
 msgid "You can change this any time in Torrent settings."
 msgstr "Tista' tbiddel dan fi kwalunkwe ħin fis-settings tat-torrent."
 
@@ -13941,6 +15348,11 @@ msgstr "It-trackers tiegħek stess"
 #. Own trackers: above the multi-line box
 msgid "Your own trackers for new public torrents, one address a line:"
 msgstr "It-trackers tiegħek stess għal torrents pubbliċi ġodda, indirizz wieħed kull linja:"
+
+#. text in the Download video window
+#. in Download video and the browser's video menu: the look-up failed with an error typical of an outdated yt-dlp, and MDM ran the computer's own copy (not MDM's auto-updated copy); yt-dlp is a program name
+msgid "Your system's yt-dlp may be out of date; MDM updates its own copy."
+msgstr ""
 
 #. text in helpers.rs
 #. Video helpers: {path} = the system's yt-dlp, ffmpeg or gallery-dl
@@ -14109,6 +15521,11 @@ msgstr "{browser}: l-estensjoni {version} konnessa"
 msgid "{cdn} serves this file: the place is its server's, often near you, not the site owner's."
 msgstr "{cdn} iservi dan il-fajl: il-post huwa tas-server tiegħu, spiss qrib tiegħek, mhux tas-sid tas-sit."
 
+#. text in torrent downloads
+#. a torrent's Peers tab: {client} = the peer's torrent program (e.g. qBittorrent 5.0), and the connection to it is encrypted
+msgid "{client}, encrypted"
+msgstr "{client}, kriptat"
+
 #. text in the download list
 #. {column} = a column title (keep the braces as they are)
 msgid "{column} contains"
@@ -14143,6 +15560,12 @@ msgstr "{device} huwa mqabbad. Ikklikkja bil-lemin fuq tniżżil, imbagħad Ibg�
 msgid "{done} of {size}"
 msgstr "{done} minn {size}"
 
+#. text in partpack.rs
+#. how much of an unfinished download is on the disk; {done} and {size} are sizes like 1.20 GB, {percent} like 60%
+#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
+msgid "{done} of {size} ({percent})"
+msgstr "{done} minn {size} ({percent})"
+
 #. text in preview.rs
 #. the preview pane: how much of a download has come; {done} and {total} sizes, e.g. "12.5 MB of 40.0 MB"
 msgid "{done} of {total}"
@@ -14160,9 +15583,24 @@ msgid "{ext} File"
 msgstr "Fajl {ext}"
 
 #. text in a dialog box
+#. Preview of a video whose pieces are of a kind no player opens before they are made into a file
+msgid "{file} can't be played while it downloads: its pieces are of a kind players don't open before they are made into a file."
+msgstr "{file} ma jistax jindaqq waqt li qed jitniżżel: il-partijiet tiegħu huma ta' tip li l-players ma jiftħux qabel ma jsiru fajl wieħed."
+
+#. text in a dialog box
+#. Preview of a video that comes as one file rather than in pieces (HLS, DASH): only a stream in pieces is put together from its start as it downloads
+msgid "{file} can't be played while it downloads: only a video that comes in pieces (HLS or DASH) is put together from its start as it comes."
+msgstr "{file} ma jistax jindaqq waqt li qed jitniżżel: vidjo li jasal f'biċċiet (HLS jew DASH) biss jista' jingħaqad mill-bidu waqt li jasal."
+
+#. text in a dialog box
 #. Preview of an unfinished download on a drive (FAT32, exFAT) where it can't be opened under its own name
 msgid "{file} can't be previewed on this drive."
 msgstr "{file} ma jistax jintwera minn qabel fuq dan id-drajv."
+
+#. text in partpack.rs
+#. an imported unfinished download's file changed on the server since it was exported, so its data can't be used: MDM downloads it again from the start; {file} = its name
+msgid "{file} changed on the server since it was exported, so the data brought with it can't be used: it is downloading again from the beginning."
+msgstr "{file} inbidel fuq is-server mindu ġie esportat, għalhekk id-dejta miġjuba miegħu ma tistax tintuża: qed jerġa' jitniżżel mill-bidu."
 
 #. text in the main window's messages (deleting downloads' files); text in torrent downloads
 #. a message: a deleted download's file stayed on the disk; {file} = its name
@@ -14185,10 +15623,30 @@ msgstr "{file} ma setax jinqara biex jiġi ċċekkjat"
 msgid "{file} could not be replaced: another program may have it open. The new download is saved beside it as {new}, and both files are kept."
 msgstr "{file} ma setax jiġi sostitwit: programm ieħor jista' jkollu dan il-fajl miftuħ. Il-fajl il-ġdid tniżżel ħdejh bl-isem {new}, u ż-żewġ fajls jinżammu."
 
+#. text in a dialog box
+#. Preview of a live stream being recorded: the video tool records it, and its file can't be opened before the recording ends
+msgid "{file} is a live stream being recorded: it can be played once the recording ends."
+msgstr "{file} huwa stream dirett li qed jiġi rreġistrat: jista' jindaqq ladarba r-reġistrazzjoni tintemm."
+
 #. text in relocate.rs
 #. why a download could not be moved (after "The file could not be moved: "): a file of that name came into the new folder meanwhile; {file} is its name
 msgid "{file} is already there"
 msgstr "{file} diġà hemm"
+
+#. text in a dialog box
+#. Preview of a video whose every byte is in, while its file is being made (joined, remade)
+msgid "{file} is being finished: it can be played once it is done."
+msgstr "{file} qed jiġi ffinalizzat: jista' jindaqq ladarba jkun lest."
+
+#. text in a dialog box
+#. Preview of a video the video tool (yt-dlp) downloads by itself (a protected stream, another protocol): its file can't be opened before it ends
+msgid "{file} is downloaded by the video tool itself: it can be played once it is done."
+msgstr "{file} qed jitniżżel mill-għodda tal-vidjow stess: jista' jindaqq ladarba jkun lest."
+
+#. text in partpack.rs
+#. Import unfinished download is done; {file} = the download's name; {percent} = how much of it was downloaded, like 78%
+msgid "{file} is in the list, stopped at {percent}: Resume goes on from there."
+msgstr "{file} qiegħed fil-lista, waqaf f'{percent}: Kompli minn hemm."
 
 #. text in a dialog box
 msgid "{file} is no longer where it was saved (moved or deleted). Redownload, in its right-click menu, gets it again."
@@ -14214,6 +15672,12 @@ msgstr "{file} jitneħħa minn dan il-kju. Jibqa' fit-Tniżżil, fejn tista' tib
 msgid "{file} was moved elsewhere by dragging it out of MDM, and MDM couldn't learn where. Look for it where you dropped it."
 msgstr "{file} ġie mċaqlaq x'imkien ieħor billi ġie mkaxkar barra minn MDM, u MDM ma setax isir jaf fejn. Fittxu fejn waqqajtu."
 
+#. message or event log entry in the main window
+#. a .torrent from the watched folder wasn't added; {file} its name, {error} why
+#. {error} = an error message (keep the braces as they are)
+msgid "{file} was not added: {error}"
+msgstr "{file} ma żdiedx: {error}"
+
 #. text in the Checksum window
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 msgid "{file}: the file does NOT match its checksum ({algorithm})"
@@ -14228,6 +15692,17 @@ msgstr "{file}: il-fajl jaqbel mal-checksum tiegħu ({algorithm})"
 #. said after Delete with files when some files stayed on the disk; {file} is the download's name; the files' paths follow it
 msgid "{file}: these files stayed on the disk, because MDM didn't create them or another download uses them:"
 msgstr "{file}: dawn il-fajls baqgħu fuq id-disk, għax l-MDM ma ħoloqhomx jew tniżżil ieħor jużahom:"
+
+#. text in partpack.rs
+#. Import unfinished download: what the file holds; {file} = the download's name; {so_far} = like "1.20 GB of 2.00 GB (60%)"; {site} = the site it comes from (like example.com); {version} = the MDM that exported it (like 0.6.0)
+#. {site} = a web site's name such as "example.com"; {version} = a version number (keep the braces as they are)
+msgid "{file}: {so_far} downloaded from {site}, exported by Mister Download Manager {version}."
+msgstr "{file}: {so_far} imniżżla minn {site}, esportat minn Mister Download Manager {version}."
+
+#. text in partpack.rs
+#. Export unfinished download: the download and how much of it is on the disk; {file} = its name; {so_far} = like "1.20 GB of 2.00 GB (60%)"
+msgid "{file}: {so_far} downloaded."
+msgstr "{file}: {so_far} imniżżla."
 
 #. text in the Link grabber window
 #. Link grabber's Source line: a Google Drive folder ({folder}: its name) in which a folder showed the most items Drive's page lists ({n}: 50), so it may hold more than are listed; what gets them all (Drive's own Download button, which makes a zip)
@@ -14270,10 +15745,22 @@ msgid "{host} answered {status}"
 msgstr "{host} wieġeb {status}"
 
 #. text in errors.rs
+#. a download failed: its server's name ({host}, such as cdn.example.com) has no address (not found by the DNS)
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "{host} could not be found"
+msgstr "{host} ma nstabx"
+
+#. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server's name ({host}, such as api.github.com) wasn't found
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "{host} could not be found: no connection, or a network that blocks it"
 msgstr "{host} ma nstabx: l-ebda konnessjoni, jew netwerk li jimblokkaha"
+
+#. text in errors.rs
+#. a download failed: there is no way to its server ({host}); the network may be down
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "{host} could not be reached"
+msgstr "{host} ma setax jintlaħaq"
 
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: there is no way to its server ({host}); the network may be down
@@ -14283,9 +15770,16 @@ msgstr "{host} ma setax jintlaħaq: iċċekkja l-konnessjoni"
 
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) didn't answer in time
+#. a download failed: its server ({host}, such as cdn.example.com or 192.168.1.5:8080) didn't answer in time
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "{host} did not answer in time"
 msgstr "{host} ma weġibx fil-ħin"
+
+#. text in errors.rs
+#. a download failed: its server ({host}) or something on the way refused the connection
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "{host} refused the connection"
+msgstr "{host} irrifjuta l-konnessjoni"
 
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) or something on the way refused the connection
@@ -14520,6 +16014,12 @@ msgstr "{n} tniżżil issospendut"
 #. {n} = a number (keep the braces as they are)
 msgid "{n} download removed"
 msgstr "{n} tniżżil tneħħew"
+
+#. text in statswin.rs
+#. Statistics window: lines of the record that couldn't be read (cut short, edited); {n} is how many
+#. {n} = a number (keep the braces as they are)
+msgid "{n} lines of the record couldn't be read and are left out."
+msgstr "{n} linji mir-rekord ma setgħux jinqraw u tħallew barra."
 
 #. text in zipphone.rs; text in zippreview.rs
 #. Zip preview, under the list: {n} files of the ZIP aren't listed because MDM can't take them out on their own: encrypted ones, ones packed in a way MDM can't unpack from the server, links, or names that would leave their folder; the whole archive still downloads
@@ -14806,6 +16306,11 @@ msgid "{title}: already in the list"
 msgstr "{title}: diġà fil-lista"
 
 #. message or event log entry in the main window
+#. RSS feeds window, under the rules: not added, because every file of it is named in Add torrent → Excluded names
+msgid "{title}: not added: every file of it is an excluded name"
+msgstr "{title}: ma żdiedx: kull fajl tiegħu huwa isem eskluż"
+
+#. message or event log entry in the main window
 #. RSS feeds window, under the rules: not added, because files of its names are already in the folder (MDM never writes into them unasked)
 msgid "{title}: not added: files of its names are already in {folder}"
 msgstr "{title}: ma ġiex miżjud: fajls bl-ismijiet tiegħu diġà jinsabu f'{folder}"
@@ -14837,7 +16342,7 @@ msgstr "Miżjud"
 #. column title: the download's average speed over the time it was active (what came in, divided by its Download duration)
 msgctxt "column"
 msgid "Average speed"
-msgstr ""
+msgstr "Veloċità medja"
 
 #. column title in the download list in the download list
 #. noun: the download's description
@@ -14973,7 +16478,7 @@ msgstr "Il-kwalitajiet kollha u s-sottotitli kollha..."
 #. button after popup_access in the toolbar button's popup: the browser then asks the user to let the extension read every web site (its access to their pages, cookies and downloads)
 msgctxt "extension"
 msgid "Allow on all sites"
-msgstr ""
+msgstr "Ippermetti fuq is-siti kollha"
 
 #. text in the browser extension
 #. choice under Send downloads to: an MDM running on another computer of the network, such as a home server; keep the name Mister Download Manager as it is
@@ -15399,6 +16904,12 @@ msgid "Its address is in Options → File types, addresses left to the browser."
 msgstr "L-indirizz tiegħu jinsab f'Għażliet → Tipi ta' fajls, indirizzi li jitħallew lill-brawżer."
 
 #. text in the browser extension
+#. under the switch Pause on (site) at the top of the toolbar button's popup: what the switch does and how long it lasts
+msgctxt "extension"
+msgid "Its downloads go to the browser until you turn this off or close the browser"
+msgstr "It-tniżżil tiegħu jgħaddi għall-brawżer sakemm titfi dan jew tagħlaq il-brawżer"
+
+#. text in the browser extension
 #. said briefly in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when a download's file can't be opened, copied or shared
 msgctxt "extension"
 msgid "Its file is no longer where it was saved (moved or deleted)."
@@ -15791,6 +17302,13 @@ msgid "Pause it first."
 msgstr "Issospendih l-ewwel."
 
 #. text in the browser extension
+#. switch at the top of the toolbar button's popup: on, this web site's downloads go to the browser's own download manager for now (until the switch is turned off or the browser is closed); the site name follows
+#. {site} = a web site's name such as "example.com" (keep the braces as they are)
+msgctxt "extension"
+msgid "Pause on {site}"
+msgstr "Issospendi fuq {site}"
+
+#. text in the browser extension
 #. screen readers' name of a running download's Pause button in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads)
 msgctxt "extension"
 msgid "Pause {file}"
@@ -15802,6 +17320,12 @@ msgstr "Issospendi {file}"
 msgctxt "extension"
 msgid "Paused"
 msgstr "Issospendut"
+
+#. text in the browser extension
+#. tooltip of the extension's toolbar button on a tab whose site the user paused with the popup's Pause on (site) switch
+msgctxt "extension"
+msgid "Paused on this site: its downloads stay with the browser"
+msgstr "Issospendut fuq dan is-sit: it-tniżżil tiegħu jibqa' mal-browser"
 
 #. text in the browser extension
 #. status when the user switched off taking downloads in the toolbar button's popup
@@ -15964,6 +17488,12 @@ msgid "Show in folder"
 msgstr "Uri fil-folder"
 
 #. text in the browser extension
+#. Option in the toolbar button's popup, off by default: the Download video button also shows over YouTube's miniplayer (the small player in a corner of the page while you browse other videos)
+msgctxt "extension"
+msgid "Show the download button over YouTube's miniplayer"
+msgstr "Uri l-buttuna tat-tniżżil fuq il-miniplayer ta' YouTube"
+
+#. text in the browser extension
 #. screen readers' name of a download's Show in folder button in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads)
 msgctxt "extension"
 msgid "Show {file} in folder"
@@ -16102,7 +17632,7 @@ msgstr "Dawn huma t-tniżżiliet ta’ Mister Download Manager fis-server {serve
 #. one line at the top of the toolbar button's popup when the extension isn't allowed to read all web sites (older Firefox asks for it after the install; or the user limited the extension's site access); followed by the button popup_access_allow; keep the name Mister Download Manager as it is
 msgctxt "extension"
 msgid "This browser doesn't let Mister Download Manager read web sites yet, so their downloads stay with the browser."
-msgstr ""
+msgstr "Dan il-browser għadu ma jħallix lil Mister Download Manager jaqra s-siti web, għalhekk it-tniżżil tagħhom jibqa' mal-browser."
 
 #. text in the browser extension
 #. why a download stayed with the browser: the app's Options don't capture downloads from this browser (its box is unticked in the list of browsers)
@@ -16200,6 +17730,18 @@ msgstr "L-integrazzjoni avvanzata tal-brawżer hija mitfija f'Għażliet → Ġe
 msgctxt "extension"
 msgid "Video"
 msgstr "Vidjo"
+
+#. text in the browser extension
+#. Heading in the toolbar button's popup, This page tab: the page's video with its qualities (1080p, 720p, audio only...) to download, as the Download video button's menu lists them
+msgctxt "extension"
+msgid "Video on this page"
+msgstr "Vidjow fuq din il-paġna"
+
+#. text in the browser extension
+#. chip in the menu of the download button over a video, filtering the list of qualities: show only the picture without its sound (a video file with no audio track); also the caption above those lines; short
+msgctxt "extension"
+msgid "Video only, no sound"
+msgstr "Vidjow biss, bla ħoss"
 
 #. text in the browser extension
 #. pairing failed: codes tried too fast
@@ -16493,6 +18035,20 @@ msgstr "&Klassiku"
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "&Close"
+msgstr "&Agħlaq"
+
+#. menu command in minimode.rs
+#. mini mode's menu (#2689): closes the small window of downloads (MDM keeps running)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Close mini mode"
+msgstr "&Agħlaq il-modalità żgħira"
+
+#. menu command in the main window
+#. View → Status icons: always show colored circular status badges
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Colored icons"
 msgstr ""
 
 #. menu command in the main window
@@ -16520,6 +18076,15 @@ msgstr "&Ħassar"
 msgctxt "menu"
 msgid "&Delete All Completed"
 msgstr "&Ħassar il-kompluti kollha"
+
+#. menu command in the main window
+#. Tasks → Export submenu: save the whole download list (downloads, queues, categories, settings) to one file, to restore it here or on another computer
+#. Tasks → Import submenu: read a download list backup (saved with Tasks → Export → Download list backup...) and add its downloads to the list
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "&Download list backup..."
+msgstr "Kopja ta' &riżerva tal-lista tat-tniżżil..."
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -16576,6 +18141,13 @@ msgid "&Link grabber..."
 msgstr "&Link grabber..."
 
 #. menu command in the main window
+#. View → Status icons: hide the icon in the Status column
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&No icons"
+msgstr ""
+
+#. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "&Options"
@@ -16618,7 +18190,7 @@ msgstr "&Irrisettja l-kolonni"
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "&Restore"
-msgstr ""
+msgstr "&Irrestawra"
 
 #. menu command in the main window
 #. Tasks menu: the RSS feeds window (feeds of torrents, and rules that add them)
@@ -16640,6 +18212,13 @@ msgstr "&Skedatur u kjuwijiet"
 msgctxt "menu"
 msgid "&Show hidden tabs"
 msgstr "&Uri t-tabs moħbija"
+
+#. menu command in the main window
+#. View → File icons: show only simple generic file-type icons
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Simple icons"
+msgstr ""
 
 #. menu command in the main window
 #. View → Text: letters drawn smooth, as Windows' modern apps draw them, anti-aliased at any size
@@ -16668,6 +18247,20 @@ msgid "&System font"
 msgstr "&Font tas-sistema"
 
 #. menu command in the main window
+#. View → Status icons: use the active theme's status icons when available
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Theme icons"
+msgstr ""
+
+#. menu command in the main window
+#. View → File icons: show per-file thumbnails and embedded icons (programs, audio cover art, archives, images)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Thumbnails and file icons"
+msgstr ""
+
+#. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "&Tray icon"
@@ -16684,6 +18277,15 @@ msgstr "&Tutorjali"
 msgctxt "menu"
 msgid "&Undo"
 msgstr "&Ħoll"
+
+#. menu command in the main window
+#. Tasks → Export submenu: save the selected stopped download's data so far to one file, to go on with it on another computer
+#. Tasks → Import submenu: read an unfinished download exported on another computer (Export unfinished download...) and go on with it here
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "&Unfinished download..."
+msgstr "Tniżżil mhux &komplut..."
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -17024,10 +18626,23 @@ msgid "Emerald"
 msgstr "Emerald"
 
 #. menu command in the main window
+#. right-click menu: save this stopped download's data so far to one file, to go on with it on another computer (Tasks → Import → Unfinished download... there)
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "Export unfinished download..."
+msgstr "Esporta tniżżil mhux komplut..."
+
+#. menu command in the main window
 #. verb: unpack the downloaded archive (zip, 7z, rar) into its folder
 msgctxt "menu"
 msgid "Extract"
 msgstr "Oħroġ l-arkivju"
+
+#. menu command in the main window
+#. View menu: submenu choosing between per-file thumbnails and simple icons
+msgctxt "menu"
+msgid "File icons"
+msgstr ""
 
 #. menu command in the main window
 #. right-click → Torrent submenu: open the selected torrent's file list
@@ -17136,7 +18751,7 @@ msgstr "Luna"
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "Ma&ximize"
-msgstr ""
+msgstr "I&mmassimizza"
 
 #. menu command in the main window
 #. View → Draw with: a graphics system's name (Apple's), usually kept as is
@@ -17167,7 +18782,7 @@ msgstr "Metro"
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "Mi&nimize"
-msgstr ""
+msgstr "I&mminimizza"
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -17191,6 +18806,12 @@ msgstr "Nattiv"
 msgctxt "menu"
 msgid "No graphics card here has a driver for it"
 msgstr "L-ebda karta grafika hawn m'għandha sewwieq għal dan"
+
+#. menu command in the main window
+#. View → Draw with: a greyed note under Software; no software renderer could start on this computer, so the graphics card draws MDM's windows (the log says why)
+msgctxt "menu"
+msgid "No software renderer started here: the graphics card draws"
+msgstr "L-ebda renderer ta' softwer ma beda hawnhekk: qed tpinġi l-karta grafika"
 
 #. menu command in the main window
 msgctxt "menu"
@@ -17421,10 +19042,22 @@ msgid "Show Mister Download Manager"
 msgstr "Uri Mister Download Manager"
 
 #. menu command in the main window
+#. View → Draw with: a choice; the processor draws MDM's windows (a software renderer) instead of the graphics card, for a graphics driver that draws them wrongly
+msgctxt "menu"
+msgid "Software"
+msgstr "Softwer"
+
+#. menu command in the main window
 #. View → Draw with: a greyed note; Mesa's software renderer (llvmpipe, keep the name) failed on this computer, so Windows' own software renderer (WARP, keep the name) draws
 msgctxt "menu"
 msgid "Software (llvmpipe) didn't start here: WARP draws"
 msgstr "Software (llvmpipe) ma bediex hawn: WARP jiġbed"
+
+#. menu command in the main window
+#. View → Draw with: a greyed note under Software; Mesa's software renderer, llvmpipe (keep the name), draws MDM's windows now
+msgctxt "menu"
+msgid "Software (llvmpipe) draws"
+msgstr "Qed ipinġi s-softwer (llvmpipe)"
 
 #. menu command in the main window
 #. View → Draw with: a greyed note; Mesa's software renderer (llvmpipe, keep the name) is downloaded and draws the windows from MDM's next start
@@ -17454,6 +19087,27 @@ msgstr "Ibda l-&kju"
 msgctxt "menu"
 msgid "Start now"
 msgstr "Ibda issa"
+
+#. menu command in the main window
+#. menu item: opens the Statistics window (how much, how fast and from where MDM downloaded)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "Stat&istics..."
+msgstr "Stat&istika..."
+
+#. menu command in the main window
+#. View menu: submenu choosing how icons in the Status column are drawn
+msgctxt "menu"
+msgid "Status icons"
+msgstr ""
+
+#. menu command in minimode.rs
+#. mini mode's menu (#2689): a check item; its window stays over other windows
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "Stay on &top"
+msgstr "Ibqa' fuq quddie&m"
 
 #. menu command in the main window
 #. verb: stops the queue
@@ -17707,6 +19361,12 @@ msgstr "{n} GB"
 #. unit after a number in the download list (sizes, speeds, status)
 #. {n} = a number (keep the braces as they are)
 msgctxt "unit"
+msgid "{n} Gbit/s"
+msgstr "{n} Gbit/s"
+
+#. unit after a number in the download list (sizes, speeds, status)
+#. {n} = a number (keep the braces as they are)
+msgctxt "unit"
 msgid "{n} KB"
 msgstr "{n} KB"
 
@@ -17719,6 +19379,12 @@ msgstr "{n} KB/sek"
 #. unit after a number in the download list (sizes, speeds, status)
 #. {n} = a number (keep the braces as they are)
 msgctxt "unit"
+msgid "{n} Kbit/s"
+msgstr "{n} Kbit/s"
+
+#. unit after a number in the download list (sizes, speeds, status)
+#. {n} = a number (keep the braces as they are)
+msgctxt "unit"
 msgid "{n} MB"
 msgstr "{n} MB"
 
@@ -17727,3 +19393,9 @@ msgstr "{n} MB"
 msgctxt "unit"
 msgid "{n} MB/sec"
 msgstr "{n} MB/sek"
+
+#. unit after a number in the download list (sizes, speeds, status)
+#. {n} = a number (keep the braces as they are)
+msgctxt "unit"
+msgid "{n} Mbit/s"
+msgstr "{n} Mbit/s"

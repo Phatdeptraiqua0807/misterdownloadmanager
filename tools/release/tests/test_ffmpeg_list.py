@@ -70,5 +70,27 @@ class KeptLines(unittest.TestCase):
             self.assertIn("qjs.exe", names, arch)
 
 
+
+class OwnBuilds(unittest.TestCase):
+    """MDM's own ffmpeg: a zip for Windows, a tar.xz for Linux and macOS, versioned alike."""
+
+    def test_each_system_its_archive_and_version(self):
+        v = ffmpeg_list.own_version
+        self.assertEqual(v("mdm-ffmpeg-9.1-20261207-win64.zip", "win64"), "9.1.20261207")
+        self.assertEqual(v("mdm-ffmpeg-9.1-20261207-linux-x86_64.tar.xz", "linux-x86_64"), "9.1.20261207")
+        self.assertEqual(v("mdm-ffmpeg-9.1.2-20261207-macos-arm64.tar.xz", "macos-arm64"), "9.1.20261207")
+        self.assertIsNone(v("mdm-ffmpeg-9.1-20261207-linux-x86_64.zip", "linux-x86_64"))
+        self.assertIsNone(v("mdm-ffmpeg-9.1-20261207-win64.tar.xz", "win64"))
+        self.assertIsNone(v("mdm-ffmpeg-9.1-20261207-linux-aarch64.tar.xz", "linux-x86_64"))
+        systems = {(o, a) for o, a, _ in ffmpeg_list.OWN_BUILDS}
+        for want in [("linux", "x86_64"), ("linux", "aarch64"), ("macos", "x86_64"), ("macos", "aarch64")]:
+            self.assertIn(want, systems)
+
+    def test_the_committed_list_names_every_own_build(self):
+        kinds = ffmpeg_list.existing(ffmpeg_list.LIST)
+        named = {tuple(l.split()[1:3]) for l in kinds["own"]}
+        self.assertEqual(named, {(o, a) for o, a, _ in ffmpeg_list.OWN_BUILDS})
+
+
 if __name__ == "__main__":
     unittest.main()

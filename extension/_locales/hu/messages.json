@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Szüneteltetve: a letöltések a böngészőben maradnak"
   },
+  "status_site_paused": {
+    "message": "Ezen a webhelyen szüneteltetve: a letöltései a böngészőben maradnak"
+  },
   "status_not_installed": {
     "message": "Az Mister Download Manager nincs telepítve, vagy a böngészőintegrációja nincs beállítva"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Szüneteltetés itt: $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "A letöltései a böngészőhöz kerülnek, amíg ki nem kapcsolja ezt, vagy be nem zárja a böngészőt"
   },
   "popup_open": {
     "message": "Megnyitás: Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "A letöltés gomb elrejtése teljes képernyős módban"
+  },
+  "popup_video_miniplayer": {
+    "message": "A letöltés gomb megjelenítése a YouTube minilejátszója fölött"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Amíg az oldal teljes képernyős módban van, a videókon nem jelenik meg a Letöltés videó gomb"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Csak hang"
   },
+  "video_filter_silent": {
+    "message": "Csak videó, hang nélkül"
+  },
   "video_filter_kind": {
     "message": "Megjelenítés"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Nincs"
+  },
+  "popup_video_qualities": {
+    "message": "Videó ezen az oldalon"
   }
 }

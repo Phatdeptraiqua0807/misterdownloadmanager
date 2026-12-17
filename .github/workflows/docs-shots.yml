@@ -84,6 +84,58 @@ jobs:
           7z e "$env:RUNNER_TEMP\mesa.7z" -otarget\debug x64\opengl32.dll x64\libgallium_wgl.dll -y
           if ($LASTEXITCODE) { throw "7z $LASTEXITCODE" }
 
+      # The runner's screen is 1024x768: a window taller than that (Torrent settings) is cut, and
+      # its first row comes out blank. Before any shot, the screen is set to 1920x1080 (or the
+      # smallest mode the display offers that is at least 1000 high) with Windows' own display
+      # call; the job stops if it can't, rather than take cut pictures. The next step records
+      # the size it got.
+      - name: A screen tall enough for every window
+        run: |
+          $ErrorActionPreference = "Stop"
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class ScreenModes {
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            public struct DEVMODE {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+              public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+              public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+              public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+              public short dmLogPixels;
+              public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+              public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+            }
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettings(string device, int mode, ref DEVMODE dm);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettings(ref DEVMODE dm, int flags);
+            public static DEVMODE Empty() { var d = new DEVMODE(); d.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)); return d; }
+          }
+          "@
+          # The primary display's modes ([NullString]: PowerShell would pass $null as "").
+          $modes = @()
+          for ($i = 0; ; $i++) {
+            $m = [ScreenModes]::Empty()
+            if (-not [ScreenModes]::EnumDisplaySettings([NullString]::Value, $i, [ref]$m)) { break }
+            $modes += $m
+          }
+          "modes: " + (($modes | ForEach-Object { "$($_.dmPelsWidth)x$($_.dmPelsHeight)" } | Sort-Object -Unique) -join " ")
+          $pick = $modes | Where-Object { $_.dmPelsWidth -eq 1920 -and $_.dmPelsHeight -eq 1080 } |
+            Sort-Object dmBitsPerPel -Descending | Select-Object -First 1
+          if (-not $pick) {
+            $pick = $modes | Where-Object { $_.dmPelsHeight -ge 1000 } | Sort-Object dmPelsHeight, dmPelsWidth | Select-Object -First 1
+          }
+          if ($pick) {
+            $r = [ScreenModes]::ChangeDisplaySettings([ref]$pick, 0)
+            "set $($pick.dmPelsWidth)x$($pick.dmPelsHeight): $r (0 is done)"
+          } elseif (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) {
+            Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          }
+          $now = [ScreenModes]::Empty()
+          [void][ScreenModes]::EnumDisplaySettings([NullString]::Value, -1, [ref]$now)
+          "screen now: $($now.dmPelsWidth)x$($now.dmPelsHeight)"
+          if ($now.dmPelsHeight -lt 1000) { throw "the screen is still $($now.dmPelsWidth)x$($now.dmPelsHeight): Torrent settings would be cut" }
+
       # What the shots were taken with, kept beside them.
       - name: The runner's screen, DPI, fonts and file associations
         run: |

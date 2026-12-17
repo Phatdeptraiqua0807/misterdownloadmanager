@@ -576,6 +576,11 @@ pub struct VideoChoice {
     /// app older than the field.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    /// The picture alone, without its sound (#1735: "Video only, no sound"), in its own file
+    /// (`ext`). Sent only to a menu that asked for them ([`crate::VideoLookup::silent`]), after
+    /// every other choice.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub silent: bool,
 }
 
 /// [`VideoLookupAnswer::state`]'s values, and [`VideoLookupAnswer::reason`]'s.

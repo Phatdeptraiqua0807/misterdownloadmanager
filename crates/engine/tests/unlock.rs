@@ -339,3 +339,146 @@ async fn a_download_begun_directly_continues_through_the_service_once_set_to() {
         "the service asked at once"
     );
 }
+
+/// The span a ranged request asked for (`bytes=a-b`), in bytes.
+fn asked_len(range: &str) -> Option<u64> {
+    let (a, b) = range.strip_prefix("bytes=")?.split_once('-')?;
+    Some(b.parse::<u64>().ok()? - a.parse::<u64>().ok()? + 1)
+}
+
+/// The spans the lab's file requests that got the file (200 or 206) asked for (None: no
+/// bounded range).
+fn served_spans(log: &[mdm_labserver::LogEntry]) -> Vec<Option<u64>> {
+    log.iter()
+        .filter(|e| e.path.starts_with("/gen/") && matches!(e.status, 200 | 206))
+        .map(|e| e.range.as_deref().and_then(asked_len))
+        .collect()
+}
+
+/// #2996: a helper's direct link (yt-dlp's for a Bilibili video's stream) at a CDN's edge that
+/// serves its files only in bounded ranges (Bilibili's Akamai mirrors: no Range, an open one or
+/// a large one gets the edge's 403 page). The first request, refused, is asked again for its
+/// first piece; the download goes on in pieces on several connections and the file comes whole.
+#[tokio::test]
+async fn a_link_served_only_in_pieces_is_asked_in_pieces() {
+    let lab = LabServer::start(Config::default()).await.unwrap();
+    let u = fake(
+        &lab,
+        Answer::Direct {
+            path: "/gen/40M/p?seed=2996&pieces_only=12M&rate=20M".into(),
+            ttl_ms: None,
+            chunks: None,
+        },
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let opts = Options {
+        max_connections: 4,
+        ..options(u)
+    };
+    let out = match Download::start(request(dir.path(), false), opts)
+        .wait()
+        .await
+    {
+        Ok(out) => out,
+        Err(e) => panic!("the download failed: {e}"),
+    };
+    let data = std::fs::read(&out.path).unwrap();
+    assert!(data.len() == 40 << 20 && same(&data, 2996), "content");
+    let log = lab.log();
+    let file: Vec<_> = log.iter().filter(|e| e.path.starts_with("/gen/")).collect();
+    assert_eq!(file[0].status, 403, "the first, whole request is refused");
+    let spans = served_spans(&log);
+    assert!(
+        spans
+            .iter()
+            .all(|n| n.is_some_and(|n| n <= mdm_engine::download::PIECE_CAP)),
+        "a request past the piece size: {spans:?}"
+    );
+    let most = log
+        .iter()
+        .map(|a| {
+            log.iter()
+                .filter(|b| b.t_start_ms <= a.t_start_ms && a.t_start_ms < b.t_end_ms)
+                .count()
+        })
+        .max()
+        .unwrap_or(0);
+    assert!(most >= 2, "connections ran in parallel: {most} at most");
+}
+
+/// #2996: such a download, stopped half-way, resumes in pieces too (its state says so), even
+/// when its options don't.
+#[tokio::test]
+async fn a_download_in_pieces_resumes_in_pieces() {
+    let lab = LabServer::start(Config::default()).await.unwrap();
+    let u = fake(
+        &lab,
+        Answer::Direct {
+            path: "/gen/32M/r?seed=2997&pieces_only=12M&rate=8M".into(),
+            ttl_ms: None,
+            chunks: None,
+        },
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("pieces-resume.bin");
+    let opts = Options {
+        max_connections: 3,
+        save_interval: Duration::from_millis(100),
+        ..options(u)
+    };
+    let req = Request {
+        dest: Destination::File(dest.clone()),
+        ..request(dir.path(), false)
+    };
+    let dl = Download::start(req, opts.clone());
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    loop {
+        // sleep-ok: a pause between polls of the download's progress, under a deadline.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(
+            std::time::Instant::now() < deadline,
+            "12 MB not in after 60 s"
+        );
+        let snap = dl.snapshot();
+        assert!(
+            snap.state != mdm_engine::download::State::Failed,
+            "the download failed: {:?}",
+            snap.events.iter().map(|e| &e.text).collect::<Vec<_>>()
+        );
+        if snap.downloaded > 12 << 20 {
+            break;
+        }
+    }
+    dl.cancel();
+    let _ = dl.wait().await;
+    let state = mdm_engine::state::state_path(&dest);
+    assert!(state.exists(), "the resume state is kept");
+    tokio::time::timeout(Duration::from_secs(20), lab.settled())
+        .await
+        .expect("every request ends");
+    lab.clear_log();
+    let out = match Download::resume(state, Default::default(), opts)
+        .expect("resumes")
+        .wait()
+        .await
+    {
+        Ok(out) => out,
+        Err(e) => panic!("the resumed download failed: {e}"),
+    };
+    let data = std::fs::read(&out.path).unwrap();
+    assert!(data.len() == 32 << 20 && same(&data, 2997), "content");
+    tokio::time::timeout(Duration::from_secs(20), lab.settled())
+        .await
+        .expect("every request ends");
+    let log = lab.log();
+    let refused = log.iter().filter(|e| e.status == 403).count();
+    assert_eq!(refused, 0, "requests refused on resume");
+    let spans = served_spans(&log);
+    assert!(
+        !spans.is_empty()
+            && spans
+                .iter()
+                .all(|n| n.is_some_and(|n| n <= mdm_engine::download::PIECE_CAP)),
+        "{spans:?}"
+    );
+}

@@ -3,7 +3,7 @@
 [← Back to docs index](README.md)
 
 MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and
-ARM64): see [On Linux](#on-linux). Builds for macOS are new and still experimental: see
+ARM64): see [On Linux](#on-linux). Builds for macOS are new: see
 [On a Mac](#on-a-mac).
 
 ## Choose a download
@@ -22,8 +22,8 @@ version 0.6.0, each comes for two more kinds of PC too, with the processor in it
 | Files | For |
 |---|---|
 | `...-setup-arm64.exe`, `...-portable-arm64.zip`, `...-arm64.zip` | **Windows on ARM** (PCs with a Snapdragon or another ARM processor). On Windows 11 the x64 files run there too, translated by Windows, more slowly. The ARM64 setup installed over the x64 one replaces it; your list and settings stay, as they are kept in your profile, not with the program. |
-| `...-setup-x86.exe`, `...-portable-x86.zip`, `...-x86.zip` | **32-bit Windows 10.** Not sure which you have? **Settings → System → About → System type** says it. MDM downloads its own ffmpeg there too, as on 64-bit Windows ([Video](video.md#yt-dlp-and-ffmpeg)). |
-| `...-setup-win7-x64.exe`, `...-setup-win7-x86.exe` and their zips | **Windows 7 SP1**, 64-bit and 32-bit, from a later release (none in 0.5.2): an experimental build of its own, not yet tried on a real Windows 7 PC. See [Windows 7](windows-7.md) for what it needs and what differs there. |
+| `...-setup-x86.exe`, `...-portable-x86.zip`, `...-x86.zip` | **32-bit Windows 10.** Not sure which you have? **Settings → System → About → System type** says it. MDM's own ffmpeg comes with it there too, as on 64-bit Windows ([Video](video.md#yt-dlp-and-ffmpeg)). |
+| `...-setup-win7-x64.exe`, `...-setup-win7-x86.exe` and their zips | **Windows 7 SP1**, 64-bit and 32-bit, from version 0.6.0 (none in 0.5.2): a build of its own, tried on Windows 7 virtual machines, not yet on a real Windows 7 PC. See [Windows 7](windows-7.md) for what it needs and what differs there. |
 
 **Help → Check for updates** updates each copy to the files for its own processor.
 
@@ -131,14 +131,16 @@ find ~/.mozilla ~/.librewolf ~/.config -name com.misterdownloadmanager.host.json
 
 ### On a Mac
 
-The macOS builds are fresh and still experimental: we haven't tried them on a Mac ourselves yet,
+The macOS builds are fresh: I haven't tried them on a Mac myself yet,
 so you'd be among the first. Please
-[tell us how it went](https://github.com/anefzaoui/misterdownloadmanager/issues/new/choose), good or bad.
+[tell me how it went](https://github.com/anefzaoui/misterdownloadmanager/issues/new/choose), good or bad.
 
 | File | What it is |
 |---|---|
-| `...-macos-arm64-experimental.dmg` | For a Mac with Apple Silicon (M1 or later: **Apple menu → About This Mac** shows a *Chip*). Open it and drag Mister Download Manager to Applications. macOS asks before its first start, because the app isn't notarized by Apple: right-click it and choose **Open** (on macOS 15 and later: **System Settings → Privacy & Security → Open Anyway**). |
-| `...-macos-x86_64-experimental.dmg` | The same, for a Mac with an Intel processor (About This Mac shows a *Processor*). |
+| `...-macos-arm64.dmg` | For a Mac with Apple Silicon (M1 or later: **Apple menu → About This Mac** shows a *Chip*). Open it and drag Mister Download Manager to Applications. macOS asks before its first start, because the app isn't notarized by Apple: right-click it and choose **Open** (on macOS 15 and later: **System Settings → Privacy & Security → Open Anyway**). |
+| `...-macos-x86_64.dmg` | The same, for a Mac with an Intel processor (About This Mac shows a *Processor*). |
+
+Up to version 0.5.2, their names end in `-experimental`.
 
 Browser integration is set up by MDM itself at each start (the browsers installed then are found); add the extension as in [Browser integration](browser-integration.md).
 
@@ -197,7 +199,7 @@ needed are left out.
 ## The video helpers
 
 The setup's second step offers MDM's free video helpers: **yt-dlp**, which finds the video on a
-page, **ffmpeg**, which joins its picture and sound (on Windows; elsewhere MDM uses your system's),
+page, **ffmpeg**, which joins its picture and sound (MDM's own build on Windows, Linux and macOS; on Windows it comes with MDM and is already there; your system's counts),
 and **Node.js**, which YouTube needs, when your computer has no JavaScript runtime. Each says
 whether it is already there; one that isn't has its own **Install** button, and **Yes, download
 them (recommended)** gets every one that is missing. They download in the background, about
@@ -219,7 +221,7 @@ From top to bottom:
   - **Tasks** — add downloads, torrents, magnet links, batch downloads and videos from a page; **Torrent settings**; **Link grabber**; **RSS feeds**; show the drop target; import and export the list; exit.
   - **File** — the selected download: **Stop Download**, **Remove**, **Download Now**, **Redownload**.
   - **Downloads** — **Pause All**, **Stop All**, **Delete All Completed**, **Delete Missing**, **Find**, the **Scheduler**, queues, the **Speed Limiter** and **Options**.
-  - **View** — show or hide the categories, sort the list (**Arrange files**), **Dark Mode support**, **Always dark**, **Theme**, **Interface size** (every window larger, 100 % to 200 %; **Ctrl +**, **Ctrl −** and **Ctrl 0** too), **Font** (the interface's own font file and text size, apart from **Interface size**), **Text** (Windows: smooth or classic letters), **Draw with** (OpenGL, or Direct3D on Windows, Vulkan on Linux, Metal on macOS) and **Language**.
+  - **View** — show or hide the categories, **Mini mode** ([a small window of the running downloads](#mini-mode)), sort the list (**Arrange files**), **Dark Mode support**, **Always dark**, **Theme**, **Interface size** (every window larger, 100 % to 200 %; **Ctrl +**, **Ctrl −** and **Ctrl 0** too), **Font** (the interface's own font file and text size, apart from **Interface size**), **Text** (Windows: smooth or classic letters), **Draw with** (OpenGL, or Direct3D on Windows, Vulkan on Linux, Metal on macOS; **Software** on Windows and Linux, for a graphics driver that draws MDM wrongly) and **Language**.
   - **Help** — help pages and tutorials (on the website, in your language when it has it), **Keyboard shortcuts**, **Report a problem**, **Check for updates**, **About**, **Tell a friend** and **Support MDM** (its creator's GitHub Sponsors page: optional, nothing in MDM changes).
 - **Toolbar.** **Add URL**, **Add Torrent**, **Resume**, **Stop**, **Stop All**, **Delete**, **Delete Completed**, **Delete Missing**, **Options**, **Scheduler**, **Start Queue**, **Stop Queue**. The small arrow next to **Add Torrent**, **Start Queue** and **Stop Queue** opens more choices.
 - **Categories** (left). Choose what the list shows: **All Downloads**, **Unfinished**, **Finished** and **Queues**, each with its categories. Drag the gap between the pane and the list to make it wider.
@@ -296,12 +298,14 @@ On macOS, right-click the menu bar icon and choose **Open Mister Download Manage
 
 On Linux this needs a tray, which most desktops have (KDE Plasma, Xfce, Cinnamon, Ubuntu's GNOME or GNOME with the AppIndicator extension, waybar's tray). On a desktop without one (some tiling window managers), closing the window quits MDM, since there would be nowhere to bring it back from.
 
+On KDE Plasma and GNOME the icon takes the panel's colour, light on a dark panel and dark on a light one, like the other icons there. It comes with the .deb and .rpm packages. The AppImage, the tar.gz (until you copy its `misterdownloadmanager-symbolic.svg` into `~/.local/share/icons/hicolor/scalable/apps/`), a Flatpak and other desktops show MDM's colour icon.
+
 ![MDM's icon in the top bar of Ubuntu's GNOME, its menu open: Open Mister Download Manager, Add new download, Add batch download, Downloads in progress, Speed Limiter, Scheduler, the main queue, Options and Exit](images/tray-linux.webp)
 *The tray icon's menu on Ubuntu's GNOME.*
 
-- Click the tray icon to see what is downloading: a small panel over the icon lists each running download with its progress bar, how much has come of how much, its speed and the time left, and the progress window's **Pause** (then **Resume**; **Stop and save** for a live stream being recorded) and **Cancel** beside it. **Open Mister Download Manager** at its bottom brings the window back. Its **×**, **Esc**, a click elsewhere or another click on the icon closes it.
+- Click the tray icon to see what is downloading: a small panel over the icon lists each running download with its progress bar, how far it is (its share, how much has come of how much), its speed and the time left, and the progress window's **Pause** (then **Resume**; **Stop and save** for a live stream being recorded) and **Cancel** beside it. **Open Mister Download Manager** at its bottom brings the window back. Its **×**, **Esc**, a click elsewhere or another click on the icon closes it.
 - Double-click the tray icon to bring the window back straight away (Windows).
-- Right-click it for **Add new download**, **Add batch download**, **Downloads in progress**, **Speed Limiter**, **Scheduler**, the main download queue, **Options** and **Exit**.
+- Right-click it for **Mini mode** (below), **Add new download**, **Add batch download**, **Downloads in progress**, **Speed Limiter**, **Scheduler**, the main download queue, **Options** and **Exit**.
 - On Windows and Linux, **Downloads in progress** lists the running downloads. On macOS they are at the top of the menu. Choose one to see its progress window.
 - **Options → General → Show downloads when the notification area icon is clicked** is ticked in a new copy of MDM. Untick it and a click on the icon brings the window back (or hides it there while it is in front), as it did before the panel. An MDM that was set up before the panel keeps that click: tick it to have the panel.
 - On Linux the panel depends on the desktop's tray. KDE Plasma and Xfce send MDM the click, so the panel opens beside the icon. GNOME's AppIndicator extension may open the icon's menu on a left click instead, or send no place for the click: the panel then opens at the top right of the screen, under GNOME's top bar. In a native Wayland session the compositor decides where the panel goes and may not give it the focus, so a click elsewhere doesn't close it there: use its **×** or click the icon again. If the panel doesn't suit your desktop, untick the option above.
@@ -315,6 +319,31 @@ On Windows that button is in the window's title bar, left of Minimize, and in th
 To bring the window back, double-click the download in the list, choose its name in the macOS menu bar, or choose it under **Downloads in progress** on Windows and Linux.
 
 To quit, choose **Tasks → Exit**, press **Cmd+Q** on macOS, or choose **Exit** in the tray menu.
+
+## Mini mode
+
+Mini mode is a small window of the running downloads that stays open while the main window is hidden in the notification area. Open it with **View → Mini mode** or **Mini mode** in the tray icon's menu (the menu bar icon's on macOS). It doesn't replace the main window: both can be open, and mini mode stays when you hide the main window.
+
+- Each running download has a row with its name, its progress bar, how far it is (its share, how much has come of how much), its speed and the time left, with **Pause** (then **Resume**) and **Cancel** beside it. A download paused there stays in the list, with **Resume**, until it is resumed, cancelled or finished. Rows are added and removed as downloads start and stop; when more run than the window has room for, the line under them says how many more.
+- **Open Mister Download Manager** at its bottom brings the main window back. Mini mode stays open.
+- Drag its title to move it, and its bottom-right corner to make it larger or smaller. MDM remembers where it was, its size and whether it was open, for the next start.
+- It stays on top of other windows. To let other windows cover it, untick **Stay on top** in its menu: right-click it, or click its **⋯** button. **Mini mode** in the tray icon's menu then brings it to the front.
+- Its **×**, or **Close mini mode** in its menu, closes it. MDM keeps running where it was (in the notification area while the main window is hidden there). **View → Mini mode** closes it too.
+
+The tray icon's panel (a click on the icon) and mini mode list the same rows. The panel opens over the icon and closes again as soon as you click elsewhere; mini mode is a window that stays until you close it.
+
+On Linux in a native Wayland session the compositor decides where windows go, so mini mode opens where the compositor puts it rather than where you left it (its size is remembered). Mini mode isn't part of the Android app.
+
+## The Help menu {#help-menu}
+
+- **Help contents** opens these help pages on the website, in MDM's language when the website has it; **Tutorials**, **Scheduler and queues** and **Video downloads** open those pages.
+- **Keyboard shortcuts** lists every key the main window answers ([Keyboard shortcuts](keyboard-shortcuts.md)).
+- **Mister Download Manager Home Page** opens the website.
+- **Report a problem** opens a new issue on GitHub with your version, system and how MDM was installed filled in.
+- **Check for updates...** checks now; **Check for updates at every start** is in that window ([Updates](troubleshooting.md#updates)).
+- **Statistics...** shows what MDM has downloaded for you ([Statistics](download-list.md#statistics)).
+- **About Mister Download Manager** shows the version you have.
+- **Tell a friend** gives you a few lines about MDM to send to someone; **Support MDM** opens its maker's GitHub Sponsors page.
 
 ## Where MDM keeps its data
 

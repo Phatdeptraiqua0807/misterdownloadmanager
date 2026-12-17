@@ -80,6 +80,8 @@ impl App {
         // Start sharing a finished torrent (Some(true)): seeded as an explicit start of a finished
         // one is (`start_torrent`); Stop sharing one the session alone shares (Some(false)).
         let mut share: Option<bool> = None;
+        let mut add_peers = false;
+        let mut edit_tracker: Option<String> = None;
         crate::phonekit::scroll(
             &mut body,
             egui::Id::unique(("phone-torrent", p.id, p.tab)),
@@ -351,7 +353,7 @@ impl App {
                         }
                     }
                     2 => {
-                        if d.peers.is_empty() {
+                        if d.peers.is_empty() && d.web_seeds.is_empty() {
                             let w = ui.available_width();
                             let (r, _) =
                                 ui.allocate_exact_size(egui::vec2(w, 240.0), egui::Sense::hover());
@@ -368,12 +370,36 @@ impl App {
                             let addr = crate::i18n::ltr(&q.addr);
                             let sum = format!(
                                 "{} · ↓ {} · ↑ {}",
-                                q.client.clone().unwrap_or_default(),
+                                crate::torrents::peer_client_text(q),
                                 crate::i18n::ltr(&model::size(q.fetched)),
                                 crate::i18n::ltr(&model::size(q.uploaded))
                             );
                             let r = Row::new(&addr).summary(&sum);
                             let _ = kit::row(ui, egui::Id::unique(("phone-torrent-peer", k)), &r);
+                        }
+                        // Its web seeds (#2155), as the desktop's Peers tab has them.
+                        for (k, w) in d.web_seeds.iter().enumerate() {
+                            let url = crate::i18n::ltr(&w.url);
+                            let sum = format!(
+                                "{} · ↓ {}",
+                                crate::torrents::web_seed_text(w),
+                                crate::i18n::ltr(&model::size(w.fetched)),
+                            );
+                            let r = Row::new(&url).summary(&sum).icon(Ico::Link);
+                            let _ =
+                                kit::row(ui, egui::Id::unique(("phone-torrent-web-seed", k)), &r);
+                        }
+                        // Add peers... (#2738): the desktop's window, sized for the phone. A
+                        // ban is typed in Settings → Torrents → Banned peers here.
+                        if live.is_some() {
+                            let add = crate::i18n::t("Add &peers...").replace('&', "");
+                            let add = add.trim_end_matches(['.', '…']);
+                            let r = Row::new(add).icon(Ico::Plus);
+                            if kit::row(ui, egui::Id::unique("phone-torrent-add-peers"), &r)
+                                .clicked()
+                            {
+                                add_peers = true;
+                            }
                         }
                     }
                     _ => {
@@ -386,11 +412,24 @@ impl App {
                                 "",
                             );
                         }
+                        // A tracker tapped: Edit tracker (an empty box removes it), #2738.
                         for (k, u) in d.trackers.iter().enumerate() {
                             let url = crate::i18n::ltr(u);
-                            let r = Row::new(&url).icon(Ico::Link);
-                            let _ =
-                                kit::row(ui, egui::Id::unique(("phone-torrent-tracker", k)), &r);
+                            let r = Row::new(&url).icon(Ico::Link).trailing(Trailing::Chevron);
+                            if kit::row(ui, egui::Id::unique(("phone-torrent-tracker", k)), &r)
+                                .clicked()
+                            {
+                                edit_tracker = Some(u.clone());
+                            }
+                        }
+                        let add = crate::i18n::t("Add trackers...")
+                            .trim_end_matches(['.', '…'])
+                            .to_owned();
+                        let r = Row::new(&add).icon(Ico::Plus);
+                        if kit::row(ui, egui::Id::unique("phone-torrent-add-trackers"), &r)
+                            .clicked()
+                        {
+                            act = Some(Cmd::TorrentAddTrackers);
                         }
                     }
                 }
@@ -435,6 +474,14 @@ impl App {
             kit::haptic();
             let ctx = ui.ctx().clone();
             self.run(c, Some(p.id), &ctx);
+        }
+        if add_peers {
+            kit::haptic();
+            self.open_add_peers(p.id);
+        }
+        if let Some(url) = edit_tracker {
+            kit::haptic();
+            self.edit_tracker = Some(crate::torrentdlg::EditTracker::new(p.id, &url));
         }
         match share {
             Some(true) => {

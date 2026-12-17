@@ -152,6 +152,10 @@ enum Edit {
     UploadKb,
     Ratio,
     Minutes,
+    /// Discussion #2746: the number of other seeds sharing stops at.
+    Seeds,
+    /// #2654: Torrent settings → Encryption.
+    Encryption,
 }
 
 /// A settings page (one [`Section`]), with the dialog or form open over it.
@@ -227,6 +231,8 @@ enum Tap {
 /// the row's title and its four answers, in `duplicate_action`'s order (app.rs `duplicate_step`).
 // i18n: the phone's Settings → General: a row; what happens when a link added is one already in the downloads list
 const DUPLICATE_TITLE: &str = crate::i18n::mark("When a link is already in the list");
+// i18n: the phone's Settings → Torrents: a row; the number of other seeds (peers that have the whole torrent) at which sharing stops
+const SEEDS_TITLE: &str = crate::i18n::mark("Other seeds");
 const DUPLICATE: [&str; 4] = [
     // i18n: the phone's Settings → General → "When a link is already in the list": a sheet asks each time
     crate::i18n::mark("Ask each time"),
@@ -286,6 +292,8 @@ const SEARCHED: &[(Option<Section>, &str)] = &[
     ),
     (Some(Section::Torrents), "Upload limit"),
     (Some(Section::Torrents), "Share ratio"),
+    (Some(Section::Torrents), SEEDS_TITLE),
+    (Some(Section::Torrents), "Encryption:"),
     (Some(Section::Torrents), "Accept incoming connections"),
     (Some(Section::Torrents), "Find peers through the DHT"),
     (Some(Section::Torrents), "Map the port on the router (UPnP)"),
@@ -647,6 +655,20 @@ impl App {
                         Some(crate::i18n::t("minutes")),
                         range_text(1, 1_000_000),
                     ),
+                    Edit::Seeds => number(
+                        crate::i18n::t(SEEDS_TITLE),
+                        s.torrent_stop_seeds.max(1).to_string(),
+                        None,
+                        range_text(1, 10_000),
+                    ),
+                    Edit::Encryption => Dialog::choice(
+                        no_colon(crate::i18n::t("Encryption:")),
+                        crate::torrentdlg::ENCRYPTION
+                            .iter()
+                            .map(|o| crate::i18n::t(o).to_owned())
+                            .collect(),
+                        Some(crate::torrentdlg::encryption_index(s.torrent_encryption)),
+                    ),
                     Edit::Duplicate => Dialog::choice(
                         crate::i18n::t(DUPLICATE_TITLE),
                         DUPLICATE
@@ -709,6 +731,9 @@ impl App {
                 if edit == Edit::Duplicate {
                     new.duplicate_action = k as u8;
                     self.phone_apply(new);
+                } else if edit == Edit::Encryption {
+                    new.torrent_encryption = crate::torrentdlg::encryption_of(k);
+                    self.phone_apply(new);
                 }
                 true
             }
@@ -770,7 +795,14 @@ impl App {
                         }
                         None => Err(range(1, 1_000_000)),
                     },
-                    Edit::Duplicate => Ok(()),
+                    Edit::Seeds => match int.filter(|n| (1..=10_000).contains(n)) {
+                        Some(n) => {
+                            new.torrent_stop_seeds = n as u32;
+                            Ok(())
+                        }
+                        None => Err(range(1, 10_000)),
+                    },
+                    Edit::Duplicate | Edit::Encryption => Ok(()),
                 };
                 match ok {
                     Ok(()) => {
@@ -1033,6 +1065,22 @@ impl App {
                 if kit::row(ui, id("minutes"), &r).clicked() {
                     tap = Tap::Open(Edit::Minutes);
                 }
+                // Discussion #2746: enough other seeds have the whole torrent.
+                let seeds = s.torrent_stop_seeds.max(1).to_string();
+                switch(
+                    ui,
+                    &mut tap,
+                    // i18n: the phone's Settings → Torrents: a switch; the number of other seeds (peers with the whole torrent) is under it
+                    crate::i18n::t("Stop once enough other seeds share it"),
+                    s.torrent_stop_seeds_on,
+                    |s| s.torrent_stop_seeds_on = !s.torrent_stop_seeds_on,
+                );
+                let r = Row::new(crate::i18n::t(SEEDS_TITLE))
+                    .trailing(Trailing::Value(&seeds))
+                    .enabled(s.torrent_stop_seeds_on);
+                if kit::row(ui, id("seeds"), &r).clicked() {
+                    tap = Tap::Open(Edit::Seeds);
+                }
                 // #2577: a phone shares over Wi-Fi only, and at most half its upload speed.
                 switch(
                     ui,
@@ -1098,6 +1146,15 @@ impl App {
                     s.torrent_lsd,
                     |s| s.torrent_lsd = !s.torrent_lsd,
                 );
+                // #2654: protocol encryption, a choice of three.
+                let enc = crate::i18n::t(
+                    crate::torrentdlg::ENCRYPTION
+                        [crate::torrentdlg::encryption_index(s.torrent_encryption)],
+                );
+                let r = Row::new(no_colon(crate::i18n::t("Encryption:"))).summary(enc);
+                if kit::row(ui, id("encryption"), &r).clicked() {
+                    tap = Tap::Open(Edit::Encryption);
+                }
                 switch(
                     ui,
                     &mut tap,

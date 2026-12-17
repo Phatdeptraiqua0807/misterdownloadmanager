@@ -285,6 +285,8 @@ struct LookupAsk {
     title: Option<String>,
     referrer: Option<String>,
     store_id: Option<String>,
+    /// The menu lists the picture without its sound too (#1735).
+    silent: bool,
 }
 
 /// The quality menu: how is the look-up of `token` going?
@@ -827,6 +829,7 @@ fn menu_command(
                     address: src.unwrap_or_else(|| l.page.clone()),
                     title,
                     store_id: store(&l.store_id),
+                    silent: l.silent,
                 }),
                 // The page it was picked on (#607): a stream's address is often signed for each
                 // load of it, so the app knows the same video picked again by its page.
@@ -2636,6 +2639,7 @@ mod tests {
                 address: "https://cdn.test/v/master.m3u8?sig=1".into(),
                 title: Some("A talk about download managers".into()),
                 store_id: Some("firefox-container-2".into()),
+                silent: false,
             }),
             "the video's own stream, with its page's title"
         );
@@ -2670,7 +2674,15 @@ mod tests {
         assert_eq!(ask.address, "https://videos.test/watch?v=1");
         assert_eq!(ask.title.as_deref(), Some("A talk"));
         assert_eq!(ask.store_id, None);
+        assert!(!ask.silent, "an older extension asks for no picture alone");
         assert_eq!(cmd.referer.as_deref(), Some("https://search.test/"));
+        // #1735: a newer one asks for the picture without its sound too.
+        let silent: Message = serde_json::from_str(
+            r#"{"videoLookup":{"page":"https://videos.test/watch?v=1","silent":true}}"#,
+        )
+        .unwrap();
+        let cmd = menu_command(MenuAsk::Lookup, &silent, &rules, browser(&silent)).unwrap();
+        assert!(cmd.video_lookup.unwrap().silent);
         // A long title is cut.
         let long = Message {
             video_lookup: Some(LookupAsk {

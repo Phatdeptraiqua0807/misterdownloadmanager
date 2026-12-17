@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "En pausa: las descargas se quedan en el navegador"
   },
+  "status_site_paused": {
+    "message": "En pausa en este sitio: sus descargas se quedan en el navegador"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager no está instalado o su integración con el navegador no está configurada"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Pausar en $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Sus descargas van al navegador hasta que desactives esto o cierres el navegador"
   },
   "popup_open": {
     "message": "Abrir Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Ocultar el botón de descarga en pantalla completa"
+  },
+  "popup_video_miniplayer": {
+    "message": "Mostrar el botón de descarga sobre el minirreproductor de YouTube"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Mientras la página está en pantalla completa, sus videos no muestran el botón Descargar video"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Solo audio"
   },
+  "video_filter_silent": {
+    "message": "Solo video, sin sonido"
+  },
   "video_filter_kind": {
     "message": "Mostrar"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Ninguno"
+  },
+  "popup_video_qualities": {
+    "message": "Video en esta página"
   }
 }

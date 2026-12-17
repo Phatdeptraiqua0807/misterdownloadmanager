@@ -4498,7 +4498,7 @@ dependencies = [
 [[package]]
 name = "librqbit"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=f0c851424a7a6b4f5a70fdb6e806efa990554419#f0c851424a7a6b4f5a70fdb6e806efa990554419"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=088b5c987a2ded11c0141cbe806e570d11e90c4f#088b5c987a2ded11c0141cbe806e570d11e90c4f"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -4533,6 +4533,7 @@ dependencies = [
  "memmap2",
  "mime_guess",
  "nix 0.30.1",
+ "num-bigint",
  "parking_lot",
  "rand 0.10.3",
  "regex",
@@ -4561,7 +4562,7 @@ dependencies = [
 [[package]]
 name = "librqbit-bencode"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=f0c851424a7a6b4f5a70fdb6e806efa990554419#f0c851424a7a6b4f5a70fdb6e806efa990554419"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=088b5c987a2ded11c0141cbe806e570d11e90c4f#088b5c987a2ded11c0141cbe806e570d11e90c4f"
 dependencies = [
  "anyhow",
  "arrayvec",
@@ -4577,7 +4578,7 @@ dependencies = [
 [[package]]
 name = "librqbit-buffers"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=f0c851424a7a6b4f5a70fdb6e806efa990554419#f0c851424a7a6b4f5a70fdb6e806efa990554419"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=088b5c987a2ded11c0141cbe806e570d11e90c4f#088b5c987a2ded11c0141cbe806e570d11e90c4f"
 dependencies = [
  "bytes",
  "librqbit-clone-to-owned",
@@ -4588,7 +4589,7 @@ dependencies = [
 [[package]]
 name = "librqbit-clone-to-owned"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=f0c851424a7a6b4f5a70fdb6e806efa990554419#f0c851424a7a6b4f5a70fdb6e806efa990554419"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=088b5c987a2ded11c0141cbe806e570d11e90c4f#088b5c987a2ded11c0141cbe806e570d11e90c4f"
 dependencies = [
  "bytes",
 ]
@@ -4596,7 +4597,7 @@ dependencies = [
 [[package]]
 name = "librqbit-core"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=f0c851424a7a6b4f5a70fdb6e806efa990554419#f0c851424a7a6b4f5a70fdb6e806efa990554419"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=088b5c987a2ded11c0141cbe806e570d11e90c4f#088b5c987a2ded11c0141cbe806e570d11e90c4f"
 dependencies = [
  "anyhow",
  "bytes",
@@ -4624,7 +4625,7 @@ dependencies = [
 [[package]]
 name = "librqbit-dht"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=f0c851424a7a6b4f5a70fdb6e806efa990554419#f0c851424a7a6b4f5a70fdb6e806efa990554419"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=088b5c987a2ded11c0141cbe806e570d11e90c4f#088b5c987a2ded11c0141cbe806e570d11e90c4f"
 dependencies = [
  "anyhow",
  "backon",
@@ -4671,7 +4672,7 @@ dependencies = [
 [[package]]
 name = "librqbit-lsd"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=f0c851424a7a6b4f5a70fdb6e806efa990554419#f0c851424a7a6b4f5a70fdb6e806efa990554419"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=088b5c987a2ded11c0141cbe806e570d11e90c4f#088b5c987a2ded11c0141cbe806e570d11e90c4f"
 dependencies = [
  "anyhow",
  "atoi",
@@ -4690,7 +4691,7 @@ dependencies = [
 [[package]]
 name = "librqbit-peer-protocol"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=f0c851424a7a6b4f5a70fdb6e806efa990554419#f0c851424a7a6b4f5a70fdb6e806efa990554419"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=088b5c987a2ded11c0141cbe806e570d11e90c4f#088b5c987a2ded11c0141cbe806e570d11e90c4f"
 dependencies = [
  "anyhow",
  "bitvec",
@@ -4710,7 +4711,7 @@ dependencies = [
 [[package]]
 name = "librqbit-sha1-wrapper"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=f0c851424a7a6b4f5a70fdb6e806efa990554419#f0c851424a7a6b4f5a70fdb6e806efa990554419"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=088b5c987a2ded11c0141cbe806e570d11e90c4f#088b5c987a2ded11c0141cbe806e570d11e90c4f"
 dependencies = [
  "assert_cfg",
  "aws-lc-rs",
@@ -4719,7 +4720,7 @@ dependencies = [
 [[package]]
 name = "librqbit-tracker-comms"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=f0c851424a7a6b4f5a70fdb6e806efa990554419#f0c851424a7a6b4f5a70fdb6e806efa990554419"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=088b5c987a2ded11c0141cbe806e570d11e90c4f#088b5c987a2ded11c0141cbe806e570d11e90c4f"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -4747,7 +4748,7 @@ dependencies = [
 [[package]]
 name = "librqbit-upnp"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=f0c851424a7a6b4f5a70fdb6e806efa990554419#f0c851424a7a6b4f5a70fdb6e806efa990554419"
+source = "git+https://github.com/anefzaoui/rqbit.git?rev=088b5c987a2ded11c0141cbe806e570d11e90c4f#088b5c987a2ded11c0141cbe806e570d11e90c4f"
 dependencies = [
  "anyhow",
  "bstr",
@@ -4958,7 +4959,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-adblock"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "adblock",
  "serde_json",
@@ -4966,7 +4967,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-android"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "accesskit_winit",
  "android_logger",
@@ -4984,7 +4985,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-app"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -5049,6 +5050,7 @@ dependencies = [
  "wgpu",
  "windows",
  "windows-collections",
+ "windows-core",
  "windows-future",
  "windows-sys 0.101.0",
  "winit",
@@ -5059,7 +5061,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-aria2"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -5077,7 +5079,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-cli"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -5097,7 +5099,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-cnl"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "aes",
  "axum",
@@ -5110,7 +5112,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-crash"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "async-trait",
  "breakpad-symbols",
@@ -5138,7 +5140,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-debrid"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "bytes",
  "chrono",
@@ -5158,7 +5160,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-engine"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "base64 0.23.1",
  "brotli 9.1.3",
@@ -5217,7 +5219,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-extract"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -5231,14 +5233,14 @@ dependencies = [
 
 [[package]]
 name = "mdm-filedialog"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "rfd",
 ]
 
 [[package]]
 name = "mdm-geo"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "lzma-rust2",
  "png 0.18.1",
@@ -5247,7 +5249,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-ipc"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "craft-atomic",
  "dirs 7.0.0",
@@ -5261,7 +5263,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-labserver"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -5293,7 +5295,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-mcp"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "mdm-ipc",
  "mdm-version",
@@ -5308,7 +5310,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-nmhost"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "mdm-ipc",
@@ -5320,7 +5322,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-remote"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -5344,7 +5346,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-tools"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
@@ -5353,6 +5355,7 @@ dependencies = [
  "flate2",
  "futures",
  "hex",
+ "lzma-rs",
  "mdm-engine",
  "mdm-ipc",
  "mdm-labserver",
@@ -5378,7 +5381,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-torrent"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "flate2",
@@ -5398,7 +5401,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-version"
-version = "0.6.0-pre.1"
+version = "0.6.0"
 dependencies = [
  "serde_json",
  "winresource",

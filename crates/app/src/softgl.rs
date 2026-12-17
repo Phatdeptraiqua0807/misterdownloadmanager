@@ -372,7 +372,7 @@ impl Offer {
 }
 
 /// What came of [`offer_without_windows`].
-#[cfg(not(gpu))]
+#[cfg(any(not(gpu), all(windows, target_arch = "x86")))]
 #[derive(Debug, PartialEq, Eq)]
 pub enum NoWindows {
     /// Installed: MDM starts again, and draws with it.
@@ -385,13 +385,14 @@ pub enum NoWindows {
 }
 
 /// Windows 7's build (#2651: OpenGL is its only API, and this computer's can't draw MDM, a PC
-/// without its graphics card's driver, a virtual machine, Remote Desktop): Mesa's llvmpipe
+/// without its graphics card's driver, a virtual machine, Remote Desktop) and 32-bit Windows
+/// 10 and 11 (where neither the graphics driver nor WARP can draw MDM): Mesa's llvmpipe
 /// offered as Windows 10 and 11 offer it (#476), with the same signed list, checks and install,
 /// but in the system's own windows, MDM having none it can draw: a question with Yes and No
 /// (with `details`, why OpenGL didn't start), then the shell's progress window while it
 /// downloads (Cancel stops it; its part stays for the next try), then MDM starts again with it.
 /// Asked only on a click's answer: nothing downloads by itself.
-#[cfg(not(gpu))]
+#[cfg(any(not(gpu), all(windows, target_arch = "x86")))]
 pub fn offer_without_windows(rt: &tokio::runtime::Runtime, details: &str) -> NoWindows {
     const TITLE: &str = "Mister Download Manager";
     let Some(dir) = mdm_tools::tools_dir() else {
@@ -399,6 +400,7 @@ pub fn offer_without_windows(rt: &tokio::runtime::Runtime, details: &str) -> NoW
     };
     let net = crate::settings::own_net();
     // The list says the build and its size before anything is asked (two small files).
+    let asked = std::time::Instant::now();
     let looked = rt.block_on(async {
         tokio::time::timeout(
             std::time::Duration::from_secs(30),
@@ -406,19 +408,28 @@ pub fn offer_without_windows(rt: &tokio::runtime::Runtime, details: &str) -> NoW
         )
         .await
     });
+    // How long the list took, for the log (#3175: a stalled runtime held it past 30 s).
+    let took = format!("{} ms", asked.elapsed().as_millis());
     let offered = match looked {
-        Ok(Ok(b)) => b,
-        Ok(Err(e)) => return NoWindows::NotOffered(e.to_string()),
+        Ok(Ok(b)) => {
+            tracing::info!("Mesa {}: offered by the list ({took})", b.version);
+            b
+        }
+        Ok(Err(e)) => return NoWindows::NotOffered(format!("{e} ({took})")),
         Err(_) => return NoWindows::NotOffered("the list took more than 30 s".into()),
     };
     let size = crate::model::size(offered.size);
-    let question = fmt(
+    #[cfg(target_vendor = "win7")]
+    let template = t(
         // i18n: Windows 7: a system message box (Yes / No) when Mister Download Manager can't draw its windows because this computer's graphics driver has no OpenGL 2.1 (a PC without its graphics card's driver, a virtual machine, Remote Desktop); Mesa's software renderer (llvmpipe, keep the name) can draw them instead; {size} = its download's size (e.g. 66.3 MB); {details} = the system's error, in English
-        t(
-            "Mister Download Manager can't open its windows: on Windows 7 it needs a graphics driver with OpenGL 2.1 or later, and this computer's has none.\n\nMesa's software renderer (llvmpipe) can draw them without one. Download it now ({size}, from Mesa's builds on GitHub)? Mister Download Manager then starts again and draws with it.\n\nOr choose No, install your graphics card's driver (from its maker or Windows Update), and start Mister Download Manager again.\n\n{details}",
-        ),
-        &[("size", &size), ("details", details)],
+        "Mister Download Manager can't open its windows: on Windows 7 it needs a graphics driver with OpenGL 2.1 or later, and this computer's has none.\n\nMesa's software renderer (llvmpipe) can draw them without one. Download it now ({size}, from Mesa's builds on GitHub)? Mister Download Manager then starts again and draws with it.\n\nOr choose No, install your graphics card's driver (from its maker or Windows Update), and start Mister Download Manager again.\n\n{details}",
     );
+    #[cfg(not(target_vendor = "win7"))]
+    let template = t(
+        // i18n: 32-bit Windows 10 and 11: a system message box (Yes / No) when Mister Download Manager can't draw its windows: no graphics driver it can draw with (a PC without its graphics card's driver, a virtual machine, Remote Desktop), and on 32-bit Windows, Windows' own software renderer can't draw them either; Mesa's software renderer (llvmpipe, keep the name) can draw them instead; {size} = its download's size (e.g. 66.3 MB); {details} = the system's error, in English
+        "Mister Download Manager can't open its windows: this computer has no graphics driver it can draw them with, and on 32-bit Windows, Windows' own software renderer can't draw them either.\n\nMesa's software renderer (llvmpipe) can draw them without one. Download it now ({size}, from Mesa's builds on GitHub)? Mister Download Manager then starts again and draws with it.\n\nOr choose No, install your graphics card's driver (from its maker or Windows Update), and start Mister Download Manager again.\n\n{details}",
+    );
+    let question = fmt(template, &[("size", &size), ("details", details)]);
     if !crate::win32::ask_yes_no(TITLE, &question) {
         tracing::info!("Mesa's software renderer: not now");
         return NoWindows::Done;

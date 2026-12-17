@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "متوقف شد: بارگیری‌ها در مرورگر می‌مانند"
   },
+  "status_site_paused": {
+    "message": "در این سایت متوقف شد: بارگیری‌های آن در مرورگر می‌مانند"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager نصب نشده است یا یکپارچه‌سازی آن با مرورگر تنظیم نشده است"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "توقف در $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "بارگیری‌های آن تا وقتی این را خاموش کنید یا مرورگر را ببندید به مرورگر می‌روند"
   },
   "popup_open": {
     "message": "باز کردن Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "پنهان کردن دکمه بارگیری در حالت تمام‌صفحه"
+  },
+  "popup_video_miniplayer": {
+    "message": "نمایش دکمه بارگیری روی پخش‌کننده کوچک YouTube"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "در حالی که صفحه در حالت تمام‌صفحه است، ویدیوهای آن دکمه «بارگیری ویدیو» را نشان نمی‌دهند"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "فقط صدا"
   },
+  "video_filter_silent": {
+    "message": "فقط ویدیو، بدون صدا"
+  },
   "video_filter_kind": {
     "message": "نمایش"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "هیچ‌کدام"
+  },
+  "popup_video_qualities": {
+    "message": "ویدیوی این صفحه"
   }
 }

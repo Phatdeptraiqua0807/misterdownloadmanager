@@ -31,6 +31,13 @@ function size(n) {
   return unit('{n} GB', num(n / 1073741824, 2));
 }
 function speed(n) {
+  // Options → Regional → speeds in bits per second (#2674): decimal, as lines are sold.
+  if (TX.speed_bits === '1') {
+    const b = n * 8;
+    if (b < 999950) return unit('{n} Kbit/s', num(b / 1e3, 1));
+    if (b < 999950000) return unit('{n} Mbit/s', num(b / 1e6, 1));
+    return unit('{n} Gbit/s', num(b / 1e9, 2));
+  }
   if (n < 1048576) return unit('{n} KB/sec', num(n / 1024, 1));
   return unit('{n} MB/sec', num(n / 1048576, 1));
 }

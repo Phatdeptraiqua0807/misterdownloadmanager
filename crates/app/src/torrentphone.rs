@@ -257,6 +257,20 @@ impl TorrentDialog {
             if kit::row(ui, id.with("files"), &row).clicked() && !busy {
                 self.phone.files_open = true;
             }
+            // Excluded names (#2696): the file names that start unticked, for every torrent.
+            let names = if self.excluded.is_empty() {
+                crate::i18n::t("None").to_owned()
+            } else {
+                crate::i18n::ltr(&self.excluded.join("  "))
+            };
+            let row = Row::new(crate::i18n::t("Excluded file names"))
+                .summary(&names)
+                .icon(Ico::Shield)
+                .trailing(Trailing::Chevron)
+                .enabled(!busy);
+            if kit::row(ui, id.with("excluded"), &row).clicked() && !busy {
+                self.open_excluded();
+            }
         }
 
         // Where it goes.

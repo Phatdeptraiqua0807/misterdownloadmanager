@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "На пауза: изтеглянията остават в браузъра"
   },
+  "status_site_paused": {
+    "message": "На пауза за този сайт: изтеглянията му остават в браузъра"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager не е инсталиран или интеграцията му с браузъра не е настроена"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Пауза за $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Изтеглянията му отиват в браузъра, докато не изключите това или не затворите браузъра"
   },
   "popup_open": {
     "message": "Отворете Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Скриване на бутона за изтегляне в режим на цял екран"
+  },
+  "popup_video_miniplayer": {
+    "message": "Показване на бутона за изтегляне върху мини плейъра на YouTube"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Докато страницата е на цял екран, нейните видеоклипове не показват бутон за изтегляне на видео"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Само аудио"
   },
+  "video_filter_silent": {
+    "message": "Само видео, без звук"
+  },
   "video_filter_kind": {
     "message": "Покажете"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Нито един"
+  },
+  "popup_video_qualities": {
+    "message": "Видео на тази страница"
   }
 }

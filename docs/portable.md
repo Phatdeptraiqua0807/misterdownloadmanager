@@ -8,7 +8,7 @@ The portable copy of MDM runs from any folder, including a USB stick, without in
 
 `MisterDownloadManager-<version>-portable.zip` holds the same programs as the setup, plus a folder named `data` next to `misterdownloadmanager.exe`. When that folder is there and MDM can write to it, MDM is in portable mode:
 
-- The download list, settings, helpers for video and galleries (yt-dlp, ffmpeg, gallery-dl), torrent data, your [theme files](themes.md) (`data\themes`) and the logs are kept in `data`, not in your Windows profile.
+- The download list, settings, helpers for video and galleries (yt-dlp, ffmpeg, gallery-dl; the zip's own ffmpeg, in its `ffmpeg` folder, is put there at the first start), torrent data, your [theme files](themes.md) (`data\themes`) and the logs are kept in `data`, not in your Windows profile.
 - Passwords (Sites Logins, the proxy's, debrid accounts) stay in `data` too, instead of in Windows Credential Manager. They are sealed for your Windows account: on another computer, or another account, type them again (and sign in to a debrid account again).
 - Nothing is written to the registry.
 
@@ -39,4 +39,4 @@ Quit MDM with **Tasks → Exit** before you unplug the stick, so it saves the li
 
 - [Tutorial: carry MDM on a USB stick →](guide-usb-stick.md)
 - [Getting started →](getting-started.md)
-- [Options → Save to →](options.md#save-to)
+- [Options → Save to →](options-save-to.md)

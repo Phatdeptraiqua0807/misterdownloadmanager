@@ -94,6 +94,30 @@ fn matches(item: &Item, offer: &Offer) -> Option<u8> {
     }
 }
 
+/// Whether two downloads the browser handed over are one file under two addresses (#3107): a
+/// site that signs each download's address anew (OneDrive, Google Drive) gives every click on
+/// the same file another one, so a second click while its Download File Info window is still
+/// open isn't a second download. "The same file" as for a waiting download ([`matches`]): the
+/// same site, the same name, no two different sizes, both from a private window or neither.
+/// Nothing checks the bytes here, so one more sign is needed: the same size known on both
+/// sides, or the same host and path (only the query differs). Two files of one name from one
+/// site that neither tells apart stay two downloads.
+pub fn same_file(a: &Offer, b: &Offer) -> bool {
+    if a.name.is_empty() || !a.name.eq_ignore_ascii_case(b.name) || a.private != b.private {
+        return false;
+    }
+    let page_site = |p: Option<&str>| p.and_then(|p| Url::parse(p).ok()).and_then(|p| site(&p));
+    let same_site = site(a.url).is_some_and(|s| Some(s) == site(b.url))
+        || page_site(a.page).is_some_and(|s| Some(s) == page_site(b.page));
+    if !same_site {
+        return false;
+    }
+    match (a.size, b.size) {
+        (Some(x), Some(y)) => x == y,
+        _ => a.url.host() == b.url.host() && a.url.path() == b.url.path(),
+    }
+}
+
 /// The download waiting for a new address that `offer` is for: the best match (same name and
 /// size before the name alone), the newest of equals. None: the offer is a download of its own.
 pub fn waiting_for(items: &[Item], offer: &Offer) -> Option<u64> {
@@ -283,6 +307,61 @@ mod tests {
             ..offer(&new, "Lab.Archive.part1.rar", Some(SIZE))
         };
         assert_eq!(waiting_for(&[waiting(1)], &private), None);
+    }
+
+    /// A file host's signed address (download.aspx with a new `tempauth` at every click).
+    const SIGNED: &str =
+        "https://share.example.com/personal/a/_layouts/15/download.aspx?UniqueId=4f1c&tempauth=";
+    const SIGNED_PAGE: &str = "https://share.example.com/personal/a/Documents";
+
+    fn handed<'a>(u: &'a Url, name: &'a str, size: Option<u64>) -> Offer<'a> {
+        Offer {
+            url: u,
+            name,
+            size,
+            page: Some(SIGNED_PAGE),
+            private: false,
+        }
+    }
+
+    /// #3107: a file host that signs every click's address anew hands the same file over under
+    /// another address each time.
+    #[test]
+    fn one_file_under_two_signed_addresses_is_the_same_file() {
+        let (first, second) = (url(&format!("{SIGNED}one")), url(&format!("{SIGNED}two")));
+        let a = handed(&first, "Lab.zip", Some(5_000_000));
+        // The same name and size; the same name and path with a size unknown on one side.
+        assert!(same_file(&a, &handed(&second, "Lab.zip", Some(5_000_000))));
+        assert!(same_file(&a, &handed(&second, "lab.ZIP", None)));
+        // Another size, another name, another site: another file.
+        assert!(!same_file(&a, &handed(&second, "Lab.zip", Some(4_000_000))));
+        assert!(!same_file(
+            &a,
+            &handed(&second, "Lab (2).zip", Some(5_000_000))
+        ));
+        let elsewhere = url("https://files.example.org/Lab.zip");
+        let other_site = Offer {
+            page: Some("https://files.example.org/"),
+            ..handed(&elsewhere, "Lab.zip", Some(5_000_000))
+        };
+        assert!(!same_file(&a, &other_site));
+        // The same site and name, sizes unknown, another path: nothing tells them apart, so
+        // they stay two downloads.
+        let other_path = url("https://share.example.com/personal/b/other.aspx?x=1");
+        assert!(!same_file(
+            &handed(&first, "Lab.zip", None),
+            &handed(&other_path, "Lab.zip", None)
+        ));
+        // No name from the browser, or one side from a private window: never.
+        assert!(!same_file(
+            &handed(&first, "", None),
+            &handed(&second, "", None)
+        ));
+        let private = Offer {
+            private: true,
+            ..handed(&second, "Lab.zip", Some(5_000_000))
+        };
+        assert!(!same_file(&a, &private));
     }
 
     #[test]

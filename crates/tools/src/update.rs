@@ -68,6 +68,12 @@ impl Install {
         if std::env::var_os("APPIMAGE").is_some() {
             return Install::AppImage;
         }
+        // A Flatpak: Flatpak updates it (its programs are read-only, in /app), so MDM only says
+        // there's a new version, as for another package manager's copy. Every Flatpak sandbox
+        // has /.flatpak-info at its root.
+        if Path::new("/.flatpak-info").is_file() {
+            return Install::System;
+        }
         linux_package(&exe, &|tool, args| {
             std::process::Command::new(tool)
                 .args(args)
@@ -349,25 +355,70 @@ pub fn single_folder(dir: &Path) -> PathBuf {
     }
 }
 
+/// The folder in the program's own that [`replace_files`] moves the replaced files into. Only MDM
+/// makes it, so the next start ([`clear_replaced`]) can empty it without guessing whose a file is:
+/// a `notes.old` or a `backup.old` folder beside the program is the person's.
+const REPLACED: &str = ".mdm-replaced";
+
+/// Where the running program `exe` belongs. On Linux a running program's path follows its file:
+/// once an update has moved it into [`REPLACED`] (its window closed meanwhile, so the new one
+/// wasn't started), it is there, and its place is the folder above.
+pub fn program_place(exe: PathBuf) -> PathBuf {
+    match (exe.parent(), exe.file_name()) {
+        (Some(dir), Some(name)) if dir.ends_with(REPLACED) => dir.with_file_name(name),
+        _ => exe,
+    }
+}
+
 /// Put every file of folder `new` into `target` (the program's folder), keeping `keep` (a
-/// portable copy's `data`). A file in use (the running programs) is renamed to `<name>.old`
-/// first, which Windows allows, and removed on the next start ([`remove_old`]).
+/// portable copy's `data`). A file already there (the running programs too, which Windows lets
+/// move on the same drive) is first moved into [`REPLACED`], by its path from `target`. When one
+/// can't be put in place, the folder is left as it was: the program in it has to start again.
 pub fn replace_files(new: &Path, target: &Path, keep: &[&str]) -> Result<(), Error> {
+    let mut landed = Vec::new();
+    let done = replace_in(new, target, &target.join(REPLACED), keep, &mut landed);
+    if done.is_err() {
+        for (to, old) in landed.into_iter().rev() {
+            let undone = match old {
+                Some(old) => std::fs::rename(old, &to),
+                None => std::fs::remove_file(&to),
+            };
+            if let Err(e) = undone
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                tracing::warn!("update: {} couldn't be put back ({e})", to.display());
+            }
+        }
+    }
+    done
+}
+
+/// `landed`: each place a new file goes to, with where the file it replaces was moved.
+fn replace_in(
+    new: &Path,
+    target: &Path,
+    replaced: &Path,
+    keep: &[&str],
+    landed: &mut Vec<(PathBuf, Option<PathBuf>)>,
+) -> Result<(), Error> {
     for entry in std::fs::read_dir(new)?.flatten() {
         let name = entry.file_name();
         if keep.iter().any(|k| name == *k) {
             continue;
         }
-        let (from, to) = (entry.path(), target.join(&name));
+        let (from, to, old) = (entry.path(), target.join(&name), replaced.join(&name));
         if from.is_dir() {
             std::fs::create_dir_all(&to)?;
-            replace_files(&from, &to, &[])?;
+            replace_in(&from, &to, &old, &[], landed)?;
             continue;
         }
         if to.exists() {
-            let old = target.join(format!("{}.old", name.to_string_lossy()));
+            std::fs::create_dir_all(replaced)?;
             let _ = std::fs::remove_file(&old);
             std::fs::rename(&to, &old)?;
+            landed.push((to.clone(), Some(old)));
+        } else {
+            landed.push((to.clone(), None));
         }
         if std::fs::rename(&from, &to).is_err() {
             std::fs::copy(&from, &to)?;
@@ -376,18 +427,84 @@ pub fn replace_files(new: &Path, target: &Path, keep: &[&str]) -> Result<(), Err
     Ok(())
 }
 
-/// Remove what [`replace_files`] set aside in `dir` (and its folders) once nothing runs it.
-pub fn remove_old(dir: &Path) {
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            if path.extension().is_some_and(|e| e == "old") {
-                let _ = std::fs::remove_dir_all(&path);
-            } else if path.file_name().is_some_and(|n| n != "data") {
-                remove_old(&path);
+/// At a start of the program in `dir`: remove the files an update replaced ([`REPLACED`]). One
+/// still in use (the old program ending) waits for the next start, and one with nothing in its
+/// place (the update was ended there, by a power cut) goes back to it.
+pub fn clear_replaced(dir: &Path) {
+    fn clear(replaced: &Path, target: &Path) {
+        for entry in std::fs::read_dir(replaced).into_iter().flatten().flatten() {
+            let (old, new) = (entry.path(), target.join(entry.file_name()));
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                clear(&old, &new);
+            } else if std::fs::symlink_metadata(&new).is_ok() {
+                let _ = std::fs::remove_file(&old);
+            } else {
+                let _ = std::fs::rename(&old, &new);
             }
-        } else if path.extension().is_some_and(|e| e == "old") {
-            let _ = std::fs::remove_file(&path);
+        }
+        // Only once it is empty.
+        let _ = std::fs::remove_dir(replaced);
+    }
+    let replaced = dir.join(REPLACED);
+    if std::fs::symlink_metadata(&replaced).is_ok_and(|m| m.is_dir()) {
+        clear(&replaced, dir);
+    }
+}
+
+/// The files an MDM package puts in the program's folder itself: the Windows zips'
+/// (tools/installer/build.ps1) and the Linux tar.gz's (build-linux.sh).
+const OWN_FILES: [&str; 13] = [
+    "misterdownloadmanager.exe",
+    "misterdownloadmanager-nmhost.exe",
+    "misterdownloadmanager-cli.exe",
+    "misterdownloadmanager-mcp.exe",
+    "LICENSE.txt",
+    "ATTRIBUTION.txt",
+    "misterdownloadmanager",
+    "misterdownloadmanager-nmhost",
+    "misterdownloadmanager-cli",
+    "misterdownloadmanager-mcp",
+    "mdm-firefox.xpi",
+    "LICENSE",
+    "ATTRIBUTION.md",
+];
+/// The folders only an MDM package writes there: the browser add-on's.
+const OWN_FOLDERS: [&str; 2] = ["extension", "extension-chromium"];
+
+/// After an update made by a version before [`REPLACED`] (0.5.2, 0.6.0's previews), which renamed
+/// each replaced file to `<name>.old` where it was: those of the package's own names go, each beside the file that replaced it. One still
+/// in use (the browser's host) is moved into [`REPLACED`], for a later start.
+pub fn remove_old_names(dir: &Path) {
+    fn remove(dir: &Path, name: &Path) {
+        let old = dir.join(format!("{}.old", name.display()));
+        if dir.join(name).is_file() && old.is_file() && std::fs::remove_file(&old).is_err() {
+            let to = dir.join(REPLACED).join(name);
+            if let Some(folder) = to.parent() {
+                let _ = std::fs::create_dir_all(folder);
+            }
+            let _ = std::fs::rename(&old, &to);
+        }
+    }
+    fn in_own_folder(dir: &Path, folder: &Path) {
+        for entry in std::fs::read_dir(dir.join(folder))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let path = folder.join(entry.file_name());
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                in_own_folder(dir, &path);
+            } else if path.extension().is_some_and(|e| e == "old") {
+                remove(dir, &path.with_extension(""));
+            }
+        }
+    }
+    for name in OWN_FILES {
+        remove(dir, Path::new(name));
+    }
+    for folder in OWN_FOLDERS {
+        if std::fs::symlink_metadata(dir.join(folder)).is_ok_and(|m| m.is_dir()) {
+            in_own_folder(dir, Path::new(folder));
         }
     }
 }
@@ -802,37 +919,240 @@ Connection: close
         );
     }
 
+    fn write(root: &Path, files: &[(&str, &str)]) {
+        for (path, text) in files {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+    }
+
+    /// Every file under `root`, by its path from there, with what is in it.
+    fn files(root: &Path) -> Vec<(String, String)> {
+        fn walk(root: &Path, dir: &Path, found: &mut Vec<(String, String)>) {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(root, &path, found);
+                } else {
+                    let name = path.strip_prefix(root).unwrap().to_string_lossy();
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    found.push((name.replace('\\', "/"), text));
+                }
+            }
+        }
+        let mut found = Vec::new();
+        walk(root, root, &mut found);
+        found.sort();
+        found
+    }
+
+    fn expect(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        let mut list: Vec<_> = list
+            .iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect();
+        list.sort();
+        list
+    }
+
+    /// What a person keeps beside a portable copy, with names an update's clean-up once took.
+    const THEIRS: [(&str, &str); 4] = [
+        ("backup-2025.old/thesis.docx", "mine"),
+        ("data/downloads.json", "mine"),
+        ("notes.old", "mine"),
+        ("sub/deep/config.old", "mine"),
+    ];
+
     #[test]
-    fn files_are_replaced_and_the_old_ones_set_aside_then_removed() {
+    fn an_update_replaces_its_files_and_the_next_start_removes_only_those() {
         let root = tempfile::tempdir().unwrap();
         let (new, target) = (root.path().join("new"), root.path().join("app"));
-        std::fs::create_dir_all(new.join("extension")).unwrap();
-        std::fs::create_dir_all(target.join("data")).unwrap();
-        std::fs::write(new.join("mdm.exe"), "new").unwrap();
-        std::fs::write(new.join("extension").join("manifest.json"), "new").unwrap();
-        std::fs::write(new.join("data"), "must not land").unwrap();
-        std::fs::write(target.join("mdm.exe"), "old").unwrap();
-        std::fs::write(target.join("data").join("downloads.json"), "mine").unwrap();
+        write(
+            &new,
+            &[
+                ("mdm.exe", "new"),
+                ("extension/manifest.json", "new"),
+                ("data", "must not land"),
+            ],
+        );
+        write(&target, &THEIRS);
+        write(
+            &target,
+            &[("mdm.exe", "old"), ("extension/manifest.json", "old")],
+        );
         replace_files(&new, &target, &["data"]).unwrap();
+        let updated = [("extension/manifest.json", "new"), ("mdm.exe", "new")];
+        let aside = [
+            (".mdm-replaced/extension/manifest.json", "old"),
+            (".mdm-replaced/mdm.exe", "old"),
+        ];
         assert_eq!(
-            std::fs::read_to_string(target.join("mdm.exe")).unwrap(),
-            "new"
+            files(&target),
+            expect(&[&THEIRS[..], &updated, &aside].concat())
         );
+        clear_replaced(&target);
+        assert_eq!(files(&target), expect(&[&THEIRS[..], &updated].concat()));
+        assert!(!target.join(REPLACED).exists());
+        // The starts after it have nothing to remove.
+        clear_replaced(&target);
+        assert_eq!(files(&target), expect(&[&THEIRS[..], &updated].concat()));
+    }
+
+    /// One file that can't be put in place (an antivirus, a file in the way) and the folder is as
+    /// it was, the files replaced before it too: the program in it starts again.
+    #[test]
+    fn an_update_that_fails_leaves_the_folder_as_it_was() {
+        let root = tempfile::tempdir().unwrap();
+        let (new, target) = (root.path().join("new"), root.path().join("app"));
+        let names = ["a.exe", "b.exe", "c.exe", "d.exe", "extension/x.js"];
+        write(&target, &THEIRS);
+        for name in names {
+            write(&new, &[(name, "new")]);
+            write(&target, &[(name, "old")]);
+        }
+        write(&new, &[("added-1.txt", "new"), ("zz-added.txt", "new")]);
+        // In the way of where c.exe is moved to: a folder that isn't empty.
+        write(&target, &[(".mdm-replaced/c.exe/in-the-way", "x")]);
+        let before = files(&target);
+        replace_files(&new, &target, &[]).unwrap_err();
+        assert_eq!(files(&target), before);
+        // Out of the way, the same update goes through, in the same session.
+        std::fs::remove_dir_all(target.join(REPLACED)).unwrap();
+        for name in names {
+            write(&new, &[(name, "new")]);
+        }
+        replace_files(&new, &target, &[]).unwrap();
+        clear_replaced(&target);
+        for name in names {
+            assert_eq!(std::fs::read_to_string(target.join(name)).unwrap(), "new");
+        }
+    }
+
+    /// An update ended between moving a file away and putting the new one in place left the
+    /// only copy in the folder the next start empties: it goes back instead.
+    #[test]
+    fn a_replaced_file_with_nothing_in_its_place_goes_back() {
+        let root = tempfile::tempdir().unwrap();
+        let target = root.path();
+        write(
+            target,
+            &[
+                ("mdm.exe", "new"),
+                (".mdm-replaced/mdm.exe", "old"),
+                (".mdm-replaced/mdm-nmhost.exe", "old"),
+                (".mdm-replaced/extension/background.js", "old"),
+            ],
+        );
+        std::fs::create_dir(target.join("extension")).unwrap();
+        clear_replaced(target);
         assert_eq!(
-            std::fs::read_to_string(target.join("mdm.exe.old")).unwrap(),
-            "old"
+            files(target),
+            expect(&[
+                ("extension/background.js", "old"),
+                ("mdm-nmhost.exe", "old"),
+                ("mdm.exe", "new"),
+            ])
         );
-        assert_eq!(
-            std::fs::read_to_string(target.join("extension").join("manifest.json")).unwrap(),
-            "new"
+        assert!(!target.join(REPLACED).exists());
+    }
+
+    /// Earlier versions' updates left `<name>.old` files: only the package's own go, beside what replaced
+    /// them.
+    #[test]
+    fn after_an_older_versions_update_only_the_packages_own_names_go() {
+        let root = tempfile::tempdir().unwrap();
+        let target = root.path();
+        let stay = [
+            ("misterdownloadmanager.exe", "new"),
+            ("LICENSE.txt", "new"),
+            ("extension/chromium/background.js", "new"),
+            // Nothing replaced these, so no update set them aside.
+            ("misterdownloadmanager-cli.exe.old", "mine"),
+            ("extension/chromium/orphan.old", "mine"),
+            ("misterdownloadmanager-settings.old", "mine"),
+        ];
+        write(target, &[&THEIRS[..], &stay].concat());
+        write(
+            target,
+            &[
+                ("misterdownloadmanager.exe.old", "old"),
+                ("LICENSE.txt.old", "old"),
+                ("extension/chromium/background.js.old", "old"),
+            ],
         );
-        assert_eq!(
-            std::fs::read_to_string(target.join("data").join("downloads.json")).unwrap(),
-            "mine"
+        remove_old_names(target);
+        assert_eq!(files(target), expect(&[&THEIRS[..], &stay].concat()));
+    }
+
+    /// A program still running (Windows won't delete it, but lets it move): out of the way now,
+    /// removed by a start after it ended.
+    #[cfg(windows)]
+    #[test]
+    fn a_replaced_program_still_running_goes_at_a_later_start() {
+        let root = tempfile::tempdir().unwrap();
+        let target = root.path();
+        let (host, old) = (OWN_FILES[1], format!("{}.old", OWN_FILES[1]));
+        write(target, &[(host, "new")]);
+        // Any program that waits: run from the file, as the browser runs its host.
+        let system = std::env::var_os("SystemRoot").unwrap();
+        std::fs::copy(
+            Path::new(&system).join("System32").join("cmd.exe"),
+            target.join(&old),
+        )
+        .unwrap();
+        let mut running = std::process::Command::new(target.join(&old))
+            .arg("/k")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        remove_old_names(target);
+        assert!(!target.join(&old).exists());
+        assert!(target.join(REPLACED).join(host).exists());
+        clear_replaced(target);
+        assert!(target.join(REPLACED).join(host).exists(), "still running");
+        running.kill().unwrap();
+        running.wait().unwrap();
+        clear_replaced(target);
+        assert_eq!(files(target), expect(&[(host, "new")]));
+    }
+
+    #[test]
+    fn a_program_an_update_moved_away_still_knows_its_place() {
+        let place = PathBuf::from("/opt/mdm/misterdownloadmanager");
+        let moved = PathBuf::from("/opt/mdm/.mdm-replaced/misterdownloadmanager");
+        assert_eq!(program_place(moved), place);
+        assert_eq!(program_place(place.clone()), place);
+    }
+
+    /// The package's own names are the build scripts'.
+    #[test]
+    fn the_packages_own_names_are_the_build_scripts() {
+        let ps1 = include_str!("../../../tools/installer/build.ps1").replace("\r\n", "\n");
+        let programs = ps1.split_once("$programs = ").unwrap().1;
+        let programs: Vec<&str> = programs
+            .split_once("\n\n")
+            .unwrap()
+            .0
+            .split(',')
+            .map(|p| p.trim().trim_matches('"'))
+            .collect();
+        assert_eq!(programs, OWN_FILES[..4]);
+        assert!(
+            ps1.contains("foreach ($exe in $programs) { Copy-Item (Join-Path $bin $exe) $stage }")
         );
-        remove_old(&target);
-        assert!(!target.join("mdm.exe.old").exists());
-        assert!(target.join("mdm.exe").exists());
+        for name in ["LICENSE.txt", "ATTRIBUTION.txt", r"extension\chromium"] {
+            assert!(
+                ps1.contains(&format!(r#"(Join-Path $stage "{name}")"#)),
+                "{name}"
+            );
+        }
+        let sh = include_str!("../../../tools/installer/build-linux.sh").replace("\r\n", "\n");
+        assert!(sh.contains(&format!("programs=({})", OWN_FILES[6..10].join(" "))));
+        assert!(sh.contains(r#""$plain/extension-chromium""#));
+        assert!(sh.contains(r#"mdm-firefox.xpi" "$plain/""#));
+        assert!(sh.contains(r#"cp "$root/LICENSE" "$root/ATTRIBUTION.md" "$plain/""#));
     }
 
     #[test]

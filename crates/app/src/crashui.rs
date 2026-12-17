@@ -146,8 +146,11 @@ pub fn monitor_main(m: MonitorArgs) -> eframe::Result {
     // start. A way the app failed with, or is still starting with (this report may be about it),
     // is passed over: WARP when its Direct3D on the card did, OpenGL when WARP did too; only the
     // app's own starts are watched.
-    let mut plan = crate::renderer::plan(
+    // View → Draw with → Software too (#2729): a driver that draws the app wrongly draws this
+    // window so as well.
+    let mut plan = crate::renderer::plan_for(
         settings.renderer,
+        crate::renderer::software_asked(settings.software_drawing, &[]),
         crate::renderer::overridden(&[]).as_deref(),
         crate::renderer::Known::suspect(),
     );

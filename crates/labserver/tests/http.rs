@@ -744,10 +744,18 @@ async fn hls_and_dash() {
             seen.push(b);
         }
     }
-    for missing in ["/hls/720p/seg3.ts", "/hls/1080p/index.m3u8"] {
+    for missing in ["/hls/720p/seg75.ts", "/hls/1080p/index.m3u8"] {
         let r = reqwest::get(s.url(missing)).await.unwrap();
         assert_eq!(r.status(), 404, "{missing}");
     }
+    // #2541: the long stream, five minutes of the same track, the last segment there.
+    let (_, long) = text(&s, "/hls/720p/long.m3u8").await;
+    assert_eq!(long.matches(".ts\n").count(), 75, "{long}");
+    assert!(long.contains("seg74.ts\n#EXT-X-ENDLIST"), "{long}");
+    let r = reqwest::get(s.url("/hls/720p/seg74.ts")).await.unwrap();
+    assert_eq!(r.status(), 200);
+    let (_, longenc) = text(&s, "/hls/720p/longenc.m3u8").await;
+    assert_eq!(longenc.matches(".ts\n").count(), 75, "{longenc}");
 
     let (h, mpd) = text(&s, "/dash/manifest.mpd").await;
     assert_eq!(h["content-type"], "application/dash+xml");

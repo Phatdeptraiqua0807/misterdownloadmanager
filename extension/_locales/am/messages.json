@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "ባለበት ቆሟል፦ ውርዶች በአሳሹ ይቀራሉ"
   },
+  "status_site_paused": {
+    "message": "በዚህ ጣቢያ ላይ ባለበት ቆሟል፦ ውርዶቹ በአሳሹ ይቀራሉ"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager አልተጫነም፣ ወይም የአሳሽ ውህደቱ አልተዘጋጀም"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "በ$site$ ላይ ባለበት አቁም",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "ይህን እስኪያጠፉት ወይም አሳሹን እስኪዘጉት ድረስ ውርዶቹ ወደ አሳሹ ይሄዳሉ"
   },
   "popup_open": {
     "message": "Mister Download Managerን ይክፈቱ"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "የማውረጃ ቁልፉን በሙሉ ማያ ገጽ ላይ ደብቅ"
+  },
+  "popup_video_miniplayer": {
+    "message": "የማውረጃ ቁልፉን በYouTube ትንሽ ማጫወቻ ላይ አሳይ"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "ገጹ በሙሉ ማያ ገጽ ላይ እያለ፣ ቪዲዮዎቹ የቪዲዮ ማውረጃ ቁልፍ አያሳዩም።"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "ድምጽ ብቻ"
   },
+  "video_filter_silent": {
+    "message": "ቪዲዮ ብቻ፣ ያለ ድምጽ"
+  },
   "video_filter_kind": {
     "message": "አሳይ"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "ምንም"
+  },
+  "popup_video_qualities": {
+    "message": "በዚህ ገጽ ላይ ያለ ቪዲዮ"
   }
 }

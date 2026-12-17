@@ -110,6 +110,13 @@ pub struct TorrentDialog {
     clip: crate::clipboard::Prefill,
     /// On a phone: the page built from phonekit's parts (torrentphone.rs), its dialog.
     phone: phonepage::PhoneUi,
+    /// Excluded names (#2696, #2738): the file names that start unticked (settings'
+    /// `torrent_excluded`), their window while open, and a changed list for the settings, once.
+    excluded: Vec<String>,
+    excluded_box: Option<TrackerBox>,
+    give_excluded: Option<Vec<String>>,
+    /// Download Now pressed from outside the window (`/show add-torrent:ok`, off-screen copies).
+    press_now: bool,
 }
 
 // The phone's Add torrent page, built from phonekit's parts.
@@ -292,6 +299,22 @@ impl TorrentDialog {
     /// `source`: a magnet link, a .torrent path or a .torrent's web address (`remote`: how to
     /// ask for it) to look up at once, or None (the clipboard's magnet, if any, is offered and
     /// looked up on the frame it comes: the clipboard is read off the window's thread).
+    /// "Create a folder for this torrent" as it was last left (settings' `torrent_create_folder`,
+    /// #2700): a torrent of several files starts with it.
+    pub fn with_create_folder(mut self, on: bool) -> Self {
+        self.create_subfolder = on;
+        self
+    }
+
+    /// The checkbox set from outside the window (`/show add-torrent:folder-off`, off-screen test
+    /// copies), as a click sets it.
+    pub fn set_create_folder(&mut self, on: bool) {
+        if self.create_subfolder != on {
+            self.create_subfolder = on;
+            self.layout_changed();
+        }
+    }
+
     /// Options → Save to → one folder for every download (#1973): the torrent's folder is
     /// General's, whatever its category.
     pub fn with_one_folder(mut self, on: bool) -> Self {
@@ -362,6 +385,10 @@ impl TorrentDialog {
             rename: Default::default(),
             clip,
             phone: Default::default(),
+            excluded: Vec::new(),
+            excluded_box: None,
+            give_excluded: None,
+            press_now: false,
         };
         if !d.source.is_empty() {
             d.look_up(rt, ctx);
@@ -383,6 +410,71 @@ impl TorrentDialog {
     /// add to it, once.
     pub fn take_trackers(&mut self) -> Option<(String, Vec<String>)> {
         self.give_trackers.take()
+    }
+
+    /// The excluded file names (settings' `torrent_excluded`, #2696): a torrent's files they
+    /// name start unticked.
+    pub fn with_excluded(mut self, names: Vec<String>) -> Self {
+        self.excluded = names;
+        self
+    }
+
+    /// Excluded names... answered OK: the list for the settings, once.
+    pub fn take_excluded(&mut self) -> Option<Vec<String>> {
+        self.give_excluded.take()
+    }
+
+    /// Excluded names... (`/show add-torrent:excluded`, the docs' screenshots, too).
+    pub fn open_excluded(&mut self) {
+        if self.excluded_box.is_none() {
+            self.excluded_box = Some(TrackerBox::excluded(self.excluded.join("\n")));
+        }
+    }
+
+    /// Download Now, pressed on the next frame if it can be (`/show add-torrent:ok`).
+    pub fn press_download(&mut self) {
+        self.press_now = true;
+    }
+
+    /// A new excluded list: kept for the settings, and this torrent's files it names unticked
+    /// (the others as they were).
+    fn apply_excluded(&mut self, names: Vec<String>) {
+        let ex = crate::filematch::Excluded::new(&names);
+        if let Some(meta) = &self.meta {
+            for (c, f) in self.chosen.iter_mut().zip(&meta.files) {
+                *c = *c && !ex.excludes(&f.path);
+            }
+        }
+        self.excluded = names.clone();
+        self.give_excluded = Some(names);
+        self.phone.tree = None;
+        self.rebuild_files();
+    }
+
+    /// The Excluded names window, while open (desktop and phone).
+    fn excluded_window(&mut self, ctx: &egui::Context) {
+        let Some(box_) = &mut self.excluded_box else {
+            return;
+        };
+        match box_.show(
+            ctx,
+            "excluded-names",
+            // i18n: Excluded names window title (Add torrent → Excluded names...)
+            crate::i18n::t("Excluded file names"),
+            // i18n: Excluded names: above the multi-line box; keep *.lnk and *.exe as they are
+            crate::i18n::t("Files named like these start unticked (*.lnk, *.exe), one a line:"),
+            // i18n: Excluded names: under the box; they apply to every torrent added from now on, RSS rules included
+            crate::i18n::t("For every torrent added from now on; RSS rules leave these files out."),
+            "torrent-excluded-names",
+            true,
+        ) {
+            Outcome::Open => {}
+            Outcome::Closed => self.excluded_box = None,
+            Outcome::Done(list) => {
+                self.excluded_box = None;
+                self.apply_excluded(list);
+            }
+        }
     }
 
     fn look_up(&mut self, rt: &tokio::runtime::Handle, ctx: &egui::Context) {
@@ -505,7 +597,8 @@ impl TorrentDialog {
                     self.duplicate = Some(d);
                 }
                 Ok(Found::Meta(meta)) => {
-                    self.chosen = meta.files.iter().map(|f| !f.padding).collect();
+                    self.chosen =
+                        crate::filematch::Excluded::new(&self.excluded).chosen(&meta.files);
                     self.levels = Vec::new();
                     // The phone's tree is made again from this torrent when next shown.
                     self.phone.tree = None;
@@ -567,6 +660,7 @@ impl TorrentDialog {
                 |ui, o| self.body(ui, o, rt, allow_subfolder_choice),
             )
         };
+        self.excluded_window(ctx);
         let folder = crate::dialogs::resolve_path(&self.folder);
         let out = crate::dialogs::ensure_folder(ctx, &mut self.asking, out, &folder);
         // Then: files of the torrent's names already there would be written into (#40).
@@ -888,14 +982,41 @@ impl TorrentDialog {
 
         // Select all / none (or, while searching, Select these / Leave these out), each as
         // wide as its label in this language (#192), and what is chosen.
-        if let Some(view) = &mut self.files {
-            view.buttons(ui, o, 11.0, 328.0, has && !busy);
+        let end = if let Some(view) = &mut self.files {
+            view.buttons(ui, o, 11.0, 328.0, has && !busy)
         } else {
             let mut nothing = crate::filetreeview::FileTreeView::new(
                 crate::phonefiletree::FileTree::new(std::iter::empty(), false),
                 "torrent-tree-none",
             );
-            nothing.buttons(ui, o, 11.0, 328.0, false);
+            nothing.buttons(ui, o, 11.0, 328.0, false)
+        };
+        // Excluded names... (#2696): the file names that start unticked, for every torrent.
+        let [ex] = winui::buttons_from_left(
+            &p,
+            end + 6.0,
+            6.0,
+            // i18n: Add torrent, a button beside Select all / Select none: the file names that start unticked (*.lnk, *.exe)
+            &[("Excluded names...", 90.0)],
+            200.0,
+        )[..] else {
+            unreachable!("one button")
+        };
+        if winui::button(
+            ui,
+            r(o, ex.0, 328.0, ex.1, 21.0),
+            "Excluded names...",
+            if busy {
+                ButtonKind::Disabled
+            } else {
+                ButtonKind::Normal
+            },
+            false,
+            None,
+        )
+        .clicked()
+        {
+            self.open_excluded();
         }
         self.take_ticks();
         let (count, bytes) = self.selection();
@@ -1049,7 +1170,8 @@ impl TorrentDialog {
         let offers = self.offers_trackers();
         let now = !offers
             && (winui::button(ui, now_r, "Download Now", kind(ready, true), false, None).clicked()
-                || (ready && winui::enter_pressed(ui)));
+                || (ready && winui::enter_pressed(ui))
+                || (ready && std::mem::take(&mut self.press_now)));
         let later = winui::button(
             ui,
             later_r,
@@ -1232,6 +1354,11 @@ pub struct TorrentSettings {
     share: bool,
     assoc: bool,
     save_torrent_file: bool,
+    /// Whether Windows Firewall lets other peers connect (#1663), read when the window opens.
+    firewall: crate::firewall::Watch,
+    firewall_read: bool,
+    /// "Leave magnet links to another program" (#2669).
+    no_magnets: bool,
     net: Net,
     /// The port box's text (digits; empty: any).
     port: String,
@@ -1250,8 +1377,13 @@ pub struct TorrentSettings {
     stop_ratio: String,
     stop_min_on: bool,
     stop_min: String,
+    /// Discussion #2746: stop once this many other seeds have the whole torrent; on, and the box.
+    stop_seeds_on: bool,
+    stop_seeds: String,
     /// The open Own trackers sub-window (#1959), when the user clicks Own trackers...
     own_trackers: Option<TrackerBox>,
+    /// Banned peers… (#2738): the addresses torrents never connect to, one a line.
+    banned_box: Option<TrackerBox>,
     /// A phone's page (phone.rs): the dialog or form over it, and the settings it changed
     /// (applied at once).
     phone_dialog: Option<(PhoneEdit, crate::phonekit::Dialog)>,
@@ -1264,6 +1396,8 @@ pub struct TorrentSettings {
 enum PhoneEdit {
     Blocklist,
     PublicList,
+    /// The watched folder for .torrent files (#2738).
+    WatchDir,
 }
 
 /// Torrent settings' guard rails for sharing (#2577) as OK gives them
@@ -1282,6 +1416,34 @@ pub struct Seeding {
     pub ratio: u32,
     pub minutes_on: bool,
     pub minutes: u32,
+    /// Discussion #2746: other seeds that have the whole torrent, at least 1.
+    pub seeds_on: bool,
+    pub seeds: u32,
+}
+
+/// Torrent settings → Encryption (#2654), in the list's order.
+pub const ENCRYPTION: [&str; 3] = [
+    // i18n: Torrent settings → Encryption: encrypt connections to peers, but connect to peers without encryption too
+    crate::i18n::mark("Prefer encrypted connections"),
+    // i18n: Torrent settings → Encryption: connect only to peers that encrypt (fewer peers)
+    crate::i18n::mark("Require encrypted connections"),
+    // i18n: Torrent settings → Encryption: never encrypt connections to peers
+    crate::i18n::mark("Off (plain connections only)"),
+];
+const ENCRYPTION_OF: [mdm_torrent::Encryption; 3] = [
+    mdm_torrent::Encryption::Prefer,
+    mdm_torrent::Encryption::Require,
+    mdm_torrent::Encryption::Disabled,
+];
+
+/// The [`ENCRYPTION`] item of `e`.
+pub(crate) fn encryption_index(e: mdm_torrent::Encryption) -> usize {
+    ENCRYPTION_OF.iter().position(|x| *x == e).unwrap_or(0)
+}
+
+/// The policy of [`ENCRYPTION`]'s item `i` (past its end: the last).
+pub(crate) fn encryption_of(i: usize) -> mdm_torrent::Encryption {
+    ENCRYPTION_OF[i.min(ENCRYPTION_OF.len() - 1)]
 }
 
 /// A typed share ratio ("2", "1.5", "0,75") in hundredths, at least 0.01; None when it isn't a
@@ -1300,6 +1462,8 @@ pub struct Net {
     pub utp: bool,
     pub dht: bool,
     pub lsd: bool,
+    /// Protocol encryption (#2654).
+    pub encryption: mdm_torrent::Encryption,
     pub proxy: bool,
     pub blocklist: String,
     pub stop_idle: bool,
@@ -1309,6 +1473,12 @@ pub struct Net {
     pub public_list: String,
     /// User's own trackers (#1959), added to every new public torrent.
     pub extra_trackers: Vec<String>,
+    /// The watched folder for .torrent files (#2738; empty: none), and whether its files are
+    /// added without asking.
+    pub watch_dir: String,
+    pub watch_quiet: bool,
+    /// Peers banned by hand (#2738), by address.
+    pub banned: Vec<String>,
 }
 
 impl Net {
@@ -1320,12 +1490,16 @@ impl Net {
             utp: s.torrent_utp,
             dht: s.torrent_dht,
             lsd: s.torrent_lsd,
+            encryption: s.torrent_encryption,
             proxy: s.torrent_proxy,
             blocklist: s.torrent_blocklist.clone(),
             stop_idle: s.torrent_stop_idle,
             public_trackers: s.torrent_public_trackers,
             public_list: s.public_trackers_list().to_owned(),
             extra_trackers: s.torrent_extra_trackers.clone(),
+            watch_dir: s.torrent_watch_dir.clone(),
+            watch_quiet: s.torrent_watch_quiet,
+            banned: s.torrent_banned.clone(),
         }
     }
 
@@ -1336,6 +1510,7 @@ impl Net {
         s.torrent_utp = self.utp;
         s.torrent_dht = self.dht;
         s.torrent_lsd = self.lsd;
+        s.torrent_encryption = self.encryption;
         s.torrent_proxy = self.proxy;
         s.torrent_blocklist = self.blocklist.trim().to_owned();
         s.torrent_stop_idle = self.stop_idle;
@@ -1348,6 +1523,84 @@ impl Net {
             list.to_owned()
         };
         s.torrent_extra_trackers = self.extra_trackers;
+        s.torrent_watch_dir = self.watch_dir.trim().to_owned();
+        s.torrent_watch_quiet = self.watch_quiet;
+        s.torrent_banned = self.banned;
+    }
+}
+
+/// Torrent settings' line about Windows Firewall (#1663): its height, Windows only (Linux and
+/// macOS ask no such per-program question about incoming connections).
+const FIREWALL_ROW: f32 = if cfg!(windows) { 24.0 } else { 0.0 };
+
+/// Torrent settings' line about Windows Firewall (#1663), under "Connect over uTP too": whether
+/// MDM's rules are there, and Allow... (one administrator prompt) or Remove. `incoming`: the
+/// window's Accept incoming connections, on and not through the proxy (Allow needs it).
+#[cfg(windows)]
+fn firewall_row(
+    ui: &mut egui::Ui,
+    p: &egui::Painter,
+    o: egui::Pos2,
+    watch: &crate::firewall::Watch,
+    incoming: bool,
+) {
+    use crate::firewall::State;
+    let state = watch.now();
+    let line = match state {
+        // i18n: Torrent settings, under "Connect over uTP too": Windows Firewall's rules for MDM are being read
+        State::Checking => crate::i18n::t("Windows Firewall: checking..."),
+        // i18n: Torrent settings: Windows Firewall has MDM's rule, other peers can connect
+        State::Allowed => crate::i18n::t("Windows Firewall lets other peers connect."),
+        // i18n: Torrent settings: Windows Firewall has no rule for MDM, it may block peers that connect
+        State::Missing => crate::i18n::t("Windows Firewall may block peers that connect."),
+        // i18n: Torrent settings: waiting for Windows' administrator prompt and the change
+        State::Changing => crate::i18n::t("Waiting for Windows..."),
+        // i18n: Torrent settings: Windows Firewall's rules couldn't be read (another firewall, a policy)
+        State::Unknown => crate::i18n::t("Windows Firewall's rules couldn't be read."),
+    };
+    let (label, add) = match state {
+        // i18n: Torrent settings: button that takes MDM's Windows Firewall rule away (asks Windows for an administrator's permission)
+        State::Allowed => (crate::i18n::mark("Remove rule"), false),
+        // i18n: Torrent settings: button that adds MDM's Windows Firewall rule (asks Windows for an administrator's permission)
+        _ => (crate::i18n::mark("Allow..."), true),
+    };
+    let can = match state {
+        State::Allowed => true,
+        State::Missing => incoming,
+        _ => false,
+    };
+    let at = winui::button_fit_width(p, label, 80.0, 140.0);
+    winui::fit(
+        ui,
+        p,
+        o.x + 32.0,
+        o.y + 328.0,
+        line,
+        if incoming {
+            winui::TEXT()
+        } else {
+            winui::MUTED()
+        },
+        o.x + 450.0 - at,
+        ("torrent-settings", 21),
+    );
+    let kind = if can {
+        ButtonKind::Normal
+    } else {
+        ButtonKind::Disabled
+    };
+    if winui::button(
+        ui,
+        r(o, 456.0 - at, 314.0, at, 21.0),
+        label,
+        kind,
+        false,
+        None,
+    )
+    .clicked()
+        && can
+    {
+        watch.change(add, ui.ctx());
     }
 }
 
@@ -1357,6 +1610,8 @@ pub struct TorrentChoice {
     pub share: bool,
     pub assoc: bool,
     pub save_torrent_file: bool,
+    /// "Leave magnet links to another program" (#2669).
+    pub no_magnets: bool,
     pub net: Net,
     pub upload: (bool, u64),
     pub seeding: Seeding,
@@ -1370,12 +1625,16 @@ impl TorrentSettings {
             share: s.torrent_keep_sharing,
             assoc: s.torrent_associations == Some(true),
             save_torrent_file: s.torrent_save_file,
+            firewall: Default::default(),
+            firewall_read: false,
+            no_magnets: s.torrent_no_magnets,
             port: if net.port == 0 {
                 String::new()
             } else {
                 net.port.to_string()
             },
             own_trackers: None,
+            banned_box: None,
             phone_dialog: None,
             phone_form: None,
             applied: None,
@@ -1394,6 +1653,48 @@ impl TorrentSettings {
             stop_ratio: format!("{:.2}", f64::from(s.torrent_stop_ratio.max(1)) / 100.0),
             stop_min_on: s.torrent_stop_minutes_on,
             stop_min: s.torrent_stop_minutes.max(1).to_string(),
+            stop_seeds_on: s.torrent_stop_seeds_on,
+            stop_seeds: s.torrent_stop_seeds.max(1).to_string(),
+        }
+    }
+
+    /// The Banned peers window, while it is open (the desktop's and the phone's): whether OK
+    /// took a list.
+    fn banned_window(&mut self, ctx: &egui::Context) -> bool {
+        let Some(box_) = &mut self.banned_box else {
+            return false;
+        };
+        match box_.show(
+            ctx,
+            "banned-peers",
+            // i18n: Banned peers window title
+            crate::i18n::t("Banned peers"),
+            // i18n: Banned peers: above the multi-line box
+            crate::i18n::t("Addresses torrents never connect to, one a line:"),
+            // i18n: Banned peers: under the box; a peer banned from a torrent's Peers tab lands in this list
+            crate::i18n::t(
+                "Ban this peer in a torrent's Peers tab adds one. A line taken away is lifted when no torrent is running.",
+            ),
+            "torrent-banned-peers",
+            true,
+        ) {
+            Outcome::Open => false,
+            Outcome::Closed => {
+                self.banned_box = None;
+                false
+            }
+            Outcome::Done(list) => {
+                self.net.banned = list;
+                self.banned_box = None;
+                true
+            }
+        }
+    }
+
+    /// Banned peers… (`/show torrent-settings:banned`, the docs' screenshots, too).
+    pub fn open_banned(&mut self) {
+        if self.banned_box.is_none() {
+            self.banned_box = Some(TrackerBox::banned(self.net.banned.join("\n")));
         }
     }
 
@@ -1411,6 +1712,7 @@ impl TorrentSettings {
             share: self.share,
             assoc: self.assoc,
             save_torrent_file: self.save_torrent_file,
+            no_magnets: self.no_magnets,
             net,
             upload: (self.upload_on, self.upload_kb.parse().unwrap_or(0).max(1)),
             seeding: Seeding {
@@ -1419,6 +1721,8 @@ impl TorrentSettings {
                 ratio: ratio_hundredths(&self.stop_ratio).unwrap_or(100),
                 minutes_on: self.stop_min_on,
                 minutes: self.stop_min.parse().unwrap_or(0).max(1),
+                seeds_on: self.stop_seeds_on,
+                seeds: self.stop_seeds.parse().unwrap_or(0).max(1),
             },
             guards: Guards {
                 upload_auto: self.upload_auto,
@@ -1469,7 +1773,13 @@ impl TorrentSettings {
             return self.phone_show(ctx);
         }
         let mut open_own = false;
-        let modal = self.own_trackers.is_some();
+        let mut open_banned = false;
+        let modal = self.own_trackers.is_some() || self.banned_box.is_some();
+        // #1663: Windows Firewall read once the window opens (off this thread).
+        if cfg!(windows) && !std::mem::replace(&mut self.firewall_read, true) {
+            self.firewall.check(ctx);
+        }
+        let fw = FIREWALL_ROW;
         let measured = self.measured_text();
         let out = window(
             ctx,
@@ -1477,7 +1787,7 @@ impl TorrentSettings {
             "Torrent settings",
             [
                 470.0,
-                668.0 + crate::app::phone::phone_buttons_extra(ctx, 2),
+                796.0 + fw + crate::app::phone::phone_buttons_extra(ctx, 2),
             ],
             false,
             winui::BG(),
@@ -1552,10 +1862,33 @@ impl TorrentSettings {
                     o.x + 462.0,
                     ("torrent-settings", 8),
                 );
+                // Discussion #2746: enough other seeds have the whole torrent, so this copy
+                // isn't needed; counted from the trackers' and the peers' reports.
+                winui::checkbox_until(
+                    ui,
+                    pos2(o.x + 32.0, o.y + 108.0),
+                    &mut self.stop_seeds_on,
+                    // i18n: Torrent settings, under "Keep sharing": or stop sharing a finished torrent once the number of other seeds (peers that have the whole torrent) reaches the number in the box after it
+                    "Stop sharing once other seeds reach",
+                    share,
+                    Some(326.0),
+                )
+                .on_hover_text(crate::i18n::t(
+                    // i18n: Torrent settings: the hover text of "Stop sharing once other seeds reach"
+                    "Seeds are peers that have the whole torrent. MDM counts them from what the trackers report and from the peers it meets.",
+                ));
+                winui::edit_right(
+                    ui,
+                    r(o, 330.0, 105.0, 60.0, 22.0),
+                    &mut self.stop_seeds,
+                    share && self.stop_seeds_on,
+                );
+                self.stop_seeds.retain(|c| c.is_ascii_digit());
+                self.stop_seeds.truncate(5);
                 // #2577: no sharing over mobile data or a hotspot; on by default.
                 winui::checkbox(
                     ui,
-                    pos2(o.x + 32.0, o.y + 108.0),
+                    pos2(o.x + 32.0, o.y + 132.0),
                     &mut self.metered,
                     // i18n: Torrent settings, under "Keep sharing": sharing pauses while the internet connection is metered (mobile data, a phone's hotspot, a Wi-Fi marked as metered)
                     "Pause sharing on metered connections (mobile data, hotspots)",
@@ -1563,7 +1896,7 @@ impl TorrentSettings {
                 );
                 winui::checkbox(
                     ui,
-                    pos2(o.x + 14.0, o.y + 130.0),
+                    pos2(o.x + 14.0, o.y + 154.0),
                     &mut self.assoc,
                     "Open magnet links and .torrent files with Mister Download Manager",
                     true,
@@ -1572,7 +1905,7 @@ impl TorrentSettings {
                     ui,
                     &p,
                     o.x + 32.0,
-                    o.y + 158.0,
+                    o.y + 182.0,
                     // What the switch does is the system's: Windows asks per account, macOS and
                     // Linux register MDM as the handler.
                     if cfg!(windows) {
@@ -1593,7 +1926,7 @@ impl TorrentSettings {
                 // on hover.
                 winui::checkbox(
                     ui,
-                    pos2(o.x + 14.0, o.y + 172.0),
+                    pos2(o.x + 14.0, o.y + 196.0),
                     &mut self.save_torrent_file,
                     // i18n: Torrent settings: download http/https .torrent links as normal files instead of opening Add torrent (#1958)
                     "Save .torrent links as a normal download",
@@ -1603,11 +1936,25 @@ impl TorrentSettings {
                     // i18n: Torrent settings: the hover text of "Save .torrent links as a normal download"
                     "Only the .torrent file is downloaded, like any file. Magnet links and .torrent files on this computer are not affected.",
                 ));
-                winui::etched_h(&p, o.x + 14.0, o.y + 194.0, 442.0);
+                // #2669: magnet links stay with another torrent program (the browser's and the
+                // system's); .torrent files as the switch above says.
+                winui::checkbox(
+                    ui,
+                    pos2(o.x + 14.0, o.y + 218.0),
+                    &mut self.no_magnets,
+                    // i18n: Torrent settings: MDM doesn't take magnet links (from the browser or the system); another torrent program gets them
+                    "Leave magnet links to another program",
+                    true,
+                )
+                .on_hover_text(crate::i18n::t(
+                    // i18n: Torrent settings: the hover text of "Leave magnet links to another program"
+                    "Magnet links from the browser and from other apps go to your other torrent program. .torrent files are not affected.",
+                ));
+                winui::etched_h(&p, o.x + 14.0, o.y + 240.0, 442.0);
                 let n = &mut self.net;
                 winui::checkbox(
                     ui,
-                    pos2(o.x + 14.0, o.y + 202.0),
+                    pos2(o.x + 14.0, o.y + 248.0),
                     &mut n.incoming,
                     // i18n: Torrent settings: other peers may connect to this computer
                     "Accept incoming connections",
@@ -1616,14 +1963,14 @@ impl TorrentSettings {
                 winui::text_right(
                     &p,
                     o.x + 380.0,
-                    o.y + 214.0,
+                    o.y + 260.0,
                     // i18n: Torrent settings: the port to listen on (empty: any)
                     crate::i18n::t("Port:"),
                     winui::TEXT(),
                 );
                 winui::edit(
                     ui,
-                    r(o, 386.0, 200.0, 70.0, 22.0),
+                    r(o, 386.0, 246.0, 70.0, 22.0),
                     &mut self.port,
                     n.incoming,
                     false,
@@ -1632,7 +1979,7 @@ impl TorrentSettings {
                 self.port.truncate(5);
                 winui::checkbox(
                     ui,
-                    pos2(o.x + 32.0, o.y + 224.0),
+                    pos2(o.x + 32.0, o.y + 270.0),
                     &mut n.upnp,
                     // i18n: Torrent settings: ask the router (UPnP) to forward the port
                     "Map the port on the router (UPnP)",
@@ -1646,7 +1993,7 @@ impl TorrentSettings {
                 let mut off = false;
                 let utp = winui::checkbox(
                     ui,
-                    pos2(o.x + 32.0, o.y + 246.0),
+                    pos2(o.x + 32.0, o.y + 292.0),
                     if can_utp { &mut n.utp } else { &mut off },
                     // i18n: Torrent settings: uTP, BitTorrent over UDP, which many peers use (more peers, often faster)
                     "Connect over uTP too (UDP)",
@@ -1672,9 +2019,13 @@ impl TorrentSettings {
                         "Many peers take only uTP. Without it, MDM can't reach them.",
                     ));
                 }
+                // #1663: whether Windows Firewall lets other peers connect to MDM, and Allow...
+                // or Remove (one administrator prompt). Windows only (`FIREWALL_ROW`).
+                #[cfg(windows)]
+                firewall_row(ui, &p, o, &self.firewall, n.incoming && !n.proxy);
                 winui::checkbox(
                     ui,
-                    pos2(o.x + 14.0, o.y + 268.0),
+                    pos2(o.x + 14.0, o.y + fw + 314.0),
                     &mut n.dht,
                     // i18n: Torrent settings: the DHT, the network peers use to find each other
                     "Find peers through the DHT",
@@ -1682,7 +2033,7 @@ impl TorrentSettings {
                 );
                 winui::checkbox(
                     ui,
-                    pos2(o.x + 14.0, o.y + 290.0),
+                    pos2(o.x + 14.0, o.y + fw + 336.0),
                     &mut n.lsd,
                     // i18n: Torrent settings: local peer discovery
                     "Find peers on the local network",
@@ -1692,7 +2043,7 @@ impl TorrentSettings {
                     ui,
                     &p,
                     o.x + 32.0,
-                    o.y + 318.0,
+                    o.y + fw + 364.0,
                     // i18n: Torrent settings, under "Find peers on the local network"
                     crate::i18n::t(
                         "It tells the computers on your network which torrents you have.",
@@ -1701,12 +2052,35 @@ impl TorrentSettings {
                     o.x + 456.0,
                     ("torrent-settings", 3),
                 );
+                // #2654: protocol encryption (MSE/PE, RC4), both ways, over TCP and uTP.
+                winui::fit(
+                    ui,
+                    &p,
+                    o.x + 14.0,
+                    o.y + fw + 390.0,
+                    // i18n: Torrent settings: the caption before the encryption choice (connections to peers encrypted or not)
+                    crate::i18n::t("Encryption:"),
+                    winui::TEXT(),
+                    o.x + 196.0,
+                    ("torrent-settings", 13),
+                );
+                if let Some(i) = winui::combo_light_named(
+                    ui,
+                    r(o, 200.0, 376.0 + fw, 256.0, 21.0),
+                    &ENCRYPTION,
+                    encryption_index(n.encryption),
+                    true,
+                    "torrent-encryption",
+                    "Encryption:",
+                ) {
+                    n.encryption = encryption_of(i);
+                }
                 // Asked for once and since gone from Proxy / Socks: it stays on (and torrents
                 // don't start) until turned off here.
                 let can_proxy = self.socks || n.proxy;
                 let proxy = winui::checkbox(
                     ui,
-                    pos2(o.x + 14.0, o.y + 330.0),
+                    pos2(o.x + 14.0, o.y + fw + 402.0),
                     &mut n.proxy,
                     // i18n: Torrent settings: use the SOCKS5 proxy set in Options → Proxy / Socks
                     "Use the proxy (Options → Proxy / Socks, SOCKS5)",
@@ -1722,7 +2096,7 @@ impl TorrentSettings {
                     ui,
                     &p,
                     o.x + 32.0,
-                    o.y + 358.0,
+                    o.y + fw + 430.0,
                     // i18n: Torrent settings, under "Use the proxy"
                     crate::i18n::t(
                         "With it, incoming connections, the DHT and local peers are off.",
@@ -1733,7 +2107,7 @@ impl TorrentSettings {
                 );
                 winui::checkbox(
                     ui,
-                    pos2(o.x + 14.0, o.y + 370.0),
+                    pos2(o.x + 14.0, o.y + fw + 442.0),
                     &mut n.stop_idle,
                     // i18n: Torrent settings: stop listening when nothing needs the torrent engine
                     "Stop the torrent engine when no torrent is running",
@@ -1741,7 +2115,7 @@ impl TorrentSettings {
                 );
                 winui::checkbox_until(
                     ui,
-                    pos2(o.x + 14.0, o.y + 392.0),
+                    pos2(o.x + 14.0, o.y + fw + 464.0),
                     &mut self.upload_on,
                     // i18n: Torrent settings: an upload speed limit for all torrents together, followed by a box with the speed and "KBytes/sec"
                     "Limit uploading for all torrents to",
@@ -1750,7 +2124,7 @@ impl TorrentSettings {
                 );
                 winui::edit_right(
                     ui,
-                    r(o, 330.0, 389.0, 60.0, 22.0),
+                    r(o, 330.0, 461.0 + fw, 60.0, 22.0),
                     &mut self.upload_kb,
                     self.upload_on,
                 );
@@ -1760,7 +2134,7 @@ impl TorrentSettings {
                     ui,
                     &p,
                     o.x + 396.0,
-                    o.y + 404.0,
+                    o.y + fw + 476.0,
                     crate::i18n::t("KBytes/sec"),
                     if self.upload_on {
                         winui::TEXT()
@@ -1773,7 +2147,7 @@ impl TorrentSettings {
                 // #2577: at most half the measured upload speed; on by default.
                 winui::checkbox(
                     ui,
-                    pos2(o.x + 14.0, o.y + 414.0),
+                    pos2(o.x + 14.0, o.y + fw + 486.0),
                     &mut self.upload_auto,
                     // i18n: Torrent settings: all torrents together upload at most half of the connection's upload speed, which MDM measures
                     "Use at most half of my upload speed (measured automatically)",
@@ -1783,7 +2157,7 @@ impl TorrentSettings {
                     ui,
                     &p,
                     o.x + 32.0,
-                    o.y + 442.0,
+                    o.y + fw + 514.0,
                     &measured,
                     winui::MUTED(),
                     o.x + 456.0,
@@ -1793,7 +2167,7 @@ impl TorrentSettings {
                     ui,
                     &p,
                     o.x + 14.0,
-                    o.y + 464.0,
+                    o.y + fw + 536.0,
                     // i18n: Torrent settings: the address of an IP blocklist (empty: none)
                     crate::i18n::t("Block the addresses in this list (P2P or eMule format):"),
                     winui::TEXT(),
@@ -1802,7 +2176,7 @@ impl TorrentSettings {
                 );
                 winui::edit(
                     ui,
-                    r(o, 14.0, 470.0, 442.0, 22.0),
+                    r(o, 14.0, 542.0 + fw, 442.0, 22.0),
                     &mut n.blocklist,
                     true,
                     false,
@@ -1811,7 +2185,7 @@ impl TorrentSettings {
                     ui,
                     &p,
                     o.x + 14.0,
-                    o.y + 510.0,
+                    o.y + fw + 582.0,
                     // i18n: Torrent settings, under the blocklist's address
                     crate::i18n::t(
                         "Fetched again every 7 days. Changes apply when no torrent is running.",
@@ -1823,7 +2197,7 @@ impl TorrentSettings {
                 // The public tracker list (#1776): off by default; its address below it.
                 winui::checkbox(
                     ui,
-                    pos2(o.x + 14.0, o.y + 522.0),
+                    pos2(o.x + 14.0, o.y + fw + 594.0),
                     &mut n.public_trackers,
                     // i18n: Torrent settings: add the trackers of a public tracker list (its address in the box below) to torrents that aren't private, so they find more peers
                     "Add the trackers of this public list to public torrents:",
@@ -1831,7 +2205,7 @@ impl TorrentSettings {
                 );
                 winui::edit(
                     ui,
-                    r(o, 32.0, 546.0, 424.0, 22.0),
+                    r(o, 32.0, 618.0 + fw, 424.0, 22.0),
                     &mut n.public_list,
                     n.public_trackers,
                     false,
@@ -1840,7 +2214,7 @@ impl TorrentSettings {
                     ui,
                     &p,
                     o.x + 32.0,
-                    o.y + 586.0,
+                    o.y + fw + 658.0,
                     // i18n: Torrent settings, under the public tracker list's address
                     crate::i18n::t("Fetched once a day. Never added to private torrents."),
                     winui::MUTED(),
@@ -1851,25 +2225,57 @@ impl TorrentSettings {
                     ui,
                     &p,
                     o.x + 32.0,
-                    o.y + 602.0,
+                    o.y + fw + 674.0,
                     // i18n: Torrent settings, under the public tracker list's address: turning the switch off doesn't take away the trackers it added to torrents
                     crate::i18n::t("Turned off, the trackers already added stay."),
                     winui::MUTED(),
                     o.x + 456.0,
                     ("torrent-settings", 10),
                 );
+                // A watched folder for .torrent files (#2738): empty, none.
+                winui::fit(
+                    ui,
+                    &p,
+                    o.x + 14.0,
+                    o.y + fw + 702.0,
+                    // i18n: Torrent settings: a folder MDM watches; each .torrent file saved in it is added (empty: none)
+                    crate::i18n::t("Add the .torrent files saved in this folder:"),
+                    winui::TEXT(),
+                    o.x + 456.0,
+                    ("torrent-settings", 12),
+                );
+                winui::folder_box(
+                    ui,
+                    r(o, 14.0, 708.0 + fw, 442.0, 22.0),
+                    &mut n.watch_dir,
+                    "torrent-watch-dir",
+                    // i18n: Torrent settings: the watched folder's box when it is empty
+                    Some(crate::i18n::t("None")),
+                );
+                winui::checkbox(
+                    ui,
+                    pos2(o.x + 32.0, o.y + fw + 736.0),
+                    &mut n.watch_quiet,
+                    // i18n: Torrent settings, under the watched folder: add its .torrent files straight away (every file, to the Torrents folder, started) instead of opening Add torrent for each
+                    "Add them without asking (every file, to the Torrents folder)",
+                    !n.watch_dir.trim().is_empty(),
+                );
                 // Leave at least an 8 px gap before OK at x = 298. A phone: the three big
                 // across the page, OK and Cancel first.
                 let phone = crate::app::phone::active(ui.ctx());
-                let (ok_at, cancel_at, own_at) = if phone {
-                    let (b, _) = crate::app::phone::button_rects(o, 636.0, 470.0, 3, false);
-                    (b[0], b[1], b[2])
+                let (ok_at, cancel_at, own_at, banned_at) = if phone {
+                    let (b, _) = crate::app::phone::button_rects(o, 764.0 + fw, 470.0, 4, false);
+                    (b[0], b[1], b[2], b[3])
                 } else {
-                    let own_w = winui::button_fit_width(&p, "Own trackers...", 105.0, 276.0);
+                    // The two side by side, the room before OK (an 8 px gap) shared out.
+                    let own_w = winui::button_fit_width(&p, "Own trackers...", 105.0, 135.0);
+                    let banned_w =
+                        winui::button_fit_width(&p, "Banned peers...", 105.0, 276.0 - own_w - 6.0);
                     (
-                        r(o, 298.0, 636.0, 77.0, 21.0),
-                        r(o, 381.0, 636.0, 77.0, 21.0),
-                        r(o, 14.0, 636.0, own_w, 21.0),
+                        r(o, 298.0, 764.0 + fw, 77.0, 21.0),
+                        r(o, 381.0, 764.0 + fw, 77.0, 21.0),
+                        r(o, 14.0, 764.0 + fw, own_w, 21.0),
+                        r(o, 20.0 + own_w, 764.0 + fw, banned_w, 21.0),
                     )
                 };
                 let own_btn = winui::button(
@@ -1884,6 +2290,19 @@ impl TorrentSettings {
                 .clicked();
                 if own_btn && !modal {
                     open_own = true;
+                }
+                let banned_btn = winui::button(
+                    ui,
+                    banned_at,
+                    // i18n: Torrent settings: button opening the Banned peers window (the addresses torrents never connect to)
+                    "Banned peers...",
+                    ButtonKind::Normal,
+                    modal,
+                    None,
+                )
+                .clicked();
+                if banned_btn && !modal {
+                    open_banned = true;
                 }
                 let ok = winui::button(ui, ok_at, "OK", ButtonKind::Default, modal, None).clicked();
                 let cancel =
@@ -1903,6 +2322,10 @@ impl TorrentSettings {
         if open_own {
             self.open_own_trackers();
         }
+        if open_banned {
+            self.open_banned();
+        }
+        self.banned_window(ctx);
         if let Some(box_) = &mut self.own_trackers {
             match box_.show(
                 ctx,
@@ -1944,12 +2367,15 @@ impl TorrentSettings {
         };
         crate::crash::window("torrent-settings");
         let rid = |s: String| egui::Id::unique(("phone-torrent-settings", s));
-        let floating = self.phone_dialog.is_some() || self.phone_form.is_some();
+        let floating =
+            self.phone_dialog.is_some() || self.phone_form.is_some() || self.banned_box.is_some();
         enum Tap {
             None,
             Edit(PhoneEdit),
             Public,
             Tracker(Option<usize>),
+            WatchQuiet,
+            Banned,
         }
         let (tap, back) = kit::page_plain(
             ctx,
@@ -2023,6 +2449,46 @@ impl TorrentSettings {
                 if kit::row(ui, rid("tracker-add".into()), &r).clicked() {
                     tap = Tap::Tracker(None);
                 }
+                // The watched folder (#2738).
+                kit::divider(ui, 0.0);
+                let watched = if n.watch_dir.trim().is_empty() {
+                    crate::i18n::t("None").to_owned()
+                } else {
+                    crate::i18n::ltr(n.watch_dir.trim())
+                };
+                let r = Row::new(no_colon(crate::i18n::t(
+                    "Add the .torrent files saved in this folder:",
+                )))
+                .summary(&watched)
+                .icon(Ico::Folder);
+                if kit::row(ui, rid("watch-dir".into()), &r).clicked() {
+                    tap = Tap::Edit(PhoneEdit::WatchDir);
+                }
+                let r = Row::new(crate::i18n::t(
+                    "Add them without asking (every file, to the Torrents folder)",
+                ))
+                .trailing(Trailing::Switch(n.watch_quiet))
+                .enabled(!n.watch_dir.trim().is_empty());
+                if kit::row(ui, rid("watch-quiet".into()), &r).clicked() {
+                    tap = Tap::WatchQuiet;
+                }
+                kit::divider(ui, 0.0);
+                let banned = if n.banned.is_empty() {
+                    crate::i18n::t("None").to_owned()
+                } else {
+                    n.banned
+                        .iter()
+                        .map(|a| crate::i18n::ltr(a))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
+                let r = Row::new(crate::i18n::t("Banned peers...").trim_end_matches(['.', '…']))
+                    .summary(&banned)
+                    .icon(Ico::Shield)
+                    .trailing(Trailing::Chevron);
+                if kit::row(ui, rid("banned".into()), &r).clicked() {
+                    tap = Tap::Banned;
+                }
                 tap
             },
         );
@@ -2040,9 +2506,21 @@ impl TorrentSettings {
                         crate::i18n::t("Public tracker list"),
                         self.net.public_list.clone(),
                     ),
+                    PhoneEdit::WatchDir => (
+                        no_colon(crate::i18n::t(
+                            "Add the .torrent files saved in this folder:",
+                        )),
+                        self.net.watch_dir.clone(),
+                    ),
                 };
                 self.phone_dialog = Some((e, Dialog::text(title, title, &text, false, None)));
             }
+            Tap::WatchQuiet => {
+                kit::haptic();
+                self.net.watch_quiet = !self.net.watch_quiet;
+                self.applied = Some(self.choice());
+            }
+            Tap::Banned => self.open_banned(),
             Tap::Public => {
                 kit::haptic();
                 self.net.public_trackers = !self.net.public_trackers;
@@ -2082,6 +2560,7 @@ impl TorrentSettings {
                     match e {
                         PhoneEdit::Blocklist => self.net.blocklist = s.trim().to_owned(),
                         PhoneEdit::PublicList => self.net.public_list = s.trim().to_owned(),
+                        PhoneEdit::WatchDir => self.net.watch_dir = s.trim().to_owned(),
                     }
                     self.phone_dialog = None;
                     self.applied = Some(self.choice());
@@ -2131,6 +2610,9 @@ impl TorrentSettings {
                     }
                 }
             }
+        }
+        if self.banned_window(ctx) {
+            self.applied = Some(self.choice());
         }
         if back { Outcome::Closed } else { Outcome::Open }
     }
@@ -2218,12 +2700,80 @@ fn parse_tracker_lines(text: &str) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// Multi-line tracker list editor shared by **Add trackers…** (#39) and **Own trackers…** (#1959).
+/// Peers' addresses typed one a line (`203.0.113.5:6881`, `[2001:db8::5]:6881`; Add peers,
+/// #2738), each once. Blank lines are skipped; empty returns `Ok(vec![])`.
+fn parse_peer_lines(text: &str) -> Result<Vec<String>, String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let Some(addr) = line
+            .parse::<std::net::SocketAddr>()
+            .ok()
+            .filter(|a| a.port() != 0)
+        else {
+            return Err(crate::i18n::fmt(
+                // i18n: Add peers: a line that isn't a peer's address with its port (203.0.113.5:6881)
+                crate::i18n::t("Not a peer's address and port: {line}"),
+                &[("line", &crate::i18n::ltr(line))],
+            ));
+        };
+        let addr = addr.to_string();
+        if !out.contains(&addr) {
+            out.push(addr);
+        }
+    }
+    Ok(out)
+}
+
+/// Addresses banned by hand, typed one a line (Torrent settings → Banned peers, #2738); a
+/// peer's port, given, is left off (a ban is the whole address). Empty: none banned.
+fn parse_banned_lines(text: &str) -> Result<Vec<String>, String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let ip = line
+            .parse::<std::net::IpAddr>()
+            .ok()
+            .or_else(|| line.parse::<std::net::SocketAddr>().ok().map(|a| a.ip()));
+        let Some(ip) = ip else {
+            return Err(crate::i18n::fmt(
+                // i18n: Banned peers: a line that isn't an IP address
+                crate::i18n::t("Not an IP address: {line}"),
+                &[("line", &crate::i18n::ltr(line))],
+            ));
+        };
+        let ip = ip.to_string();
+        if !out.contains(&ip) {
+            out.push(ip);
+        }
+    }
+    Ok(out)
+}
+
+/// Excluded names (#2696): each line a search as the box over a torrent's files reads it,
+/// trimmed and once; one that only leaves out, or isn't valid, is refused with why.
+fn parse_excluded_lines(text: &str) -> Result<Vec<String>, String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if let Some(why) = crate::filematch::excluded_line_error(line) {
+            return Err(why);
+        }
+        if !out.iter().any(|o| o == line) {
+            out.push(line.to_owned());
+        }
+    }
+    Ok(out)
+}
+
+/// Multi-line list editor shared by **Add trackers…** (#39), **Own trackers…** (#1959), **Add
+/// peers…** and **Banned peers…** (#2738): each its own reading of the lines.
 struct TrackerBox {
     text: String,
     error: Option<String>,
     /// The box has had the focus (it takes it once, when the window opens).
     focused: bool,
+    /// The lines read, or why one can't be taken.
+    parse: fn(&str) -> Result<Vec<String>, String>,
+    /// Why OK with an empty box isn't taken (where one must be given).
+    empty: &'static str,
 }
 
 impl TrackerBox {
@@ -2232,15 +2782,43 @@ impl TrackerBox {
             text,
             error: None,
             focused: false,
+            parse: parse_tracker_lines,
+            // i18n: Add trackers: OK with an empty box
+            empty: crate::i18n::mark("Enter a tracker's address, one a line"),
+        }
+    }
+
+    /// A box of peers' addresses (Add peers).
+    fn peers(text: String) -> Self {
+        TrackerBox {
+            parse: parse_peer_lines,
+            // i18n: Add peers: OK with an empty box
+            empty: crate::i18n::mark("Enter a peer's address and port, one a line"),
+            ..TrackerBox::new(text)
+        }
+    }
+
+    /// A box of banned addresses (Banned peers).
+    fn banned(text: String) -> Self {
+        TrackerBox {
+            parse: parse_banned_lines,
+            ..TrackerBox::new(text)
+        }
+    }
+
+    /// A box of file names (Excluded names, #2696).
+    fn excluded(text: String) -> Self {
+        TrackerBox {
+            parse: parse_excluded_lines,
+            ..TrackerBox::new(text)
         }
     }
 
     /// The addresses typed, each once, or why one can't be added.
     fn addresses(&self, allow_empty: bool) -> Result<Vec<String>, String> {
-        let out = parse_tracker_lines(&self.text)?;
+        let out = (self.parse)(&self.text)?;
         if !allow_empty && out.is_empty() {
-            // i18n: Add trackers: OK with an empty box
-            return Err(crate::i18n::t("Enter a tracker's address, one a line").to_owned());
+            return Err(crate::i18n::t(self.empty).to_owned());
         }
         Ok(out)
     }
@@ -2390,6 +2968,117 @@ impl AddTrackers {
     }
 }
 
+/// A torrent's Trackers tab → Edit tracker… (#2738): the tracker's address, to change; more
+/// lines put more trackers in its place. OK gives them once each is one MDM may contact.
+pub struct EditTracker {
+    pub id: u64,
+    /// The tracker being changed.
+    pub from: String,
+    box_: TrackerBox,
+    /// OK pressed by a command (`/show edit-tracker:ok`, an off-screen test copy's run).
+    ok: bool,
+}
+
+impl EditTracker {
+    pub fn new(id: u64, from: &str) -> Self {
+        EditTracker {
+            id,
+            from: from.to_owned(),
+            box_: TrackerBox::new(from.to_owned()),
+            ok: false,
+        }
+    }
+
+    /// With `text` in the box in place of the address (`/show edit-tracker:<from>|<to>`).
+    pub fn typed(mut self, text: &str) -> Self {
+        self.box_.text = text.to_owned();
+        self
+    }
+
+    /// OK, as if pressed: the next frame takes the addresses typed, or says why not.
+    pub fn press_ok(&mut self) {
+        self.ok = true;
+    }
+
+    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<Vec<String>> {
+        if std::mem::take(&mut self.ok) {
+            match self.box_.addresses(true) {
+                Ok(list) => return Outcome::Done(list),
+                Err(e) => self.box_.error = Some(e),
+            }
+        }
+        self.box_.show(
+            ctx,
+            "edit-tracker",
+            // i18n: Edit tracker window title
+            crate::i18n::t("Edit tracker"),
+            // i18n: Edit tracker: above the box with the tracker's address
+            crate::i18n::t("The tracker's address (more lines put more trackers in its place):"),
+            // i18n: Edit tracker: under the box
+            crate::i18n::t("Kept with the torrent, in the tracker's place. Empty, it is removed."),
+            "edit-tracker",
+            true,
+        )
+    }
+}
+
+/// A torrent's Peers tab → Add peers… (#2738): peers' addresses with their port, one a line,
+/// for download `id`; the torrent asks them at once (`torrents::Act::AddPeers`).
+pub struct AddPeers {
+    pub id: u64,
+    name: String,
+    box_: TrackerBox,
+    /// OK pressed by a command (`/show add-peers:ok`, an off-screen test copy's run).
+    ok: bool,
+}
+
+impl AddPeers {
+    pub fn new(id: u64, name: &str) -> Self {
+        AddPeers {
+            id,
+            name: name.to_owned(),
+            box_: TrackerBox::peers(String::new()),
+            ok: false,
+        }
+    }
+
+    /// OK, as if pressed: the next frame takes the addresses typed, or says why not.
+    pub fn press_ok(&mut self) {
+        self.ok = true;
+    }
+
+    /// With `text` typed already (`/show add-peers:<addresses>`, the docs' screenshots).
+    pub fn typed(mut self, text: &str) -> Self {
+        self.box_.text = text.replace(',', "\n");
+        self
+    }
+
+    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<Vec<String>> {
+        if std::mem::take(&mut self.ok) {
+            match self.box_.addresses(false) {
+                Ok(list) => return Outcome::Done(list),
+                Err(e) => self.box_.error = Some(e),
+            }
+        }
+        let prompt = crate::i18n::fmt(
+            // i18n: Add peers: above the box; {name} is the torrent's name
+            crate::i18n::t("Peers to connect to for {name}, one address and port a line:"),
+            &[("name", &crate::i18n::isolate(&self.name))],
+        );
+        self.box_.show(
+            ctx,
+            "add-peers",
+            // i18n: Add peers window title
+            crate::i18n::t("Add peers"),
+            &prompt,
+            // i18n: Add peers: under the box
+            crate::i18n::t("Asked at once; forgotten once the torrent engine stops."),
+            "add-peers",
+            false,
+        )
+    }
+}
+
 /// The torrent's files as the shared tree (phonefiletree.rs): folders first, then files, each
 /// in counting order. A torrent of several files has its own folder at the top only when that
 /// layout is selected. The first two levels open.
@@ -2492,6 +3181,41 @@ mod tests {
 
     /// Add trackers (#39) and Torrent settings' own trackers (#1959): one address a line, each
     /// once; anything else, or a tracker on this computer or the local network, is refused.
+    /// Add peers takes addresses with their port, each once; Banned peers takes addresses
+    /// (a port given is left off), each once; anything else is named back.
+    #[test]
+    fn typed_peer_and_banned_addresses() {
+        assert_eq!(
+            parse_peer_lines(" 203.0.113.5:6881\n\n[2001:DB8::5]:51413\n203.0.113.5:6881 ")
+                .unwrap(),
+            ["203.0.113.5:6881", "[2001:db8::5]:51413"]
+        );
+        for bad in [
+            "203.0.113.5",
+            "peer.example:6881",
+            "203.0.113.5:0",
+            "1.2.3.4:99999",
+        ] {
+            assert!(parse_peer_lines(bad).is_err(), "{bad}");
+        }
+        assert!(parse_peer_lines("").unwrap().is_empty());
+        let mut box_ = TrackerBox::peers(" \n".into());
+        assert!(box_.addresses(false).is_err(), "OK with nothing typed");
+        box_.text = "198.51.100.1:1".into();
+        assert_eq!(box_.addresses(false).unwrap(), ["198.51.100.1:1"]);
+        assert_eq!(
+            parse_banned_lines("198.51.100.7\n198.51.100.7:6881\n[2001:db8::9]:1\n").unwrap(),
+            ["198.51.100.7", "2001:db8::9"]
+        );
+        assert!(parse_banned_lines("not an address").is_err());
+        assert!(
+            TrackerBox::banned(String::new())
+                .addresses(true)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
     #[test]
     fn typed_tracker_addresses() {
         assert_eq!(parse_tracker_lines(" \n\n ").unwrap(), Vec::<String>::new());
@@ -2674,6 +3398,91 @@ mod tests {
         let not_a_folder = tmp.path().join("file.bin");
         std::fs::write(&not_a_folder, b"x").unwrap();
         assert!(write_refused(&not_a_folder.join("Set"), &not_a_folder).is_some());
+    }
+
+    #[test]
+    fn excluded_names_untick_files_and_go_to_the_settings_once() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let ctx = egui::Context::default();
+        let mut dialog = TorrentDialog::new(
+            Some(String::new()),
+            None,
+            Host::new(crate::torrents::state_dir().map(mdm_torrent::Config::new)),
+            HashSet::new(),
+            HashSet::new(),
+            std::env::temp_dir(),
+            Vec::new(),
+            rt.handle(),
+            &ctx,
+        )
+        .with_excluded(vec!["*.lnk".into()]);
+        let m = meta(&[
+            ("Movie.mkv", 1),
+            ("Movie.mkv.lnk", 1),
+            ("x/setup.exe", 1),
+            ("x/a.srt", 1),
+        ]);
+        dialog.chosen = crate::filematch::Excluded::new(&dialog.excluded).chosen(&m.files);
+        assert_eq!(dialog.chosen, [true, false, true, true]);
+        dialog.chosen[3] = false;
+        dialog.meta = Some(m);
+        dialog.rebuild_files();
+        // Excluded names..., a line added: its file unticked too, the others as they were.
+        dialog.open_excluded();
+        assert_eq!(dialog.excluded_box.as_ref().unwrap().text, "*.lnk");
+        let typed = parse_excluded_lines("*.lnk\n *.exe \n*.lnk").unwrap();
+        assert_eq!(typed, ["*.lnk", "*.exe"]);
+        dialog.apply_excluded(typed.clone());
+        assert_eq!(dialog.chosen, [true, false, false, false]);
+        assert_eq!(dialog.take_excluded(), Some(typed));
+        assert_eq!(dialog.take_excluded(), None);
+        // A line that only leaves out, or a bad regular expression, is refused.
+        assert!(parse_excluded_lines("!*.mkv").is_err());
+        assert!(parse_excluded_lines("/(/").is_err());
+        assert_eq!(parse_excluded_lines("\n \n").unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_folder_choice_left_last_is_where_the_next_torrent_starts() {
+        assert!(crate::settings::Settings::default().torrent_create_folder);
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let ctx = egui::Context::default();
+        let open = |on: bool| {
+            TorrentDialog::new(
+                Some(String::new()),
+                None,
+                Host::new(crate::torrents::state_dir().map(mdm_torrent::Config::new)),
+                HashSet::new(),
+                HashSet::new(),
+                std::env::temp_dir(),
+                Vec::new(),
+                rt.handle(),
+                &ctx,
+            )
+            .with_create_folder(on)
+        };
+        let m = meta(&[("a.bin", 1), ("sub/b.bin", 2)]);
+        for on in [false, true] {
+            let mut dialog = open(on);
+            dialog.rename.on_meta_loaded(&m);
+            dialog.chosen = vec![true; m.files.len()];
+            dialog.meta = Some(m.clone());
+            dialog.rebuild_files();
+            assert_eq!(dialog.create_subfolder, on);
+            // Where its files go follows it: straight into Save to, or a folder of its own.
+            let root =
+                m.folder_in_with_subfolder(std::path::Path::new("D"), dialog.create_subfolder);
+            assert_eq!(root == std::path::Path::new("D"), !on);
+            // Set from outside, as a click: the other way.
+            dialog.set_create_folder(!on);
+            assert_eq!(dialog.create_subfolder, !on);
+        }
     }
 
     #[test]

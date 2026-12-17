@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "已暫停：下載仍由瀏覽器處理"
   },
+  "status_site_paused": {
+    "message": "已在此網站暫停：其下載仍由瀏覽器處理"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager 未安裝，或其瀏覽器整合未設定"
   },
@@ -72,7 +75,7 @@
     "message": "更新 Mister Download Manager 以使用此擴充功能提供的所有功能"
   },
   "popup_take": {
-    "message": "從此瀏覽器接管下載"
+    "message": "接管此瀏覽器的下載"
   },
   "popup_proxy": {
     "message": "透過此瀏覽器的 Proxy 或 VPN 擴充功能傳送下載"
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "在 $site$ 上暫停",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "在你關閉此項或關閉瀏覽器之前，該網站的下載將交給瀏覽器"
   },
   "popup_open": {
     "message": "開啟 Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "全螢幕時隱藏下載按鈕"
+  },
+  "popup_video_miniplayer": {
+    "message": "在 YouTube 迷你播放器上顯示下載按鈕"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "當頁面處於全螢幕模式時，其影片不會顯示「下載影片」按鈕"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "僅音訊"
   },
+  "video_filter_silent": {
+    "message": "僅影片，無聲音"
+  },
   "video_filter_kind": {
     "message": "顯示"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "無"
+  },
+  "popup_video_qualities": {
+    "message": "此頁面上的影片"
   }
 }

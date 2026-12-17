@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use egui::{Pos2, Ui, pos2};
 use mdm_tools::declared::Declared;
 use mdm_tools::resolve::{Choice, Looked, SoundLanguage, SubChoice, Video};
-use mdm_tools::video::{ALL_UPLOADERS, InfoSlot, Preloaded, Subs};
+use mdm_tools::video::{ALL_UPLOADERS, Container, InfoSlot, Preloaded, Subs};
 
 use crate::dialogs::Outcome;
 use crate::model::Category;
@@ -52,6 +52,8 @@ pub struct VideoAdd {
     pub duration: Option<u32>,
     /// Only this part of it (#1662); none for the whole video.
     pub part: Option<mdm_tools::part::Part>,
+    /// The file it is saved in (#2667): MKV only for a video with ffmpeg ([`container_for`]).
+    pub container: Container,
 }
 
 /// A looked-up length (`resolve::Video::duration`, seconds) as a video download keeps it: whole
@@ -88,7 +90,7 @@ fn refreshed_choice_index(old: &Choice, choices: &[Choice]) -> Option<usize> {
 }
 
 /// Which helper is being installed.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tool {
     YtDlp,
     Ffmpeg,
@@ -171,6 +173,13 @@ pub struct VideoDialog {
     /// The choices list's scroll and selection.
     rows: winui::RowList,
     error: Option<String>,
+    /// The error is yt-dlp's look-up finding no format for want of a JavaScript runtime
+    /// (#3108, `mdm_tools::proc::runtime_missing_failure`): the runtime is offered with it.
+    runtime_failed: bool,
+    /// The error is yt-dlp's look-up failing with words that usually mean yt-dlp is out of date
+    /// (#2973, #2731, `mdm_tools::autoupdate::outdated`): when MDM ran the system's copy (which
+    /// MDM never updates automatically), MDM's own copy is offered with it.
+    outdated_failed: bool,
     focused: bool,
     /// Download Now (true) or Later, once chosen.
     start_now: Option<bool>,
@@ -195,6 +204,12 @@ pub struct VideoDialog {
     split_wraps: bool,
     /// The video's thumbnail as the cover of a sound alone (#1962; settings.video_cover).
     cover: bool,
+    /// The file a video goes into (#2667; settings.video_container): MP4 or MKV, beside File
+    /// name (a playlist's Quality).
+    container: Container,
+    /// The file name template a playlist's videos are named with (#2653;
+    /// settings.playlist_name_template): handed to the list when one is looked up.
+    playlist_template: String,
     /// The languages the looked-up video's sound comes in (#1961; none for one language) and
     /// the one its choices are in.
     sound_langs: Vec<SoundLanguage>,
@@ -232,6 +247,11 @@ pub struct VideoDialog {
     /// How much taller than its least the user made the window (#2848), set each frame: the
     /// list of choices (or of a playlist's videos) takes it, the rows under it go lower.
     grown: f32,
+    /// The window as the user last left it, for its next opening (settings.video_size, #2848):
+    /// its client's width and how much taller than its least it was, in the layout's points.
+    /// Kept as the height it gains, not as a height: its least changes with the rows a video or
+    /// a playlist shows (Sound, Split into chapters'), which the next opening may not have.
+    size: [f32; 2],
 }
 
 // The phone's Download video page, built from phonekit's parts.
@@ -307,9 +327,17 @@ const SPLIT_ROW: f32 = 19.0;
 /// The cover's row (#1962), under Embed chapters (and Split into chapters).
 const COVER_ROW: f32 = 19.0;
 
+/// A playlist's Subtitles row (#2670), under its File names and their preview line: the rows
+/// under it go lower and the window grows by it.
+const SUBS_ROW: f32 = 31.0;
+
 /// The Sound row (#1961) under File name, for a video whose sound comes in several languages:
 /// the rows under it go that much lower, and the window grows by it.
 const SOUND_ROW: f32 = 31.0;
+
+/// The line under a playlist's file name template that shows the first file's name (#2653): the
+/// rows under it go that much lower, and the window grows by it.
+const PREVIEW_ROW: f32 = 20.0;
 
 /// What is installed in the tools folder: (folder, yt-dlp, ffmpeg, MDM's own Node.js).
 type Tools = (
@@ -384,6 +412,8 @@ impl VideoDialog {
             quality_explicit: false,
             rows: Default::default(),
             error: None,
+            runtime_failed: false,
+            outdated_failed: false,
             focused: false,
             start_now: None,
             auto_look: false,
@@ -396,6 +426,8 @@ impl VideoDialog {
             split_chapters: false,
             split_wraps: false,
             cover: true,
+            container: Container::Mp4,
+            playlist_template: mdm_tools::playlist::TEMPLATE.into(),
             sound_langs: Vec::new(),
             sound_pick: 0,
             pref: Subs::default(),
@@ -414,7 +446,22 @@ impl VideoDialog {
             thumb_slot: None,
             phone_ui: Default::default(),
             grown: 0.0,
+            size: [LEAST_W, 0.0],
         }
+    }
+
+    /// The window as the user last left it (settings.video_size, #2848): its client's width and
+    /// the height it gained over its least; none: its least.
+    pub fn with_size(mut self, size: Option<[u32; 2]>) -> Self {
+        if let Some([w, extra]) = size {
+            self.size = [(w as f32).max(LEAST_W), extra as f32];
+        }
+        self
+    }
+
+    /// The window's size to keep for its next opening ([`Self::with_size`]).
+    pub fn size(&self) -> [u32; 2] {
+        self.size.map(|v| v.max(0.0).round() as u32)
     }
 
     /// Embed chapters ticked or not (settings.video_chapters, #827).
@@ -433,6 +480,29 @@ impl VideoDialog {
     pub fn with_cover(mut self, on: bool) -> Self {
         self.cover = on;
         self
+    }
+
+    /// The file videos go into (settings.video_container, #2667).
+    pub fn with_container(mut self, container: Container) -> Self {
+        self.container = container;
+        self
+    }
+
+    /// The file type chosen for a video, for the settings (`video_container`, #2667).
+    pub fn container(&self) -> Container {
+        self.container
+    }
+
+    /// A playlist's videos named with `template` (settings.playlist_name_template, #2653).
+    pub fn with_playlist_template(mut self, template: &str) -> Self {
+        self.playlist_template = template.to_owned();
+        self
+    }
+
+    /// The playlist's file name template as the window has it, for the settings (none: no
+    /// playlist).
+    pub fn playlist_template(&self) -> Option<&str> {
+        self.list.as_ref().map(|l| l.template())
     }
 
     /// Offer `pref` (the last video's subtitles, settings.video_subs) for the videos looked up.
@@ -649,7 +719,11 @@ impl VideoDialog {
             .and_then(|l| langs.iter().position(|n| n.code == l.code));
         self.sound_pick = kept.or(preferred).unwrap_or(0);
         self.sound_langs = langs;
-        let choices = mdm_tools::resolve::choices_in(&v, merge, self.sound_code());
+        // With Subtitles only last when the page has subtitles (#2542).
+        let choices = mdm_tools::resolve::with_subtitles_only(
+            mdm_tools::resolve::choices_in(&v, merge, self.sound_code()),
+            &v,
+        );
         // The best, as `video-get` takes it by default (#1240); on a phone, 1080p or less in
         // H.264 when there is one ([`phone_default`]).
         self.chosen = if self.phone {
@@ -659,6 +733,8 @@ impl VideoDialog {
         };
         self.sheet_scrolled = false;
         self.rows = Default::default();
+        self.runtime_failed = false;
+        self.outdated_failed = false;
         self.error = choices
             .is_empty()
             .then(|| crate::i18n::t("No video this can download on that page").into());
@@ -723,7 +799,10 @@ impl VideoDialog {
             return;
         };
         let was = choices.get(self.chosen).map(|c| c.label.clone());
-        let again = mdm_tools::resolve::choices_in(&v, merge, self.sound_code());
+        let again = mdm_tools::resolve::with_subtitles_only(
+            mdm_tools::resolve::choices_in(&v, merge, self.sound_code()),
+            &v,
+        );
         self.chosen = was
             .and_then(|l| again.iter().position(|c| c.label == l))
             .or_else(|| mdm_tools::resolve::pick(&again, None).map(|p| p.index))
@@ -743,9 +822,48 @@ impl VideoDialog {
         }
     }
 
+    /// How much lower the rows under Subtitles (a playlist's File names) are, and how much
+    /// taller the window: the Sound row's, or the line under a playlist's template (#2653).
+    fn lower_rows(&self) -> f32 {
+        let preview = if self.list.is_some() {
+            PREVIEW_ROW + SUBS_ROW
+        } else {
+            0.0
+        };
+        self.sound_row() + preview
+    }
+
+    /// ffmpeg is there, as the helpers were last read: it merges, converts, cuts and moves.
+    fn has_ffmpeg(&self) -> bool {
+        self.tools.as_ref().is_some_and(|t| t.2.is_some())
+    }
+
+    /// The file choice `c` goes into (#2667): the one chosen, for a video with ffmpeg.
+    fn container_of(&self, c: &Choice) -> Container {
+        container_for(c, self.container, self.has_ffmpeg())
+    }
+
+    /// Subtitles only is chosen (#2542): the subtitles saved as files, no video.
+    fn subtitles_only(&self) -> bool {
+        self.list.is_none()
+            && self
+                .video
+                .as_ref()
+                .and_then(|(_, c)| c.get(self.chosen))
+                .is_some_and(|c| mdm_tools::resolve::subtitles_only(&c.selector))
+    }
+
+    /// Why Download Now is greyed while Subtitles only is chosen without subtitles (#2542), in
+    /// English (`why_disabled` translates it).
+    fn subtitles_problem(&self) -> Option<&'static str> {
+        (self.subtitles_only() && self.chosen_subs().langs.is_empty())
+            // i18n: why Download Now is greyed in Download video: "Subtitles only" is chosen, and no subtitles are chosen in the Subtitles list
+            .then_some(crate::i18n::mark("Choose the subtitles to save"))
+    }
+
     /// The part as typed (#1662): none while Part isn't ticked; why it can't be, else.
     pub fn part(&self) -> Result<Option<mdm_tools::part::Part>, mdm_tools::part::Problem> {
-        if !self.part_on || self.list.is_some() {
+        if !self.part_on || self.list.is_some() || self.subtitles_only() {
             return Ok(None);
         }
         let duration = self.video.as_ref().and_then(|(v, _)| v.duration);
@@ -762,9 +880,22 @@ impl VideoDialog {
         self.name_from_choice();
     }
 
+    /// "All the uploader's" is in the Subtitles list: for a video whose uploader gave two
+    /// languages or more, and always for a playlist (#2670), whose videos aren't looked up.
+    fn offers_all(&self) -> bool {
+        self.list.is_some() || all_offered(&self.subs)
+    }
+
+    /// A playlist was listed (#2670): its Subtitles list, the last video's choice picked.
+    fn list_listed(&mut self) {
+        self.subs = playlist_subs(&self.pref, crate::i18n::code());
+        self.sub_pick = pick_in(&self.subs, &self.pref, true);
+        self.embed = self.pref.embed;
+    }
+
     /// The Subtitles list's choice as yt-dlp is asked for it.
     fn chosen_subs(&self) -> Subs {
-        subs_at(&self.subs, self.sub_pick, self.embed)
+        subs_at(&self.subs, self.sub_pick, self.embed, self.offers_all())
     }
 
     /// A looked-up video with subtitles in four languages, without yt-dlp or the network
@@ -869,7 +1000,10 @@ impl VideoDialog {
         self.page = "https://video.example/playlist".into();
         self.looked_up = self.page.clone();
         self.auto_look = false;
-        self.list = Some(crate::playlistdlg::PlaylistView::sample(pick));
+        self.list = Some(
+            crate::playlistdlg::PlaylistView::sample(pick).with_template(&self.playlist_template),
+        );
+        self.list_listed();
     }
 
     /// The sample's choice whose label starts with `prefix` (any case), chosen and scrolled into
@@ -973,25 +1107,19 @@ impl VideoDialog {
                 }
                 Ok((Looked::List(l), _)) => {
                     if let Some((exe, browser)) = self.looking.take() {
-                        self.list = Some(crate::playlistdlg::PlaylistView::start(
-                            &exe,
-                            &self.looked_up,
-                            browser,
-                            l,
-                        ));
+                        self.list = Some(
+                            crate::playlistdlg::PlaylistView::start(
+                                &exe,
+                                &self.looked_up,
+                                browser,
+                                l,
+                            )
+                            .with_template(&self.playlist_template),
+                        );
+                        self.list_listed();
                     }
                 }
-                Err(e) => {
-                    let browser = self
-                        .looking
-                        .as_ref()
-                        .map(|(_, b)| b)
-                        .cloned()
-                        .unwrap_or_default();
-                    // What yt-dlp said, as it said it: the line shown is in plain words.
-                    tracing::info!("video look-up failed: {}", plain_tool_error(&e));
-                    self.error = Some(request_error(&e, &browser));
-                }
+                Err(e) => self.look_up_failed(&e),
             }
         }
         let installed = self
@@ -1014,8 +1142,15 @@ impl VideoDialog {
                     ));
                 }
                 // With a JavaScript runtime YouTube lists its qualities: the page is looked up
-                // again (#1448).
+                // again (#1448). The same when yt-dlp is installed or switched to MDM's own copy
+                // after an outdated system copy failed (#2973) for a page already typed.
                 Ok(_) if tool == Tool::JsRuntime => self.auto_look = true,
+                Ok(_) if tool == Tool::YtDlp => {
+                    self.outdated_failed = false;
+                    if !self.page.trim().is_empty() {
+                        self.auto_look = true;
+                    }
+                }
                 // With ffmpeg the qualities that need merging appear (`follow_tools`, once the
                 // helpers are read again).
                 Ok(_) => {}
@@ -1032,7 +1167,7 @@ impl VideoDialog {
         let height = 422.0
             + PART_ROWS
             + self.split_row()
-            + self.sound_row()
+            + self.lower_rows()
             + COVER_ROW
             + phone_buttons_extra(ctx);
         let out = if self.phone {
@@ -1046,12 +1181,18 @@ impl VideoDialog {
                 "video-page",
                 "Download video from a page",
                 [LEAST_W, height],
-                [LEAST_W, height],
+                // It opens as the user last left it (#2848), as Link grabber and the Scheduler do.
+                [self.size[0], height + self.size[1]],
                 false,
                 winui::BG(),
                 |ui, o, size| {
                     ui.ctx().data_mut(|d| d.insert_temp(width_key(), size[0]));
                     self.grown = (size[1] - height).max(0.0);
+                    // Maximized, it is still left at the size it was given (as Windows restores
+                    // it), as Link grabber's is.
+                    if ui.ctx().input(|i| i.viewport().maximized) != Some(true) {
+                        self.size = [size[0], self.grown];
+                    }
                     self.body(ui, o, rt)
                 },
             )
@@ -1082,13 +1223,25 @@ impl VideoDialog {
         let start_now = self.start_now.unwrap_or(true);
         if let Some(list) = &self.list {
             let merge = self.tools.as_ref().is_some_and(|t| t.2.is_some());
-            return Some(VideoOut::Many(Box::new(list.add(
+            let mut add = list.add(
                 &folder,
                 merge,
                 start_now,
                 &self.context(),
                 self.category(),
-            ))));
+                self.container,
+            );
+            // The Subtitles row's choice for every video (#2670), none for the sound alone; put
+            // into the videos with ffmpeg.
+            let chosen = self.chosen_subs();
+            if !list.sound_only() {
+                add.subs = Subs {
+                    embed: chosen.embed && merge,
+                    ..chosen.clone()
+                };
+            }
+            add.remember = Some(chosen);
+            return Some(VideoOut::Many(Box::new(add)));
         }
         let (Some((_, choices)), Ok(page)) = (&self.video, url::Url::parse(self.page.trim()))
         else {
@@ -1099,7 +1252,7 @@ impl VideoDialog {
         let part = self.part().ok()?;
         // Not the name the choice gave it (the page's title, with the part's words): the user's
         // (#1102).
-        let given = file_name(&self.video.as_ref()?.0.title, c);
+        let given = file_name_in(&self.video.as_ref()?.0.title, c, self.container_of(c));
         let given = match &part {
             Some(p) => mdm_tools::part::named(&given, p),
             None => given,
@@ -1132,7 +1285,12 @@ impl VideoDialog {
             subs: if part.is_some() {
                 Subs::default()
             } else {
-                subs_for_choice(c, &chosen)
+                let mut subs = subs_for_choice(c, &chosen);
+                // An MKV holds them whatever the choice's own file is (#2667).
+                if self.container_of(c) == Container::Mkv {
+                    subs.embed = chosen.embed;
+                }
+                subs
             },
             remember: (!self.subs.is_empty()).then_some(chosen),
             // The browser's look-up for this choice (#1114), else the window's own (#2201).
@@ -1164,6 +1322,7 @@ impl VideoDialog {
             named,
             duration: whole_seconds(duration),
             part,
+            container: self.container_of(c),
         })))
     }
 
@@ -1228,7 +1387,7 @@ impl VideoDialog {
         if let Some((v, choices)) = &self.video
             && let Some(c) = choices.get(self.chosen)
         {
-            let given = file_name(&v.title, c);
+            let given = file_name_in(&v.title, c, self.container_of(c));
             let given = match self.part() {
                 Ok(Some(p)) => mdm_tools::part::named(&given, &p),
                 _ => given,
@@ -1265,7 +1424,7 @@ impl VideoDialog {
         if let Some((v, choices)) = &self.video
             && let Some(c) = choices.get(self.chosen)
         {
-            self.name = file_name(&v.title, c);
+            self.name = file_name_in(&v.title, c, self.container_of(c));
             if self.error.as_deref()
                 == Some(crate::i18n::t(
                     "The selected quality is no longer available. Choose another quality.",
@@ -1436,6 +1595,8 @@ impl VideoDialog {
             // A list being listed stops (dropped).
             self.list = None;
             self.error = None;
+            self.runtime_failed = false;
+            self.outdated_failed = false;
         }
     }
 
@@ -1460,6 +1621,7 @@ impl VideoDialog {
         // (on some days only the sound): said on the title's line and the one under it, with
         // the help page's section on installing one.
         let runtime_note = self.runtime_note();
+        let outdated_note = self.outdated_note(&ytdlp);
         let offer = self.offer(&dir, &ytdlp, &ffmpeg);
         let install_at = offer
             .as_ref()
@@ -1517,6 +1679,23 @@ impl VideoDialog {
                 "video-runtime",
             ) {
                 crate::help::open_page(JS_RUNTIME_HELP);
+            }
+        } else if outdated_note {
+            let x = winui::note_mark(ui, &p, o.x + 11.0, line_y, Some(crate::icons::Mark::Fail));
+            if winui::note_with_link(
+                ui,
+                &p,
+                x,
+                line_y,
+                16.0,
+                outdated_system_ytdlp_note(),
+                winui::ERROR(),
+                o.x + status_right,
+                // i18n: link after the note that a failed video look-up used the system's yt-dlp: opens the help page that explains how MDM updates its own helpers
+                "How to fix it",
+                "video-outdated",
+            ) {
+                crate::help::open_page(HELPER_UPDATES_HELP);
             }
         } else if let Some(msg) = merge_note {
             winui::fit(
@@ -1601,13 +1780,13 @@ impl VideoDialog {
                 self.install(tool, dir, rt, ui.ctx());
             }
         }
-        // An error too long for its line, with no choices below it: read whole in their place.
+        // An error too long for its line, or below a two-line status note, with no choices below
+        // it: read whole in their place.
         let error_in_list = self.video.is_none()
             && self.list.is_none()
-            && self
-                .error
-                .as_ref()
-                .is_some_and(|e| winui::text_width(&p, e) > (width(ui.ctx()) - 22.0));
+            && self.error.as_ref().is_some_and(|e| {
+                runtime_note || outdated_note || winui::text_width(&p, e) > (width(ui.ctx()) - 22.0)
+            });
         if let Some(e) = self.error.as_ref().filter(|_| !error_in_list) {
             let x = winui::note_mark(
                 ui,
@@ -1753,17 +1932,26 @@ impl VideoDialog {
             } else {
                 crate::i18n::t("File name")
             },
-            // i18n: label before the list of a video's subtitle languages
-            crate::i18n::t("Subtitles"),
+            if self.list.is_some() {
+                // i18n: label in Download video before the template a playlist's files are named with ({number} - {title}...)
+                crate::i18n::t("File names")
+            } else {
+                // i18n: label before the list of a video's subtitle languages
+                crate::i18n::t("Subtitles")
+            },
             // i18n: label in Download video before the choice to download only a part of the video or sound (from one time to another)
             crate::i18n::t("Part"),
             // i18n: label in Download video before the list of the languages a video's sound comes in (its original and the dubbed ones)
             crate::i18n::t("Sound"),
+            // A playlist's Subtitles row (#2670), under its File names.
+            crate::i18n::t("Subtitles"),
         ];
         // Sound only while its row is shown (#1961): a video in one language looks as before.
         let shown = if self.sound_row() > 0.0 { 5 } else { 4 };
+        let list_subs = self.list.is_some().then_some(labels[5]);
         let widest = labels[..shown]
             .iter()
+            .chain(list_subs.iter())
             .map(|l| winui::text_width(&p, l))
             .fold(0.0, f32::max);
         let bx = (11.0 + widest + 6.0).clamp(70.0, 150.0);
@@ -1806,20 +1994,63 @@ impl VideoDialog {
             self.folder = d.display().to_string();
         }
         label(ui, 297.0, labels[1], winui::TEXT());
+        // The file type after File name or a playlist's Quality (#2667), as wide as its widest.
+        let cw = Self::container_width(&p);
+        let type_rc = r(o, width(ui.ctx()) - 11.0 - cw, 284.0, cw, 21.0);
+        let chosen_type = self.container;
         if let Some(list) = &mut self.list {
-            // One quality for every video; their names are their titles (no subtitles).
+            // One quality for every video (no subtitles); their names from a template (#2653),
+            // the first one's under it.
             list.quality_row(
                 ui,
-                r(o, bx, 284.0, (width(ui.ctx()) - 11.0) - bx, 21.0),
+                r(o, bx, 284.0, (width(ui.ctx()) - 11.0) - bx - 6.0 - cw, 21.0),
                 ffmpeg.is_some(),
             );
+            list.set_container(chosen_type, ffmpeg.is_some());
+            list.names_row(
+                ui,
+                pos2(o.x + bx, o.y + 315.0),
+                o.x + (width(ui.ctx()) - 11.0),
+                o.y + 349.0,
+            );
+            label(ui, 328.0, labels[2], winui::TEXT());
+            let (own, sound) = (list.sound_ext(), list.sound_only());
+            self.container_box(ui, type_rc, own, !sound, ffmpeg.is_some());
+            // The same Subtitles row as a single video's (#2670), under the first file's name.
+            let low = pos2(o.x, o.y + PREVIEW_ROW + SUBS_ROW);
+            let shade = if self.subtitles_row(ui, low, bx, ffmpeg.is_some()) {
+                winui::TEXT()
+            } else {
+                winui::TEXT_DISABLED()
+            };
+            label(ui, 328.0 + PREVIEW_ROW + SUBS_ROW, labels[5], shade);
         } else {
-            let name_rc = r(o, bx, 284.0, (width(ui.ctx()) - 11.0) - bx, 21.0);
-            let name_resp = winui::edit(ui, name_rc, &mut self.name, true, false);
+            let name_rc = r(o, bx, 284.0, (width(ui.ctx()) - 11.0) - bx - 6.0 - cw, 21.0);
+            // A file name's box (#2685): an Arabic name's extension after it, as the window reads.
+            let name_resp = winui::name_edit(ui, name_rc, &mut self.name, true);
             // Checked as it is typed: a name too long is red and says why, before Download Now.
             if let Some(problem) = self.name_problem() {
                 winui::error_frame(ui.painter(), name_rc);
                 name_resp.on_hover_text(problem);
+            }
+            // The file type (#2667): File name's type follows it while it still has the one it
+            // was given (a name typed with another type keeps it).
+            let choice = self
+                .video
+                .as_ref()
+                .and_then(|(_, c)| c.get(self.chosen))
+                .cloned();
+            let (own, video) = choice.as_ref().map_or(("mp4".to_owned(), true), |c| {
+                (c.ext.clone(), takes_container(c))
+            });
+            let was = choice.as_ref().map(|c| saved_ext(c, self.container_of(c)));
+            if self.container_box(ui, type_rc, &own, video, ffmpeg.is_some())
+                && let (Some(c), Some(was)) = (&choice, was)
+            {
+                let now = saved_ext(c, self.container_of(c));
+                self.name = with_type(&self.name, &was, &now);
+                self.auto_name.clear();
+                self.name_for_part();
             }
             // The Sound row (#1961), for a video whose sound comes in several languages; the
             // rows under it go lower.
@@ -1836,7 +2067,7 @@ impl VideoDialog {
             };
             label(ui, 328.0 + self.sound_row(), labels[2], shade);
         }
-        let dy = self.sound_row();
+        let dy = self.lower_rows();
         let low = pos2(o.x, o.y + dy);
         let part_shade = if self.part_row(ui, low, bx, ffmpeg.is_some()) {
             winui::TEXT()
@@ -1865,7 +2096,13 @@ impl VideoDialog {
         // A part whose times can't be (#1662): said on Download Now.
         let part_problem = self.part().err();
         let name_problem = self.name_problem();
-        let ready = chosen && !busy && !stale && part_problem.is_none() && name_problem.is_none();
+        let subs_problem = self.subtitles_problem();
+        let ready = chosen
+            && !busy
+            && !stale
+            && part_problem.is_none()
+            && name_problem.is_none()
+            && subs_problem.is_none();
         let kind = |default: bool| match (ready, default) {
             (false, _) => ButtonKind::Disabled,
             (true, true) => ButtonKind::Default,
@@ -1956,6 +2193,10 @@ impl VideoDialog {
         };
         let now = match &name_problem {
             Some(problem) if chosen && !busy && !stale => now.on_hover_text(problem),
+            _ => now,
+        };
+        let now = match subs_problem {
+            Some(problem) if chosen && !busy && !stale => winui::why_disabled(now, true, problem),
             _ => now,
         };
         let now = now.clicked() || (ready && winui::enter_pressed(ui));
@@ -2297,6 +2538,17 @@ impl VideoDialog {
                     )
                 },
             )),
+            // #2973, #2731: the look-up failed with words meaning yt-dlp is out of date while
+            // MDM ran the system's copy (which MDM never updates automatically); offer MDM's own
+            // copy, which MDM keeps up to date, and look the page up again once it is in.
+            (Some(_), _) if self.outdated_note(ytdlp) && mdm_tools::ytdlp_asset().is_some() => {
+                Some((
+                    Tool::YtDlp,
+                    // i18n: button in Download video: install MDM's own yt-dlp instead of the system's copy
+                    crate::i18n::mark("Use MDM's own copy"),
+                    outdated_system_ytdlp_note(),
+                ))
+            }
             // #1448, #1470, #1570: YouTube said yt-dlp had no JavaScript runtime, and MDM has a
             // Node.js of its own to offer for this system (looked up again once it is installed).
             // Before ffmpeg: the line says what's missing is the runtime, and without one YouTube
@@ -2313,9 +2565,10 @@ impl VideoDialog {
                     js_runtime_note(),
                 ))
             }
-            // MDM installs ffmpeg on Windows only (its own build, #2316: x64, ARM64 and 32-bit);
-            // elsewhere the system's package manager has it, and the note says so instead of a
-            // button. The second note is for a Windows processor MDM has no build for.
+            // MDM installs its own ffmpeg (#2316: x64, ARM64 and 32-bit Windows; Linux and macOS
+            // on x64 and ARM64, #2737). The second note is for a Windows processor MDM has no
+            // build for, the third for a Flatpak (its runtime's ffmpeg) or another system, where
+            // the system's package manager has it.
             (Some(_), None) if mdm_tools::ffmpeg::available() => Some((
                 Tool::Ffmpeg,
                 // i18n: button: download and install the ffmpeg program
@@ -2342,9 +2595,79 @@ impl VideoDialog {
         }
     }
 
-    /// #852: YouTube looked up without a JavaScript runtime lists only some of its qualities.
+    /// #852: YouTube looked up without a JavaScript runtime lists only some of its qualities;
+    /// #3108: or none, and the look-up fails ([`Self::look_up_failed`]).
     fn runtime_note(&self) -> bool {
-        self.error.is_none() && self.video.as_ref().is_some_and(|(v, _)| v.needs_js_runtime)
+        match &self.error {
+            None => self.video.as_ref().is_some_and(|(v, _)| v.needs_js_runtime),
+            Some(_) => self.runtime_failed,
+        }
+    }
+
+    /// #2973, #2731: a look-up that failed with words meaning yt-dlp is out of date while MDM
+    /// ran the system's copy (which MDM never updates automatically).
+    fn outdated_note(&self, ytdlp: &Option<mdm_tools::Installed>) -> bool {
+        self.error.is_some()
+            && self.outdated_failed
+            && ytdlp.as_ref().is_some_and(mdm_tools::Installed::is_system)
+            && !mdm_tools::helpers_frozen()
+    }
+
+    /// The Look up failed with yt-dlp's message `e`: said in plain words, and the JavaScript
+    /// runtime (#3108) or MDM's own yt-dlp (#2973) offered when it is what was missing or stale.
+    fn look_up_failed(&mut self, e: &str) {
+        let browser = self
+            .looking
+            .as_ref()
+            .map(|(_, b)| b)
+            .cloned()
+            .unwrap_or_default();
+        // What yt-dlp said, as it said it: the line shown is in plain words.
+        tracing::info!("video look-up failed: {}", plain_tool_error(e));
+        self.runtime_failed = mdm_tools::proc::runtime_missing_failure(e);
+        self.outdated_failed = !self.runtime_failed
+            && mdm_tools::autoupdate::outdated(mdm_tools::autoupdate::Tool::YtDlp, e);
+        self.error = Some(request_error(e, &browser));
+    }
+
+    /// A YouTube Look up that failed with YouTube's "The page needs to be reloaded" on an
+    /// outdated system yt-dlp (`/show video-failed:outdated`, #2973).
+    pub fn show_sample_outdated_failure(&mut self) {
+        self.page = "https://www.youtube.com/watch?v=aqz-KE-bpKQ".into();
+        self.looked_up = self.page.clone();
+        self.auto_look = false;
+        // A sample system yt-dlp so `/show video-failed:outdated` shows the note and button even
+        // on a computer without a system copy (`follow_tools` leaves it alone while `tools_seen`
+        // is `None`).
+        self.tools = Some((
+            mdm_tools::tools_dir().or_else(|| Some(PathBuf::from("tools"))),
+            Some(mdm_tools::Installed {
+                version: "system".into(),
+                exe: PathBuf::from("yt-dlp"),
+            }),
+            None,
+            None,
+        ));
+        self.tools_seen = None;
+        self.look_up_failed("yt-dlp failed: [youtube] aqz-KE-bpKQ: The page needs to be reloaded.");
+    }
+
+    /// A YouTube Look up that failed for want of a JavaScript runtime, as yt-dlp says it
+    /// (`/show video-failed:runtime`, #3108); `video-failed`: another failure of the same words
+    /// without it (a runtime there).
+    pub fn show_sample_failure(&mut self, runtime_said: bool) {
+        self.page = "https://www.youtube.com/watch?v=aqz-KE-bpKQ".into();
+        self.looked_up = self.page.clone();
+        self.auto_look = false;
+        let e = format!(
+            "yt-dlp failed: [youtube] aqz-KE-bpKQ: Requested format is not available. Use --list-formats for a list of available formats{}",
+            if runtime_said {
+                format!(" ({})", mdm_tools::proc::NO_JS_RUNTIME)
+            } else {
+                String::new()
+            }
+        );
+        self.look_up_failed(&e);
     }
 
     /// Download Now's conditions, as the page's button has them: a choice and a name, nothing
@@ -2359,6 +2682,7 @@ impl VideoDialog {
             && !stale
             && self.part().is_ok()
             && self.name_problem().is_none()
+            && self.subtitles_problem().is_none()
     }
 
     /// On a phone, the qualities as a bottom sheet over the page (its options stay under it,
@@ -2665,7 +2989,9 @@ impl VideoDialog {
                 .is_some_and(|c| mdm_tools::resolve::audio_conversion(&c.selector).is_some()),
         };
         let part = self.part_on && self.list.is_none();
-        let can = ffmpeg && !converts && !part;
+        // Subtitles only (#2542) has no video to put chapters in.
+        let alone = self.subtitles_only();
+        let can = ffmpeg && !converts && !part && !alone;
         let mut on = self.chapters && can;
         let resp = winui::checkbox_until(
             ui,
@@ -2701,7 +3027,7 @@ impl VideoDialog {
         // Split into chapters: after Embed chapters on its row, or on a row of its own under it
         // when the two don't fit side by side in this language (the window grows by that row).
         // Greyed without ffmpeg and for a part, which has no chapters.
-        let can_split = ffmpeg && !part;
+        let can_split = ffmpeg && !part && !alone;
         let mut split_on = self.split_chapters && can_split;
         // i18n: checkbox in Download video: split the video into one file per chapter (the whole video is kept too)
         const SPLIT: &str = crate::i18n::mark("Split into chapters");
@@ -2749,7 +3075,7 @@ impl VideoDialog {
     /// The top of the bottom row of buttons as drawn: under Embed chapters and the cover's row,
     /// lower by Split into chapters' row and the Sound row when they are shown.
     fn buttons_y(&self) -> f32 {
-        BUTTONS_Y + self.split_row() + self.sound_row() + COVER_ROW
+        BUTTONS_Y + self.split_row() + self.lower_rows() + COVER_ROW
     }
 
     /// Part (#1662), under Subtitles: only from one time to another of the video or the sound.
@@ -2765,7 +3091,8 @@ impl VideoDialog {
         let length = mdm_tools::part::length(duration);
         let hours = length.is_some_and(|l| l >= 3600);
         let looked = self.video.as_ref().is_some_and(|(_, c)| !c.is_empty());
-        let can = ffmpeg && self.list.is_none() && looked && length.is_some();
+        let alone = self.subtitles_only();
+        let can = ffmpeg && self.list.is_none() && looked && length.is_some() && !alone;
         // i18n: checkbox in Download video: download only a part of the video or sound; the From and To boxes follow it
         const ONLY: &str = crate::i18n::mark("Only a part");
         let mut on = self.part_on && can;
@@ -2789,9 +3116,15 @@ impl VideoDialog {
             // i18n: why Part is greyed in Download video: the page is a playlist, whose videos are downloaded whole
             "A playlist's videos are downloaded whole",
         );
+        let tick = winui::why_disabled(
+            tick,
+            ffmpeg && alone,
+            // i18n: why Part (and the chapters) are greyed in Download video: "Subtitles only" is chosen, which downloads no video
+            "Subtitles only downloads no video",
+        );
         winui::why_disabled(
             tick,
-            ffmpeg && self.list.is_none() && looked && length.is_none(),
+            ffmpeg && self.list.is_none() && looked && length.is_none() && !alone,
             // i18n: why Part is greyed in Download video: the site doesn't say how long the video is (a live stream, for one)
             "The site doesn't say how long this video is",
         );
@@ -3009,6 +3342,72 @@ impl VideoDialog {
         }
     }
 
+    /// The file type a video goes into (#2667), in `rc` after File name (a playlist's Quality):
+    /// the choice's own (`own`: an MP4 for a merge) or MKV, which takes every stream as it comes
+    /// (each sound and subtitle track, any codec), copied, never encoded again. Greyed without
+    /// ffmpeg, and for a sound alone or the subtitles alone (`video` false), which keep their own
+    /// files and show their type; the choice stays as it was. True when it changed.
+    fn container_box(
+        &mut self,
+        ui: &mut Ui,
+        rc: egui::Rect,
+        own: &str,
+        video: bool,
+        ffmpeg: bool,
+    ) -> bool {
+        let can = ffmpeg && video;
+        let own = own.to_ascii_uppercase();
+        let items = [own.as_str(), "MKV"];
+        let pick = usize::from(can && self.container == Container::Mkv);
+        let picked = winui::combo_light_named(
+            ui,
+            rc,
+            &items,
+            pick,
+            can,
+            "video-container",
+            // i18n: the name screen readers give the drop-down after File name in Download video: the file type the video is saved in (MP4 or MKV)
+            "File type",
+        );
+        let tip = ui.interact(
+            rc,
+            egui::Id::unique("video-container-tip"),
+            egui::Sense::hover(),
+        );
+        let tip = winui::why_disabled(
+            tip,
+            !ffmpeg,
+            // i18n: why the file type (MP4 or MKV) is greyed in Download video: ffmpeg (a helper program) is not installed
+            "This needs ffmpeg",
+        );
+        let tip = winui::why_disabled(
+            tip,
+            ffmpeg && !video,
+            // i18n: why the file type (MP4 or MKV) is greyed in Download video: the choice is a sound alone or the subtitles alone, which keep their own file types
+            "Only a video can be saved as MKV: a sound alone and subtitles keep their own files",
+        );
+        if can {
+            tip.on_hover_text(crate::i18n::t(
+                // i18n: tooltip of the file type drop-down in Download video (MP4 or MKV); keep MKV and MP4 as they are
+                "MKV keeps every sound and subtitle track as it comes, without converting; MP4 plays on more devices",
+            ));
+        }
+        let chosen = match picked {
+            Some(1) => Container::Mkv,
+            Some(_) => Container::Mp4,
+            None => return false,
+        };
+        let changed = chosen != self.container;
+        self.container = chosen;
+        changed
+    }
+
+    /// The file type drop-down's width (#2667): the same for every choice, as wide as its
+    /// widest type.
+    fn container_width(p: &egui::Painter) -> f32 {
+        winui::combo_fit_width(p, &["WEBM", "OPUS", "FLAC", "MKV", "MP4"], 58.0, 90.0)
+    }
+
     /// The cover's tick, for the settings (`video_cover`, #1962).
     pub fn cover(&self) -> bool {
         self.cover
@@ -3034,10 +3433,17 @@ impl VideoDialog {
             .as_ref()
             .and_then(|(_, c)| c.get(self.chosen))
             .cloned();
-        let audio = choice.as_ref().is_some_and(mdm_tools::resolve::is_audio);
+        // A playlist's quality is the same for every video (#2670): the sound alone has none.
+        let audio = match &self.list {
+            Some(l) => l.sound_only(),
+            None => choice.as_ref().is_some_and(mdm_tools::resolve::is_audio),
+        };
         // A part's would be the whole video's, out of step with it (#1662).
-        let on = !self.subs.is_empty() && !audio && !self.part_on;
-        let items = sub_items(&self.subs, self.video.is_some());
+        // Subtitles only (#2542) takes them whatever Part says (it has no part), and a playlist
+        // has no Part.
+        let alone = self.subtitles_only();
+        let on = !self.subs.is_empty() && !audio && (!self.part_on || alone || self.list.is_some());
+        let items = sub_items(&self.subs, self.video.is_some(), self.offers_all());
         let shown: Vec<&str> = items.iter().map(String::as_str).collect();
         let pick = if on { self.sub_pick } else { 0 };
         if let Some(i) = winui::combo_light(
@@ -3051,9 +3457,12 @@ impl VideoDialog {
             self.sub_pick = i;
         }
         let chosen = on && self.sub_pick > 0;
-        let holds = choice
-            .as_ref()
-            .is_some_and(mdm_tools::resolve::holds_subtitles);
+        // A playlist's videos are MP4s, or MKVs when that file type is chosen (#2667): both hold
+        // them. An MKV holds them whatever the choice's own file is.
+        let holds = self.list.is_some()
+            || choice.as_ref().is_some_and(|c| {
+                mdm_tools::resolve::holds_subtitles(c) || self.container_of(c) == Container::Mkv
+            });
         let mut embed = self.embed && chosen && ffmpeg && holds;
         let resp = winui::checkbox_until(
             ui,
@@ -3070,9 +3479,15 @@ impl VideoDialog {
             // i18n: why "Put them into the video" is greyed: ffmpeg (a helper program) is not installed
             "This needs ffmpeg",
         );
+        let resp = winui::why_disabled(
+            resp,
+            chosen && ffmpeg && alone,
+            // i18n: why "Put them into the video" is greyed in Download video: "Subtitles only" is chosen, which saves them as files without the video
+            "Subtitles only saves them as files, without the video",
+        );
         winui::why_disabled(
             resp,
-            chosen && ffmpeg && !holds,
+            chosen && ffmpeg && !holds && !alone,
             // i18n: why "Put them into the video" is greyed: the chosen file type can't hold subtitles
             "Only MP4 and MKV videos can hold subtitles",
         );
@@ -3101,6 +3516,30 @@ fn part_problem_text(problem: mdm_tools::part::Problem) -> &'static str {
     }
 }
 
+/// A playlist's Subtitles list (#2670): its videos aren't looked up one by one, so it offers the
+/// last video's languages, the interface's and English, from the uploader, then the site's
+/// automatic captions in them ("All the uploader's" comes first). A video without the language
+/// chosen is saved without subtitles.
+fn playlist_subs(pref: &Subs, interface: &str) -> Vec<SubChoice> {
+    let mut codes: Vec<&str> = Vec::new();
+    let wanted = pref.langs.iter().map(String::as_str);
+    for c in wanted.chain([interface, "en"]).map(str::trim) {
+        if !c.is_empty() && c != ALL_UPLOADERS && !codes.iter().any(|k| k.eq_ignore_ascii_case(c)) {
+            codes.push(c);
+        }
+    }
+    [false, true]
+        .into_iter()
+        .flat_map(|automatic| {
+            codes.iter().map(move |c| SubChoice {
+                code: (*c).to_owned(),
+                name: sound_language_name(c, false),
+                automatic,
+            })
+        })
+        .collect()
+}
+
 /// "All the uploader's" is offered when they gave two languages or more.
 fn all_offered(subs: &[SubChoice]) -> bool {
     subs.iter().filter(|s| !s.automatic).count() >= 2
@@ -3108,7 +3547,7 @@ fn all_offered(subs: &[SubChoice]) -> bool {
 
 /// The Subtitles list (English where it is MDM's words; combo_light shows them translated):
 /// None, All the uploader's, then each language, the automatic ones marked.
-fn sub_items(subs: &[SubChoice], looked_up: bool) -> Vec<String> {
+fn sub_items(subs: &[SubChoice], looked_up: bool, all: bool) -> Vec<String> {
     let mut out = vec![if looked_up && subs.is_empty() {
         // i18n: in the Subtitles list of Download video: the video has no subtitles
         crate::i18n::mark("None on this page").to_owned()
@@ -3116,7 +3555,7 @@ fn sub_items(subs: &[SubChoice], looked_up: bool) -> Vec<String> {
         // i18n: in the Subtitles list of Download video: download no subtitles
         crate::i18n::mark("None").to_owned()
     }];
-    if all_offered(subs) {
+    if all {
         // i18n: in the Subtitles list of Download video: every language the video's uploader gave
         out.push(crate::i18n::mark("All the uploader's").to_owned());
     }
@@ -3138,7 +3577,11 @@ fn sub_items(subs: &[SubChoice], looked_up: bool) -> Vec<String> {
 /// video's: the same language (the uploader's before the automatic one, then any variant of
 /// it: `pt` for `pt-BR`), every uploader's language again, or none.
 fn pick_for(subs: &[SubChoice], pref: &Subs) -> usize {
-    let all = all_offered(subs);
+    pick_in(subs, pref, all_offered(subs))
+}
+
+/// [`pick_for`], "All the uploader's" offered when `all` (a playlist's list always offers it).
+fn pick_in(subs: &[SubChoice], pref: &Subs, all: bool) -> usize {
     let first = 1 + usize::from(all);
     let Some(want) = pref.langs.first() else {
         return 0;
@@ -3162,8 +3605,7 @@ fn pick_for(subs: &[SubChoice], pref: &Subs) -> usize {
 
 /// What the Subtitles list's entry `pick` asks yt-dlp for (0: none, then "All the uploader's"
 /// when offered, then `subs` in order), put into the video when `embed`.
-fn subs_at(subs: &[SubChoice], pick: usize, embed: bool) -> Subs {
-    let all = all_offered(subs);
+fn subs_at(subs: &[SubChoice], pick: usize, embed: bool, all: bool) -> Subs {
     match pick {
         0 => Subs {
             embed,
@@ -3207,11 +3649,18 @@ pub(crate) fn subs_for_choice(c: &Choice, chosen: &Subs) -> Subs {
 /// ([`pick_for`]), else none. The browser's quality menu adds its choice with these.
 pub(crate) fn default_subs(v: &Video, c: &Choice, pref: &Subs) -> Subs {
     let subs = mdm_tools::resolve::sub_choices(v, crate::i18n::code());
-    subs_for_choice(c, &subs_at(&subs, pick_for(&subs, pref), pref.embed))
+    let all = all_offered(&subs);
+    subs_for_choice(
+        c,
+        &subs_at(&subs, pick_in(&subs, pref, all), pref.embed, all),
+    )
 }
 
 /// #852: the help page's section on installing a JavaScript runtime for yt-dlp.
 pub(crate) const JS_RUNTIME_HELP: &str = "video.md#javascript-runtime";
+
+/// #2973: the help page's section on how MDM updates its own copies of helpers.
+pub(crate) const HELPER_UPDATES_HELP: &str = "video.md#helper-updates";
 
 /// #852: what a YouTube look-up yt-dlp made without a JavaScript runtime says: in the Download
 /// video window, and in the browser's quality menu.
@@ -3220,6 +3669,14 @@ pub(crate) fn js_runtime_note() -> &'static str {
     crate::i18n::t(
         "YouTube needs a JavaScript runtime to list its video qualities: install Node.js or Deno, then look it up again",
     )
+}
+
+/// #2973, #2731: what a failed look-up says when MDM ran the system's yt-dlp (which MDM never
+/// updates automatically) and the failure looks like an outdated yt-dlp: in the Download video
+/// window, and in the browser's quality menu.
+pub(crate) fn outdated_system_ytdlp_note() -> &'static str {
+    // i18n: in Download video and the browser's video menu: the look-up failed with an error typical of an outdated yt-dlp, and MDM ran the computer's own copy (not MDM's auto-updated copy); yt-dlp is a program name
+    crate::i18n::t("Your system's yt-dlp may be out of date; MDM updates its own copy.")
 }
 
 /// The title of the page the browser played video `v` on (`mdm_ipc::Command::video_title`,
@@ -3264,10 +3721,53 @@ fn without_media_extension(title: &str) -> &str {
 }
 
 /// The file name a choice of type `c` gets for a video titled `title`: made safe, with the
-/// choice's type.
+/// choice's type (as an MP4 is asked for).
+#[cfg(test)]
 pub(crate) fn file_name(title: &str, c: &Choice) -> String {
+    file_name_in(title, c, Container::Mp4)
+}
+
+/// [`file_name`] for a video saved in `container` (#2667, as [`container_for`] gives it): an MKV's
+/// `.mkv`, else the choice's own type.
+pub(crate) fn file_name_in(title: &str, c: &Choice, container: Container) -> String {
     let stem = mdm_engine::naming::sanitize(title);
-    format!("{stem}.{}", c.ext)
+    format!("{stem}.{}", saved_ext(c, container))
+}
+
+/// The type of the file choice `c` is saved as in `container` (#2667): `mkv`, else its own.
+fn saved_ext(c: &Choice, container: Container) -> String {
+    match container {
+        Container::Mkv => "mkv".to_owned(),
+        Container::Mp4 => c.ext.clone(),
+    }
+}
+
+/// `name` with its type `was` (`Talk.mp4`, any case) made `now` (`Talk.mkv`); a name of another
+/// type (typed so) stays as it is.
+fn with_type(name: &str, was: &str, now: &str) -> String {
+    match name.rsplit_once('.') {
+        Some((stem, ext)) if ext.eq_ignore_ascii_case(was) && !stem.is_empty() => {
+            format!("{stem}.{now}")
+        }
+        _ => name.to_owned(),
+    }
+}
+
+/// A choice that is a video, which can go into an MKV (#2667): not a sound alone, not the
+/// subtitles alone (they keep their own files).
+pub(crate) fn takes_container(c: &Choice) -> bool {
+    !mdm_tools::resolve::is_audio(c) && !mdm_tools::resolve::subtitles_only(&c.selector)
+}
+
+/// The file choice `c` is saved in when `chosen` is the one asked for (#2667): an MKV for a video
+/// with ffmpeg (`ffmpeg`: it joins and moves the streams), else as before (an MP4 for a merge,
+/// the choice's own file for one).
+pub(crate) fn container_for(c: &Choice, chosen: Container, ffmpeg: bool) -> Container {
+    if ffmpeg && takes_container(c) {
+        chosen
+    } else {
+        Container::Mp4
+    }
 }
 
 /// The Download video window's look-up of `page` with the browser's context: yt-dlp's, or, when
@@ -3644,6 +4144,9 @@ pub(crate) fn lookup_error(
         if sent {
             // i18n: the Download video window: the site asked for a sign-in although the browser's extension passed the page's cookies
             "The site wants you signed in, even with your browser's cookies for this page. Sign in to it in your browser, then try again."
+        } else if mdm_tools::cookiefile::chosen().is_some() {
+            // i18n: the Download video window: the site asked for a sign-in; Options → Sites Logins → Cookies for video sites is From a file, and that file gave no working sign-in for the site
+            "The site wants you signed in, and your cookie file has no working sign-in for it. Sign in to the site in your browser, export its cookies to that file again, then try again."
         } else if cfg!(target_os = "android") {
             // i18n: the Download video window on a phone: the site lets only signed-in viewers have this video; the button under it opens the site in MDM's browser to sign in
             "This site lets only signed-in viewers have this video. Sign in to it with MDM's browser, then try again."
@@ -3811,6 +4314,10 @@ pub(crate) fn choice_label(label: &str) -> String {
             &[("height", &crate::i18n::ltr(height))],
         );
     }
+    if label == mdm_tools::resolve::SUBS_ONLY_LABEL {
+        // i18n: a choice in the Download video window, after the "Audio only" ones: only the subtitles chosen in the Subtitles list, saved as files (.srt), without the video
+        return crate::i18n::t("Subtitles only").to_owned();
+    }
     if let Some(kind) = label.strip_prefix(mdm_tools::resolve::AUDIO_ORIGINAL) {
         return crate::i18n::fmt(
             // i18n: a choice in the Download video window: only the sound, the site's own file as it is (not converted); {type} is WEBM, M4A…
@@ -3872,6 +4379,7 @@ mod tests {
                 chapter_files: vec![],
                 duration: None,
                 part: None,
+                container: Default::default(),
             });
             item.private_window = private;
             item.context.private = private;
@@ -4087,12 +4595,15 @@ mod tests {
     fn subtitle_list_entries() {
         let subs = [sub("de", false), sub("fr", false), sub("en", true)];
         assert_eq!(
-            sub_items(&subs, true),
+            sub_items(&subs, true, all_offered(&subs)),
             ["None", "All the uploader's", "de", "fr", "en, automatic"]
         );
-        assert_eq!(sub_items(&subs[2..], true), ["None", "en, automatic"]);
-        assert_eq!(sub_items(&[], true), ["None on this page"]);
-        assert_eq!(sub_items(&[], false), ["None"]);
+        assert_eq!(
+            sub_items(&subs[2..], true, false),
+            ["None", "en, automatic"]
+        );
+        assert_eq!(sub_items(&[], true, false), ["None on this page"]);
+        assert_eq!(sub_items(&[], false, false), ["None"]);
     }
 
     /// The last video's choice finds its place in the next video's list: the same language
@@ -4353,6 +4864,7 @@ mod tests {
                 named: true,
                 duration: None,
                 part: None,
+                container: Default::default(),
             };
             let (video_dir, music_dir) = dirs();
             let saved = Subs {
@@ -4510,6 +5022,116 @@ mod tests {
         assert_ne!(choices[d.chosen].selector, old);
         assert_eq!(choices[d.chosen].height, Some(720));
         assert_eq!(d.name, file_name(&video.title, &choices[d.chosen]));
+    }
+
+    /// #3108: a YouTube Look up that fails because yt-dlp had no JavaScript runtime (so no
+    /// format was left to choose) says so on its status line and offers Node.js, as a look-up
+    /// that found only some qualities does; the same failure without that cause doesn't.
+    #[test]
+    fn a_look_up_failed_for_want_of_a_runtime_offers_one() {
+        let ytdlp = Some(mdm_tools::Installed {
+            version: "2026.12.01".into(),
+            exe: PathBuf::from("yt-dlp"),
+        });
+        let dir = Some(PathBuf::from("tools"));
+        let mut d = VideoDialog::blank(PathBuf::from("."));
+        d.tools = Some((dir.clone(), ytdlp.clone(), None, None));
+        d.show_sample_failure(true);
+        let error = d.error.clone().unwrap_or_default();
+        assert!(
+            error.contains("Requested format is not available"),
+            "yt-dlp's words stay: {error}"
+        );
+        assert!(
+            d.runtime_note(),
+            "the runtime note shows with the error: {error}"
+        );
+        let offered = d.offer(&dir, &ytdlp, &None).map(|(tool, ..)| tool);
+        if mdm_tools::jsruntime::available() {
+            assert!(
+                offered == Some(Tool::JsRuntime),
+                "Install Node.js is offered"
+            );
+        }
+        // The same words without yt-dlp's warning: a runtime was there, nothing to offer for it.
+        d.show_sample_failure(false);
+        assert!(!d.runtime_note());
+        assert!(d.offer(&dir, &ytdlp, &None).map(|(tool, ..)| tool) != Some(Tool::JsRuntime));
+        // A new look-up forgets it.
+        d.show_sample_failure(true);
+        d.set_video_with_merge(
+            mdm_tools::resolve::parse(
+                br#"{"title":"A talk","formats":[{"format_id":"18","ext":"mp4","height":360,"vcodec":"avc1","acodec":"mp4a"}]}"#,
+            )
+            .unwrap(),
+            false,
+        );
+        assert!(!d.runtime_note());
+    }
+
+    /// #2973, #2731: a look-up that fails with words meaning yt-dlp is out of date while MDM ran
+    /// the system's copy says so and offers MDM's own copy; MDM's own copy, a missing runtime, or
+    /// a refusal a newer version can't help (private video) doesn't.
+    #[test]
+    fn a_look_up_failed_on_an_outdated_system_ytdlp_offers_mdms_own_copy() {
+        let system = Some(mdm_tools::Installed {
+            version: "system".into(),
+            exe: PathBuf::from("yt-dlp"),
+        });
+        let own = Some(mdm_tools::Installed {
+            version: "2026.12.12".into(),
+            exe: PathBuf::from("tools/yt-dlp/2026.12.12/yt-dlp"),
+        });
+        let dir = Some(PathBuf::from("tools"));
+        let mut d = VideoDialog::blank(PathBuf::from("."));
+        d.show_sample_outdated_failure();
+        assert!(
+            d.tools
+                .as_ref()
+                .and_then(|t| t.1.as_ref())
+                .is_some_and(mdm_tools::Installed::is_system),
+            "show_sample_outdated_failure sets a sample system yt-dlp"
+        );
+        let error = d.error.clone().unwrap_or_default();
+        assert!(
+            error.contains("The page needs to be reloaded"),
+            "yt-dlp's words stay: {error}"
+        );
+        assert!(
+            d.outdated_note(&system),
+            "the outdated-system-ytdlp note shows with the error: {error}"
+        );
+        assert!(!d.runtime_note());
+        let offered = d.offer(&dir, &system, &None);
+        if mdm_tools::ytdlp_asset().is_some() {
+            assert_eq!(
+                offered.map(|(tool, label, _)| (tool, label)),
+                Some((Tool::YtDlp, "Use MDM's own copy")),
+                "Use MDM's own copy is offered for an outdated system yt-dlp"
+            );
+        }
+        // MDM's own copy (kept up to date by MDM): never shows the system-copy note.
+        assert!(!d.outdated_note(&own));
+        assert!(d.offer(&dir, &own, &None).map(|(tool, ..)| tool) != Some(Tool::YtDlp));
+        // A missing JavaScript runtime takes precedence over the system-copy note.
+        d.show_sample_failure(true);
+        assert!(d.runtime_note());
+        assert!(!d.outdated_note(&system));
+        // A refusal a newer yt-dlp can't help (private video): neither note shows.
+        d.look_up_failed("yt-dlp failed: [youtube] aqz-KE-bpKQ: Private video.");
+        assert!(!d.outdated_note(&system));
+        assert!(!d.runtime_note());
+        // A new look-up result clears it.
+        d.show_sample_outdated_failure();
+        assert!(d.outdated_note(&system));
+        d.set_video_with_merge(
+            mdm_tools::resolve::parse(
+                br#"{"title":"A talk","formats":[{"format_id":"18","ext":"mp4","height":360,"vcodec":"avc1","acodec":"mp4a"}]}"#,
+            )
+            .unwrap(),
+            false,
+        );
+        assert!(!d.outdated_note(&system));
     }
 
     #[test]
@@ -4671,6 +5293,7 @@ mod tests {
             named: false,
             duration: None,
             part: None,
+            container: Default::default(),
         };
         assert!(
             VideoDialog::blank(PathBuf::from("."))
@@ -4847,6 +5470,20 @@ mod tests {
             Outcome::Open
         ));
         body_frame(ctx, d, rt, frame_input(vec![button(false)]))
+    }
+
+    /// #2848: the size the user left the window at is kept for its next opening (as Link
+    /// grabber's and the Scheduler's are): its width, and the height it gained over its least,
+    /// never under its least width.
+    #[test]
+    fn the_windows_size_is_kept_for_its_next_opening() {
+        let d = VideoDialog::new(PathBuf::from("videos"));
+        assert_eq!(d.size(), [LEAST_W as u32, 0]);
+        let d = VideoDialog::new(PathBuf::from("videos")).with_size(Some([760, 200]));
+        assert_eq!(d.size(), [760, 200]);
+        assert_eq!(d.size, [760.0, 200.0]);
+        let d = VideoDialog::new(PathBuf::from("videos")).with_size(Some([300, 40]));
+        assert_eq!(d.size(), [LEAST_W as u32, 40]);
     }
 
     /// #2848: the window made wider and taller, its rows follow: Cancel is at the new right
@@ -5245,6 +5882,169 @@ mod tests {
         }
     }
 
+    /// #2670: a playlist's Subtitles row offers the last choice's languages, the interface's and
+    /// English (the uploader's, then the automatic ones), "All the uploader's" always; the choice
+    /// goes with every video (into them only with ffmpeg), none with the sound alone, and is
+    /// remembered.
+    #[test]
+    fn a_playlist_has_the_subtitles_row() {
+        let want = |langs: &[&str], automatic: bool, embed: bool| Subs {
+            langs: langs.iter().map(|l| (*l).to_owned()).collect(),
+            automatic,
+            embed,
+        };
+        let codes = |subs: &[SubChoice]| -> Vec<(String, bool)> {
+            subs.iter().map(|s| (s.code.clone(), s.automatic)).collect()
+        };
+        let lang = |c: &str, a: bool| (c.to_owned(), a);
+        assert_eq!(
+            codes(&playlist_subs(&want(&["de"], false, false), "fr")),
+            [
+                lang("de", false),
+                lang("fr", false),
+                lang("en", false),
+                lang("de", true),
+                lang("fr", true),
+                lang("en", true)
+            ]
+        );
+        assert_eq!(
+            codes(&playlist_subs(&want(&[ALL_UPLOADERS], false, false), "EN")),
+            [lang("EN", false), lang("EN", true)],
+            "each language once"
+        );
+        let mut d = looked_up(false).with_subs(want(&["de"], false, true));
+        d.tools = Some((
+            None,
+            None,
+            Some(mdm_tools::Installed {
+                version: "test".into(),
+                exe: PathBuf::from("ffmpeg"),
+            }),
+            None,
+        ));
+        // "Up to 1080p".
+        d.show_sample_list("4");
+        let items = sub_items(&d.subs, false, d.offers_all());
+        assert_eq!(items[..2], ["None", "All the uploader's"]);
+        assert_eq!(items[d.sub_pick], d.subs[0].name, "German, as last time");
+        let added = |d: &VideoDialog| match d.added() {
+            Some(VideoOut::Many(add)) => add,
+            _ => panic!("a playlist is added"),
+        };
+        let add = added(&d);
+        assert_eq!(add.subs, want(&["de"], false, true));
+        assert_eq!(add.remember, Some(want(&["de"], false, true)));
+        // "All the uploader's", beside the videos without ffmpeg.
+        d.sub_pick = 1;
+        d.tools = Some((None, None, None, None));
+        assert_eq!(added(&d).subs, want(&[ALL_UPLOADERS], false, false));
+        // The sound alone ("Audio only, original"): none, the choice still remembered.
+        d.show_sample_list("8");
+        d.sub_pick = 1;
+        let add = added(&d);
+        assert_eq!(add.subs, Subs::default());
+        assert_eq!(add.remember, Some(want(&[ALL_UPLOADERS], false, true)));
+    }
+
+    /// #2542: Subtitles only is the last choice of a video with subtitles (none without); chosen,
+    /// it waits for subtitles to be chosen, has no part, chapters or subtitles in a video, and
+    /// adds a download of the chosen subtitles alone, named as the video would be.
+    #[test]
+    fn subtitles_only_saves_the_chosen_subtitles_alone() {
+        let d = looked_up(false);
+        let (_, choices) = d.video.as_ref().unwrap();
+        assert!(
+            !choices
+                .iter()
+                .any(|c| mdm_tools::resolve::subtitles_only(&c.selector)),
+            "a video without subtitles has none"
+        );
+        let mut d = looked_up(false);
+        d.tools = Some((
+            None,
+            None,
+            Some(mdm_tools::Installed {
+                version: "test".into(),
+                exe: PathBuf::from("ffmpeg"),
+            }),
+            None,
+        ));
+        d.show_sample();
+        d.pick("subtitles only");
+        let (_, choices) = d.video.as_ref().unwrap();
+        assert_eq!(d.chosen, choices.len() - 1, "the last line");
+        assert_eq!(choice_label(&choices[d.chosen].label), "Subtitles only");
+        assert!(d.subtitles_only());
+        d.part_on = true;
+        d.embed = true;
+        d.sub_pick = 0;
+        assert!(!d.ready(), "no subtitles chosen yet");
+        assert_eq!(d.subtitles_problem(), Some("Choose the subtitles to save"));
+        // The first of the uploader's (after None and All the uploader's).
+        d.sub_pick = 2;
+        assert!(d.ready());
+        assert!(matches!(d.part(), Ok(None)), "no part");
+        let Some(VideoOut::One(add)) = d.added() else {
+            panic!("one download")
+        };
+        assert_eq!(add.selector, mdm_tools::resolve::SUBS_ONLY);
+        assert_eq!(add.subs.langs.len(), 1);
+        assert!(!add.subs.embed, "no video to put them in");
+        assert_eq!(
+            add.dest.file_name().unwrap().to_string_lossy(),
+            "A conference talk about download managers, recorded in Lisbon.srt"
+        );
+    }
+
+    /// #2667: MKV chosen, a video's File name ends in `.mkv` and it is added as one, its
+    /// subtitles put into it even from a WebM; a sound alone keeps its own file; without ffmpeg
+    /// the choice is kept but the video stays as before; the type follows a switch back.
+    #[test]
+    fn mkv_is_asked_for_a_video_only() {
+        let mut d = looked_up(false);
+        d.tools = Some((
+            None,
+            None,
+            Some(mdm_tools::Installed {
+                version: "test".into(),
+                exe: PathBuf::from("ffmpeg"),
+            }),
+            None,
+        ));
+        d = d.with_container(Container::Mkv);
+        d.show_sample();
+        let title = "A conference talk about download managers, recorded in Lisbon";
+        assert_eq!(d.name, format!("{title}.mkv"));
+        d.sub_pick = 2;
+        d.embed = true;
+        let Some(VideoOut::One(add)) = d.added() else {
+            panic!("one download")
+        };
+        assert_eq!(add.container, Container::Mkv);
+        assert_eq!(
+            add.dest.file_name().unwrap().to_string_lossy(),
+            format!("{title}.mkv")
+        );
+        assert!(!add.named, "the name MDM gave");
+        assert!(add.subs.embed, "an MKV holds them");
+        // A sound alone: its own file, the choice kept for the next video.
+        d.pick("audio only original m4a");
+        assert!(d.name.ends_with(".m4a"), "{}", d.name);
+        let Some(VideoOut::One(add)) = d.added() else {
+            panic!("one download")
+        };
+        assert_eq!(add.container, Container::Mp4);
+        assert_eq!(d.container(), Container::Mkv);
+        // Without ffmpeg nothing is moved into an MKV.
+        d.tools = Some((None, None, None, None));
+        let c = d.video.as_ref().unwrap().1[0].clone();
+        assert_eq!(d.container_of(&c), Container::Mp4);
+        assert_eq!(with_type("Talk.MP4", "mp4", "mkv"), "Talk.mkv");
+        assert_eq!(with_type("Talk.webm", "mp4", "mkv"), "Talk.webm");
+        assert_eq!(with_type(".mp4", "mp4", "mkv"), ".mp4");
+    }
+
     /// #1439: the most compatible choice is said in the user's language, its height as data.
     #[test]
     fn the_most_compatible_choice_is_labelled() {
@@ -5305,6 +6105,7 @@ mod tests {
             named: false,
             duration: None,
             part: None,
+            container: Default::default(),
         };
         let ffmpeg = mdm_tools::Installed {
             version: "test".into(),

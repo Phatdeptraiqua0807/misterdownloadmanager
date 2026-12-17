@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Приостановлено: загрузки остаются в браузере"
   },
+  "status_site_paused": {
+    "message": "Приостановлено на этом сайте: его загрузки остаются в браузере"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager не установлен или его интеграция с браузером не настроена"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Приостановить на $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Его загрузки уходят в браузер, пока вы не отключите это или не закроете браузер"
   },
   "popup_open": {
     "message": "Открыть Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Скрывать кнопку загрузки в полноэкранном режиме"
+  },
+  "popup_video_miniplayer": {
+    "message": "Показывать кнопку загрузки над мини-проигрывателем YouTube"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Пока страница находится в полноэкранном режиме, её видео не показывают кнопку «Загрузить видео»"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Только аудио"
   },
+  "video_filter_silent": {
+    "message": "Только видео, без звука"
+  },
   "video_filter_kind": {
     "message": "Показать"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Нет"
+  },
+  "popup_video_qualities": {
+    "message": "Видео на этой странице"
   }
 }

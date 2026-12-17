@@ -772,6 +772,16 @@ pub struct Aria2Tag {
     pub hidden: bool,
 }
 
+/// A failed download's next try by itself (#2694, [`Item::retry`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RetrySoon {
+    /// When it starts again.
+    pub at: Instant,
+    /// This try's number, from 1, and how many Options allows.
+    pub try_no: u32,
+    pub of: u32,
+}
+
 /// One row of the download list. The persisted part is everything but `live`.
 #[derive(Serialize, Deserialize)]
 pub struct Item {
@@ -917,6 +927,15 @@ pub struct Item {
     /// whole site is given a rest (`crate::sitewait`), not only this file. Not kept with the list.
     #[serde(skip)]
     pub refused_by_site: bool,
+    /// It failed for a reason that may pass and starts again soon by itself (Options →
+    /// Connection → "Retries when a download fails", #2694): when, and which try. Its status
+    /// says so; its queue keeps its place for it. Not kept with the list.
+    #[serde(skip)]
+    pub retry: Option<RetrySoon>,
+    /// How many times it started again by itself since it last failed for good, finished or
+    /// was stopped (#2694). Not kept with the list.
+    #[serde(skip)]
+    pub retried: u32,
     /// It was made from a private (incognito) window's download. Saved (with Options → General →
     /// "Keep private-window downloads in the list"), unlike `context.private`, which is memory
     /// only: read back, the row stays apart from normal windows' downloads (it neither takes
@@ -938,6 +957,12 @@ pub struct Item {
     /// Saved with the list, so a program asks for the same GID after a restart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aria2: Option<Aria2Tag>,
+    /// Imported unfinished from another computer's export (#2698, partpack.rs), and not finished
+    /// yet: when its resume finds that the file changed on the server since (`FileChanged`), it
+    /// starts again from the beginning, said in a message and its log, instead of failing.
+    /// Saved with the list, so a resume after a restart does the same.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_package: bool,
     #[serde(skip)]
     pub live: Option<Live>,
     /// The session's temporary view while a torrent is being checked; never saved.
@@ -972,10 +997,11 @@ pub struct Item {
     /// restarts so a requeued or resumed folder rename still checks for untracked files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) written_files: Option<Vec<PathBuf>>,
-    /// Whether its resume state is at its place, as read beside the window at start
-    /// (resumeread.rs): the place read and the answer. Until that read comes it is taken as there
-    /// (the safe side: the row keeps its place, and no other row takes it), and it is forgotten as
-    /// the row starts (its run makes or removes the state). Memory only.
+    /// Whether its resume state is at its place, as read beside the window at start, or for a
+    /// start that has to know (resumeread.rs): the place read and the answer. Until that read
+    /// comes it is taken as there (the safe side: the row keeps its place, and no other row takes
+    /// it), and it is forgotten as the row starts (its run makes or removes the state). Memory
+    /// only.
     #[serde(skip)]
     pub(crate) state_here: Option<(PathBuf, bool)>,
     /// A copy ([`Item::place_copy`]) of a row that was running: it holds its place as the row
@@ -1049,6 +1075,19 @@ pub struct PackageTag {
     /// The archives' password, typed in Link grabber: memory only, never written to disk.
     #[serde(skip)]
     pub password: Option<String>,
+}
+
+/// Add `kept` (a video's part files a program held as their stream ended, #2541) to what
+/// Preview removes once it is let go (`Item::preview_made`), each once. Whether any was new.
+pub fn keep_leftovers(made: &mut Vec<PathBuf>, kept: Vec<PathBuf>) -> bool {
+    let mut added = false;
+    for part in kept {
+        if !made.contains(&part) {
+            made.push(part);
+            added = true;
+        }
+    }
+    added
 }
 
 /// What runs a download: the engine (a file), yt-dlp (a video from a page), gallery-dl (an
@@ -1397,6 +1436,28 @@ impl Job {
         }
     }
 
+    /// Its number of connections changed while it runs (#2687): only the engine's own file
+    /// downloads take it (a torrent's peers, a video's helper, a remote job or a ZIP's look
+    /// have no such number). Whether it took it.
+    pub fn set_connections(&self, n: u32) -> bool {
+        match self {
+            Job::File(d) => {
+                d.set_connections(n);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// How many connections it keeps open now (#2687): a file download's, once its
+    /// connections started (None for the others).
+    pub fn connections(&self) -> Option<u32> {
+        match self {
+            Job::File(d) => d.connections(),
+            _ => None,
+        }
+    }
+
     /// Preview: a file's download goes on from its start onward. Only the engine's own file
     /// downloads take it (a torrent, a video's helper or a remote job go on as they were).
     pub fn set_sequential(&self) {
@@ -1480,6 +1541,13 @@ pub struct VideoSpec {
     /// list saved before parts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<mdm_tools::part::Part>,
+    /// The file it is saved in (#2667): MP4, or MKV (every stream copied as it comes). MP4 in a
+    /// list saved before the choice, and not written for it.
+    #[serde(
+        default,
+        skip_serializing_if = "mdm_tools::video::Container::is_default"
+    )]
+    pub container: mdm_tools::video::Container,
 }
 
 /// Monotonic awake time in microseconds (pauses while the computer sleeps on every OS).
@@ -1509,6 +1577,12 @@ pub struct Live {
     /// Monotonic awake-clock cursor in microseconds (`awake_us`); `None` when a completed torrent
     /// is started only to seed. Never persisted.
     active_at_us: Option<u64>,
+    /// What it had when this run began: a download that already had data but no time kept (one
+    /// begun before the time was kept, #2433) stays untimed rather than show a wrong speed.
+    from: u64,
+    /// At the last look, every connection waited to retry and none received (#2433): that wait
+    /// isn't time spent downloading.
+    waiting: bool,
 }
 
 impl Live {
@@ -1519,6 +1593,8 @@ impl Live {
             addressed: false,
             speed: Speed::new(Instant::now(), downloaded),
             active_at_us: Some(awake_us()),
+            from: downloaded,
+            waiting: false,
         }
     }
 
@@ -1530,6 +1606,8 @@ impl Live {
             addressed: false,
             speed: Speed::new(Instant::now(), downloaded),
             active_at_us: None,
+            from: downloaded,
+            waiting: false,
         }
     }
 }
@@ -1545,6 +1623,44 @@ fn tick_active(active_at_us: &mut Option<u64>, total: &mut Option<u64>, now_us: 
         *acc = acc.saturating_add(dt_ms);
         *at = at.saturating_add(dt_ms.saturating_mul(1_000));
     }
+}
+
+/// One look's share of a run's active time (#2116, #2433), from its cursor to `now_us`: counted
+/// while it downloads; skipped (the cursor moved on) while every connection `waiting` to retry;
+/// never for a run that began with data (`from` bytes) but no time kept (`*total` None): that
+/// download began before the time was kept, and its speed over this run's time alone would be
+/// wrong, so it stays without one.
+fn account(
+    active_at_us: &mut Option<u64>,
+    total: &mut Option<u64>,
+    now_us: u64,
+    from: u64,
+    waiting: bool,
+) {
+    if total.is_none() && from > 0 {
+        *active_at_us = None;
+    } else if waiting {
+        if let Some(at) = active_at_us.as_mut() {
+            *at = (*at).max(now_us);
+        }
+    } else {
+        tick_active(active_at_us, total, now_us);
+    }
+}
+
+/// Every connection of a download waits to retry, none connects or receives (#2433): the
+/// time until one does isn't time spent downloading. Its first request too (`Probing`): a busy
+/// server's "trying again in 5 s" before any data.
+fn waiting_to_retry(s: &mdm_engine::Snapshot) -> bool {
+    use mdm_engine::download::ConnStatus;
+    matches!(s.state, State::Probing | State::Downloading)
+        && s.connections
+            .iter()
+            .any(|c| matches!(c.status, ConnStatus::Retrying(_)))
+        && !s
+            .connections
+            .iter()
+            .any(|c| matches!(c.status, ConnStatus::Receiving | ConnStatus::Connecting))
 }
 
 /// How long the speed shown takes to settle on a new pace (seconds): its average follows the
@@ -1915,10 +2031,13 @@ impl Item {
             page: None,
             waits_for_address: false,
             refused_by_site: false,
+            retry: None,
+            retried: 0,
             private_window: false,
             file_url: None,
             own: OwnRequest::default(),
             aria2: None,
+            from_package: false,
             live: None,
             torrent_check: None,
             sharing: Default::default(),
@@ -2003,16 +2122,30 @@ impl Item {
         })
     }
     /// This row's resume state is at its place. `downloaded` can't say: after a crash the list
-    /// holds what it held at its last save, often nothing. As read beside the window at start
-    /// while that holds (`state_here`), else from the disk.
+    /// holds what it held at its last save, often nothing. As read beside the window while that
+    /// holds (`state_here`), else from the disk: so never on the window's thread, which asks
+    /// [`Item::resume_state_known`] and has it read beside it when that doesn't know.
     pub fn owns_resume_state(&self) -> bool {
-        if let Some((at, here)) = &self.state_here
-            && *at == self.dest
-        {
-            return *here;
+        if let Some(here) = self.resume_state_known() {
+            return here;
         }
+        // The window's thread never waits on the disk (diskwatch.rs); a debug build says so
+        // where it is called from, as its disk watch would.
+        debug_assert!(
+            !crate::diskwatch::on_window_thread(),
+            "a resume state read on the window's thread"
+        );
         let state = mdm_engine::state::state_path(&self.dest);
         mdm_engine::state::ResumeState::load(&state).is_ok_and(|s| s.url == self.url)
+    }
+
+    /// [`Item::owns_resume_state`] as far as it is known without the disk: read beside the window
+    /// for its place now (or taken as its own while that read is under way); None when not.
+    pub fn resume_state_known(&self) -> Option<bool> {
+        match &self.state_here {
+            Some((at, here)) if *at == self.dest => Some(*here),
+            _ => None,
+        }
     }
 
     /// Whether this row has its place on the disk: running, part-way (its pieces and resume
@@ -2033,7 +2166,13 @@ impl Item {
         let Some(live) = &mut self.live else {
             return false;
         };
-        tick_active(&mut live.active_at_us, &mut self.active_ms, awake_us());
+        account(
+            &mut live.active_at_us,
+            &mut self.active_ms,
+            awake_us(),
+            live.from,
+            live.waiting,
+        );
         // Before the snapshot, not after: a live stream recording or being saved as this is read
         // can only show, in the snapshot taken next, more recorded, 0 (its run over, being
         // saved) or its file's size (saved). Read after, a save begun or ended in between would
@@ -2064,6 +2203,7 @@ impl Item {
             live.addressed = true;
             self.file_url = Some(s.url.clone());
         }
+        live.waiting = waiting_to_retry(&s);
         self.downloaded = shown_downloaded(live_now, s.downloaded, self.downloaded);
         // The list's % and downloaded bytes change on the steady progress clock, not on
         // every frame: a frame for every mouse movement must not make them race.
@@ -2195,6 +2335,13 @@ impl Item {
                     && let Some(v) = self.video.as_mut()
                 {
                     v.parts = job.progress().merge_failed.unwrap_or_default();
+                }
+                // The part files a program held as a stream's pieces were all in (#2541: a
+                // player Preview opened, before a Stop or not, or any other program): copied to
+                // the stream's file, they are Preview's leftovers, removed once it lets go. Taken
+                // as the run ends, whatever ended it, so none is missed.
+                if let Some(Job::Video { job, .. }) = self.live.as_ref().map(|l| &*l.dl) {
+                    keep_leftovers(&mut self.preview_made, job.preview_kept());
                 }
                 if status == Status::Complete {
                     self.finished = Some(now_stamp());
@@ -2345,6 +2492,15 @@ impl Item {
         match self.live.as_ref().map(|l| &*l.dl) {
             Some(Job::Video { job, .. }) => job.helper(),
             _ => None,
+        }
+    }
+
+    /// What Preview plays of this running video now (#2541): its stream under way in pieces,
+    /// joined so far from its start; or why nothing (nothing runs: not yet).
+    pub fn video_preview(&self) -> Result<mdm_tools::pieces::Growing, mdm_tools::video::NoPreview> {
+        match self.live.as_ref().map(|l| &*l.dl) {
+            Some(Job::Video { job, .. }) => job.preview(),
+            _ => Err(mdm_tools::video::NoPreview::NotYet),
         }
     }
 
@@ -2628,6 +2784,26 @@ impl Item {
         }
     }
 
+    /// "Retrying in 16 s (1 of 3)": a failed download about to start again by itself (#2694),
+    /// as its row and its progress window say it.
+    pub fn retry_text(&self, now: Instant) -> Option<String> {
+        let r = self
+            .retry
+            .as_ref()
+            .filter(|_| self.status == Status::Error)?;
+        let left = r.at.saturating_duration_since(now);
+        let secs = left.as_secs() + u64::from(left.subsec_millis() > 0);
+        Some(crate::i18n::fmt(
+            // i18n: a download's status (#2694): it failed for a reason that may pass (the network, a busy server) and starts again by itself in {n} seconds; this is try {try} of the {of} set in Options → Connection
+            crate::i18n::t("Retrying in {n} s ({try} of {of})"),
+            &[
+                ("n", &crate::i18n::integer(secs)),
+                ("try", &crate::i18n::integer(u64::from(r.try_no))),
+                ("of", &crate::i18n::integer(u64::from(r.of))),
+            ],
+        ))
+    }
+
     pub fn status_text(&self) -> String {
         if self.move_from.is_some() {
             // i18n: a download's status: its unfinished file is being moved to another folder
@@ -2659,6 +2835,9 @@ impl Item {
         {
             return sharing;
         }
+        if let Some(retrying) = self.retry_text(Instant::now()) {
+            return retrying;
+        }
         match self.status {
             // i18n: a download's status (state it is in, not a command): finished
             Status::Complete => crate::i18n::t("Complete").into(),
@@ -2689,7 +2868,13 @@ impl Item {
     /// Flush active download time up to `now_us` and stop counting for this session (used at exit).
     pub fn freeze_active(&mut self, now_us: u64) {
         if let Some(live) = &mut self.live {
-            tick_active(&mut live.active_at_us, &mut self.active_ms, now_us);
+            account(
+                &mut live.active_at_us,
+                &mut self.active_ms,
+                now_us,
+                live.from,
+                live.waiting,
+            );
             live.active_at_us = None;
         }
     }
@@ -2715,6 +2900,12 @@ impl Item {
     /// The "Average speed" column's text, blank when unmeasured.
     pub fn average_rate_text(&self) -> String {
         self.average_rate().map_or(String::new(), rate)
+    }
+
+    /// How long it took (#2433), as the dialogs write times ("6 min 12 sec"): its active time,
+    /// None when unmeasured (a download from before the time was kept shows nothing).
+    pub fn time_taken(&self) -> Option<String> {
+        self.active_ms().map(|ms| time(ms as f64 / 1000.0))
     }
 }
 
@@ -2918,11 +3109,68 @@ pub fn size3(b: u64) -> String {
     }
 }
 
+/// Options → Regional → "Show download speeds in bits per second" (#2674): every speed MDM
+/// shows (the list, the progress window, the status bar and tray tip, the phone, the remote
+/// page, the import review) in Kbit/s, Mbit/s or Gbit/s instead of bytes. Sizes stay in bytes,
+/// and so do speed limits, shown and typed (the Speed Limiter's boxes take KBytes/sec whatever
+/// this says). Off by default; set from the settings when they load and at Options → OK.
+static SPEED_BITS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Show speeds in bits per second from now on (or bytes, `false`).
+pub fn set_speed_bits(on: bool) {
+    SPEED_BITS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether speeds show in bits per second (Options → Regional).
+pub fn speed_bits() -> bool {
+    SPEED_BITS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Bits a second in the units internet lines are sold in: decimal, as providers rate them
+/// (1 Mbit/s = 1,000,000 bits a second), so a "100 Mbit/s" line reads 100 Mbit/s here. `bps`
+/// is bytes a second; the unit is the largest whose number, as `decimals` digits show it,
+/// stays under 1000 (999.9996 Kbit/s at three decimals is "1.000 Mbit/s").
+fn bits_text(bps: f64, decimals: usize) -> String {
+    let bits = bps * 8.0;
+    if shown(bits, 1_000_000.0, decimals) >= 1000.0 {
+        bits_in(bits / 1e9, decimals, "{n} Gbit/s")
+    } else if shown(bits, 1000.0, decimals) >= 1000.0 {
+        bits_in(bits / 1e6, decimals, "{n} Mbit/s")
+    } else {
+        bits_in(bits / 1e3, decimals, "{n} Kbit/s")
+    }
+}
+
+/// `n` in a bits unit's `template`, in the interface language's digits and words.
+fn bits_in(n: f64, decimals: usize, template: &str) -> String {
+    if english() {
+        template.replace("{n}", &format!("{n:.decimals$}")) // not translated: English path
+    } else {
+        unit(n, decimals, template)
+    }
+}
+
 /// A speed as the phone writes it everywhere (rows, the card, notifications): `487 KB/s`,
 /// `1.4 MB/s`, no decimals under a megabyte and one above, in the interface language's digits
-/// and unit words ("/sec" shortened to "/s" where the words have it).
+/// and unit words ("/sec" shortened to "/s" where the words have it). In bits: `950 Kbit/s`,
+/// `11.7 Mbit/s`.
 pub fn phone_speed(bps: f64) -> String {
+    phone_speed_in(bps, speed_bits())
+}
+
+fn phone_speed_in(bps: f64, bits: bool) -> String {
     let bps = if bps > 0.0 { bps } else { 0.0 };
+    if bits {
+        // Whole Kbit/s under a megabit (as it shows), then one decimal.
+        let bits = bps * 8.0;
+        return if shown(bits, 1000.0, 0) < 1000.0 {
+            bits_in(bits / 1e3, 0, "{n} Kbit/s")
+        } else if shown(bits, 1_000_000.0, 1) < 1000.0 {
+            bits_in(bits / 1e6, 1, "{n} Mbit/s")
+        } else {
+            bits_in(bits / 1e9, 1, "{n} Gbit/s")
+        };
+    }
     let mb = shown(bps, 1024.0, 0) >= 1024.0;
     let text = if !english() {
         if mb {
@@ -2938,10 +3186,18 @@ pub fn phone_speed(bps: f64) -> String {
     text.replace("/sec", "/s")
 }
 
-/// `11.623 MB/sec`, `512.000 KB/sec` (IDM's progress dialog uses three decimals). No speed
-/// (negative zero, which an empty sum of speeds is, or not a number) is `0.000 KB/sec`.
+/// `11.623 MB/sec`, `512.000 KB/sec` (IDM's progress dialog uses three decimals); in bits
+/// `97.502 Mbit/s`. No speed (negative zero, which an empty sum of speeds is, or not a number)
+/// is `0.000 KB/sec` (`0.000 Kbit/s`).
 pub fn rate(bps: f64) -> String {
+    rate_in(bps, speed_bits())
+}
+
+fn rate_in(bps: f64, bits: bool) -> String {
     let bps = if bps > 0.0 { bps } else { 0.0 };
+    if bits {
+        return bits_text(bps, 3);
+    }
     let mb = shown(bps, 1024.0, 3) >= 1024.0;
     if !english() {
         return if mb {
@@ -2958,7 +3214,8 @@ pub fn rate(bps: f64) -> String {
 }
 
 /// A speed limit as the user typed it, in whole KBytes/sec: `512 KB/sec`, `2048 KB/sec` (the
-/// Speed Limiter's boxes take KBytes/sec).
+/// Speed Limiter's boxes take KBytes/sec). Limits stay in bytes with speeds in bits (#2674):
+/// they read as they were typed.
 pub fn limit_rate(bps: u64) -> String {
     let kb = (bps / 1024).max(1);
     if english() {
@@ -3195,6 +3452,7 @@ mod file_address_tests {
             chapter_files: Vec::new(),
             duration: None,
             part: None,
+            container: Default::default(),
         });
         i
     }
@@ -3472,6 +3730,7 @@ mod tests {
             chapter_files: Vec::new(),
             duration: None,
             part: None,
+            container: Default::default(),
         });
         it
     }
@@ -3712,6 +3971,38 @@ mod tests {
         );
     }
 
+    /// Options → Save to: General's folder is the parent of every category that has no folder
+    /// of its own (#556), so one folder holds them all; a category's own folder stays its own.
+    #[test]
+    fn general_folder_holds_every_category_without_its_own() {
+        let all = dirs::home_dir().unwrap().join("All downloads");
+        let mut dirs = vec![(
+            Category::General.key().into_owned(),
+            all.display().to_string(),
+        )];
+        assert_eq!(
+            category_folder(Category::General, Path::new("x"), &dirs),
+            all
+        );
+        for cat in Category::BUILT_IN {
+            assert_eq!(
+                category_folder(cat, Path::new("x"), &dirs),
+                all.join(cat.key().as_ref()),
+                "{cat:?}"
+            );
+        }
+        let own = dirs::home_dir().unwrap().join("Films");
+        dirs.push((
+            Category::Video.key().into_owned(),
+            own.display().to_string(),
+        ));
+        assert_eq!(category_folder(Category::Video, Path::new("x"), &dirs), own);
+        assert_eq!(
+            category_folder(Category::Music, Path::new("x"), &dirs),
+            all.join(Category::Music.key().as_ref())
+        );
+    }
+
     #[test]
     fn categories() {
         assert_eq!(Category::of("a.ZIP"), Category::Compressed);
@@ -3895,6 +4186,24 @@ mod address_tests {
 /// that is more likely a drive that is unplugged, and the file may come back.
 pub fn finished_file_gone(status: Status, dest: &std::path::Path) -> bool {
     status == Status::Complete && !dest.exists() && dest.parent().is_some_and(|d| d.is_dir())
+}
+
+#[cfg(test)]
+mod preview_leftover_tests {
+    use super::*;
+
+    /// #2541: the part files a program held as a video's streams ended are Preview's to remove,
+    /// each once, however many times the run's end reports them.
+    #[test]
+    fn a_held_part_is_kept_once_for_preview_to_remove() {
+        let link = PathBuf::from("Videos/.mdm-preview/Clip.ts");
+        let part = PathBuf::from("Videos/Clip.fhls-720.mp4.mdm.part");
+        let mut made = vec![link.clone()];
+        assert!(keep_leftovers(&mut made, vec![part.clone()]));
+        assert!(!keep_leftovers(&mut made, vec![part.clone()]));
+        assert!(!keep_leftovers(&mut made, Vec::new()));
+        assert_eq!(made, [link, part]);
+    }
 }
 
 #[cfg(test)]
@@ -4271,7 +4580,11 @@ mod speed_tests {
 /// Which speed limit a download's Transfer rate names, and how (#1191).
 #[cfg(test)]
 mod limit_tests {
-    use super::{Category, Item, Limit, PathBuf, Status, Url, limit_rate, limiter_hint};
+    use super::{
+        Category, Item, Limit, PathBuf, Status, Url, limit_rate, limiter_hint, phone_speed_in,
+        rate_in,
+    };
+    use std::path::Path;
 
     const KB: u64 = 1024;
 
@@ -4323,6 +4636,128 @@ mod limit_tests {
         assert_eq!(limit_rate(2048 * KB), "2048 KB/sec");
         // Below a kilobyte (a share of the limit for all): never "0 KB/sec".
         assert_eq!(limit_rate(100), "1 KB/sec");
+    }
+
+    /// #2674: speeds in bits are decimal, as lines are sold: a 100 Mbit/s line's 12.5 million
+    /// bytes a second read "100.000 Mbit/s", never 95.367 (1024-based).
+    #[test]
+    fn speeds_in_bits_match_the_line() {
+        assert_eq!(rate_in(12_500_000.0, true), "100.000 Mbit/s");
+        assert_eq!(rate_in(125_000_000.0, true), "1.000 Gbit/s");
+        assert_eq!(rate_in(64_000.0, true), "512.000 Kbit/s");
+        assert_eq!(rate_in(12_187_628.0, true), "97.501 Mbit/s");
+        // The same speeds in bytes, as before.
+        assert_eq!(rate_in(12_187_628.0, false), "11.623 MB/sec");
+        assert_eq!(rate_in(64_000.0, false), "62.500 KB/sec");
+        // No speed, in bits too.
+        assert_eq!(rate_in(-0.0, true), "0.000 Kbit/s");
+        assert_eq!(rate_in(f64::NAN, true), "0.000 Kbit/s");
+        // The phone: no decimals under a megabit, one above.
+        assert_eq!(phone_speed_in(64_000.0, true), "512 Kbit/s");
+        assert_eq!(phone_speed_in(1_462_500.0, true), "11.7 Mbit/s");
+        assert_eq!(phone_speed_in(1_462_500.0, false), "1.4 MB/s");
+        assert_eq!(phone_speed_in(250_000_000.0, true), "2.0 Gbit/s");
+    }
+
+    /// A number that would print as 1000 of a unit is written in the next one (as bytes do at
+    /// 1024): 999,999.6 bits a second is "1.000 Mbit/s", never "1000.000 Kbit/s".
+    #[test]
+    fn bits_round_into_the_next_unit() {
+        assert_eq!(rate_in(999_999.6 / 8.0, true), "1.000 Mbit/s");
+        assert_eq!(rate_in(999_999.0 / 8.0, true), "999.999 Kbit/s");
+        assert_eq!(rate_in(999_999_999.6 / 8.0, true), "1.000 Gbit/s");
+        assert_eq!(phone_speed_in(999_600.0 / 8.0, true), "1.0 Mbit/s");
+        assert_eq!(phone_speed_in(999_400.0 / 8.0, true), "999 Kbit/s");
+    }
+
+    /// #2674's guard: every speed MDM shows goes through the formatters above (`rate`,
+    /// `phone_speed`), which follow the bits option. A speed unit written anywhere else in the
+    /// app's code would show bytes with the option on. Speed limits are the exception, by the
+    /// owner's choice: they stay in KBytes/sec, shown (`limit_rate`) and typed (the Speed
+    /// Limiter's boxes, listed below one by one).
+    #[test]
+    fn every_speed_goes_through_the_shared_formatter() {
+        const UNITS: &[&str] = &[
+            "KB/sec",
+            "MB/sec",
+            "GB/sec",
+            "KBytes/sec",
+            "KB/s\"",
+            "MB/s\"",
+            "KB/s ",
+            "MB/s ",
+        ];
+        // Where a byte unit may stand, and why.
+        const ALLOWED: &[(&str, &str)] = &[
+            // The formatters themselves.
+            ("model.rs", ""),
+            // The remote page's unit templates, sent with its bits switch.
+            ("remote.rs", "\"{n} KB/sec\""),
+            ("remote.rs", "\"{n} MB/sec\""),
+            // The Speed Limiter's boxes: limits stay in KBytes/sec, whatever the option says.
+            // Downloads → Speed Limiter → Settings: its sentence and its second box's unit.
+            ("dialogs.rs", "{kb} KBytes/sec"),
+            ("dialogs.rs", "crate::i18n::t(\"KBytes/sec\")"),
+            // A progress window's Speed Limiter tab (download and upload boxes).
+            ("progress.rs", "crate::i18n::t(\"KBytes/sec\")"),
+            // Torrent settings' upload limit.
+            ("torrentdlg.rs", "crate::i18n::t(\"KBytes/sec\")"),
+            // The phone's limit boxes and their rows.
+            ("phonesettings.rs", "crate::i18n::t(\"KB/s\")"),
+            // Import settings' review of the limits.
+            ("settingsnames.rs", "Unit::KbPerSec =>"),
+            // The phone kit's parts gallery: a sample slider, not a speed.
+            ("phonekit.rs", "tr(\"KBytes/sec\")"),
+            // Log lines (not shown to users).
+            ("sharecap.rs", "tracing::"),
+        ];
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        let mut dirs = vec![src.clone()];
+        while let Some(d) = dirs.pop() {
+            for e in std::fs::read_dir(&d).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    dirs.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files.push(p);
+                }
+            }
+        }
+        let mut found = Vec::new();
+        for f in &files {
+            let name = f.file_name().unwrap().to_string_lossy().into_owned();
+            let text = std::fs::read_to_string(f).unwrap();
+            let lines: Vec<&str> = text.lines().collect();
+            for (k, line) in lines.iter().enumerate() {
+                let t = line.trim_start();
+                // A test module (they end the files): its strings are expectations.
+                if t.starts_with("#[cfg(test)]")
+                    && lines[k + 1..]
+                        .iter()
+                        .find(|l| !l.trim().is_empty())
+                        .is_some_and(|l| l.trim_start().starts_with("mod "))
+                {
+                    break;
+                }
+                if t.starts_with("//") || !UNITS.iter().any(|u| line.contains(u)) {
+                    continue;
+                }
+                // A log line's format string may run over the lines below `tracing::`.
+                let near = lines[k.saturating_sub(3)..=k].join("\n");
+                let ok = ALLOWED
+                    .iter()
+                    .any(|(file, mark)| *file == name && (mark.is_empty() || near.contains(mark)));
+                if !ok {
+                    found.push(format!("{name}:{}: {}", k + 1, t));
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "speeds written outside the shared formatter (model.rs) miss the bits option:\n{}",
+            found.join("\n")
+        );
     }
 
     #[test]
@@ -4455,6 +4890,119 @@ mod duration_tests {
         let mut unmeasured = None;
         tick_active(&mut cursor, &mut unmeasured, 60_000_000);
         assert_eq!(unmeasured, None);
+    }
+
+    /// Waiting to retry isn't downloading (#2433): the wait is skipped, the time after it counts.
+    #[test]
+    fn a_wait_to_retry_is_not_counted() {
+        let t0 = 5_000_000u64;
+        let mut cursor = Some(t0);
+        let mut total = None;
+        account(&mut cursor, &mut total, t0 + 2_000_000, 0, false);
+        assert_eq!(total, Some(2_000));
+        // 30 s waiting to retry: skipped.
+        account(&mut cursor, &mut total, t0 + 32_000_000, 0, true);
+        assert_eq!(total, Some(2_000), "the wait isn't counted");
+        // Receiving again: only what follows counts.
+        account(&mut cursor, &mut total, t0 + 35_000_000, 0, false);
+        assert_eq!(total, Some(5_000));
+    }
+
+    /// What counts as waiting to retry (#2433): every connection waiting, before the first data
+    /// too; not while one still connects or receives, nor once it is done.
+    #[test]
+    fn waiting_to_retry_is_every_connection_waiting() {
+        use mdm_engine::download::{ConnStatus, ConnView};
+        let url: Url = "https://files.example.com/a.bin".parse().unwrap();
+        let p = mdm_tools::video::Progress {
+            state: mdm_tools::video::State::Running,
+            downloaded: 0,
+            total: None,
+            speed: 0.0,
+            events: Vec::new(),
+            side_files: Vec::new(),
+            sub_problems: Vec::new(),
+            engine: None,
+            helper: None,
+            merging: None,
+            merge_failed: None,
+            chapter_files: Vec::new(),
+            recorded: 0,
+            recording: false,
+        };
+        let conn = |id, status| ConnView {
+            id,
+            downloaded: 0,
+            status,
+            speed: 0,
+            mirror: None,
+        };
+        let busy = || ConnStatus::Retrying(mdm_engine::Error::BotCheck);
+        let mut s = tool_snapshot(p, &url);
+        s.connections = vec![];
+        assert!(!waiting_to_retry(&s), "no connection: not waiting");
+        s.state = State::Probing;
+        s.connections = vec![conn(0, busy())];
+        assert!(waiting_to_retry(&s), "the first request waits to retry");
+        s.state = State::Downloading;
+        s.connections = vec![conn(0, busy()), conn(1, ConnStatus::Finished)];
+        assert!(waiting_to_retry(&s));
+        s.connections = vec![conn(0, busy()), conn(1, ConnStatus::Receiving)];
+        assert!(!waiting_to_retry(&s), "one still receives");
+        s.connections = vec![conn(0, busy()), conn(1, ConnStatus::Connecting)];
+        assert!(!waiting_to_retry(&s), "one connects");
+        s.state = State::Done;
+        s.connections = vec![conn(0, busy())];
+        assert!(!waiting_to_retry(&s));
+    }
+
+    /// A download begun before the time was kept, resumed now (#2433): it had data and no time,
+    /// so it stays without one rather than show its old bytes over this run's time.
+    #[test]
+    fn an_old_download_resumed_stays_untimed() {
+        let mut cursor = Some(1_000_000u64);
+        let mut total = None;
+        account(&mut cursor, &mut total, 9_000_000, 4_096, false);
+        assert_eq!(total, None, "no time for a download with an untimed past");
+        assert_eq!(cursor, None, "and none counted later in this run");
+        account(&mut cursor, &mut total, 20_000_000, 4_096, false);
+        assert_eq!(total, None);
+        // One that has time kept goes on counting after a restart, whatever it had.
+        let mut cursor = Some(1_000_000u64);
+        let mut total = Some(7_000);
+        account(&mut cursor, &mut total, 3_000_000, 4_096, false);
+        assert_eq!(total, Some(9_000));
+    }
+
+    /// Pause, resume and a restart of MDM in between (#2433): the time adds up over the runs,
+    /// and the average speed is everything over all of it.
+    #[test]
+    fn time_adds_up_over_pauses_and_restarts() {
+        let mut item = sample_item();
+        // First run: 4 s, then paused (the run's cursor is gone).
+        let mut cursor = Some(0u64);
+        account(&mut cursor, &mut item.active_ms, 4_000_000, 0, false);
+        item.downloaded = 4 * 1024 * 1024;
+        // Saved and loaded again (MDM restarted), then resumed for 4 s more.
+        let json = serde_json::to_string(&item).unwrap();
+        let mut item: Item = serde_json::from_str(&json).unwrap();
+        assert_eq!(item.active_ms(), Some(4_000));
+        let mut cursor = Some(100_000_000u64);
+        account(
+            &mut cursor,
+            &mut item.active_ms,
+            104_000_000,
+            item.downloaded,
+            false,
+        );
+        item.downloaded = 8 * 1024 * 1024;
+        assert_eq!(item.active_ms(), Some(8_000));
+        assert_eq!(item.average_rate(), Some(1024.0 * 1024.0));
+        assert_eq!(item.time_taken(), Some(time(8.0)));
+        // A download from a list saved before the time was kept: nothing shown.
+        item.active_ms = None;
+        assert_eq!(item.time_taken(), None);
+        assert_eq!(item.average_rate(), None);
     }
 
     #[test]

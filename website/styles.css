@@ -142,7 +142,7 @@ svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .flag { flex: none; width: 20px; height: 15px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .18); object-fit: cover; }
 
 /* Field names: the label's voice. */
-dt, .field-name, .carrier-row h3, .doc-nav p, th[scope="col"] {
+dt, .field-name, .carrier-row h3, .doc-nav p, .on-page p, th[scope="col"] {
   font-size: 12px; font-weight: 750; font-stretch: 74%; letter-spacing: .045em; text-transform: uppercase;
 }
 
@@ -600,6 +600,22 @@ tbody th { font-weight: 650; }
    follows the width (build.py PILE_TIERS: 7, 11 from 561px, 15 from 1200px). */
 .parcel-crew { grid-area: 2 / 1; align-self: start; min-width: 0; margin-top: 28px; margin-inline-start: calc(max(340px, 35.6% + 2px) + clamp(40px, 5vw, 72px)); color: var(--on-board); }
 [dir="rtl"] .parcel-crew { margin-inline-start: calc(max(340px, 31.2% + 2px) + clamp(40px, 5vw, 72px)); }
+/* The systems it runs on, above the maker (build.py platforms_strip, the README's strip): straight
+   on the board in one row (the owner's choice), so the logos print in board text, as every other
+   mark on the board does (their own blues would vanish on it); "Runs on" as a field name over the
+   row. On a phone the names go to the hover title and screen readers so the row still fits. */
+.runs-on { margin: 0 0 22px; max-width: 680px; }
+.runs-on dt { font-size: 12.5px; letter-spacing: .06em; color: var(--on-board-2); }
+.runs-on dd { margin: 0; }
+.runs-on-list { display: flex; justify-content: space-between; gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; }
+.runs-on-list li { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; color: var(--on-board); }
+.runs-on-list svg { display: block; width: 24px; height: 24px; flex: none; }
+.runs-on-list svg * { fill: currentColor; }
+.runs-on-list span { font-size: 11.5px; font-weight: 650; font-stretch: 84%; line-height: 1.15; white-space: nowrap; color: var(--on-board-2); }
+@media (max-width: 640px) {
+  .runs-on-list svg { width: 22px; height: 22px; }
+  .runs-on-list span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 /* The maker, above the thanks: photo, name, GitHub; on the board's blue. */
 .lead-mini { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
 .lead-mini-pic { flex: none; display: block; width: 48px; height: 48px; border-radius: 50%; }
@@ -917,6 +933,14 @@ html[lang|="it"] .said-tr[data-same="it"], html[lang|="tr"] .said-tr[data-same="
 .doc-nav a:hover { background: var(--paper-2); color: var(--ink); }
 .doc-nav a[aria-current] { background: var(--ink); color: var(--paper); font-weight: 650; }
 .doc .prose { padding: clamp(24px, 4vw, 52px) clamp(20px, 4vw, 56px); }
+/* A help page's sections at its top (build.py on_this_page): ruled off like the side list, in two
+   columns where the page is wide, one on a phone. */
+.prose .on-page { padding: 0 0 18px; border-bottom: 1px solid var(--line); }
+.on-page p { margin: 0 0 8px; color: var(--ink-3); }
+.on-page ol { columns: 2; column-gap: 28px; margin: 0; padding: 0; list-style: none; }
+.on-page li { break-inside: avoid; margin: 0; }
+.on-page a { display: block; padding: 4px 0; font-size: 15px; line-height: 1.35; color: var(--ink-2); }
+.on-page a:hover { color: var(--ink); }
 
 /* Reading: the help, the FAQ, the news and the legal pages. */
 /* A word longer than the column (a link, a path, a command) breaks rather than push the page wide
@@ -1197,6 +1221,7 @@ html[lang|="it"] .said-tr[data-same="it"], html[lang|="tr"] .said-tr[data-same="
   .contrib-ways { grid-template-columns: 1fr; }
   .contrib-ways a:nth-child(even) { padding-inline-start: 0; border-inline-start: 0; }
   .doc-nav { columns: 1; }
+  .on-page ol { columns: 1; }
   .su-axis { margin: 0 70px 6px 0; }
   .su-row { grid-template-columns: minmax(0, 1fr) 70px; }
   .su-name { grid-column: 1 / -1; }
@@ -2020,3 +2045,8 @@ html[lang|="it"] .said-tr[data-same="it"], html[lang|="tr"] .said-tr[data-same="
 :is(:lang(ar), :lang(fa)) :is(h1, h2) { line-height: 1.28; }
 /* Russian and Ukrainian: long words, in Oswald's narrow titles; room for them, hyphenated if not. */
 :is(:lang(ru), :lang(uk)) :is(h1, h2) { max-width: none; hyphens: auto; }
+
+/* Not available yet (Google Play before its listing is public): greyed out, not a link, never
+   hovered; the "Coming soon" sticker sits beside it (build.py play_badge, android_files, os_menu). */
+.is-off, .play-off { opacity: .55; filter: grayscale(1); cursor: default; pointer-events: none; }
+.play-badge.play-off:hover, .play-badge.play-off:active { transform: none; }

@@ -87,6 +87,7 @@
     video_choice_expired: "This choice expired. Choose a quality again.",
     video_filter_all: "All",
     video_filter_audio: "Audio only",
+    video_filter_silent: "Video only, no sound",
     video_filter_kind: "Show",
     video_filter_type: "File type",
     video_filter_codec: "Codec",
@@ -244,19 +245,22 @@
     return { name: String(c.label ?? "").slice(0, 200), size: choiceSize(c, lang) };
   }
 
-  // Which of the app's qualities go in which tab: `choice.audio === true` is sound only, anything
-  // else (an app that doesn't say, an older one) is video. Tabs only when both kinds are there;
-  // otherwise one list (`all`) in the app's order. Every number is the quality's place in the
-  // app's own list (what a pick sends), never its place in a tab.
+  // Which of the app's qualities go in which tab: `choice.audio === true` is sound only,
+  // `choice.silent === true` the picture without its sound (#1735, a newer app's, asked for),
+  // anything else (an app that doesn't say, an older one) is video. Tabs only when the video and
+  // the sound are both there; otherwise one list (`all`) in the app's order. Every number is the
+  // quality's place in the app's own list (what a pick sends), never its place in a tab.
   function groupChoices(choices, max) {
     const list = Array.isArray(choices) ? choices.slice(0, Math.max(0, Number.isFinite(max) ? max : 100)) : [];
     const video = [];
     const audio = [];
-    list.forEach((c, i) => (c && typeof c === "object" && c.audio === true ? audio : video).push(i));
+    const silent = [];
+    list.forEach((c, i) => (c && typeof c === "object" && c.silent === true ? silent : c && typeof c === "object" && c.audio === true ? audio : video).push(i));
     return {
       tabbed: video.length > 0 && audio.length > 0,
       video,
       audio,
+      silent,
       all: list.map((_, i) => i),
       start: video.length || !audio.length ? "video" : "audio",
     };
@@ -998,7 +1002,8 @@
     if (!look || typeof look !== "object") return null;
     if (look.file) return look;
     if (look.state !== "ready" || !Array.isArray(look.choices) || !look.choices.length) return null;
-    return look.choices.find((c) => c && c.audio !== true) || look.choices[0];
+    // A video with its sound first; the picture alone (#1735) only from a list of nothing else.
+    return look.choices.find((c) => c && c.audio !== true && c.silent !== true) || look.choices[0];
   }
 
   // The chip: what one click gets ({text, hd}), a skeleton while the look-up runs, or nothing.
@@ -1076,6 +1081,18 @@
     }
     return Boolean(parentFs);
   }
+  // YouTube's miniplayer (#2652), the small player in the corner while one browses: the element
+  // that marks it on the way up from video `v` (`up`: a node's parent, across shadow roots), as
+  // YouTube's own page marks it: its player minimized (`ytp-player-minimized`) or inside its
+  // miniplayer element (`ytd-miniplayer`); null when it is in neither. Never by size alone: a
+  // small player of a page's own is no miniplayer, and the full player opened from it is none.
+  function miniplayerOf(v, up) {
+    for (let n = v, i = 0; n && i < 24; n = up(n), i += 1) {
+      if (n.localName === "ytd-miniplayer") return n;
+      if (n.classList && n.classList.contains("ytp-player-minimized")) return n;
+    }
+    return null;
+  }
   // The round button (the logo, the arrow, the ✕) or the whole one (`mode`: sizeMode's): round
   // where its words don't fit, and always when Compact is chosen. Automatic keeps the words for a
   // big player only (a watch page's), and is round over a small one and in a feed (`feed`), where
@@ -1123,13 +1140,14 @@
   }
 
   // ---- the menu's filters (#1735): plain functions, run as they are by tools/extension/test.mjs.
-  // A filter is { kind: "all" | "video" | "audio", type: a file type ("MP4", "" for any), codec: a
-  // picture's codec ("AV1", "" for any) }, kept per site.
+  // A filter is { kind: "all" | "video" | "silent" | "audio", type: a file type ("MP4", "" for
+  // any), codec: a picture's codec ("AV1", "" for any) }, kept per site. "silent": the picture
+  // without its sound, which "All" leaves out (each of its lines is a video's line again).
   function cleanFilter(f) {
     const o = f && typeof f === "object" ? f : {};
     const word = (x, max) => (typeof x === "string" && x.length <= max && /^[\w.+ -]*$/.test(x) ? x : "");
     return {
-      kind: ["video", "audio"].includes(o.kind) ? o.kind : "all",
+      kind: ["video", "silent", "audio"].includes(o.kind) ? o.kind : "all",
       type: word(o.type, 10).toUpperCase(),
       codec: word(o.codec, 24),
     };
@@ -1141,16 +1159,24 @@
   function codecOf(c) {
     return c.audio !== true && typeof c.codec === "string" ? c.codec.trim().slice(0, 24) : "";
   }
+  // Whether quality `c` is of kind `k` (cleanFilter's): "all" every one but the picture alone.
+  function ofKind(c, k) {
+    const silent = c.silent === true;
+    if (k === "all") return !silent;
+    if (k === "silent") return silent;
+    return !silent && (k === "audio") === (c.audio === true);
+  }
   // What the filters offer for a look-up's qualities (`choices`) with `kind` chosen: the kinds
-  // when it has both (with the picture, the sound only); the file types and the codecs that
-  // kind's qualities come in, where they differ (none when every one is an MP4, or no codec is
-  // said); the codecs only for pictures (a list with sound only lines has none).
+  // when it has two or more (with the picture, the picture alone, the sound only); the file types
+  // and the codecs that kind's qualities come in, where they differ (none when every one is an
+  // MP4, or no codec is said); the codecs only for pictures (a list with sound only lines has
+  // none).
   function filterOptions(choices, kind) {
     const list = (Array.isArray(choices) ? choices : []).filter((c) => c && typeof c === "object");
-    const audio = list.filter((c) => c.audio === true).length;
-    const kinds = audio && audio < list.length ? ["all", "video", "audio"] : [];
+    const present = ["video", "silent", "audio"].filter((k) => list.some((c) => ofKind(c, k)));
+    const kinds = present.length > 1 ? ["all", ...present] : [];
     const k = kinds.includes(kind) ? kind : "all";
-    const shown = list.filter((c) => k === "all" || (k === "audio") === (c.audio === true));
+    const shown = list.filter((c) => ofKind(c, k));
     const each = (get) => [...new Set(shown.map(get).filter(Boolean))];
     const types = each(typeOf);
     const codecs = shown.every((c) => c.audio !== true) ? each(codecOf) : [];
@@ -1169,7 +1195,7 @@
     const keep = [];
     list.forEach((c, i) => {
       if (!c || typeof c !== "object") return;
-      if (kind !== "all" && (kind === "audio") !== (c.audio === true)) return;
+      if (!ofKind(c, kind)) return;
       if ((type && typeOf(c) !== type) || (codec && codecOf(c) !== codec)) return;
       keep.push(i);
     });
@@ -1224,6 +1250,8 @@
     }
   })();
   const inFullscreen = () => pageFullscreen(document, typeof window !== "undefined" ? window : null, parentFullscreen);
+  // The video is in YouTube's miniplayer (miniplayerOf).
+  const inMiniplayer = (v) => Boolean(v && miniplayerOf(v, upFrom));
   // A right-to-left language mirrors the button's corners as it mirrors its words: its own
   // corner is the top's end (the top left), and the others follow from there. Its own place is
   // outside the player, just above that corner, never over the picture (#2170): else just under
@@ -1236,12 +1264,21 @@
   const INSIDE = { x: rtl ? 0 : 1, y: 0 };
   // Hidden while the page is fullscreen, when chosen in the popup or menu (#670, #1923).
   let hideFullscreen = false;
+  // Shown over YouTube's miniplayer only when chosen in the popup (#2652): off by default, it
+  // covered much of an already small picture.
+  let showMiniplayer = false;
   try {
-    ext.storage.local.get({ hideVideoFullscreen: false }).then((v) => {
+    ext.storage.local.get({ hideVideoFullscreen: false, videoMiniplayer: false }).then((v) => {
       hideFullscreen = Boolean(v.hideVideoFullscreen);
+      showMiniplayer = Boolean(v.videoMiniplayer);
       syncFullscreenItem();
     }).catch(() => {});
     ext.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes.videoMiniplayer) {
+        showMiniplayer = Boolean(changes.videoMiniplayer.newValue);
+        // Off at once over a miniplayer showing it; on, it comes as the pointer moves over it.
+        if (!showMiniplayer && video && inMiniplayer(video)) hide(true);
+      }
       if (area === "local" && changes.hideVideoFullscreen) {
         hideFullscreen = Boolean(changes.hideVideoFullscreen.newValue);
         syncFullscreenItem();
@@ -2782,6 +2819,7 @@ button:focus-visible { outline: none; }
       current = null;
     }
     if (hideFullscreen && inFullscreen()) return hide(true);
+    if (!showMiniplayer && inMiniplayer(v)) return hide(true);
     if (!attach()) return hide(true);
     lastOver = Date.now();
     pill.classList.remove("faint");
@@ -2868,6 +2906,8 @@ button:focus-visible { outline: none; }
     raf = 0;
     if (!video) return hide(true);
     if (hideFullscreen && inFullscreen()) return hide(true);
+    // Opened into the miniplayer while shown (#2652): gone, as over a miniplayer from the start.
+    if (!showMiniplayer && inMiniplayer(video)) return hide(true);
     const onButton = root.matches(":hover");
     if (!video.isConnected || !eligible(video)) {
       if (!held && lastRect && !isDismissed(video)) held = hold();
@@ -3177,8 +3217,8 @@ button:focus-visible { outline: none; }
 
   // ---- the menu -------------------------------------------------------------------------------
   // The video's qualities as its look-up found them: "Download best" first, then one numbered
-  // line per quality (video, then sound); MDM's whole window; hiding and settings. Filled as it
-  // opens and again when the look-up ends.
+  // line per quality (video, the picture alone, then sound); MDM's whole window; hiding and
+  // settings. Filled as it opens and again when the look-up ends.
   function fillMenu() {
     const c = video ? describeNow(video) : null;
     // Another video: its subtitle pick is not this one's.
@@ -3211,25 +3251,18 @@ button:focus-visible { outline: none; }
         rows.append(s);
       }
     } else if (look && look.state === "ready" && Array.isArray(look.choices) && look.choices.length) {
-      const choices = look.choices.slice(0, 100);
-      // The site's filter (#1735): its chips, and only the qualities it keeps; "Download best" the
-      // best of those.
-      const kept = filterChoices(choices, filter);
-      fillFilters(kept);
-      const keep = new Set(kept.keep);
-      const top = bestOf({ state: "ready", choices: kept.keep.map((i) => choices[i]) }) || best;
-      const groups = groupChoices(choices, 100);
-      rows.append(topRow(top, { choice: choices.indexOf(top) }));
+      // The site's filter (#1735): its chips, and only the qualities it keeps.
+      const m = menuLines(look);
+      fillFilters(m.kept);
+      rows.append(topRow(m.top, { choice: m.choice }));
       let n = 0;
-      for (const [kind, words] of [["video", "video_tab_video"], ["audio", "video_tab_audio"]]) {
-        const shown = groups[kind].filter((i) => keep.has(i));
-        if (!shown.length) continue;
+      for (const { kind, words, shown } of m.sections) {
         const cap = document.createElement("div");
         cap.className = "cap";
         cap.dataset.kind = kind;
-        cap.textContent = t(words);
+        cap.textContent = words;
         rows.append(cap);
-        for (const i of shown) rows.append(row(choices[i], i, (n += 1), choices[i] === top));
+        for (const i of shown) rows.append(row(m.choices[i], i, (n += 1), m.choices[i] === m.top));
       }
       tell(noticeOf(look));
     } else if (look) {
@@ -3241,37 +3274,62 @@ button:focus-visible { outline: none; }
     if (menuOpen) position();
   }
 
+  // What the menu lists of a found look-up `look` (fillMenu, and the toolbar popup's list,
+  // popupMenu: one list, two places): the site's filter as it applies (`kept`, filterChoices'),
+  // "Download best" (`top`, the best the filter keeps, at `choice` in the app's list) and each
+  // kind's lines under its caption (`sections`: places in the app's list, the picture with its
+  // sound, the picture alone, then the sound).
+  const SECTIONS = [["video", "video_tab_video"], ["silent", "video_filter_silent"], ["audio", "video_tab_audio"]];
+  function menuLines(look) {
+    const choices = look.choices.slice(0, 100);
+    const kept = filterChoices(choices, filter);
+    const keep = new Set(kept.keep);
+    const top = bestOf({ state: "ready", choices: kept.keep.map((i) => choices[i]) }) || bestOf(look);
+    const groups = groupChoices(choices, 100);
+    const sections = [];
+    for (const [kind, words] of SECTIONS) {
+      const shown = groups[kind].filter((i) => keep.has(i));
+      if (shown.length) sections.push({ kind, words: t(words), shown });
+    }
+    return { choices, kept, top, choice: choices.indexOf(top), sections };
+  }
+
   // The filters' chips (#1735) for what filterChoices made of this video's qualities (`f`): what it
-  // lists (when it has both kinds), its file types and its codecs (where they differ), each row
-  // one part of the site's filter. Words as text only.
+  // lists (when it has two kinds or more), its file types and its codecs (where they differ). Each
+  // group: { dim (a filter's part), label, named (its label shown), chips: [{ value, words, on }] }.
+  // Words as text only, wherever they are shown.
+  function filterGroups(f) {
+    const group = (dim, label, values, named) => (values.length ? { dim, label, named, chips: values.map(([value, words]) => ({ value, words, on: f[dim] === value })) } : null);
+    const any = (list) => (list.length ? [["", t("video_filter_all")], ...list.map((x) => [x, x])] : []);
+    const words = { all: "video_filter_all", video: "video_tab_video", silent: "video_filter_silent", audio: "video_filter_audio" };
+    return [
+      group("kind", t("video_filter_kind"), f.kinds.map((k) => [k, t(words[k])]), false),
+      group("type", t("video_filter_type"), any(f.types), true),
+      group("codec", t("video_filter_codec"), any(f.codecs), true),
+    ].filter(Boolean);
+  }
+
+  // The menu's chips (filterGroups), as buttons; then the video's subtitles, as they were.
   function fillFilters(f) {
-    const group = (dim, label, values, named) => {
-      if (!values.length) return null;
+    const made = filterGroups(f).map(({ dim, label, named, chips }) => {
       const g = document.createElement("div");
       g.className = "fg";
       g.setAttribute("role", "group");
       g.setAttribute("aria-label", label);
       if (named) g.append(span("fl", label));
-      for (const [value, words] of values) {
+      for (const { value, words, on } of chips) {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "fc";
         b.setAttribute("role", "menuitemradio");
-        b.setAttribute("aria-checked", String(f[dim] === value));
+        b.setAttribute("aria-checked", String(on));
         b.dataset.filter = dim;
         b.dataset.value = value;
         b.textContent = words;
         g.append(b);
       }
       return g;
-    };
-    const any = (list) => (list.length ? [["", t("video_filter_all")], ...list.map((x) => [x, x])] : []);
-    const words = { all: "video_filter_all", video: "video_tab_video", audio: "video_filter_audio" };
-    const made = [
-      group("kind", t("video_filter_kind"), f.kinds.map((k) => [k, t(words[k])]), false),
-      group("type", t("video_filter_type"), any(f.types), true),
-      group("codec", t("video_filter_codec"), any(f.codecs), true),
-    ].filter(Boolean);
+    });
     // The video's subtitles: one chip each, and "None"; the pick goes with the quality chosen.
     const subs = look && Array.isArray(look.subtitles) ? look.subtitles : [];
     if (subs.length) {
@@ -3303,13 +3361,17 @@ button:focus-visible { outline: none; }
     filters.hidden = !made.length;
   }
 
-  // A filter's chip chosen: kept for the site (forgotten when it lists everything), the list
-  // filled again, the keyboard on the same chip. Another kind starts with any type and codec.
-  function setFilter(dim, value) {
+  // A filter's chip chosen (in the menu or the toolbar popup): kept for the site (forgotten when
+  // it lists everything), the menu filled again. Another kind starts with any type and codec.
+  function applyFilter(dim, value) {
     filter = cleanFilter({ ...filter, ...(dim === "kind" ? { type: "", codec: "" } : {}), [dim]: value });
     const all = !filter.type && !filter.codec && filter.kind === "all";
     remember("videoFilters", all ? null : filter);
     fillMenu();
+  }
+  // ...in the menu: the keyboard on the same chip.
+  function setFilter(dim, value) {
+    applyFilter(dim, value);
     const same = [...filters.querySelectorAll(".fc")].find((b) => b.dataset.filter === dim && b.dataset.value === String(value));
     focusItem(same || rows.querySelector("button.sel") || menuItems()[0]);
   }
@@ -3724,6 +3786,103 @@ button:focus-visible { outline: none; }
     }
   }
 
+  // ---- the toolbar popup's qualities (#1735, #1747): the menu's own lines for the page's video,
+  // for the popup (one of the extension's own pages, never a web page) to show; its chips and its
+  // picks done here, as the menu does them. One list in two places: menuLines, filterGroups.
+
+  // The video the popup is about: the button's, else the page's biggest on the screen worth a
+  // button (a playing one before a paused one). None in a frame without one: another frame answers.
+  function pageVideo() {
+    if (video && video.isConnected && eligible(video)) return video;
+    let found = null;
+    let most = 0;
+    for (const v of videos) {
+      if (!eligible(v)) continue;
+      const r = v.getBoundingClientRect();
+      const w = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0));
+      const h = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+      const area = w * h * (v.paused ? 1 : 4);
+      if (area > most) {
+        most = area;
+        found = v;
+      }
+    }
+    return found;
+  }
+
+  // What the popup shows for video `v`, as the menu would list it: its title and length; then
+  // "none" (nothing looked up yet), "pending", "ready" (the filters' chips, "Download best" and
+  // each kind's lines, every word made here), "file" (its own plain file: the button's click),
+  // or "say" (what the look-up came to, in the menu's words). Text only, never markup.
+  function popupMenu(v) {
+    const c = describeNow(v);
+    const look = lookOf(c);
+    const base = {
+      title: String((look && look.title) || document.title || "").slice(0, 200),
+      sub: headerLine("", mediaOf(v).duration, host.replace(/^www\./, "")),
+      ...(status ? { status: { state: status.state, text: status.text } } : {}),
+    };
+    const words = (q) => ({ words: qualityWords(q, t, true), tip: qualityWords(q, t), size: choiceSize(q, lang) });
+    if (c.d.drm) return { ...base, state: "say", text: t("video_drm") };
+    if (!look) return { ...base, state: "none" };
+    if (look.file) return { ...base, state: "file", lead: t("video_download_best"), top: words(bestOf(look)) };
+    if (look.state === "pending") return { ...base, state: "pending", text: t("video_looking") };
+    if (look.state === "ready" && Array.isArray(look.choices) && look.choices.length && !look.picked) {
+      const m = menuLines(look);
+      let n = 0;
+      return {
+        ...base,
+        state: "ready",
+        token: look.token || "",
+        filters: filterGroups(m.kept),
+        lead: t("video_download_best"),
+        top: { choice: m.choice, ...words(m.top) },
+        best: t("video_best"),
+        sections: m.sections.map(({ kind, words: caption, shown }) => ({
+          kind,
+          words: caption,
+          rows: shown.map((i) => {
+            const q = m.choices[i];
+            const w = lineWords(q, t);
+            n += 1;
+            return { choice: i, n, q: w.q, f: w.f, size: rowText(q, lang).size, best: q === m.top, ...(q.compatible === true ? { tip: String(q.label ?? "").slice(0, 200) } : {}) };
+          }),
+        })),
+        ...(noticeOf(look) ? { notice: noticeOf(look) } : {}),
+      };
+    }
+    if (look.picked) return { ...base, state: "picked" };
+    const a = lookupAction(look, t);
+    return { ...base, state: "say", text: a.text || t("video_failed_lookup"), detail: typeof a.detail === "string" ? a.detail.slice(0, 400) : "", ...(noticeOf(look) ? { notice: noticeOf(look) } : {}) };
+  }
+
+  // The popup's questions: { look } starts the look-up the button's arrow would (the user opened
+  // the popup's page tab), { wait } answers once a running one ended (20 s at most), { act } is a
+  // chip ({ filter, value }) or a line ({ choice, token }; { best: true } for "Download best"),
+  // picked as in the menu, which shows on the button over the video as a click there would.
+  function onPopupVideo(m, sender, sendResponse) {
+    // From the extension's own page only (the popup, or the page opened in a tab of its own).
+    if (!m || m.type !== "popup-video" || !sender || sender.id !== ext.runtime.id) return false;
+    if (!String(sender.url || "").startsWith(ext.runtime.getURL(""))) return false;
+    const v = pageVideo();
+    if (!v) return false;
+    (async () => {
+      const act = m.act && typeof m.act === "object" ? m.act : {};
+      if (["kind", "type", "codec"].includes(act.filter)) applyFilter(act.filter, typeof act.value === "string" ? act.value : "");
+      if (m.look) startLook(describeNow(v), true);
+      const picking = (Number.isInteger(act.choice) && act.choice >= 0 && typeof act.token === "string") || act.best === true;
+      if (picking) {
+        if (video !== v) show(v);
+        await download(act.best === true ? null : { choice: act.choice, token: act.token });
+        return popupMenu(v);
+      }
+      const l = lookOf(describeNow(v));
+      if (m.wait && l && l.state === "pending" && l.done) await within(l.done, 20000);
+      return popupMenu(v);
+    })().then(sendResponse, () => sendResponse(null));
+    return true; // answered later
+  }
+
   // The extension updated or removed under this page: the button and its listeners go (a fresh
   // copy of this script comes with the new extension).
   function teardown() {
@@ -3740,6 +3899,7 @@ button:focus-visible { outline: none; }
     if (isDriveFrame) removeEventListener("pointermove", onFrameMove, true);
     if (isDriveViewer) ext.runtime?.onMessage?.removeListener(onDriveFramePointer);
     if (isSubframe) ext.runtime?.onMessage?.removeListener(onTopFullscreen);
+    ext.runtime?.onMessage?.removeListener(onPopupVideo);
     for (const ev of FULLSCREEN_EVENTS) document.removeEventListener(ev, onFullscreenChange);
     removeEventListener("pointerdown", onPointerDown, true);
     removeEventListener("focusin", onFocusIn, true);
@@ -3758,6 +3918,7 @@ button:focus-visible { outline: none; }
   if (isSubframe) {
     ext.runtime?.onMessage?.addListener(onTopFullscreen);
   }
+  ext.runtime?.onMessage?.addListener(onPopupVideo);
   function onPointerDown(e) {
     if (menuOpen && !e.composedPath().includes(root)) closeMenu();
   }

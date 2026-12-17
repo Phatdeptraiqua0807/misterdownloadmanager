@@ -154,7 +154,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/https"
           gh release download "$tag" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/https" -p "*-symbols-macos-$ARCH.zip"
           if [ "$SOURCE" = release ]; then
-            gh release download "$tag" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/dmg" -p "*-macos-$ARCH-experimental.dmg"
+            gh release download "$tag" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/dmg" -p "*-macos-$ARCH*.dmg"
           fi
           zip=$(ls "$RUNNER_TEMP/https"/*-symbols-*.zip)
           echo "HTTPS_URL=https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$(basename "$zip")" >> "$GITHUB_ENV"

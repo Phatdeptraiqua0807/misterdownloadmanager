@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Ei käytössä: lataukset jäävät selaimeen"
   },
+  "status_site_paused": {
+    "message": "Keskeytetty tällä sivustolla: sen lataukset jäävät selaimeen"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager ei ole asennettu, tai sen selainintegrointia ei ole määritetty"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Keskeytä sivustolla $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Sen lataukset menevät selaimelle, kunnes poistat tämän käytöstä tai suljet selaimen"
   },
   "popup_open": {
     "message": "Avaa Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Piilota latauspainike koko näytön tilassa"
+  },
+  "popup_video_miniplayer": {
+    "message": "Näytä latauspainike YouTuben minisoittimen päällä"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Kun sivu on koko näytön tilassa, sen videoissa ei näy Lataa video -painiketta"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Vain ääni"
   },
+  "video_filter_silent": {
+    "message": "Vain video, ei ääntä"
+  },
   "video_filter_kind": {
     "message": "Näytä"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Ei mitään"
+  },
+  "popup_video_qualities": {
+    "message": "Sivun video"
   }
 }

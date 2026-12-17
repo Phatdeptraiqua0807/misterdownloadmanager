@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Naka-pause: mananatili ang mga download sa browser"
   },
+  "status_site_paused": {
+    "message": "Naka-pause sa site na ito: mananatili sa browser ang mga download nito"
+  },
   "status_not_installed": {
     "message": "Hindi naka-install ang Mister Download Manager, o hindi naka-set up ang integrasyon nito sa browser"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "I-pause sa $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Mapupunta sa browser ang mga download nito hanggang i-off mo ito o isara ang browser"
   },
   "popup_open": {
     "message": "Buksan ang Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Itago ang download button sa full screen"
+  },
+  "popup_video_miniplayer": {
+    "message": "Ipakita ang download button sa ibabaw ng miniplayer ng YouTube"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Habang nasa full screen ang page, walang Download video button na ipinapakita ang mga video nito"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Audio lang"
   },
+  "video_filter_silent": {
+    "message": "Video lang, walang tunog"
+  },
   "video_filter_kind": {
     "message": "Ipakita"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Wala"
+  },
+  "popup_video_qualities": {
+    "message": "Video sa pahinang ito"
   }
 }

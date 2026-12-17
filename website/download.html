@@ -12,7 +12,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Mister Download Manager">
   <meta property="og:title" content="Download Mister Download Manager {{VERSION}}">
-  <meta property="og:description" content="Free for Windows and Linux, with macOS to try. Installer, portable zip and the browser extension.">
+  <meta property="og:description" content="Free for Windows, Linux and macOS. Installer, portable zip and the browser extension.">
   <meta property="og:url" content="{{SITE}}/download.html">
   <meta property="og:image" content="{{SITE}}/assets/social.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -58,7 +58,6 @@
           </li>
           <li class="service os-card" id="macos" data-os="macos" data-href="/download.html#macos" data-label="Download for macOS">
             <h2 class="h3like"><svg class="os-ico" aria-hidden="true"><use href="#os-macos"/></svg> macOS <small>11 and later</small></h2>
-            <p class="service-tags"><span class="tag try">Experimental</span></p>
             <dl class="fields">
               <div><dt><a href="{{FILE_DMG_ARM64}}">arm64.dmg</a></dt><dd>Apple Silicon: Macs with an M1 chip or later</dd></div>
               <div><dt><a href="{{FILE_DMG_INTEL}}">x86_64.dmg</a></dt><dd>Intel: Macs with an Intel processor</dd></div>
@@ -129,10 +128,10 @@ winget upgrade AhmedNefzaoui.MisterDownloadManager</code></pre>
       <h2>What you need</h2>
       <ul>
         <li><b>Windows 10 or 11</b>, {{WINDOWS_CPUS}}; about 100 MB of disk space.</li>
-        <!--@windows7 <li><b>Windows 7 SP1</b> with its updates and a graphics driver with OpenGL 2.1: the Windows 7 files above (experimental; <a href="/help/windows-7.html">what differs there</a>).</li>-->
-        <li><b>macOS 11</b> or later on Apple Silicon or Intel (experimental).</li>
+        <!--@windows7 <li><b>Windows 7 SP1</b> with its updates and a graphics driver with OpenGL 2.1: the Windows 7 files above (<a href="/help/windows-7.html">what differs there</a>).</li>-->
+        <li><b>macOS 11</b> or later on Apple Silicon or Intel.</li>
         <li><b>Linux</b> on {{LINUX_CPUS}} with a desktop session, X11 or Wayland.</li>
-        <li>For video pages, MDM downloads yt-dlp (and ffmpeg if you want merged qualities) on first use.</li>
+        <li>For video pages, MDM downloads yt-dlp on first use. On Linux and macOS it also downloads ffmpeg for merged qualities; on Windows the downloads bring it.</li>
       </ul>
 
       <h2 id="get-it-safely">Get it safely</h2>

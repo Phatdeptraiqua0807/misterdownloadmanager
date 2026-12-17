@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Pausad: nedladdningar stannar i webbläsaren"
   },
+  "status_site_paused": {
+    "message": "Pausad på den här webbplatsen: dess nedladdningar stannar i webbläsaren"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager är inte installerad, eller dess webbläsarintegrering är inte inställd"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Pausa på $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "Dess nedladdningar går till webbläsaren tills du stänger av detta eller stänger webbläsaren"
   },
   "popup_open": {
     "message": "Öppna Mister Download Manager"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Dölj nedladdningsknappen i helskärm"
+  },
+  "popup_video_miniplayer": {
+    "message": "Visa nedladdningsknappen över YouTubes minispelare"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Medan sidan är i helskärm visas ingen nedladdningsknapp för dess videor"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Endast ljud"
   },
+  "video_filter_silent": {
+    "message": "Endast video, utan ljud"
+  },
   "video_filter_kind": {
     "message": "Visa"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Inga"
+  },
+  "popup_video_qualities": {
+    "message": "Video på den här sidan"
   }
 }

@@ -76,6 +76,16 @@ msgstr[0] "Ar tikrai norite ištrinti {n} atsisiuntimą iš „Mister Download M
 msgstr[1] "Ar tikrai norite ištrinti šiuos {n} atsisiuntimus iš „Mister Download Manager“ atsisiuntimų sąrašo?"
 msgstr[2] "Ar tikrai norite ištrinti šiuos {n} atsisiuntimus iš „Mister Download Manager“ atsisiuntimų sąrašo?"
 
+#. count in a download's progress window
+#. a connection closed because the user lowered the download's number of connections while it ran (what it received is kept)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "Closed: {n} connection wanted"
+msgid_plural "Closed: {n} connections wanted"
+msgstr[0] "Užverta: pageidaujamas {n} ryšys"
+msgstr[1] "Užverta: pageidaujami {n} ryšiai"
+msgstr[2] "Užverta: pageidaujama {n} ryšių"
+
 #. count in the Add torrent window
 #. while a magnet link's file list is fetched; {n} = peers that answered
 #. {n} = a number (keep the braces as they are)
@@ -128,6 +138,16 @@ msgstr[0] "Rastas {n} siuntėjas, jungiamasi..."
 msgstr[1] "Rasti {n} siuntėjai, jungiamasi..."
 msgstr[2] "Rasta {n} siuntėjų, jungiamasi..."
 
+#. count in listbackup.rs
+#. Import download list: how many downloads Import adds to the list
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "Import adds {n} download to the list."
+msgid_plural "Import adds {n} downloads to the list."
+msgstr[0] "Importavus į sąrašą bus įtrauktas {n} atsisiuntimas."
+msgstr[1] "Importavus į sąrašą bus įtraukti {n} atsisiuntimai."
+msgstr[2] "Importavus į sąrašą bus įtraukta {n} atsisiuntimų."
+
 #. count in rssdlg.rs
 #. RSS feeds window, Download rules: how many articles the feeds hold now that the rule matches (it adds only new ones)
 #. {n} = a number (keep the braces as they are)
@@ -137,6 +157,16 @@ msgid_plural "Matches {n} articles now (it adds new ones only):"
 msgstr[0] "Dabar atitinka {n} straipsnį (pridedami tik nauji):"
 msgstr[1] "Dabar atitinka {n} straipsnius (pridedami tik nauji):"
 msgstr[2] "Dabar atitinka {n} straipsnių (pridedami tik nauji):"
+
+#. count in the main window
+#. tip beside the pointer while downloads are dragged onto a queue in the Categories pane: what letting go does; {queue} is the queue's name
+#. {n} = a number; {queue} = a queue name such as "Main queue" (keep the braces as they are)
+msgctxt "@plural"
+msgid "Move {n} download to {queue}"
+msgid_plural "Move {n} downloads to {queue}"
+msgstr[0] "Perkelti {n} atsisiuntimą į {queue}"
+msgstr[1] "Perkelti {n} atsisiuntimus į {queue}"
+msgstr[2] "Perkelti {n} atsisiuntimų į {queue}"
 
 #. count in a dialog box
 #. confirmation dialog for Delete Missing; {n} = number of missing completed list entries
@@ -169,7 +199,37 @@ msgstr[1] "Laukia dar {n} atsisiuntimai. Ar juos taip pat atšaukti?"
 msgstr[2] "Laukia dar {n} atsisiuntimų. Ar juos taip pat atšaukti?"
 
 #. count in a dialog box
-#. under "Also delete the files from disk", while it is ticked: how many of the downloads being deleted are finished, whose complete files are deleted from the disk too
+#. under "Also delete the files from disk", while it is ticked: how many finished files are deleted for good, with no way to restore them (Options → General → "Delete files for good" is ticked)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also deletes {n} finished file for good."
+msgid_plural "This also deletes {n} finished files for good."
+msgstr[0] "Taip pat visam laikui bus ištrintas {n} baigtas failas."
+msgstr[1] "Taip pat visam laikui bus ištrinti {n} baigti failai."
+msgstr[2] "Taip pat visam laikui bus ištrinta {n} baigtų failų."
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked (Windows): how many finished files are deleted for good, with no way to restore them, because the Recycle Bin can't take them (their drive has none, such as a network share or a USB stick, or the bin is turned off or too small for them)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also deletes {n} finished file for good: the Recycle Bin can't take it."
+msgid_plural "This also deletes {n} finished files for good: the Recycle Bin can't take them."
+msgstr[0] "Taip pat visam laikui bus ištrintas {n} baigtas failas: jo negalima perkelti į šiukšlinę."
+msgstr[1] "Taip pat visam laikui bus ištrinti {n} baigti failai: jų negalima perkelti į šiukšlinę."
+msgstr[2] "Taip pat visam laikui bus ištrinta {n} baigtų failų: jų negalima perkelti į šiukšlinę."
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked (macOS, Linux): how many finished files are deleted for good, with no way to restore them, because the Trash can't take them (their drive has none, such as a network drive or one other than the home folder's)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also deletes {n} finished file for good: the Trash can't take it."
+msgid_plural "This also deletes {n} finished files for good: the Trash can't take them."
+msgstr[0] "Taip pat visam laikui bus ištrintas {n} baigtas failas: jo negalima perkelti į šiukšlinę."
+msgstr[1] "Taip pat visam laikui bus ištrinti {n} baigti failai: jų negalima perkelti į šiukšlinę."
+msgstr[2] "Taip pat visam laikui bus ištrinta {n} baigtų failų: jų negalima perkelti į šiukšlinę."
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked: how many of the downloads being deleted are finished, whose complete files are deleted from the disk too (for good: their drive has no Recycle Bin or Trash)
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
 msgid "This also deletes {n} finished file."
@@ -177,6 +237,26 @@ msgid_plural "This also deletes {n} finished files."
 msgstr[0] "Taip pat ištrinamas {n} baigtas failas."
 msgstr[1] "Taip pat ištrinami {n} baigti failai."
 msgstr[2] "Taip pat ištrinami {n} baigti failai."
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked (Windows): how many finished files go to the Recycle Bin, where they can be restored from
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also moves {n} finished file to the Recycle Bin."
+msgid_plural "This also moves {n} finished files to the Recycle Bin."
+msgstr[0] "Taip pat į šiukšlinę bus perkeltas {n} baigtas failas."
+msgstr[1] "Taip pat į šiukšlinę bus perkelti {n} baigti failai."
+msgstr[2] "Taip pat į šiukšlinę bus perkelta {n} baigtų failų."
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked (macOS, Linux): how many finished files go to the Trash, where they can be restored from
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also moves {n} finished file to the Trash."
+msgid_plural "This also moves {n} finished files to the Trash."
+msgstr[0] "Taip pat į šiukšlinę bus perkeltas {n} baigtas failas."
+msgstr[1] "Taip pat į šiukšlinę bus perkelti {n} baigti failai."
+msgstr[2] "Taip pat į šiukšlinę bus perkelta {n} baigtų failų."
 
 #. count in the Options window; count in phonesettings.rs
 #. Import settings: above the list of changes; {n} is how many settings Apply changes
@@ -227,6 +307,16 @@ msgid_plural "{chosen} of {n} files · {size}"
 msgstr[0] "Pasirinkta {chosen} iš {n} failo · {size}"
 msgstr[1] "Pasirinkta {chosen} iš {n} failų · {size}"
 msgstr[2] "Pasirinkta {chosen} iš {n} failų · {size}"
+
+#. count in listbackup.rs
+#. Import download list: what the file holds; {file} = its name; {version} = the MDM that saved it (like 0.6.0); {n} = how many downloads
+#. {version} = a version number; {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{file} was saved by Mister Download Manager {version} and holds {n} download."
+msgid_plural "{file} was saved by Mister Download Manager {version} and holds {n} downloads."
+msgstr[0] "Failą {file} įrašė „Mister Download Manager“ {version}, jame yra {n} atsisiuntimas."
+msgstr[1] "Failą {file} įrašė „Mister Download Manager“ {version}, jame yra {n} atsisiuntimai."
+msgstr[2] "Failą {file} įrašė „Mister Download Manager“ {version}, jame yra {n} atsisiuntimų."
 
 #. count in a download's progress window
 #. a connection closed because the server allows only that many
@@ -306,6 +396,16 @@ msgstr[0] "{n} atsisiuntimas"
 msgstr[1] "{n} atsisiuntimai"
 msgstr[2] "{n} atsisiuntimų"
 
+#. count in listbackup.rs
+#. Import download list is done: how many downloads were added to the list
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} download added to the list."
+msgid_plural "{n} downloads added to the list."
+msgstr[0] "Į sąrašą įtrauktas {n} atsisiuntimas."
+msgstr[1] "Į sąrašą įtraukti {n} atsisiuntimai."
+msgstr[2] "Į sąrašą įtraukta {n} atsisiuntimų."
+
 #. count in android.rs
 #. a notification's title over several downloads that completed at once; {n} = how many
 #. {n} = a number (keep the braces as they are)
@@ -326,6 +426,16 @@ msgstr[0] "Baigtas {n} atsisiuntimas"
 msgstr[1] "Baigti {n} atsisiuntimai"
 msgstr[2] "Baigta {n} atsisiuntimų"
 
+#. count in listbackup.rs
+#. Import download list: downloads of the file that are already in the list (same address, same file): not added again
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} download is in the list already and stays as it is."
+msgid_plural "{n} downloads are in the list already and stay as they are."
+msgstr[0] "{n} atsisiuntimas jau yra sąraše ir lieka nepakeistas."
+msgstr[1] "{n} atsisiuntimai jau yra sąraše ir lieka nepakeisti."
+msgstr[2] "{n} atsisiuntimų jau yra sąraše ir lieka nepakeisti."
+
 #. count in phonekit.rs
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
@@ -335,6 +445,16 @@ msgstr[0] "{n} atsisiuntimas pristabdytas"
 msgstr[1] "{n} atsisiuntimai pristabdyti"
 msgstr[2] "{n} atsisiuntimų pristabdyta"
 
+#. count in listbackup.rs
+#. Export download list saved the file; {n} = how many downloads; {file} = the file's name
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} download saved to {file}, with the queues, categories and settings (no passwords or sign-ins)."
+msgid_plural "{n} downloads saved to {file}, with the queues, categories and settings (no passwords or sign-ins)."
+msgstr[0] "{n} atsisiuntimas įrašytas į failą {file} kartu su eilėmis, kategorijomis ir nuostatomis (be slaptažodžių ar prisijungimo duomenų)."
+msgstr[1] "{n} atsisiuntimai įrašyti į failą {file} kartu su eilėmis, kategorijomis ir nuostatomis (be slaptažodžių ar prisijungimo duomenų)."
+msgstr[2] "{n} atsisiuntimų įrašyta į failą {file} kartu su eilėmis, kategorijomis ir nuostatomis (be slaptažodžių ar prisijungimo duomenų)."
+
 #. count in preview.rs
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
@@ -343,6 +463,26 @@ msgid_plural "{n} downloads selected"
 msgstr[0] "{n} atsisiuntimas pasirinktas"
 msgstr[1] "{n} atsisiuntimai pasirinkti"
 msgstr[2] "{n} atsisiuntimų pasirinkta"
+
+#. count in listbackup.rs
+#. Import download list: rows of a newer MDM's list this version can't read: left out
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} download was saved by a newer MDM in a way this version can't read: it is left out."
+msgid_plural "{n} downloads were saved by a newer MDM in a way this version can't read: they are left out."
+msgstr[0] "{n} atsisiuntimą naujesnė MDM versija įrašė šiai versijai neatpažįstamu būdu: jis praleidžiamas."
+msgstr[1] "{n} atsisiuntimus naujesnė MDM versija įrašė šiai versijai neatpažįstamu būdu: jie praleidžiami."
+msgstr[2] "{n} atsisiuntimų naujesnė MDM versija įrašė šiai versijai neatpažįstamu būdu: jie praleidžiami."
+
+#. count in listbackup.rs
+#. Import download list: downloads whose folder in the file isn't on this computer or is a system folder or a startup folder: they save to their category's folder on this computer instead
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} download will save to its category's folder on this computer instead: its folder in the file isn't here or isn't one downloads may go to."
+msgid_plural "{n} downloads will save to their category's folder on this computer instead: their folders in the file aren't here or aren't ones downloads may go to."
+msgstr[0] "{n} atsisiuntimas bus įrašytas į savo kategorijos aplanką šiame kompiuteryje: faile nurodyto aplanko čia nėra arba į jį negalima siųsti."
+msgstr[1] "{n} atsisiuntimai bus įrašyti į savo kategorijos aplanką šiame kompiuteryje: faile nurodytų aplankų čia nėra arba į juos negalima siųsti."
+msgstr[2] "{n} atsisiuntimų bus įrašyta į savo kategorijos aplanką šiame kompiuteryje: faile nurodytų aplankų čia nėra arba į juos negalima siųsti."
 
 #. count in android/notices.rs; count in the main window; count in phone.rs; count in phonesystem.rs
 #. {n} = a number (keep the braces as they are)
@@ -374,9 +514,10 @@ msgstr[0] "Nepavyko atsisiųsti {n} failą"
 msgstr[1] "Nepavyko atsisiųsti {n} failus"
 msgstr[2] "Nepavyko atsisiųsti {n} failų"
 
-#. count in the main window; count in the Batch download window; count in batchphone.rs; count in a dialog box; count in the Link grabber window; count in the Add torrent window; count in torrentfiles.rs; count in torrentphone.rs; count in zipphone.rs; count in zippreview.rs
+#. count in the main window; count in the Batch download window; count in batchphone.rs; count in a dialog box; count in the Link grabber window; count in statswin.rs; count in the Add torrent window; count in torrentfiles.rs; count in torrentphone.rs; count in zipphone.rs; count in zippreview.rs
 #. how many files the pattern gives in all
 #. Link grabber: a package's row: {n} is its number of links
+#. Statistics window: how many downloads finished, in a list's row
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
 msgid "{n} file"
@@ -501,6 +642,16 @@ msgid_plural "{n} peers"
 msgstr[0] "{n} siuntėjas"
 msgstr[1] "{n} siuntėjai"
 msgstr[2] "{n} siuntėjų"
+
+#. count in the main window
+#. event log entry: Add peers: the torrent connects to the peers typed
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} peer added"
+msgid_plural "{n} peers added"
+msgstr[0] "Pridėtas {n} mazgas"
+msgstr[1] "Pridėti {n} mazgai"
+msgstr[2] "Pridėta {n} mazgų"
 
 #. count in phoneoptions.rs
 #. the phone's Settings → Connection: how many site rules there are
@@ -630,6 +781,16 @@ msgstr[0] "{n} laukia eilėje"
 msgstr[1] "{n} laukia eilėje"
 msgstr[2] "{n} laukia eilėje"
 
+#. count in listbackup.rs
+#. Import download list is done: how many of the file's downloads were in the list already (not added twice)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} was in the list already."
+msgid_plural "{n} were in the list already."
+msgstr[0] "{n} jau buvo sąraše."
+msgstr[1] "{n} jau buvo sąraše."
+msgstr[2] "{n} jau buvo sąraše."
+
 #. count in the main window
 #. the tip of MDM's notification area (tray) icon: {n} windows of MDM (Download complete...) wait while a full-screen game, app or presentation is on, and show when the user is back
 #. {n} = a number (keep the braces as they are)
@@ -709,11 +870,24 @@ msgstr "„Atsisiuntimas baigtas“ ir kiti MDM langai, kurie atsidaro patys, la
 msgid "\"{what}\" isn't an IP address."
 msgstr "„{what}“ nėra IP adresas."
 
+#. text in a download's progress window
+#. a torrent's Trackers tab, right-click menu: opens the Add trackers window
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it is still going on: keep it
+msgid "&Add trackers..."
+msgstr "P&ridėti sekiklius..."
+
 #. text in the Scheduler window
 #. verb: save the changes
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&Apply"
 msgstr "&Taikyti"
+
+#. text in a download's progress window
+#. a torrent's Peers tab, right-click menu: never connect to this peer's address again (any torrent)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgid "&Ban this peer"
+msgstr "&Užblokuoti šį mazgą"
 
 #. text in the Link grabber window
 #. Link grabber, right-click menu of the highlighted rows: tick them (their links will be downloaded)
@@ -733,6 +907,13 @@ msgstr "&Uždaryti"
 msgid "&Delete"
 msgstr "&Naikinti"
 
+#. text in a download's progress window
+#. a torrent's Trackers tab, right-click menu: change this tracker's address
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it is still going on: keep it
+msgid "&Edit tracker..."
+msgstr "&Redaguoti sekiklį..."
+
 #. text in the Scheduler window
 #. noun: button that opens the help
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -743,7 +924,13 @@ msgstr "&Žinynas"
 #. a torrent's files, right-click menu: give the highlighted files (and folders) a high download priority
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&High"
-msgstr ""
+msgstr "&Aukštas"
+
+#. message or event log entry in the main window
+#. View menu: a check item; mini mode, a small window of the running downloads that can stay while the main window is hidden
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgid "&Mini mode"
+msgstr "&Kompaktiškas rodinys"
 
 #. button in the Scheduler window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -754,7 +941,20 @@ msgstr "&Nauja eilė"
 #. a torrent's files, right-click menu: give the highlighted files (and folders) the usual download priority
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&Normal"
-msgstr ""
+msgstr "&Įprastas"
+
+#. text in a download's progress window
+#. a torrent's Trackers tab, right-click menu: take this tracker away from the torrent
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgid "&Remove tracker"
+msgstr "&Pašalinti sekiklį"
+
+#. text in filetreeview.rs
+#. a torrent's files, right-click menu: rename the highlighted file or folder (on the disk too); F2
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it is still going on: keep it
+msgid "&Rename..."
+msgstr "Pervad&inti..."
 
 #. text in phonesystem.rs
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -765,7 +965,7 @@ msgstr "Tv&arkaraštis ir eilės"
 #. a torrent's files, right-click menu: don't download the highlighted files (untick them)
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&Skip"
-msgstr ""
+msgstr "Pra&leisti"
 
 #. text in the Scheduler window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -882,9 +1082,19 @@ msgid "<< Hide details"
 msgstr "<< Slėpti išsamią informaciją"
 
 #. text in the Options window
+#. Options → Sites Logins → Cookies for video sites → From a file: the tooltip of the choice and of its box
+msgid "A cookie file you exported from your browser (cookies.txt, or a JSON export). MDM only reads it, again each time, and gives each video's site only that site's cookies. Used when the browser's extension didn't pass the page's own."
+msgstr "Slapukų failas, eksportuotas iš naršyklės (cookies.txt arba JSON eksportas). MDM jį tik nuskaito kiekvieną kartą iš naujo ir pateikia kiekvienos vaizdo įrašų svetainės tik jos pačios slapukus. Naudojama, kai naršyklės plėtinys neperduoda pačio puslapio slapukų."
+
+#. text in the Options window
 #. Options → Accounts: what these accounts are, and the services' rule against sharing
 msgid "A debrid service downloads a file host's link with your own paid account and gives MDM a direct link. Use only your own account: sharing an account or its links breaks the services' terms and can get it suspended. Downloads the browser already started stay as they are."
 msgstr "„Debrid“ paslauga atsisiunčia failų prieglobos nuorodą su jūsų mokama paskyra ir suteikia MDM tiesioginę nuorodą. Naudokite tik savo paskyrą: paskyros ar jos nuorodų bendrinimas pažeidžia paslaugų sąlygas ir gali būti sustabdytas. Atsisiuntimai, kuriuos naršyklė jau pradėjo, lieka tokie, kokie yra."
+
+#. text in the Options window
+#. tooltip of Options → Connection's "Retries when a download fails:" (#2694)
+msgid "A download that fails because of the network, a busy or unreachable server or a timeout starts again by itself this many times, a short wait apart, and goes on from where it stopped. It keeps its place in its queue meanwhile. Never for a missing file, a refused password or a full disk. 0: off"
+msgstr "Atsisiuntimas, nepavykęs dėl tinklo trikties, užimto ar nepasiekiamo serverio arba skirtosios pertraukos, pats bandomas pakartotinai tiek kartų po trumpos pauzės ir tęsiamas nuo ten, kur nutrūko. Tuo metu jis išlaiko savo vietą eilėje. Niekada netaikoma trūkstamam failui, atmestam slaptažodžiui ar pilnam diskui. 0: išjungta"
 
 #. message or event log entry in the main window
 #. the phone's empty Failed filter: under its title
@@ -961,6 +1171,11 @@ msgstr "Privatus torentas: viešasis seklio sąrašas nepridėtas"
 msgid "A private torrent: your own trackers aren't added"
 msgstr "Privatus torrentas: jūsų sekikliai nepridėti"
 
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason: the disk (full, gone, a path too long, the file in use)
+msgid "A problem with the disk"
+msgstr "Problema su disku"
+
 #. text in the Options window
 #. Options → Sites Logins → Cookies for video sites: the tooltip of the profile box
 msgid "A profile's name or its folder. Empty: the profile used last. For a browser built on Chromium that isn't listed (Helium, Thorium...), choose Chromium and its profile's folder."
@@ -1022,7 +1237,7 @@ msgstr "šio kompiuterio serveris nukreipė atsisiuntimą kitur, todėl jis neb�
 msgid "A setting that runs a program is not ticked: tick it only if you trust where the file comes from."
 msgstr "Nuostata, kuri paleidžia programą, nepažymėta: pažymėkite ją tik jei pasitikite failo šaltiniu."
 
-#. message or event log entry in the main window
+#. message or event log entry in the main window; text in torrent downloads
 #. tooltip on the disabled Rename box for a single-file torrent
 msgid "A single-file torrent keeps its name"
 msgstr "Vieno failo torentas išsaugo savo pavadinimą"
@@ -1151,6 +1366,13 @@ msgstr "Skelbimų blokavimas prasidės netrukus"
 msgid "Add"
 msgstr "Pridėti"
 
+#. text in phonetorrent.rs; text in a download's progress window
+#. a torrent's Peers tab, right-click menu: opens a window to type peers' addresses to connect to
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it is still going on: keep it
+msgid "Add &peers..."
+msgstr "Pridėti &mazgus..."
+
 #. text in phonedl.rs
 #. the phone's ⋮ menu
 msgid "Add a batch download"
@@ -1159,6 +1381,11 @@ msgstr "Pridėti paketinį atsisiuntimą"
 #. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 msgid "Add a download (Add URL)"
 msgstr "Pridėti atsisiuntimą (pridėti URL)"
+
+#. text in playlistdlg.rs
+#. a menu button beside the file name template of a playlist's videos: it adds a field (the number, the title...) to the template
+msgid "Add a field"
+msgstr "Pridėti lauką"
 
 #. text in a download's Properties window
 #. a download's Connection settings on a phone: the row that adds a request header
@@ -1280,6 +1507,16 @@ msgstr "Pridėti naujus atsisiuntimus jų nepradedant"
 msgid "Add one to download file-host links through it."
 msgstr "Pridėkite paskyrą, kad per ją atsisiųstumėte failų prieglobos nuorodas."
 
+#. text in the Add torrent window
+#. Add peers window title
+msgid "Add peers"
+msgstr "Pridėti mazgus"
+
+#. text in the Add torrent window
+#. Torrent settings: a folder MDM watches; each .torrent file saved in it is added (empty: none)
+msgid "Add the .torrent files saved in this folder:"
+msgstr "Pridėti šiame aplanke įrašytus .torrent failus:"
+
 #. text in the Options window
 msgid "Add the duplicate and overwrite the existing file"
 msgstr "Pridėti dublikatą ir perrašyti esamą failą"
@@ -1308,6 +1545,11 @@ msgstr "Pridėti plėtinį prie {name}"
 msgid "Add the free extension: files you download in your browser come here, and videos get a Download button."
 msgstr "Pridėkite nemokamą plėtinį: naršyklėje atsisiųsti failai atkeliaus čia, o vaizdo įrašai gaus mygtuką „Atsisiųsti“."
 
+#. text in pagefiles.rs
+#. Add URL window: the check box under the address; when ticked, OK reads the web page at the address and lists the files linked from it to pick from, instead of downloading the page itself
+msgid "Add the page's files instead of the page"
+msgstr "Pridėti puslapio failus, o ne patį puslapį"
+
 #. text in settingsnames.rs; text in the Add torrent window
 #. Torrent settings: add the trackers of a public tracker list (its address in the box below) to torrents that aren't private, so they find more peers
 msgid "Add the trackers of this public list to public torrents:"
@@ -1318,10 +1560,24 @@ msgstr "Pridėti šio viešojo sąrašo seklius prie viešųjų torentų:"
 msgid "Add them"
 msgstr "Pridėti juos"
 
+#. text in settingsnames.rs
+msgid "Add them without asking"
+msgstr "Pridėti neklausiant"
+
+#. text in the Add torrent window
+#. Torrent settings, under the watched folder: add its .torrent files straight away (every file, to the Torrents folder, started) instead of opening Add torrent for each
+msgid "Add them without asking (every file, to the Torrents folder)"
+msgstr "Pridėti neklausiant (visus failus, į aplanką „Torrents“)"
+
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: add the torrents to the list without starting them
 msgid "Add them without starting them"
 msgstr "Pridėti nepradedant"
+
+#. text in the Batch download window
+#. Link grabber's Batch download tab, a button: the addresses the pattern makes go to the Links tab's list (a package of their own), to be looked up and ticked there before they are added
+msgid "Add to list"
+msgstr "Pridėti į sąrašą"
 
 #. text in phonebrowser.rs
 #. the phone's browser's menu: hand the page's address to MDM's Add link
@@ -1353,7 +1609,7 @@ msgstr "Pridėti sekiklius"
 msgid "Add trackers gives the torrent in the list the new trackers."
 msgstr "Spustelėjus „Pridėti sekiklius“, torrentui sąraše priskiriami nauji sekikliai."
 
-#. text in the Add torrent window
+#. text in phonetorrent.rs; text in the Add torrent window
 #. the trailing ... means it is still going on: keep it
 msgid "Add trackers..."
 msgstr "Pridėti stebėjimo priemones..."
@@ -1374,6 +1630,11 @@ msgstr "Pridėti..."
 #. event log entry: an RSS download rule added this torrent; {rule} is the rule's name, {feed} the feed's
 msgid "Added by the RSS rule {rule} from {feed}"
 msgstr "Pridėta pagal RSS taisyklę „{rule}“ iš „{feed}“"
+
+#. message or event log entry in the main window
+#. event log entry: added from Torrent settings' watched folder; {file} is the .torrent's name
+msgid "Added from the watched folder ({file})"
+msgstr "Pridėta iš stebimo aplanko ({file})"
 
 #. text in phonedl.rs
 #. the phone's message after downloads were put in a new queue; {queue} = its name
@@ -1448,6 +1709,11 @@ msgstr "Adresai, kurie niekada neperimami"
 #. hint under the category window's Sites box; keep a.com *.a.com as they are
 msgid "Addresses separated by spaces, for example a.com *.a.com; empty takes files from every site"
 msgstr "Adresai atskirti tarpais, pavyzdžiui a.com *.a.com; tuščias reiškia, kad failai imami iš visų svetainių"
+
+#. text in the Add torrent window
+#. Banned peers: above the multi-line box
+msgid "Addresses torrents never connect to, one a line:"
+msgstr "Adresai, prie kurių torentai niekada nesijungia (po vieną eilutėje):"
 
 #. text in phonebrowser.rs
 #. the phone's browser: the shield's sheet: the counts; {ads} = ads and trackers blocked on this page
@@ -1526,7 +1792,7 @@ msgstr "Visi atsisiuntimai"
 msgid "All file types"
 msgstr "Visi failų tipai"
 
-#. message or event log entry in the main window; text in settingsio.rs; text in standard windows
+#. message or event log entry in the main window; text in the Options window; text in settingsio.rs; text in standard windows
 msgid "All files"
 msgstr "Visi failai"
 
@@ -1558,11 +1824,22 @@ msgstr "Visi įkėlėjo"
 msgid "All three are open source. MDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 140 MB, once."
 msgstr "Visi trys yra atvirojo kodo. MDM gauna juos iš oficialių leidimų su savo atsisiuntimo programa ir prieš paleisdamas patikrina kiekvieno failo parašą. Apie 140 MB, vieną kartą."
 
-#. text in cnl.rs; text in phonesystem.rs
+#. text in stats.rs
+#. Statistics window: period picker: everything recorded
+msgid "All time"
+msgstr "Visas laikotarpis"
+
+#. message or event log entry in the main window; text in cnl.rs; text in phonesystem.rs
+#. the Windows Firewall question: the button that adds the rule (asks Windows for an administrator's permission)
 #. button in the Click'n'Load window: let this site send links (remembered)
 #. the phone's notice's button: turn MDM's notifications on in Android's settings
 msgid "Allow"
 msgstr "Leisti"
+
+#. message or event log entry in the main window
+#. the Windows Firewall question, a point: what Allow does
+msgid "Allow adds a rule to Windows Firewall for this program only, for incoming connections. Windows asks for an administrator's permission once."
+msgstr "Pasirinkus „Leisti“, „Windows“ užkardoje sukurta taisyklė tik šiai programai gaunamiems ryšiams. „Windows“ vieną kartą paprašys administratoriaus leidimo."
 
 #. text in phonesystem.rs
 #. the phone's queue page: a row under the start time when Android's "Alarms & reminders" doesn't allow MDM's alarms; a tap opens that setting
@@ -1594,6 +1871,12 @@ msgstr "Leisti daugiau nei {n} ryšių"
 #. Click'n'Load window, under the question: nothing happens to the links before the user adds them in Link grabber
 msgid "Allow only sites you use. Nothing is looked up or downloaded before you add it in Link grabber."
 msgstr "Leiskite tik tas svetaines, kurias naudojate. Nieko neieškoma ir neatsisiunčiama, kol nepridėsite to nuorodų rinktuve."
+
+#. text in the Add torrent window
+#. Torrent settings: button that adds MDM's Windows Firewall rule (asks Windows for an administrator's permission)
+#. the trailing ... means it is still going on: keep it
+msgid "Allow..."
+msgstr "Leisti..."
 
 #. text in settingsnames.rs
 #. Import settings: a site Click'n'Load may send links from
@@ -1642,6 +1925,11 @@ msgstr "Taip pat ištrinti failą iš disko"
 #. Options → Remote → aria2 RPC check box: also take calls from other devices, on the addresses chosen in Remote's "Listen on"
 msgid "Also from the local network (Remote's Listen on)"
 msgstr "Taip pat iš vietinio tinklo (nuotolinio valdymo „Klausytis“)"
+
+#. text in listbackup.rs
+#. Import download list: tick to bring the file's settings too; Options' import review then shows each change before it is made
+msgid "Also import the settings (you see each change before it is made)"
+msgstr "Taip pat importuoti parametrus (prieš atliekant kiekvieną pakeitimą, matysite jį)"
 
 #. checkbox in helpers.rs
 #. Helpers: checkbox under "Keep MDM's helpers up to date automatically": also check and update on a connection the system marks as metered (a phone's hotspot, a capped data plan)
@@ -1739,6 +2027,12 @@ msgstr "Kitas atsisiuntimas jau naudoja šio torrento paskirties vietą"
 #. said when a torrent would write a file another download in the list already uses; {file} is its path
 msgid "Another download already claims {file}. Choose a different destination."
 msgstr "Kitas atsisiuntimas jau naudoja {file}. Pasirinkite kitą paskirties vietą."
+
+#. text in torrent downloads
+#. Rename inside a torrent refused: another of its files or folders has this name already; {name} its path in the torrent
+#. {name} = a file name (keep the braces as they are)
+msgid "Another file or folder of this torrent is already named {name}"
+msgstr "Kitas šio torento failas arba aplankas jau pavadintas „{name}“"
 
 #. text in batchphone.rs; text in videophone.rs
 #. the phone's Download video page, Save to: another folder, chosen in Android's folder picker
@@ -1919,6 +2213,11 @@ msgstr "Klausti kiekvieną kartą"
 msgid "Ask it with:"
 msgstr "Klausti naudojant:"
 
+#. text in the Add torrent window
+#. Add peers: under the box
+msgid "Asked at once; forgotten once the torrent engine stops."
+msgstr "Užklausiama iškart; pamirštama sustabdžius torentų variklį."
+
 #. message or event log entry in the main window
 #. event log entry: the torrent's trackers were asked for peers again (Reannounce)
 msgid "Asked the trackers for peers again"
@@ -2006,6 +2305,22 @@ msgstr "Automatiškai pradėti atsisiųsti šiuos failų tipus:"
 msgid "Automation API"
 msgstr "Automatizavimo API"
 
+#. text in a download's Properties window; text in statswin.rs
+#. Statistics window, Where from: the column of a site's average speed
+msgid "Average speed"
+msgstr "Vidutinis greitis"
+
+#. text in a download's Properties window
+#. Properties of a finished download, under "Time taken": its average speed over the time it took. {rate} like "11.300 MB/sec"
+#. {rate} = a speed such as "1.2 MB/sec" (keep the braces as they are)
+msgid "Average speed  {rate}"
+msgstr "Vidutinis greitis: {rate}"
+
+#. text in statswin.rs
+#. Statistics window, Summary: the data over the time spent downloading
+msgid "Average speed:"
+msgstr "Vidutinis greitis:"
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Azerbaijan"
@@ -2027,17 +2342,45 @@ msgstr "Bahamos"
 msgid "Bahrain"
 msgstr "Bahreinas"
 
+#. text in the Add torrent window
+#. Banned peers: under the box; a peer banned from a torrent's Peers tab lands in this list
+msgid "Ban this peer in a torrent's Peers tab adds one. A line taken away is lifted when no torrent is running."
+msgstr "Uždraudus šį mazgą torento kortelėje „Mazgai“, jis pridedamas čia. Pašalinta eilutė atblokuojama, kai neveikia joks torentas."
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Bangladesh"
 msgstr "Bangladešas"
+
+#. text in settingsnames.rs; text in the Add torrent window
+#. Import settings: Torrent settings: the peers' addresses torrents never connect to
+#. Banned peers window title
+msgid "Banned peers"
+msgstr "Uždrausti mazgai"
+
+#. button in the Add torrent window; text in the Add torrent window
+#. Torrent settings: button opening the Banned peers window (the addresses torrents never connect to)
+#. the trailing ... means it opens a window: keep it
+msgid "Banned peers..."
+msgstr "Uždrausti mazgai..."
+
+#. message or event log entry in the main window
+#. event log entry: Ban this peer; {address} is the peer's IP address
+msgid "Banned {address}: torrents never connect to it again"
+msgstr "Uždraustas {address}: torentai prie jo daugiau niekada neprisijungs"
+
+#. message or event log entry in the main window
+#. event log entry: Ban this peer: the address is banned, but a torrent talking to it couldn't let it go, with the reason
+#. {error} = an error message (keep the braces as they are)
+msgid "Banned, but a torrent couldn't let the peer go: {error}"
+msgstr "Uždrausta, bet torentas negalėjo atjungti mazgo: {error}"
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Barbados"
 msgstr "Barbadosas"
 
-#. window title in the Batch download window; text in batchphone.rs
+#. message or event log entry in the main window; window title in the Batch download window; text in batchphone.rs; text in the Link grabber window
 msgid "Batch download"
 msgstr "Paketinis atsisiuntimas"
 
@@ -2169,7 +2512,7 @@ msgstr "Naršyti"
 msgid "Browse with the built-in browser"
 msgstr "Naršyti naudojant integruotą naršyklę"
 
-#. button in categories.rs; button in the Options window
+#. button in categories.rs; button in the Options window; button in partpack.rs
 #. the trailing ... means it opens a window: keep it
 msgid "Browse..."
 msgstr "Naršyti..."
@@ -2233,6 +2576,11 @@ msgstr "Burkina Fasas"
 msgid "Burundi"
 msgstr "Burundis"
 
+#. text in statswin.rs
+#. Statistics window, Reliability → Records: the day with the most data finished
+msgid "Busiest day:"
+msgstr "Daugiausia duomenų atsisiųsta:"
+
 #. text in the Link grabber window
 #. Link grabber, a link's status: the server asked to try later (429, 503)
 msgid "Busy, try later"
@@ -2246,6 +2594,16 @@ msgstr "Mygtuko dydis:"
 #. message or event log entry in the main window
 msgid "by batch download"
 msgstr "paketiniu atsisiuntimu"
+
+#. text in statswin.rs
+#. Statistics window, Where from: the list of categories (Video, Music...) with their data and files
+msgid "By category"
+msgstr "Pagal kategoriją"
+
+#. text in statswin.rs
+#. Statistics window, Where from: the list of kinds of download (files, videos, torrents...) with their data and files
+msgid "By kind"
+msgstr "Pagal tipą"
 
 #. message or event log entry in the main window
 msgid "by Link grabber"
@@ -2286,11 +2644,16 @@ msgstr "negalima tęsti: sustabdžius atsisiuntimą, jis pradedamas iš naujo"
 msgid "Canada"
 msgstr "Kanada"
 
-#. text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
+#. text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
 #. button: stop downloading the update
 #. the phone's browser: a button, cancel
 msgid "Cancel"
 msgstr "Atšaukti"
+
+#. text in partpack.rs
+#. Export or Import unfinished download was stopped with Cancel while it copied
+msgid "Cancelled"
+msgstr "Atšaukta"
 
 #. text in errors.rs
 msgid "cancelled"
@@ -2299,6 +2662,12 @@ msgstr "atšaukta"
 #. text in errors.rs
 msgid "cannot connect to the server"
 msgstr "nepavyko prisijungti prie serverio"
+
+#. text in errors.rs
+#. a download failed: MDM couldn't open a connection to its server ({host})
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "cannot connect to {host}"
+msgstr "nepavyksta prisijungti prie {host}"
 
 #. message or event log entry in the main window
 #. {text} = text the user searched for (keep the braces as they are)
@@ -2437,6 +2806,11 @@ msgstr "Pakeitimai"
 msgid "Changes to check first"
 msgstr "Pirmiausia tikrintini pakeitimai"
 
+#. text in playlistdlg.rs
+#. a field of a playlist's file name template: the video's channel or uploader
+msgid "Channel"
+msgstr "Kanalas"
+
 #. text in startcheck.rs
 #. button in the window that says what MDM found missing at its start: look again (after fixing it)
 msgid "Check again"
@@ -2498,6 +2872,16 @@ msgid "Checked, a crash, freeze or internal error is reported to MDM's developer
 msgstr "Pažymėjus, apie strigtį, užstrigimą ar vidinę klaidą MDM kūrėjams pranešama automatiškai: kurioje MDM kodo vietoje tai įvyko ir kokia MDM bei sistemos versija veikė. Jokių asmeninių duomenų. Atžymėjus, strigčių ataskaitų lange siūloma kiekvieną ataskaitą išsiųsti per naršyklę"
 
 #. text in the Options window
+#. tooltip of "Delete files for good, without the Recycle Bin" (Windows)
+msgid "Checked, a finished file deleted with its download is deleted for good and can't be restored; unchecked, it goes to the Recycle Bin where its drive has one. The question before deleting says which"
+msgstr "Pažymėjus, baigtas failas, pašalintas kartu su atsisiuntimu, ištrinamas visam laikui ir negali būti atkurtas; nepažymėjus, jis perkeliamas į šiukšlinę, jei diskas ją turi. Klausime prieš trinant nurodoma, kas bus daroma"
+
+#. text in the Options window
+#. tooltip of "Delete files for good, without the Trash" (macOS, Linux)
+msgid "Checked, a finished file deleted with its download is deleted for good and can't be restored; unchecked, it goes to the Trash where its drive has one. The question before deleting says which"
+msgstr "Pažymėjus, baigtas failas, pašalintas kartu su atsisiuntimu, ištrinamas visam laikui ir negali būti atkurtas; nepažymėjus, jis perkeliamas į šiukšlinę, jei diskas ją turi. Klausime prieš trinant nurodoma, kas bus daroma"
+
+#. text in the Options window
 #. tooltip of the close-setting: checked keeps MDM running when the window closes, in the notification area when available or else the taskbar; downloads continue; unchecked closing quits
 msgid "Checked, closing the window keeps MDM running: it hides in the notification area when available, or minimizes to the taskbar otherwise, and downloads continue; unchecked, closing quits MDM"
 msgstr "Pažymėjus, uždarius langą MDM veikia toliau: jis paslepiamas pranešimų srityje (jei yra) arba sumažinamas iki užduočių juostos, o atsisiuntimai tęsiami; nepažymėjus, uždarius MDM išjungiamas"
@@ -2506,6 +2890,11 @@ msgstr "Pažymėjus, uždarius langą MDM veikia toliau: jis paslepiamas praneš
 #. tooltip of "Keep private-window downloads in the list": checked, downloads from a browser's private (incognito) window are saved in the list and survive MDM closing or restarting; unchecked, they are kept in memory only and are gone when MDM closes. Their cookies are never saved.
 msgid "Checked, downloads from a browser's private window are saved in the list and are still there when MDM restarts; unchecked, they are kept in memory only and are gone when MDM closes. Their cookies are never saved"
 msgstr "Pažymėjus, atsisiuntimai iš naršyklės privataus lango išsaugomi sąraše ir lieka ten, kai MDM paleidžiamas iš naujo; nepažymėjus, jie saugomi tik atmintyje ir dingsta uždarius MDM. Jų slapukai niekada neišsaugomi."
+
+#. text in the Options window
+#. tooltip of "Keep download statistics": what the statistics record keeps and what happens when it is unticked
+msgid "Checked, each download that finishes, fails or is removed before finishing is counted in Downloads → Statistics: its size, time, site name and outcome, kept on this computer only. Unchecked, nothing is counted"
+msgstr "Pažymėjus, kiekvienas baigtas, nesėkmingas ar prieš pabaigą pašalintas atsisiuntimas įtraukiamas į Atsisiuntimai → Statistika: jo dydis, laikas, svetainės pavadinimas ir baigtis, saugomi tik šiame kompiuteryje. Nepažymėjus, niekas neskaičiuojama"
 
 #. message or event log entry in the main window
 #. event log entry after Recheck: {have} and {total} are sizes ("1.2 GB of 4 GB there")
@@ -2533,7 +2922,7 @@ msgstr "Tikrinama, ar yra naujinimų..."
 #. Download video: MDM is still looking for its helper programs (yt-dlp, ffmpeg) on this computer; shown for a moment where a missing helper would be offered
 #. the trailing ... means it is still going on: keep it
 msgid "Checking helpers..."
-msgstr ""
+msgstr "Ieškoma pagalbinių programų..."
 
 #. text in gallerydlg.rs; text in galleryphone.rs
 #. in Download a gallery, while gallery-dl checks the address (offline)
@@ -2627,6 +3016,16 @@ msgstr "Pasirinkite stulpelius, kuriuos norite rodyti"
 msgid "Choose files"
 msgstr "Pasirinkti failus"
 
+#. text in the Options window
+#. Options → Sites Logins → Cookies for video sites → From a file: the title of the window, and the tooltip of the button, that pick the cookie file
+msgid "Choose the cookie file"
+msgstr "Pasirinkti slapukų failą"
+
+#. text in the Options window
+#. Options → Sites Logins → Cookies for video sites: From a file chosen, no file named yet
+msgid "Choose the cookie file: until then, no cookies are used."
+msgstr "Pasirinkite slapukų failą: iki tol slapukai nebus naudojami."
+
 #. text in langpick.rs
 msgid "Choose the language Mister Download Manager shows its windows in:"
 msgstr "Pasirinkite kalbą, kuria „Mister Download Manager“ rodys savo langus:"
@@ -2635,6 +3034,11 @@ msgstr "Pasirinkite kalbą, kuria „Mister Download Manager“ rodys savo langu
 #. Options → Sites Logins → Cookies for video sites: the title of the window, and the tooltip of the button, that pick a browser profile's folder
 msgid "Choose the profile's folder"
 msgstr "Pasirinkite profilio aplanką"
+
+#. text in the Download video window
+#. why Download Now is greyed in Download video: "Subtitles only" is chosen, and no subtitles are chosen in the Subtitles list
+msgid "Choose the subtitles to save"
+msgstr "Pasirinkite subtitrus, kuriuos norite įrašyti"
 
 #. text in netcheck.rs
 #. the network notice's steps (#2545) for the DNS chosen in MDM's Options that doesn't answer; Connection and DNS are names in MDM's Options
@@ -2724,7 +3128,7 @@ msgstr "Iškarpinė"
 msgid "Clock:"
 msgstr "Laikrodis:"
 
-#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); text in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in rssdlg.rs; button in setup.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
+#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); text in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; text in minimode.rs; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in rssdlg.rs; button in setup.rs; button in statswin.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
 #. both verbs: Verify = check the file now; Close = close the window
 #. tooltip of the × that closes the Categories pane
 #. verb: closes this window
@@ -2783,6 +3187,10 @@ msgstr "Kodas:"
 #. a country's name (where a download's server is)
 msgid "Colombia"
 msgstr "Kolumbija"
+
+#. text in settingsnames.rs
+msgid "Colored icons"
+msgstr ""
 
 #. window title in a dialog box; text in a dialog box
 #. what a screen reader calls the Columns dialog's list of the download list's columns
@@ -2961,6 +3369,16 @@ msgstr "prisidėję asmenys"
 msgid "Cook Islands"
 msgstr "Kuko Salos"
 
+#. text in settingsnames.rs
+#. Import settings: Options → Sites Logins → Cookies for video sites: the cookie file chosen
+msgid "Cookie file for video sites"
+msgstr "Vaizdo įrašų svetainių slapukų failas"
+
+#. text in the Options window
+#. Options → Sites Logins → Cookies for video sites → From a file: the file type in its window
+msgid "Cookie files"
+msgstr "Slapukų failai"
+
 #. group box title in the Options window; text in settingsnames.rs
 #. Options → Sites Logins: group box title: yt-dlp signs in to video sites with a browser's cookies
 msgid "Cookies for video sites"
@@ -3071,7 +3489,7 @@ msgstr "nepavyko pasiekti {host} ({cause})"
 #. in the Refresh download address window, when MDM couldn't read the video's page to look for its new address; {error} = the reason
 #. {error} = an error message (keep the braces as they are)
 msgid "Could not read its page: {error}"
-msgstr ""
+msgstr "Nepavyko nuskaityti puslapio: {error}"
 
 #. text in helpers.rs
 #. Helpers: the last update check failed (no network...); MDM checks again later by itself
@@ -3104,6 +3522,11 @@ msgstr "Avarijos ataskaita"
 #. text in a dialog box
 msgid "Create"
 msgstr "Kurti"
+
+#. text in settingsnames.rs
+#. Import settings: Add torrent: whether a torrent of several files gets a folder of its own in Save to
+msgid "Create a folder for each torrent"
+msgstr "Kurti aplanką kiekvienam torentui"
 
 #. checkbox in the Add torrent window; text in torrentphone.rs
 #. Add torrent: keep a multi-file torrent inside its own outer folder; untick to use Save to directly
@@ -3199,6 +3622,21 @@ msgstr "Tamsi"
 msgid "Dark Mode support"
 msgstr "Tamsiojo režimo palaikymas"
 
+#. text in statswin.rs
+#. Statistics window, Summary: the data in the downloads finished in the period
+msgid "Data downloaded:"
+msgstr "Atsisiųsta duomenų:"
+
+#. text in statswin.rs
+#. Statistics window, Summary: the chart's title: data finished each day
+msgid "Data per day"
+msgstr "Duomenys per dieną"
+
+#. text in statswin.rs
+#. Statistics window, Summary: the chart's title: data finished each month
+msgid "Data per month"
+msgstr "Duomenys per mėnesį"
+
 #. text in the Options window; text in phoneoptions.rs; text in settingsnames.rs
 msgid "Date order:"
 msgstr "Datos tvarka:"
@@ -3263,6 +3701,21 @@ msgstr "Išskleidus ištrinti archyvus"
 #. text in a dialog box; window title in a dialog box
 msgid "Delete category"
 msgstr "Naikinti kategoriją"
+
+#. text in statswin.rs
+#. Statistics → Reset statistics...: the question before the statistics record is deleted
+msgid "Delete every download counted in the statistics, for all periods? This can't be undone. The downloads in the list and their files stay as they are."
+msgstr "Ar pašalinti visus statistikoje suskaičiuotus atsisiuntimus visiems laikotarpiams? Šio veiksmo atšaukti negalima. Atsisiuntimai sąraše ir jų failai liks nepakitę."
+
+#. text in the Options window; text in settingsnames.rs
+#. checkbox, Options → General (Windows): a finished file deleted with its download is deleted for good, not moved to the Recycle Bin (unticked: it goes to the Recycle Bin where its drive has one)
+msgid "Delete files for good, without the Recycle Bin"
+msgstr "Trinti failus visam laikui, nenaudojant šiukšlinės"
+
+#. text in the Options window
+#. checkbox, Options → General (macOS, Linux): a finished file deleted with its download is deleted for good, not moved to the Trash (unticked: it goes to the Trash where its drive has one)
+msgid "Delete files for good, without the Trash"
+msgstr "Trinti failus visam laikui, nenaudojant šiukšlinės"
 
 #. message or event log entry in the main window
 #. title of the notice when Delete Missing finds no finished download whose file is gone
@@ -3494,7 +3947,7 @@ msgstr "Nepradėti atsisiuntimo automatiškai iš šių svetainių:"
 msgid "Don't take files smaller than (KB, 0 = any size):"
 msgstr "Nepaimti mažesnių nei (KB, 0 = bet kokio dydžio) failų:"
 
-#. text in the Options window; text in phonesystem.rs; text in a download's progress window; text in torrentfiles.rs
+#. text in the Options window; text in phonesystem.rs; text in torrentfiles.rs
 #. button: close the window (the device is paired)
 #. the phone's queue page: a download of the queue that is done
 #. column title in a torrent's files: how much of each file is downloaded
@@ -3655,12 +4108,12 @@ msgstr "Atsisiuntimo eigos dialogo langas"
 #. text in settingsnames.rs
 #. Import settings: a download's progress window opens with its details (connections, segments) shown, as Show details / Hide details last left it
 msgid "Download progress: show details"
-msgstr ""
+msgstr "Atsisiuntimo eiga: rodyti išsamią informaciją"
 
 #. text in settingsnames.rs
 #. Import settings: download windows (progress, Download complete) open stacked in a corner of the screen
 msgid "Download progress: stack in a corner"
-msgstr ""
+msgstr "Atsisiuntimo eiga: sukrauti kampe"
 
 #. text in settingsnames.rs
 #. Import settings: a download's progress window opens minimized, on the taskbar
@@ -3671,6 +4124,11 @@ msgstr "Atsisiuntimo eiga: pradėti suskleistą"
 #. RSS feeds window: the tab of the rules that add articles by themselves
 msgid "Download rules"
 msgstr "Atsisiuntimo taisyklės"
+
+#. text in the Options window
+#. the title of the question that comes when "Keep download statistics" is unticked in Options → General
+msgid "Download statistics"
+msgstr "Atsisiuntimų statistika"
 
 #. text in a download's progress window
 #. tab title: how the download is going
@@ -3971,6 +4429,11 @@ msgstr "Redaguoti prisijungimą"
 msgid "Edit site rule"
 msgstr "Redaguoti svetainės taisyklę"
 
+#. text in the Add torrent window
+#. Edit tracker window title
+msgid "Edit tracker"
+msgstr "Redaguoti sekiklį"
+
 #. button in the Options window
 #. verb: edit the item
 #. the trailing ... means it opens a window: keep it
@@ -4012,6 +4475,17 @@ msgstr "Tuščia: naršyklės arba nustatyta parinktyse"
 msgid "empty: {n}, as in Options"
 msgstr "tuščia: {n}, kaip parinktyse"
 
+#. text in a download's progress window; text in torrent downloads
+#. column title (narrow): whether the connection to the peer is encrypted (#2654); its cells say Yes or nothing
+#. a torrent's Peers tab: the connection to this peer is encrypted (its program unknown)
+msgid "Encrypted"
+msgstr "Užšifruota"
+
+#. text in phonesettings.rs; text in settingsnames.rs; text in the Add torrent window
+#. Torrent settings: the caption before the encryption choice (connections to peers encrypted or not)
+msgid "Encryption:"
+msgstr "Šifravimas:"
+
 #. text in crashui.rs
 #. crash report window button: end the frozen MDM and start it again
 msgid "End and restart MDM"
@@ -4029,6 +4503,11 @@ msgstr "Įveskite naujos eilės pavadinimą, kuris bus"
 #. Share limits: a minutes box holds no whole number above 0
 msgid "Enter a number of minutes above 0"
 msgstr "Įveskite minučių skaičių, didesnį nei 0"
+
+#. text in the Add torrent window
+#. Add peers: OK with an empty box
+msgid "Enter a peer's address and port, one a line"
+msgstr "Įveskite lygiaverčio mazgo adresą ir prievadą, po vieną eilutėje"
 
 #. text in sharelimits.rs
 #. Share limits: the share ratio box holds no number above 0
@@ -4115,6 +4594,11 @@ msgstr "Visi ryšiai eina per šį adapterį, iš {ip}."
 msgid "Every day"
 msgstr "Kasdien"
 
+#. text in listbackup.rs
+#. Import download list: every download of the file is in the list already (same address, same file), so there is nothing to add
+msgid "Every download in this file is in your list already."
+msgstr "Visi šio failo atsisiuntimai jau yra jūsų sąraše."
+
 #. text in the Options window; text in settingsnames.rs
 #. Options → Remote → Listen on: the default: each of the computer's private local network addresses (never one the internet reaches)
 msgid "Every local network address"
@@ -4148,6 +4632,17 @@ msgstr "Pavyzdys:"
 msgid "Exceptions:"
 msgstr "Išimtys:"
 
+#. text in settingsnames.rs; text in the Add torrent window; text in torrentphone.rs
+#. Import settings: Add torrent: the file names whose files start unticked (*.lnk, *.exe)
+#. Excluded names window title (Add torrent → Excluded names...)
+msgid "Excluded file names"
+msgstr "Neįtraukiamų failų vardai"
+
+#. button in the Add torrent window
+#. the trailing ... means it opens a window: keep it
+msgid "Excluded names..."
+msgstr "Neįtraukiami vardai..."
+
 #. text in the tray icon's menu
 #. verb: quit the app
 msgid "Exit"
@@ -4156,11 +4651,16 @@ msgstr "Išeiti"
 #. text in the Options window; text in settingsnames.rs
 #. checkbox, Options → Downloads (#2487): MDM exits once every download is finished
 msgid "Exit MDM when all downloads finish"
-msgstr ""
+msgstr "Išeiti iš MDM baigus visus atsisiuntimus"
 
 #. checkbox in a download's progress window; checkbox in the Scheduler window
 msgid "Exit Mister Download Manager when done"
 msgstr "Baigus atsisiuntimą, išeiti iš „Mister Download Manager“"
+
+#. text in a dialog box
+#. button, the Exit when done window's countdown (#2487): MDM exits at once
+msgid "Exit now"
+msgstr "Išeiti dabar"
 
 #. text in the Checksum window
 msgid "Expected checksum (MD5, SHA-1, SHA-256, SHA-512 or CRC32):"
@@ -4202,6 +4702,11 @@ msgstr "Eksportuoti / importuoti..."
 msgid "Export and import"
 msgstr "Eksportavimas ir importavimas"
 
+#. message or event log entry in the main window
+#. title of the Save dialog of Tasks → Export → Download list backup...
+msgid "Export download list"
+msgstr "Eksportuoti atsisiuntimų sąrašą"
+
 #. text in settingsio.rs
 msgid "Export settings"
 msgstr "Eksportuoti parametrus"
@@ -4212,7 +4717,14 @@ msgstr "Eksportuoti parametrus"
 msgid "Export to a file..."
 msgstr "Eksportuoti į failą..."
 
-#. button in the Options window
+#. message or event log entry in the main window; text in partpack.rs
+#. title of the Save dialog of Export unfinished download
+#. title of the window that exports a stopped download (its data so far) to one file, to go on with it on another computer
+msgid "Export unfinished download"
+msgstr "Eksportuoti nebaigtą atsisiuntimą"
+
+#. button in the Options window; text in partpack.rs
+#. button of the Export unfinished download window: asks where to save the file
 #. the trailing ... means it opens a window: keep it
 msgid "Export..."
 msgstr "Eksportuoti..."
@@ -4267,8 +4779,9 @@ msgstr "Išskleidžiama..."
 msgid "Failed"
 msgstr "Nepavyko"
 
-#. text in a dialog box
+#. text in a dialog box; text in statswin.rs
 #. label over the list of the downloads of the group that failed
+#. Statistics window, Reliability: downloads that failed in the period (each failure counts)
 msgid "Failed:"
 msgstr "Nepavyko:"
 
@@ -4296,6 +4809,11 @@ msgstr "Greiti atsisiuntimai, kurie tęsiasi iš bet kurios programos ar žiniat
 #. tooltip of "Quick cut, at keyframes" in Download video: what it does
 msgid "Fast: the streams are copied as they are, so the part may start a little before From"
 msgstr "Greita: srautai kopijuojami tokie, kokie yra, todėl dalis gali prasidėti šiek tiek anksčiau nei „Nuo“"
+
+#. text in statswin.rs
+#. Statistics window, Reliability → Records: the highest average speed of one download
+msgid "Fastest download:"
+msgstr "Greičiausias atsisiuntimas:"
 
 #. text in phonedl.rs
 #. the phone's sort dialog: the fastest downloads at the top
@@ -4336,12 +4854,17 @@ msgstr "Atsisiunčiama kartą per dieną. Niekada nepridedama prie privačių to
 msgid "ffmpeg: joins picture and sound"
 msgstr "„ffmpeg“: sujungia vaizdą ir garsą"
 
+#. text in playlistdlg.rs
+#. hover text over the file name template of a playlist's videos; keep the fields in braces as they are
+msgid "Fields: {number} {title} {channel} {date} {id}, with any text between them"
+msgstr "Laukai: {number} {title} {channel} {date} {id}, su bet kokiu tekstu tarp jų"
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Fiji"
 msgstr "Fidžis"
 
-#. text in a download's progress window; text in a download's Properties window
+#. text in a download's Properties window
 #. noun: a file of no known type
 msgid "File"
 msgstr "Failas"
@@ -4350,6 +4873,10 @@ msgstr "Failas"
 #. window title: the question asked when the name typed in Download File Info's Save As is a file already there
 msgid "File already exists"
 msgstr "Failas jau yra"
+
+#. text in settingsnames.rs
+msgid "File icons"
+msgstr ""
 
 #. text in the download list
 #. spoken by a screen reader and shown in tooltips for a completed download whose file is missing on disk
@@ -4367,6 +4894,7 @@ msgid "File Name"
 msgstr "Failo pavadinimas"
 
 #. text in a dialog box; text in phoneforms.rs; text in the Download video window; text in videophone.rs
+#. Download File Info: label before the file's name (its folder is in Save to, above)
 #. Move/Rename on a phone: the label over the file's new name
 msgid "File name"
 msgstr "Failo pavadinimas"
@@ -4375,6 +4903,17 @@ msgstr "Failo pavadinimas"
 msgid "File name or part of the name"
 msgstr "Failo pavadinimas arba dalis pavadinimo"
 
+#. text in the Download video window
+#. label in Download video before the template a playlist's files are named with ({number} - {title}...)
+msgid "File names"
+msgstr "Failų vardai"
+
+#. message or event log entry in the main window; item in the Categories tree in the download list; value in a column's filter list in the download list; text in the download list (sizes, speeds, status)
+#. a download's status (state it is in, not a command): finished, but the saved file was deleted or moved from its folder
+#. a download's status (state it is in, not a command)
+msgid "File not found"
+msgstr ""
+
 #. window title in a download's Properties window
 msgid "File Properties"
 msgstr "Failo ypatybės"
@@ -4382,6 +4921,11 @@ msgstr "Failo ypatybės"
 #. text in a download's progress window
 msgid "File size"
 msgstr "Failo dydis"
+
+#. text in the Download video window
+#. the name screen readers give the drop-down after File name in Download video: the file type the video is saved in (MP4 or MKV)
+msgid "File type"
+msgstr "Failo tipas"
 
 #. text in the Options window; text in settingsnames.rs
 #. tab title
@@ -4397,9 +4941,10 @@ msgstr "Failų tipai:"
 msgid "File:"
 msgstr "Failas:"
 
-#. text in batchphone.rs; text in filetreeview.rs; text in phonefiletree.rs; text in phonetorrent.rs; text in a download's progress window; text in torrentphone.rs
+#. text in batchphone.rs; text in filetreeview.rs; text in phonefiletree.rs; text in phonetorrent.rs; text in a download's progress window; text in stats.rs; text in torrentphone.rs
 #. the phone's Batch download: the heading over the files the pattern makes
 #. tab title: the torrent's files
+#. Statistics window: a kind of download: an ordinary file from a web address
 msgid "Files"
 msgstr "Failai"
 
@@ -4412,6 +4957,11 @@ msgstr "Failai jau yra"
 msgid "Files at most"
 msgstr "Daugiausia failų"
 
+#. text in statswin.rs
+#. Statistics window, Summary: how many downloads finished in the period
+msgid "Files finished:"
+msgstr "Užbaigti atsisiuntimai:"
+
 #. text in the Add torrent window; text in torrentphone.rs
 #. {folder} = the folder the torrent's files are saved in
 msgid "Files go to: {folder}"
@@ -4420,6 +4970,16 @@ msgstr "Failai įrašomi į: {folder}"
 #. text in the Scheduler window; tab in the Scheduler window
 msgid "Files in the queue"
 msgstr "Failai eilėje"
+
+#. text in the Add torrent window
+#. Excluded names: above the multi-line box; keep *.lnk and *.exe as they are
+msgid "Files named like these start unticked (*.lnk, *.exe), one a line:"
+msgstr "Failai su šiais vardais iš pradžių nepažymimi (*.lnk, *.exe), po vieną eilutėje:"
+
+#. message or event log entry in the main window
+#. why a .torrent from the watched folder wasn't added: files of its names are already in the folder (MDM never writes into them unasked)
+msgid "files of its names are already in {folder}"
+msgstr "failai su šiais vardais jau yra aplanke {folder}"
 
 #. text in the download list (sizes, speeds, status)
 #. why files being taken out of a ZIP on its server (#1775) can't be moved or renamed yet: those already out are in its folder, the others still to come there
@@ -4500,8 +5060,9 @@ msgstr "Čia rodomi baigti atsisiuntimai."
 msgid "Finished files stay; unfinished parts are deleted"
 msgstr "Baigti failai lieka; nebaigtos dalys ištrinamos"
 
-#. text in preview.rs
+#. text in preview.rs; text in statswin.rs
 #. label in the preview pane: when the download finished
+#. Statistics window, Reliability: downloads that finished in the period
 msgid "Finished:"
 msgstr "Baigta:"
 
@@ -4534,6 +5095,12 @@ msgstr "Pirma savaitės diena:"
 #. text in the Batch download window; text in batchphone.rs
 msgid "First file:"
 msgstr "Pirmas failas:"
+
+#. text in playlistdlg.rs
+#. under a playlist's file name template: the name the first video will be saved under; {name} is a file name
+#. {name} = a file name (keep the braces as they are)
+msgid "First file: {name}"
+msgstr "Pirmas failas: {name}"
 
 #. text in the Download video window; text in videophone.rs
 #. a note in Download video while FLAC is chosen: FLAC keeps the site's (already lossy) sound exactly, it can't make it better, the file is only bigger
@@ -4593,6 +5160,11 @@ msgstr "30 minučių"
 #. Snooze menu of the Download complete window: show no Download complete window for this long
 msgid "For 8 hours"
 msgstr "8 valandoms"
+
+#. text in the Add torrent window
+#. Excluded names: under the box; they apply to every torrent added from now on, RSS rules included
+msgid "For every torrent added from now on; RSS rules leave these files out."
+msgstr "Taikoma visiems vėliau pridėtiems torentams; RSS taisyklės šių failų neįtraukia."
 
 #. text in the Batch download window
 #. {address} = an example web address with a * in the file name
@@ -4702,6 +5274,16 @@ msgstr "Nuo"
 msgid "From 1 to 65535; empty for any free port"
 msgstr "Nuo 1 iki 65535; tuščia, jei norite bet kurio laisvo prievado"
 
+#. text in settingsnames.rs
+#. Import settings: Cookies for video sites: the cookies come from a file the person chose
+msgid "From a file"
+msgstr "Iš failo"
+
+#. option (radio button) in the Options window
+#. Options → Sites Logins → Cookies for video sites: read the cookies of the file named in the box after it
+msgid "From a file:"
+msgstr "Iš failo:"
+
 #. message or event log entry in the main window
 #. where a download came from, in its log: an image gallery, by gallery-dl
 msgid "from a gallery (gallery-dl)"
@@ -4787,6 +5369,11 @@ msgstr "Nuo {low} iki {high}"
 msgid "From:"
 msgstr "Nuo:"
 
+#. text in stats.rs
+#. Statistics window: a kind of download: from an FTP server
+msgid "FTP"
+msgstr "FTP"
+
 #. checkbox in the Options window
 msgid "ftp"
 msgstr "FTP"
@@ -4805,6 +5392,11 @@ msgstr "Visas"
 #. a country's name (where a download's server is)
 msgid "Gabon"
 msgstr "Gabonas"
+
+#. text in stats.rs
+#. Statistics window: a kind of download: image galleries (gallery-dl)
+msgid "Galleries"
+msgstr "Galerijos"
 
 #. text in galleryphone.rs
 #. the phone's Download a gallery: gallery-dl has no copy for Android that MDM can install
@@ -5090,7 +5682,7 @@ msgstr "Slėpti tinklalapius"
 #. text in phonefiletree.rs
 #. a torrent file's download priority: before the Normal ones
 msgid "High"
-msgstr ""
+msgstr "Aukštas"
 
 #. text in phonebrowser.rs
 #. the phone's browser's menu: the pages seen
@@ -5159,8 +5751,10 @@ msgstr "Kaip pridėti plėtinį prie {name}"
 msgid "How to allow it"
 msgstr "Kaip leisti"
 
-#. button in the Options window
+#. button in the Options window; text in the Download video window; text in videolookup.rs
 #. button in Test browser integration: open the help page's section for the problem
+#. link after the note that a failed video look-up used the system's yt-dlp: opens the help page that explains how MDM updates its own helpers
+#. link in the browser's video menu, after the note that a failed look-up used the system's yt-dlp: opens the help page that explains how MDM updates its own helpers
 msgid "How to fix it"
 msgstr "Kaip tai ištaisyti"
 
@@ -5220,9 +5814,16 @@ msgstr "Jei naudojate tarpinį serverį, nustatykite jį parinktyse → {proxy}.
 msgid "Ignore file modification time changes when resuming a download"
 msgstr "Ignoruoti failo modifikavimo laiko pakeitimus tęsiant atsisiuntimą"
 
-#. message or event log entry in the main window; text in the Options window
+#. message or event log entry in the main window; text in listbackup.rs; text in the Options window; text in partpack.rs
+#. button of the Import download list window: adds the file's downloads to the list
+#. button of the Import unfinished download window: writes the data into the folder and adds the download to the list
 msgid "Import"
 msgstr "Importuoti"
+
+#. message or event log entry in the main window; text in listbackup.rs
+#. title of the window that shows what a download list file holds before it is imported
+msgid "Import download list"
+msgstr "Importuoti atsisiuntimų sąrašą"
 
 #. text in settingsio.rs
 #. button (and the phone's row): Options → Export / Import settings: reads settings from a file, then shows what they change
@@ -5234,6 +5835,11 @@ msgstr "Importuoti iš failo..."
 #. window title: the settings an import would change, shown before they are applied
 msgid "Import settings"
 msgstr "Importuoti parametrus"
+
+#. message or event log entry in the main window; text in partpack.rs
+#. title of the window that imports an unfinished download exported on another computer, to go on with it here
+msgid "Import unfinished download"
+msgstr "Importuoti nebaigtą atsisiuntimą"
 
 #. button in the Options window
 #. the trailing ... means it opens a window: keep it
@@ -5304,6 +5910,11 @@ msgstr "Programoje „Windows Security“ atidarykite „Firewall & network prot
 #. the network notice's steps (#2545) when an antivirus's HTTPS scanning may break MDM's secure connections; {program} = the antivirus
 msgid "In {program}, add MDM ({program_file}) to the exceptions of its web or HTTPS scanning."
 msgstr "Programoje {program} įtraukite MDM ({program_file}) į žiniatinklio arba HTTPS nuskaitymo išimtis."
+
+#. text in partpack.rs
+#. Export unfinished download: tick to put the download's request headers and cookies in the file too
+msgid "Include request headers and cookies"
+msgstr "Įtraukti užklausos antraštes ir slapukus"
 
 #. text in settingsnames.rs
 #. Import settings: Torrent settings: accept connections from other peers
@@ -5476,6 +6087,11 @@ msgstr "Kam išduota"
 msgid "Issuer: {issuer}"
 msgstr "Išdavė: {issuer}"
 
+#. text in partpack.rs
+#. Import unfinished download: what happens after Import
+msgid "It comes into the list stopped: Resume goes on from where it stopped. If the file changed on the server since, it starts again from the beginning."
+msgstr "Pridedamas prie sąrašo pristabdytas: pasirinkus „Tęsti“, atsisiuntimas tęsiamas nuo vietos, kurioje buvo sustabdytas. Jei failas serveryje pasikeitė, jis bus pradėtas atsisiųsti iš naujo."
+
 #. text in the Options window
 msgid "It could not be paired."
 msgstr "Nepavyko susieti."
@@ -5486,6 +6102,18 @@ msgstr "Nepavyko susieti."
 msgid "It could not start: {error}"
 msgstr "Nepavyko paleisti: {error}"
 
+#. text in torrent downloads
+#. Rename inside a torrent failed on the disk; {error} the system's reason
+#. {error} = an error message (keep the braces as they are)
+msgid "It couldn't be renamed on the disk: {error}"
+msgstr "Nepavyko pervardyti diske: {error}"
+
+#. message or event log entry in the main window
+#. event log entry: a file or folder inside a torrent couldn't be renamed, with the reason
+#. {error} = an error message (keep the braces as they are)
+msgid "It couldn't be renamed: {error}"
+msgstr "Nepavyko pervardyti: {error}"
+
 #. message or event log entry in the main window
 msgid "it does not answer. Check that MDM runs there, on the same network."
 msgstr "jis neatsako. Patikrinkite, ar MDM veikia ten, tame pačiame tinkle."
@@ -5494,6 +6122,11 @@ msgstr "jis neatsako. Patikrinkite, ar MDM veikia ten, tame pačiame tinkle."
 #. "Keep sharing?" window, a point: no limit is set, sharing goes on until the user stops it
 msgid "It goes on until you stop it."
 msgstr "Dalijimasis tęsiamas, kol jį sustabdysite."
+
+#. text in partpack.rs
+#. Import unfinished download: the file carries request headers or cookies (sign-ins) from the computer it was exported on
+msgid "It holds request headers or cookies (private data, sign-ins) from the computer it was exported on: they are used for this download only."
+msgstr "Jame yra užklausos antraštės arba slapukai (privatūs duomenys, prisijungimai) iš kompiuterio, kuriame jis buvo eksportuotas: jie naudojami tik šiam atsisiuntimui."
 
 #. text in extracting archives (a download's log, the Archive password window)
 #. why an archive wasn't extracted (after "Couldn't extract {name}: ")
@@ -5606,6 +6239,11 @@ msgstr "Į MDM atsisiuntimų eilę galima įtraukti nuoseklių failų pavadinim�
 msgid "Italy"
 msgstr "Italija"
 
+#. text in partpack.rs
+#. Import unfinished download refuses the file: its address isn't http, https or ftp (a file: or javascript: address, for example)
+msgid "Its address isn't a web or FTP address (http, https, ftp), so it isn't imported."
+msgstr "Adresas nėra žiniatinklio arba FTP adresas (http, https, ftp), todėl failas neimportuojamas."
+
 #. text in rssdlg.rs
 #. RSS feeds window: in the empty list of articles of a feed not read yet
 msgid "Its articles show here once the feed is read."
@@ -5619,6 +6257,11 @@ msgstr "jo sertifikatas pasikeitė nuo susiejimo. Susiekite jį dar kartą, jei 
 #. Options → Remote → Send to devices: the device's certificate is not the one expected
 msgid "Its certificate is not the one expected. Pair it again from its own code."
 msgstr "Jo sertifikatas nėra toks, kokio tikėtasi. Susiekite jį dar kartą naudodami jo paties kodą."
+
+#. text in partpack.rs
+#. Import unfinished download: the file's data didn't read back as it was written (damaged on the drive or cut short); nothing of it was kept
+msgid "Its data is damaged (it doesn't read back as it was written), so it isn't imported."
+msgstr "Duomenys pažeisti (nepavyksta nuskaityti taip, kaip buvo įrašyta), todėl failas neimportuojamas."
 
 #. text in phonesystem.rs
 #. the phone's first start: under "Browse with the built-in browser"
@@ -5659,7 +6302,7 @@ msgstr "Atskiri apribojimai:"
 #. text in the Refresh download address window
 #. in the Refresh download address window, after MDM looked on the video's page for its new address by itself and found none
 msgid "Its page has no new link for it. Open the page and pick it again, or copy the new link."
-msgstr ""
+msgstr "Puslapyje naujos nuorodos nėra. Atidarykite puslapį ir pasirinkite iš naujo arba nukopijuokite naują nuorodą."
 
 #. text in the download list (sizes, speeds, status)
 #. why a video download failed: ffmpeg couldn't join its picture and sound into one file; {error} = ffmpeg's reason, in English
@@ -5681,6 +6324,11 @@ msgstr "išleidimo informacija neatitinka lūkesčių: {detail}"
 #. the phone's Help page: the answer to "Why did a download stop?"
 msgid "Its row says why. Tap Resume to go on from where it stopped. Keep notifications on, so Android lets downloads run when you leave the app."
 msgstr "Eilutėje nurodoma priežastis. Bakstelėkite „Tęsti“, kad atsisiuntimas būtų tęsiamas nuo ten, kur nutrūko. Palikite įjungtus pranešimus, kad „Android“ leistų atsisiuntimams veikti, kai išeinate iš programos."
+
+#. text in partpack.rs
+#. Import unfinished download refuses the file: the parts it lists don't match its data (outside the file, overlapping, or more or less data than they say)
+msgid "Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported."
+msgstr "Dydžiai nesutampa (išvardytos dalys neatitinka esamų duomenų), todėl failas neimportuojamas."
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -5737,6 +6385,11 @@ msgstr "KB/s"
 msgid "KBytes/sec"
 msgstr "KB/sek."
 
+#. text in the Options window; text in settingsnames.rs
+#. checkbox, Options → General: MDM keeps its statistics record (one line for each download that finishes, fails or is removed before finishing, read by Downloads → Statistics...); unticked, nothing is recorded
+msgid "Keep download statistics"
+msgstr "Kaupti atsisiuntimų statistiką"
+
 #. text in helpers.rs
 #. Helpers: checkbox: MDM checks for and installs newer versions of its own yt-dlp, ffmpeg, gallery-dl and Node.js by itself
 msgid "Keep MDM's helpers up to date automatically"
@@ -5766,10 +6419,20 @@ msgstr "Palikti esamą sąraše, tęsti, jei nebaigtas"
 msgid "Kenya"
 msgstr "Kenija"
 
+#. text in statswin.rs
+#. Statistics window: a note at its foot: the statistics are kept and shown on this computer only
+msgid "Kept on this computer only."
+msgstr "Saugoma tik šiame kompiuteryje."
+
 #. text in the Add torrent window
 #. Add trackers: under the box
 msgid "Kept with the torrent, after the trackers it has."
 msgstr "Išsaugota su torentu, po jau esamų sekiklių."
+
+#. text in the Add torrent window
+#. Edit tracker: under the box
+msgid "Kept with the torrent, in the tracker's place. Empty, it is removed."
+msgstr "Saugoma kartu su torentu, sekiklio vietoje. Jei tuščia, jis pašalinamas."
 
 #. window title in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 msgid "Keyboard shortcuts"
@@ -5830,10 +6493,25 @@ msgstr "Laosas"
 msgid "larger than a feed can be"
 msgstr "didesnis, nei kanalas gali būti"
 
+#. text in statswin.rs
+#. Statistics window, Reliability → Records: the largest file finished
+msgid "Largest file:"
+msgstr "Didžiausias failas:"
+
 #. text in phonedl.rs
 #. the phone's sort dialog: the biggest files at the top
 msgid "Largest first"
 msgstr "Pirmiausia didžiausi"
+
+#. text in stats.rs
+#. Statistics window: period picker: today and the 29 days before
+msgid "Last 30 days"
+msgstr "Paskutinės 30 dienų"
+
+#. text in stats.rs
+#. Statistics window: period picker: today and the 6 days before
+msgid "Last 7 days"
+msgstr "Paskutinės 7 dienos"
 
 #. text in the Batch download window; text in batchphone.rs
 msgid "Last file:"
@@ -5869,6 +6547,11 @@ msgstr "Latvija"
 msgid "Launch Mister Download Manager on startup"
 msgstr "Paleisti „Mister Download Manager“ paleidus sistemą"
 
+#. text in settingsnames.rs; checkbox in the Add torrent window
+#. Torrent settings: MDM doesn't take magnet links (from the browser or the system); another torrent program gets them
+msgid "Leave magnet links to another program"
+msgstr "Perduoti magnetines nuorodas kitai programai"
+
 #. text in filetreeview.rs; text in phonefiletree.rs
 #. a torrent's files: a button that leaves out every file the search shows
 #. the phone's torrent files: a button that leaves out every file the search and the kind filter show
@@ -5884,6 +6567,11 @@ msgstr "Libanas"
 #. a country's name (where a download's server is)
 msgid "Lesotho"
 msgstr "Lesotas"
+
+#. message or event log entry in the main window
+#. the Windows Firewall question's headline: may other torrent users' computers (peers) connect to MDM?
+msgid "Let other peers connect to Mister Download Manager?"
+msgstr "Leisti kitiems mazgams jungtis prie Mister Download Manager?"
 
 #. checkbox in the Options window; text in settingsnames.rs
 #. Options → Remote check box (off by default)
@@ -5996,6 +6684,7 @@ msgid "Link grabber"
 msgstr "Nuorodų griebtuvas"
 
 #. text in the Link grabber window
+#. Link grabber's first tab: the list of links to tick
 #. what a screen reader calls Link grabber's list
 msgid "Links"
 msgstr "Nuorodos"
@@ -6163,7 +6852,7 @@ msgstr "Liuksemburgas"
 #. a torrent's files, right-click menu: give the highlighted files (and folders) the highest download priority
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "Ma&ximum"
-msgstr ""
+msgstr "&Didžiausias"
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -6194,6 +6883,11 @@ msgstr "Madagaskaras"
 #. Link grabber, a link's status: a magnet link (a torrent, its files looked up once it is added)
 msgid "Magnet link"
 msgstr "Magnetinė nuoroda"
+
+#. text in the Add torrent window
+#. Torrent settings: the hover text of "Leave magnet links to another program"
+msgid "Magnet links from the browser and from other apps go to your other torrent program. .torrent files are not affected."
+msgstr "Magnetinės nuorodos iš naršyklės ir kitų programų nukreipiamos į kitą jūsų torentų programą. Tai neturi įtakos .torrent failams."
 
 #. message or event log entry in the main window
 msgid "Main download queue"
@@ -6299,7 +6993,7 @@ msgstr "Išdidinti"
 #. text in phonefiletree.rs
 #. a torrent file's download priority: its pieces are downloaded before all others
 msgid "Maximum"
-msgstr ""
+msgstr "Didžiausias"
 
 #. text in a dialog box
 #. {kb} is an input box (kilobytes per second), drawn where it stands in the translation
@@ -6380,7 +7074,7 @@ msgstr "MDM negalėjo to padaryti."
 #. text in videolookup.rs
 #. the browser's video menu, when MDM had just started and couldn't find out in time whether yt-dlp is installed
 msgid "MDM couldn't check its helpers in time. Try again in a moment."
-msgstr ""
+msgstr "MDM nespėjo patikrinti savo pagalbinių priemonių. Netrukus bandykite dar kartą."
 
 #. text in torrent downloads
 #. question before starting/resuming a torrent that would modify files MDM did not create; Yes authorizes writes, No leaves files unchanged
@@ -6566,7 +7260,7 @@ msgstr "Išmatuota: {speed}. Torentai siunčia ne didesniu nei {cap} greičiu."
 msgid "medium"
 msgstr "vidutinis"
 
-#. text in phonebrowser.rs
+#. text in minimode.rs; text in phonebrowser.rs
 #. the phone's browser: a button, its menu
 msgid "Menu"
 msgstr "Meniu"
@@ -6612,6 +7306,11 @@ msgstr "Meksika"
 #. a country's name (where a download's server is)
 msgid "Micronesia"
 msgstr "Mikronezija"
+
+#. text in minimode.rs; text in the tray icon's menu
+#. mini mode (#2689): a small window of the running downloads, its title (also the View menu's and the tray menu's item)
+msgid "Mini mode"
+msgstr "Glaustasis režimas"
 
 #. text in standard windows
 #. a window's title-bar button: minimizes the window
@@ -6676,6 +7375,13 @@ msgstr "„Mister Download Manager“ negali atidaryti savo langų: sistemoje �
 msgid "Mister Download Manager can't open its windows: on Windows 7 it needs a graphics driver with OpenGL 2.1 or later, and this computer's has none. Install your graphics card's driver (from its maker or Windows Update), then start Mister Download Manager again.\n\n{details}"
 msgstr "„Mister Download Manager“ negali atidaryti savo langų: sistemoje „Windows 7“ palaikoma tik „OpenGL“, o šiame kompiuteryje nėra „OpenGL 2.1“ ar naujesnės versijos tvarkyklės. Įdiekite vaizdo plokštės tvarkyklę (iš jos gamintojo arba per „Windows Update“), tada paleiskite „Mister Download Manager“ iš naujo.\n\n{details}"
 
+#. text in softgl.rs
+#. 32-bit Windows 10 and 11: a system message box (Yes / No) when Mister Download Manager can't draw its windows: no graphics driver it can draw with (a PC without its graphics card's driver, a virtual machine, Remote Desktop), and on 32-bit Windows, Windows' own software renderer can't draw them either; Mesa's software renderer (llvmpipe, keep the name) can draw them instead; {size} = its download's size (e.g. 66.3 MB); {details} = the system's error, in English
+#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
+#. \\n starts a new line: break lines where they fit the translation
+msgid "Mister Download Manager can't open its windows: this computer has no graphics driver it can draw them with, and on 32-bit Windows, Windows' own software renderer can't draw them either.\n\nMesa's software renderer (llvmpipe) can draw them without one. Download it now ({size}, from Mesa's builds on GitHub)? Mister Download Manager then starts again and draws with it.\n\nOr choose No, install your graphics card's driver (from its maker or Windows Update), and start Mister Download Manager again.\n\n{details}"
+msgstr "Mister Download Manager negali atidaryti langų: šiame kompiuteryje nėra grafikos tvarkyklės, galinčios juos atvaizduoti, o 32 bitų „Windows“ sistemoje integruotas programinis atvaizdavimas taip pat neveikia.\n\n„Mesa“ programinis atvaizduotuvas (llvmpipe) gali juos atvaizduoti be tvarkyklės. Atsisiųsti jį dabar ({size}, iš „Mesa“ darinių „GitHub“)? Tada Mister Download Manager pasileis iš naujo ir naudos jį.\n\nArba pasirinkite „Ne“, įdiekite savo vaizdo plokštės tvarkyklę (iš gamintojo arba per „Windows Update“) ir iš naujo paleiskite Mister Download Manager.\n\n{details}"
+
 #. text in crashui.rs
 #. crash report window heading: MDM crashed and is gone
 msgid "Mister Download Manager closed unexpectedly"
@@ -6725,6 +7431,12 @@ msgstr "Mister Download Manager nustojo reaguoti"
 msgid "Mister Download Manager stopped responding for a while"
 msgstr "Mister Download Manager kurį laiką nustojo reaguoti"
 
+#. text in a dialog box
+#. the Exit when done window (#2487), once every download has finished: a countdown, Cancel keeps MDM open
+#. {n} = a number (keep the braces as they are)
+msgid "Mister Download Manager will exit in {n} seconds."
+msgstr "Mister Download Manager išsijungs po {n} sek."
+
 #. text in the Options window
 #. \\n starts a new line: break lines where they fit the translation
 msgid "Mister Download Manager writes every connection straight into the final\nfile (a sparse part file next to it), so no temporary directory and no\nassembling step are needed."
@@ -6749,7 +7461,12 @@ msgstr "Mister Download Manager X11 langui reikia {libraries}, kurių šioje sis
 #. text in phonefiletree.rs
 #. a torrent folder's download priority when its files have different ones
 msgid "Mixed"
-msgstr ""
+msgstr "Mišrus"
+
+#. text in the Download video window
+#. tooltip of the file type drop-down in Download video (MP4 or MKV); keep MKV and MP4 as they are
+msgid "MKV keeps every sound and subtitle track as it comes, without converting; MP4 plays on more devices"
+msgstr "MKV išlaiko visus garso ir subtitrų takelius neperskaičiuotus; MP4 galima leisti daugiau įrenginių"
 
 #. text in the Scheduler window
 #. Monday, as short as a calendar's column head (two letters in English)
@@ -6819,6 +7536,10 @@ msgstr "Daugiau kokybių ir formatų"
 msgid "Morocco"
 msgstr "Marokas"
 
+#. text in statswin.rs
+msgid "Most common failure reasons"
+msgstr "Dažniausios trikčių priežastys"
+
 #. text in playlistdlg.rs
 #. a quality in Download video for a whole playlist: each video's best H.264 video with AAC sound, an MP4 that every video editor, TV and phone plays; keep "(H.264 + AAC)" as it is
 msgid "Most compatible (H.264 + AAC)"
@@ -6828,6 +7549,12 @@ msgstr "Geriausiai suderinamas (H.264 + AAC)"
 #. a choice in the Download video window: the best H.264 video with AAC sound, an MP4 that every video editor, TV and phone plays; keep "(H.264 + AAC)" as it is; {height} is the resolution (1080p)
 msgid "Most compatible (H.264 + AAC) · {height}"
 msgstr "Geriausiai suderinamas (H.264 + AAC) · {height}"
+
+#. text in statswin.rs
+#. Statistics window, Summary: beside the chart: its tallest bar's data; {size} is e.g. 1.2 GB
+#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
+msgid "Most: {size}"
+msgstr "Daugiausia: {size}"
 
 #. text in phoneforms.rs; button in a download's Properties window
 #. verb: move the file to another folder
@@ -6962,7 +7689,7 @@ msgstr "Mianmaras"
 msgid "N."
 msgstr "Nr."
 
-#. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in settingsnames.rs
+#. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in settingsnames.rs; text in torrentfiles.rs
 #. the phone's dialog: a queue's name
 #. a request header's name (X-Token), in its form on a phone
 msgid "Name"
@@ -6977,6 +7704,11 @@ msgstr "Pavadinimas (nuo A iki Z)"
 #. the phone's sort dialog: by file name, Z to A
 msgid "Name (Z to A)"
 msgstr "Pavadinimas (nuo Z iki A)"
+
+#. text in filematch.rs
+#. Excluded file names: a line starting with ! or - (which would name every other file); {line} is the line
+msgid "Name the files to leave out, without ! or -: {line}"
+msgstr "Nurodykite failus, kuriuos norite praleisti, nenaudodami ! ar -: {line}"
 
 #. text in filematch.rs
 #. the hint in the search box over a torrent's files: type part of a name, a pattern such as *.srt, or a regular expression between slashes; keep "*.srt" and "/regex/" as they are
@@ -7086,7 +7818,7 @@ msgstr "Naujas"
 #. event log: MDM read the page a video was picked on and found its stream's new address there by itself; it goes on from it; {host} = the new address's server
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "New address found on its page ({host}): going on from it"
-msgstr ""
+msgstr "Puslapyje rastas naujas adresas ({host}): tęsiama nuo jo"
 
 #. message or event log entry in the main window
 #. event log: the browser's new download of the same file gave a download that waited for a new address (its link had expired) its address, and it goes on from there; {host} = the new address's server
@@ -7116,12 +7848,23 @@ msgid "New downloads of every category go to this one folder; their categories s
 msgstr "Visi nauji atsisiuntimai, nepaisant kategorijos, keliauja į šį aplanką; jų kategorijos vis tiek rūšiuoja sąrašą. Atsisiuntimo aplanką vis tiek galima pakeisti jį paleidžiančiame lange, o jau sąraše esantys atsisiuntimai lieka ten, kur yra."
 
 #. text in the Options window
+#. the question when "Keep download statistics" is unticked: Yes deletes the statistics record now kept (when OK closes Options), No keeps it
+msgid "New downloads won't be counted any more. Delete the statistics kept so far as well? Yes deletes them when you press OK; No keeps them."
+msgstr "Nauji atsisiuntimai nebebus įtraukiami. Ar pašalinti ir iki šiol sukauptą statistiką? Pasirinkus „Taip“, ji bus pašalinta paspaudus Gerai; pasirinkus „Ne“, ji bus išsaugota."
+
+#. text in the Options window
 msgid "New exception"
 msgstr "Nauja išimtis"
 
 #. text in the Options window; text in phoneoptions.rs
 msgid "New login"
 msgstr "Naujas prisijungimas"
+
+#. text in torrentfiles.rs
+#. Rename inside a torrent: above the box; {name} the file's or folder's name now. On the disk too, while it downloads or shares
+#. {name} = a file name (keep the braces as they are)
+msgid "New name for {name}:"
+msgstr "Naujas {name} vardas:"
 
 #. text in phonebrowser.rs
 #. the phone's browser: a command, a new private tab (no history, its own cookies)
@@ -7131,6 +7874,11 @@ msgstr "Naujas privatus skirtukas"
 #. message or event log entry in the main window; text in phonesystem.rs
 msgid "New queue"
 msgstr "Nauja eilė"
+
+#. text in listbackup.rs
+#. Import download list: the queues and categories Import adds; {queues} and {categories} are counts
+msgid "New queues: {queues}. New categories: {categories}."
+msgstr "Naujos eilės: {queues}. Naujos kategorijos: {categories}."
 
 #. text in rssdlg.rs
 #. RSS feeds window: the name a new download rule starts with
@@ -7341,6 +8089,11 @@ msgstr "Šioje eilėje nėra failų"
 msgid "No files match"
 msgstr "Nėra atitinkančių failų"
 
+#. message or event log entry in the main window
+#. message after Add URL was given a web page's address with "Add the page's files instead of the page" ticked, when no file was found (or the address wasn't a web page): the address is then added as a download as usual
+msgid "No files were found on this page, or the address isn't a web page. The address itself is added instead."
+msgstr "Šiame puslapyje failų nerasta arba nurodytas adresas nėra tinklalapis. Vietoj to pridedamas pats adresas."
+
 #. text in a dialog box
 msgid "No folders yet"
 msgstr "Dar nėra aplankų"
@@ -7354,6 +8107,10 @@ msgstr "„Ne“ grįžta atgal, kad pasirinktumėte kitą aplanką."
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 msgid "No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start."
 msgstr "Šiame kompiuteryje nėra grafikos plokštės, kuriai būtų tvarkyklė, su kuria MDM galėtų atvaizduoti langus, todėl juos atvaizduoja „Windows“ programinės įrangos atvaizdavimo modulis (WARP), apkraunantis procesorių. „Mesa“ programinės įrangos atvaizdavimo modulis (llvmpipe) juos atvaizduoja gerokai mažiau apkraudamas procesorių. Atsisiųsti jį vieną kartą ({size}, iš „Mesa“ kūrinių „GitHub“)? MDM naudos jį nuo kito paleidimo."
+
+#. text in settingsnames.rs
+msgid "No icons"
+msgstr ""
 
 #. text in phonesystem.rs
 #. why a download failed (phone): no network at all
@@ -7509,9 +8266,11 @@ msgstr "Ne, nesidalyti"
 msgid "Node.js: unlocks YouTube's qualities"
 msgstr "„Node.js“: atrakina „YouTube“ kokybes"
 
-#. text in the Options window; text in phone.rs; text in the Add torrent window; text in the Download video window
+#. text in the Options window; text in phone.rs; text in settingsnames.rs; text in the Add torrent window; text in torrentphone.rs; text in the Download video window
 #. the phone's Home page: no queue has a start time set
 #. the phone's Home page: nothing is uploading (a speed's place)
+#. Import settings: no watched folder
+#. Torrent settings: the watched folder's box when it is empty
 #. Torrent settings on a phone: no block list's address given
 #. in the Subtitles list of Download video: download no subtitles
 msgid "None"
@@ -7527,6 +8286,11 @@ msgstr "Šiame puslapyje nėra"
 msgid "None ticked: every feed."
 msgstr "Nepažymėtas nė vienas: visi kanalai."
 
+#. text in statswin.rs
+#. Statistics window: no speed to show (nothing timed in the period)
+msgid "None yet"
+msgstr "Dar nėra"
+
 #. text in phonetorrent.rs; text in a download's progress window
 msgid "None: peers come from the DHT and other peers"
 msgstr "Nėra: bendraamžiai gaunami iš DHT ir kitų bendraamžių"
@@ -7539,7 +8303,7 @@ msgstr "Norfolko sala"
 #. text in phonefiletree.rs
 #. a torrent file's download priority: the usual one
 msgid "Normal"
-msgstr ""
+msgstr "Normalus"
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -7565,6 +8329,11 @@ msgstr "Norvegija"
 msgid "Not a checksum this can read"
 msgstr "Nėra kontrolinės sumos, kurią būtų galima perskaityti"
 
+#. text in the Add torrent window
+#. Add peers: a line that isn't a peer's address with its port (203.0.113.5:6881)
+msgid "Not a peer's address and port: {line}"
+msgstr "Ne mazgo adresas ir prievadas: {line}"
+
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: a regular expression that can't be read, with why
 #. {error} = an error message (keep the braces as they are)
@@ -7581,6 +8350,11 @@ msgstr "Ne sekiklio adresas: {line}"
 msgid "Not a valid regular expression: every file is shown"
 msgstr "Netinkama reguliarioji išraiška: rodomi visi failai"
 
+#. text in filematch.rs
+#. Excluded file names: a line between slashes that isn't a valid regular expression; {line} is the line
+msgid "Not a valid regular expression: {line}"
+msgstr "Netinkama reguliarioji išraiška: {line}"
+
 #. text in requestedit.rs
 #. a download's Connection settings: a line of the Mirrors box isn't a web address; {address} is what was typed; keep https:// as it is
 msgid "Not a web address: {address} (type each mirror whole, from https://)"
@@ -7590,6 +8364,31 @@ msgstr "Netinkamas žiniatinklio adresas: {address} (įveskite visą veidrodinio
 #. why a web page couldn't be opened on the phone: the address isn't a web page
 msgid "not a web page"
 msgstr "ne interneto puslapis"
+
+#. message or event log entry in the main window
+#. a dropped internet shortcut's address isn't a web address at all; {item} is its file name
+msgid "Not added: the shortcut {item} doesn't point to a web address. MDM downloads only http, https, ftp and magnet links."
+msgstr "Nepridėta: nuoroda {item} nenurodo į saito adresą. MDM atsisiunčia tik http, https, ftp ir magnetines nuorodas."
+
+#. message or event log entry in the main window
+#. a dropped internet shortcut (.url or .desktop file) has no address in it; {item} is its file name
+msgid "Not added: the shortcut {item} has no address in it."
+msgstr "Nepridėta: nuorodoje {item} nėra jokio adreso."
+
+#. message or event log entry in the main window
+#. a dropped internet shortcut points to an address MDM won't download; {item} is its file name, {scheme} the address's kind as written ("file:", "javascript:")
+msgid "Not added: the shortcut {item} points to a {scheme} address. MDM downloads only http, https, ftp and magnet links."
+msgstr "Nepridėta: nuoroda {item} nurodo į {scheme} adresą. MDM atsisiunčia tik http, https, ftp ir magnetines nuorodas."
+
+#. message or event log entry in the main window
+#. a file dropped on MDM ends in .url or .desktop but is far bigger than a shortcut; {item} is its file name
+msgid "Not added: {item} is too large to be an internet shortcut."
+msgstr "Nepridėta: {item} yra per didelis interneto nuorodai."
+
+#. text in the Add torrent window
+#. Banned peers: a line that isn't an IP address
+msgid "Not an IP address: {line}"
+msgstr "Ne IP adresas: {line}"
 
 #. text in playlistphone.rs
 #. the phone's Download video page, a playlist's video that can't be downloaded (private, deleted)
@@ -7648,7 +8447,8 @@ msgstr "Dar nežinoma"
 msgid "Not looked up"
 msgstr "Neieškota"
 
-#. text in cnl.rs; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in softgl.rs; text in startcheck.rs
+#. message or event log entry in the main window; text in cnl.rs; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in softgl.rs; text in startcheck.rs
+#. the Windows Firewall question: the button that leaves Windows Firewall as it is (never asked again)
 #. button in the Click'n'Load window: refuse these links, ask again next time
 #. button: keep MDM's Windows 7 copy (the offer to switch isn't made again)
 msgid "Not now"
@@ -7737,10 +8537,25 @@ msgstr "Niekas ten neatsako. Patikrinkite, ar jo nuotolinis valdymas įjungtas, 
 msgid "Nothing finished yet"
 msgstr "Dar nėra baigtų atsisiuntimų"
 
+#. text in listbackup.rs
+#. Import download list: imported downloads come in stopped and imported queues with their schedule off; the user turns a schedule on in Scheduler (the queue's settings)
+msgid "Nothing imported starts by itself: unfinished downloads come in stopped and new queues with their schedule off (turn it on in the queue's settings)."
+msgstr "Jokie importuoti elementai nepasileidžia automatiškai: nebaigti atsisiuntimai įtraukiami pristabdyti, o naujos eilės – su išjungtu tvarkaraščiu (įjunkite jį eilės parametruose)."
+
+#. text in listbackup.rs
+#. Import download list: what an import never does
+msgid "Nothing in your list is changed or removed. Passwords and sign-ins are never in the file."
+msgstr "Jokie jūsų sąrašo elementai nėra keičiami ar šalinami. Slaptažodžiai ir prisijungimo duomenys į failą niekada neįtraukiami."
+
 #. message or event log entry in the main window
 #. the phone's empty Downloading filter: its title
 msgid "Nothing is downloading"
 msgstr "Nieko neatsisiunčiama"
+
+#. text in statswin.rs
+#. Statistics window: nothing recorded in the period
+msgid "Nothing recorded in this period yet. Downloads count here once they finish, fail or are removed before finishing."
+msgstr "Šiuo laikotarpiu dar nieko neužfiksuota. Atsisiuntimai čia rodomi, kai jie baigiami, nepavyksta arba pašalinami nebaigti."
 
 #. message or event log entry in the main window
 msgid "Nothing to download in {item}: drop links, a .torrent file, or a list of addresses (.txt, .ef2)."
@@ -7779,7 +8594,13 @@ msgstr "Dabar: {value}"
 msgid "Number"
 msgstr "Skaičius"
 
-#. text in requestedit.rs
+#. text in playlistdlg.rs
+#. a field of a playlist's file name template: the video's number in the list (01, 02...)
+msgid "Number in the list"
+msgstr "Numeris sąraše"
+
+#. text in a download's progress window; text in requestedit.rs
+#. a download's progress window, Speed Limiter tab: label above the number box of the download's connections, which applies at once while it downloads
 #. Site rule / a download's Connection settings: check box before the number box; unticked, the number set in Options → Connection applies
 msgid "Number of connections:"
 msgstr "Jungčių skaičius:"
@@ -7798,9 +8619,15 @@ msgid "October"
 msgstr "Spalis"
 
 #. option (radio button) in the Options window; text in settingsnames.rs
+#. Options → Sites Logins → Cookies for video sites: don't read any browser's cookies (the default)
 #. Import settings: an on/off setting's value: off
 msgid "Off"
 msgstr "Išjungta"
+
+#. text in the Add torrent window
+#. Torrent settings → Encryption: never encrypt connections to peers
+msgid "Off (plain connections only)"
+msgstr "Išjungta (tik nešifruoti ryšiai)"
 
 #. tooltip (why a control is greyed) in the Add torrent window
 #. why "Connect over uTP too" is greyed in Torrent settings: the proxy is on
@@ -7850,7 +8677,7 @@ msgstr "Neprisijungus"
 msgid "Offline ({status})"
 msgstr "Neprisijungęs ({status})"
 
-#. button in the Batch download window; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; text in extracting archives (a download's log, the Archive password window); text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; text in moved.rs; button in the Options window; text in phonebrowser.rs; text in phonekit.rs; button in a download's Properties window; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; text in zipphone.rs; text in zippreview.rs
+#. button in the Batch download window; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; text in extracting archives (a download's log, the Archive password window); text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; text in moved.rs; button in the Options window; text in phonebrowser.rs; text in phonekit.rs; button in a download's Properties window; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in zipphone.rs; text in zippreview.rs
 #. the phone's browser: OK
 msgid "OK"
 msgstr "Gerai"
@@ -7971,6 +8798,11 @@ msgstr "Tik šių tipų aplanko failai, parašyti kaip failų tipų puslapyje (I
 #. checkbox in Download video: download only a part of the video or sound; the From and To boxes follow it
 msgid "Only a part"
 msgstr "Tik dalis"
+
+#. text in the Download video window
+#. why the file type (MP4 or MKV) is greyed in Download video: the choice is a sound alone or the subtitles alone, which keep their own file types
+msgid "Only a video can be saved as MKV: a sound alone and subtitles keep their own files"
+msgstr "Tik vaizdo įrašą galima įrašyti kaip MKV: vien tik garsas ir subtitrai išlaiko savo failų formatus"
 
 #. text in the Scheduler window
 #. the Scheduler, under "Wake the computer to run this queue" (Linux): the computer's wake alarm can be set by an administrator only
@@ -8107,7 +8939,7 @@ msgstr "Atidaryti magnetinius saitus ir .torrent failus naudojant „Mister Down
 msgid "Open McAfee → Firewall → Settings → Internet Connections for Programs, and give Mister Download Manager full access (or Add {program})."
 msgstr "Atidarykite „McAfee“ → Užkarda → Parametrai → Programų interneto ryšiai ir suteikite „Mister Download Manager“ visišką prieigą (arba spustelėkite „Pridėti“ ir pasirinkite {program})."
 
-#. text in the tray icon's menu; text in traypanel.rs
+#. text in minimode.rs; text in the tray icon's menu; text in traypanel.rs
 #. the notification-area icon's panel (#1365): its button that opens the main window (also the tray menu's first item)
 msgid "Open Mister Download Manager"
 msgstr "Atidaryti „Mister Download Manager“"
@@ -8258,6 +9090,12 @@ msgstr "Kita"
 #. a download's Connection settings on a phone: the label of the box of its mirrors, other addresses of the same file
 msgid "Other addresses of the same file, separated by spaces"
 msgstr "Kiti to paties failo adresai, atskirti tarpais"
+
+#. text in phonesettings.rs; text in a download's progress window; text in settingsnames.rs
+#. the phone's Settings → Torrents: a row; the number of other seeds (peers that have the whole torrent) at which sharing stops
+#. a torrent's General tab: how many others have the whole torrent and share it (seeds), as the trackers and peers report
+msgid "Other seeds"
+msgstr "Kiti skleidėjai"
 
 #. text in settingsio.rs
 #. Import settings: heading over the rest of the changes
@@ -8493,9 +9331,20 @@ msgid "Peers"
 msgstr "Dalyviai"
 
 #. text in the Add torrent window
+#. Add peers: above the box; {name} is the torrent's name
+#. {name} = a file name (keep the braces as they are)
+msgid "Peers to connect to for {name}, one address and port a line:"
+msgstr "Mazgai, prie kurių jungtis torentui {name} (po vieną adresą ir prievadą eilutėje):"
+
+#. text in the Add torrent window
 #. a magnet link's lookup, after 30 seconds: peers are known but none answered
 msgid "Peers were found, but none answered yet. A firewall or a VPN may be blocking the connections."
 msgstr "Siuntėjai rasti, bet nė vienas dar neatsakė. Užkarda arba VPN gali blokuoti ryšius."
+
+#. text in statswin.rs
+#. Statistics window: label before the period picker
+msgid "Period:"
+msgstr "Laikotarpis:"
 
 #. option (radio button) in the Scheduler window
 msgid "Periodic synchronization"
@@ -8551,6 +9400,11 @@ msgstr "Planuoti naudojant eiles"
 msgid "Play"
 msgstr "Leisti"
 
+#. text in settingsnames.rs
+#. Import settings: the template a playlist's videos are named with (Download video, File names)
+msgid "Playlist file names"
+msgstr "Grojaraščio failų vardai"
+
 #. text in regional.rs; text in the Scheduler window
 #. after noon, after a time of day (12-hour clock). Its pair is "AM": write both the same way (this language's own short marks, or both kept as AM and PM)
 msgid "PM"
@@ -8585,6 +9439,11 @@ msgstr "Nešiojamoji kopija"
 #. a country's name (where a download's server is)
 msgid "Portugal"
 msgstr "Portugalija"
+
+#. text in the Add torrent window
+#. Torrent settings → Encryption: encrypt connections to peers, but connect to peers without encryption too
+msgid "Prefer encrypted connections"
+msgstr "Teikti pirmenybę šifruotam ryšiui"
 
 #. text in debrid.rs
 #. Options → Accounts: a debrid account with premium (no end date given)
@@ -8625,12 +9484,12 @@ msgstr "Ankstesnis"
 #. text in filetreeview.rs
 #. column title in a torrent's files: each file's download priority (Maximum, High, Normal, Skip)
 msgid "Priority"
-msgstr ""
+msgstr "Prioritetas"
 
 #. text in phonefiletree.rs
 #. the phone's torrent files: what a screen reader says for the button that sets a file's (or folder's) download priority; {file} is the file's or folder's name, {priority} its priority now
 msgid "Priority of {file}: {priority}"
-msgstr ""
+msgstr "Failo {file} prioritetas: {priority}"
 
 #. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
 msgid "Privacy policy"
@@ -8833,6 +9692,11 @@ msgstr "Eilės apdorojimas pradėtas"
 msgid "Queue processing stopped/finished"
 msgstr "Eilės apdorojimas sustabdytas / baigtas"
 
+#. text in the Link grabber window
+#. Link grabber: label before the list of queues the downloads go to
+msgid "Queue:"
+msgstr "Eilė:"
+
 #. text in remote.rs
 #. remote control page (on a phone): a download's state: added, waiting to start
 msgid "Queued"
@@ -8872,6 +9736,12 @@ msgstr "Skaitomi avarijos duomenys…"
 #. the trailing ... means it is still going on: keep it
 msgid "Reading the file list..."
 msgstr "Nuskaitomas failų sąrašas..."
+
+#. text in statswin.rs
+#. Statistics window: while the record is being read
+#. the trailing ... means it is still going on: keep it
+msgid "Reading the statistics..."
+msgstr "Skaitoma statistika..."
 
 #. text in the Add torrent window; text in torrentphone.rs
 #. the trailing ... means it is still going on: keep it
@@ -8945,6 +9815,11 @@ msgstr "Pakartotinis tikrinimas nepavyko: {error}"
 msgid "Recording..."
 msgstr "Įrašoma..."
 
+#. text in statswin.rs
+#. Statistics window, Reliability: the period's records (largest file, fastest download, busiest day)
+msgid "Records"
+msgstr "Įrašai"
+
 #. message or event log entry in the main window; text in archtest.rs
 #. window title, verb: download the file again from the start
 msgid "Redownload"
@@ -8988,6 +9863,11 @@ msgstr "Regioniniai"
 #. RSS feeds window, Download rules: the two boxes above hold regular expressions
 msgid "Regular expressions"
 msgstr "Reguliariosios išraiškos"
+
+#. text in statswin.rs
+#. Statistics window: the tab with finished, failed and cancelled downloads, failure reasons and records
+msgid "Reliability"
+msgstr "Patikimumas"
 
 #. text in phonebrowser.rs
 #. the phone's browser: a button, load the page again
@@ -9070,6 +9950,21 @@ msgstr "Pašalinti jį iš sąrašo"
 msgid "Remove its downloads from the list (running ones move to General)"
 msgstr "Pašalinti atsisiuntimus iš sąrašo (vykstantys perkeliami į „Bendra“)"
 
+#. text in the Add torrent window
+#. Torrent settings: button that takes MDM's Windows Firewall rule away (asks Windows for an administrator's permission)
+msgid "Remove rule"
+msgstr "Šalinti taisyklę"
+
+#. message or event log entry in the main window
+#. the question before a torrent's tracker is removed (Trackers tab → Remove tracker); {tracker} is its address
+msgid "Remove the tracker {tracker} from this torrent? Add trackers can put it back."
+msgstr "Ar pašalinti sekiklį {tracker} iš šio torento? Jį vėl galima įtraukti per „Įtraukti sekiklius“."
+
+#. message or event log entry in the main window
+#. the title of the question before a torrent's tracker is removed
+msgid "Remove tracker"
+msgstr "Sekiklio šalinimas"
+
 #. text in remote.rs
 #. remote control page (on a phone): question before removing a download; {name} its file name
 #. {name} = a file name (keep the braces as they are)
@@ -9082,15 +9977,21 @@ msgstr "Pašalinti „{name}“ iš sąrašo?"
 msgid "Removed \"{name}\""
 msgstr "Pašalinta „{name}“"
 
+#. text in statswin.rs
+#. Statistics window, Reliability: downloads removed from the list before they finished, in the period
+msgid "Removed before finishing:"
+msgstr "Pašalinta nebaigus:"
+
 #. text in phonesystem.rs
 #. the phone's message after a download left a queue
 msgid "Removed from the queue"
 msgstr "Pašalinta iš eilės"
 
-#. text in phonesystem.rs; text in a download's progress window; text in torrent_rename.rs
+#. message or event log entry in the main window; text in phonefiletree.rs; text in phonesystem.rs; text in a download's progress window; text in torrent_rename.rs; window title in torrentfiles.rs; text in torrentfiles.rs
 #. the phone's queue page: the top bar's button that renames the queue
 #. noun: label before the deferred new file or folder name in the progress window
 #. noun: label before the new file or folder name in Add torrent
+#. title of the box that renames a file or folder inside a torrent (Torrent → Files..., right-click → Rename...)
 msgid "Rename"
 msgstr "Pervardyti"
 
@@ -9098,6 +9999,17 @@ msgstr "Pervardyti"
 #. a button on the phone's Add a link sheet: renames the file to download
 msgid "Rename the file"
 msgstr "Pervardyti failą"
+
+#. text in torrentfiles.rs
+#. Rename inside a torrent: under the box
+msgid "Renamed on the disk too; the torrent goes on sharing it under the new name."
+msgstr "Pavadinimas pakeistas ir diske; torentas toliau jį bendrina nauju pavadinimu."
+
+#. message or event log entry in the main window
+#. event log entry: a file or folder inside a torrent was renamed (Torrent → Files..., Rename); {name} its new name
+#. {name} = a file name (keep the braces as they are)
+msgid "Renamed to {name}"
+msgstr "Pervadinta į {name}"
 
 #. text in the Batch download window
 #. group box title: what the * in the address is replaced with (numbers or letters)
@@ -9135,10 +10047,26 @@ msgstr "Užklausos antraštės, po vieną eilutėje (Pavadinimas: reikšmė):"
 msgid "Requests on this page: {n}"
 msgstr "Užklausos šiame puslapyje: {n}"
 
+#. text in the Add torrent window
+#. Torrent settings → Encryption: connect only to peers that encrypt (fewer peers)
+msgid "Require encrypted connections"
+msgstr "Reikalauti šifruotų ryšių"
+
 #. text in a dialog box
 #. button in the Columns dialog: put the columns back as they first were (order, widths, all shown)
 msgid "Reset"
 msgstr "Atkurti"
+
+#. text in statswin.rs
+#. the title of the question Statistics → Reset statistics... asks
+msgid "Reset statistics"
+msgstr "Išvalyti statistiką"
+
+#. text in statswin.rs; button in statswin.rs
+#. Statistics window: a button: deletes the statistics record, after a question
+#. the trailing ... means it opens a window: keep it
+msgid "Reset statistics..."
+msgstr "Išvalyti statistiką..."
 
 #. text in crashui.rs
 #. crash report window button: start MDM again
@@ -9195,6 +10123,11 @@ msgstr "Tęsti {name}"
 msgid "Resumed"
 msgstr "Atnaujinta"
 
+#. text in the Options window; text in settingsnames.rs
+#. Options → Connection (#2694): label before a number box: how many times a download that failed for a reason that may pass (the network, a busy server) starts again by itself; 0 = never
+msgid "Retries when a download fails:"
+msgstr "Pakartotiniai bandymai nepavykus atsisiuntimui:"
+
 #. button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonedl.rs; text in phonesystem.rs
 #. button: check for updates again
 msgid "Retry"
@@ -9205,6 +10138,12 @@ msgstr "Bandyti dar kartą"
 #. {name} = a file name (keep the braces as they are)
 msgid "Retry {name}"
 msgstr "Bandyti dar kartą {name}"
+
+#. text in the download list (sizes, speeds, status)
+#. a download's status (#2694): it failed for a reason that may pass (the network, a busy server) and starts again by itself in {n} seconds; this is try {try} of the {of} set in Options → Connection
+#. {n} = a number (keep the braces as they are)
+msgid "Retrying in {n} s ({try} of {of})"
+msgstr "Bus bandoma vėl po {n} s ({try} iš {of})"
 
 #. text in a download's progress window
 #. a connection's state: it failed and tries again, with the reason
@@ -9366,7 +10305,13 @@ msgstr "Įrašyti kiekvieną atsisiuntimą į kategorijos „{category}“ aplan
 msgid "Save the .torrent file"
 msgstr "Įrašyti .torrent failą"
 
+#. text in partpack.rs
+#. title of the folder picker of Import unfinished download
+msgid "Save the unfinished download to"
+msgstr "Įrašyti nebaigtą atsisiuntimą į"
+
 #. text in batchphone.rs; text in a dialog box; text in gallerydlg.rs; text in galleryphone.rs; text in grabberphone.rs; text in the Options window; text in phonesettings.rs; text in a download's Properties window; text in the Add torrent window; text in torrentphone.rs; text in the Download video window; text in videophone.rs
+#. Download File Info: label before the folder the file is saved in (its name has a box of its own under it)
 #. the phone's Add a link sheet: where the file is saved
 #. tab title: where downloads are saved
 #. the phone's Properties: the folder the file is saved in
@@ -9382,9 +10327,10 @@ msgstr "Įrašyti į..."
 msgid "Save To:"
 msgstr "Įrašyti į:"
 
-#. text in the Batch download window; text in the Link grabber window; text in rssdlg.rs
+#. text in the Batch download window; text in the Link grabber window; text in partpack.rs; text in rssdlg.rs
 #. Batch download: the folder every file goes to (a label before its box)
 #. Link grabber: the folder the package's files go to (a label before its box)
+#. Import unfinished download: the label of the folder the file is saved to
 #. RSS feeds window, Download rules: the folder the rule's torrents go to
 msgid "Save to:"
 msgstr "Įrašyti į:"
@@ -9404,6 +10350,12 @@ msgstr "Įrašyta į"
 #. title of the window that says a download went to another folder than its own
 msgid "Saved to another folder"
 msgstr "Įrašyta į kitą aplanką"
+
+#. text in partpack.rs
+#. Export unfinished download is done; {file} = the package's name; {so_far} = like "1.20 GB of 2.00 GB (60%)"
+#. the trailing ... means it is still going on: keep it
+msgid "Saved to {file}, with {so_far} downloaded. Import it on the other computer with Tasks → Import → Unfinished download..."
+msgstr "Įrašyta į {file}, atsisiųsta {so_far}. Kitame kompiuteryje importuokite pasirinkę Užduotys → Importuoti → Nebaigtas atsisiuntimas..."
 
 #. text in settingsio.rs
 #. Options → Export / Import settings: Export to a file saved them; {file} is the file's name
@@ -9487,6 +10439,11 @@ msgstr "Peržiūrėti ataskaitą"
 #. crash report window link: shows exactly the data an automatic crash report sends
 msgid "See what's sent"
 msgstr "Peržiūrėti, kas siunčiama"
+
+#. text in the Add torrent window
+#. Torrent settings: the hover text of "Stop sharing once other seeds reach"
+msgid "Seeds are peers that have the whole torrent. MDM counts them from what the trackers report and from the peers it meets."
+msgstr "Skleidėjai (angl. seeds) – tai mazgai, turintys visą torentą. MDM juos suskaičiuoja pagal sekiklių duomenis ir sutiktus mazgus."
 
 #. text in preview.rs
 #. the preview pane when no download is selected, under its title
@@ -9822,6 +10779,12 @@ msgid "Sharing stopped: the share ratio reached {ratio}"
 msgstr "Bendrinimas sustabdytas: bendrinimo santykis pasiekė {ratio}"
 
 #. message or event log entry in the main window
+#. event log entry, past tense: a finished torrent stopped being shared because enough other people now have the whole torrent (seeds), the number set in Torrent settings; {count} = e.g. 2
+#. {count} = a number (keep the braces as they are)
+msgid "Sharing stopped: {count} other seeds have the whole torrent"
+msgstr "Bendrinimas sustabdytas: dar {count} skleidėjai turi visą torentą"
+
+#. message or event log entry in the main window
 #. event log entry on a finished torrent when re-attaching it to keep sharing failed; {error} = why
 #. {error} = an error message (keep the braces as they are)
 msgid "Sharing stopped: {error}"
@@ -9902,6 +10865,11 @@ msgstr "Rodyti atsisiuntimo užbaigimo dialogo langą"
 #. text in the Options window
 msgid "Show download progress dialog when a download starts"
 msgstr "Rodyti atsisiuntimo eigos dialogo langą, kai prasideda atsisiuntimas"
+
+#. text in the Options window; text in phoneoptions.rs; text in settingsnames.rs
+#. checkbox, Options → Regional: every download speed shown (the list, the progress window, the tray) in Kbit/s, Mbit/s or Gbit/s instead of KB/sec and MB/sec; sizes and speed limits stay in bytes
+msgid "Show download speeds in bits per second (Mbit/s)"
+msgstr "Rodyti atsisiuntimo greitį bitais per sekundę (Mbit/s)"
 
 #. text in the Options window; text in settingsnames.rs
 #. checkbox: a click on MDM's icon in the notification area (system tray) shows a small panel over it with the downloads now running, their progress, Pause and Cancel; unticked, the click shows or hides the main window
@@ -10042,6 +11010,10 @@ msgstr "atsijungta: prisijunkite iš naujo"
 #. the phone's browser's settings: under "Clear cookies and site data"
 msgid "Signs you out of sites, and forgets the history and the open tabs' pages."
 msgstr "Atsijungiate nuo svetainių ir pamirštate istoriją bei atidarytų skirtukų puslapius."
+
+#. text in settingsnames.rs
+msgid "Simple icons"
+msgstr ""
 
 #. message or event log entry in the main window
 #. View → Draw with: a greyed note under why a graphics system doesn't draw MDM; {date}: the day that was found
@@ -10191,10 +11163,9 @@ msgstr "Dydis:"
 #. text in phonefiletree.rs
 #. a torrent file's download priority: not downloaded at all (as its checkbox unticked)
 msgid "Skip"
-msgstr ""
+msgstr "Praleisti"
 
-#. text in a download's progress window; text in torrentfiles.rs
-#. a torrent file the user chose not to download
+#. text in torrentfiles.rs
 #. status of a torrent file the user chose not to download
 msgid "Skipped"
 msgstr "Praleista"
@@ -10262,6 +11233,17 @@ msgstr "kai kurie jo tomai vis dar atsisiunčiami"
 #. text in a dialog box
 msgid "Some of the torrent's files are already in this folder:"
 msgstr "Kai kurie torrento failai jau yra šiame aplanke:"
+
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason none of the others
+msgid "Something else"
+msgstr "Kita priežastis"
+
+#. text in torrent downloads
+#. Rename inside a torrent refused: something with the new name is already in its folder on the disk; {name} the new name
+#. {name} = a file name (keep the braces as they are)
+msgid "Something named {name} is already in the torrent's folder"
+msgstr "Objektas pavadinimu {name} jau yra torento aplanke"
 
 #. text in phonedl.rs
 msgid "Sort"
@@ -10392,7 +11374,7 @@ msgstr "Šri Lanka"
 #. checkbox in the Options window
 #. Options → Downloads → Edit...: progress and Download complete windows open one beside the other in the bottom corner of the screen, not over the main window
 msgid "Stack download windows in a corner of the screen"
-msgstr ""
+msgstr "Rikiuoti atsisiuntimo langus ekrano kampe"
 
 #. text in the Link grabber window; text in grabberphone.rs; text in phonesystem.rs; text in remote.rs
 #. Link grabber button: download the ticked links now
@@ -10550,12 +11532,26 @@ msgstr "prasideda su programa"
 msgid "State"
 msgstr "Būsena"
 
+#. text in statswin.rs
+#. the Statistics window's title (Downloads → Statistics...)
+msgid "Statistics"
+msgstr "Statistika"
+
+#. text in statswin.rs
+#. Statistics window, at the right of the period: the statistics record is turned off (Options → General → Keep download statistics), so downloads that end now aren't counted
+msgid "Statistics are off: new downloads aren't counted."
+msgstr "Statistika išjungta: nauji atsisiuntimai neskaičiuojami."
+
 #. text in the Link grabber window; group box title in the Options window; text in phonedl.rs; text in a download's progress window; text in the Scheduler window; text in torrentfiles.rs
 #. the phone's sort dialog: grouped by status (downloading, paused, finished...)
 #. noun: label before the download's state
 #. column title: the download's state
 msgid "Status"
 msgstr "Būsena"
+
+#. text in settingsnames.rs
+msgid "Status icons"
+msgstr ""
 
 #. text in preview.rs; text in a download's Properties window
 #. label before the download's state
@@ -10637,6 +11633,11 @@ msgstr "Stabdyti sąrašo sudarymą"
 msgid "Stop main download queue"
 msgstr "Stabdyti pagrindinę atsisiuntimų eilę"
 
+#. text in phonesettings.rs; text in settingsnames.rs
+#. the phone's Settings → Torrents: a switch; the number of other seeds (peers with the whole torrent) is under it
+msgid "Stop once enough other seeds share it"
+msgstr "Sustabdyti, kai bendrina pakankamai kitų skleidėjų"
+
 #. text in phonetorrent.rs; text in sharelimits.rs
 #. the phone's torrent page: a button: stop sharing a finished torrent with other people
 #. Share limits, what happens once a limit is reached: the torrent stops being shared and stays in the list
@@ -10652,6 +11653,11 @@ msgstr "Nustoti bendrinti praėjus bendrinimo laikui"
 #. Torrent settings, under "Keep sharing": stop sharing a finished torrent once its share ratio (sent ÷ received) reaches the number in the box after it
 msgid "Stop sharing at a share ratio of"
 msgstr "Nustoti bendrinti, kai bendrinimo santykis pasiekia"
+
+#. text in the Add torrent window
+#. Torrent settings, under "Keep sharing": or stop sharing a finished torrent once the number of other seeds (peers that have the whole torrent) reaches the number in the box after it
+msgid "Stop sharing once other seeds reach"
+msgstr "Sustabdyti bendrinimą, kai kitų skleidėjų skaičius pasiekia"
 
 #. text in phonesettings.rs; text in settingsnames.rs; checkbox in the Add torrent window
 #. Torrent settings: stop listening when nothing needs the torrent engine
@@ -10746,10 +11752,30 @@ msgstr "Nepavyko atsisiųsti {language} kalbos subtitrų: {reason}"
 msgid "Subtitles in {language} couldn't be downloaded: {site} refused (too many requests)."
 msgstr "Nepavyko atsisiųsti {language} kalbos subtitrų: {site} atsisakė (per daug užklausų)."
 
+#. text in the Download video window
+#. a choice in the Download video window, after the "Audio only" ones: only the subtitles chosen in the Subtitles list, saved as files (.srt), without the video
+msgid "Subtitles only"
+msgstr "Tik subtitrai"
+
+#. text in the Download video window
+#. why Part (and the chapters) are greyed in Download video: "Subtitles only" is chosen, which downloads no video
+msgid "Subtitles only downloads no video"
+msgstr "Pasirinkus „Tik subtitrai“, vaizdo įrašas neatsisiunčiamas"
+
+#. text in the Download video window
+#. why "Put them into the video" is greyed in Download video: "Subtitles only" is chosen, which saves them as files without the video
+msgid "Subtitles only saves them as files, without the video"
+msgstr "Pasirinkus „Tik subtitrai“, jie įrašomi kaip failai be vaizdo įrašo"
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Sudan"
 msgstr "Sudanas"
+
+#. text in statswin.rs
+#. Statistics window: the tab with the totals and the chart of data per day
+msgid "Summary"
+msgstr "Suvestinė"
 
 #. text in the Options window; text in phoneoptions.rs; text in the Scheduler window; text in settingsnames.rs
 msgid "Sunday"
@@ -10964,7 +11990,7 @@ msgstr "Tai nėra „7-Zip“ komandinės eilutės programa (7z.exe)."
 #. message or event log entry in the main window
 #. error in the Refresh download address window when a video download gets a link that is neither its stream's new address nor its page
 msgid "That link is not this video's stream or page."
-msgstr ""
+msgstr "Ši nuoroda nėra šio vaizdo įrašo srautas ar puslapis."
 
 #. text in the Refresh download address window
 #. error in the Refresh download address window when the new link leads to an HTML page
@@ -11193,16 +12219,39 @@ msgstr "Kompiuteris išsijungs po {n} sekundžių."
 msgid "the connection closed before the part was complete"
 msgstr "ryšys nutrūko prieš užbaigiant dalį"
 
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason: the connection failed (no network, a timeout, a refused connection)
+msgid "The connection failed"
+msgstr "Nepavyko užmegzti ryšio"
+
 #. text in the Download video window
 #. the phone's Download video page: the connection to the site broke off while the page was read (a network filter, a weak connection)
 msgid "The connection to the site broke off. Check the phone's internet connection, then look it up again."
 msgstr "Ryšys su svetaine nutrūko. Patikrinkite telefono interneto ryšį, tada ieškokite dar kartą."
 
 #. text in errors.rs
+#. a download failed: the connection to its server ({host}) failed, for the reason in brackets after it
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "the connection to {host} failed"
+msgstr "nepavyko prisijungti prie {host}"
+
+#. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: the connection to its server ({host}) was cut as it opened
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "the connection to {host} was cut: a firewall, or a network that blocks it"
 msgstr "ryšys su {host} buvo nutrauktas: užkarda arba tinklas, kuris jį blokuoja"
+
+#. text in errors.rs
+#. a download failed: the connection to its server ({host}) broke while the file was arriving
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "the connection to {host} was lost while receiving data"
+msgstr "priimant duomenis nutrūko ryšys su {host}"
+
+#. text in errors.rs
+#. a download failed: the connection to its server ({host}) was reset (cut by the server or something on the way) before the answer came
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "the connection to {host} was reset"
+msgstr "ryšys su {host} nutrūko"
 
 #. text in phonesystem.rs
 #. why a download failed (phone): the connection broke during the download
@@ -11328,6 +12377,11 @@ msgstr "failas gautas sugadintas. Siųskite jį dar kartą."
 msgid "The file at that address has changed on the server."
 msgstr "Failas šiuo adresu serveryje pasikeitė."
 
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason: the file on the server changed, or the server couldn't resume it
+msgid "The file changed on the server"
+msgstr "Failas serveryje pasikeitė"
+
 #. text in errors.rs
 msgid "the file changed on the server"
 msgstr "failas serveryje pasikeitė"
@@ -11341,7 +12395,14 @@ msgstr "Failo nepavyko perkelti"
 msgid "The file could not be moved: {error}"
 msgstr "Failo nepavyko perkelti: {error}"
 
-#. message or event log entry in the main window; text in the Options window; text in settingsio.rs
+#. text in partpack.rs
+#. Export or Import unfinished download couldn't read or write a file; {error} is the system's reason
+#. {error} = an error message (keep the braces as they are)
+msgid "The file could not be read or written: {error}"
+msgstr "Nepavyko perskaityti arba įrašyti failo: {error}"
+
+#. message or event log entry in the main window; text in listbackup.rs; text in the Options window; text in settingsio.rs
+#. Import download list couldn't open or read the file picked; {error} is the system's reason
 #. Options → Export / Import settings: Import from a file couldn't open or read the file picked; {error} is the system's reason
 #. {error} = an error message (keep the braces as they are)
 msgid "The file could not be read: {error}"
@@ -11352,10 +12413,20 @@ msgstr "Failo nepavyko perskaityti: {error}"
 msgid "The file does NOT match ({algorithm})"
 msgstr "Failas NESUTAMPA ({algorithm})"
 
+#. text in partpack.rs
+#. Export unfinished download: what the file holds and how it is used on the other computer (Tasks → Import → Unfinished download...)
+msgid "The file holds the data downloaded so far, its address, referrer and file name. On another computer, Tasks → Import → Unfinished download... goes on from where it stopped."
+msgstr "Faile saugomi iki šiol atsisiųsti duomenys, adresas, nukreipiantysis puslapis ir failo vardas. Kitame kompiuteryje pasirinkus Užduotys → Importuoti → Nebaigtas atsisiuntimas... tęsiama nuo ten, kur sustota."
+
 #. text in errors.rs
 #. why a file taken out of a ZIP on its server failed (#1775): its bytes aren't what the ZIP's list of files says (its size or its CRC-32 checksum)
 msgid "the file in the ZIP doesn't match the ZIP's list of files (its size or checksum): download the whole archive"
 msgstr "failas ZIP archyve neatitinka ZIP failų sąrašo (jo dydis arba kontrolinė suma): atsisiųskite visą archyvą"
+
+#. text in partpack.rs
+#. Import unfinished download: another download of MDM is saving to the same place right now
+msgid "The file is in use"
+msgstr "Failas naudojamas"
 
 #. text in phonesystem.rs
 #. why a download failed (phone): the server says the file doesn't exist (404)
@@ -11366,6 +12437,11 @@ msgstr "Failo serveryje nebėra (404). Patikrinkite adresą."
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 msgid "The file matches ({algorithm})"
 msgstr "Failas sutampa ({algorithm})"
+
+#. text in partpack.rs
+#. Import unfinished download refuses the file: the file name in it has a folder, .. or a device name in it
+msgid "The file name in it isn't a plain file name (it has a folder or .. in it), so it isn't imported."
+msgstr "Jame nurodytas failo vardas nėra paprastas failo vardas (jame yra aplankas arba ..), todėl jis neimportuojamas."
 
 #. text in a dialog box
 #. why Start Download is greyed in Download File Info (and Save As is red): the name typed, with the temporary files saved beside it while it downloads, is longer than the system allows in that folder
@@ -11430,6 +12506,11 @@ msgstr "Failai buvo išsaugoti, nes šis senesnis atsisiuntimas neturi nuosavyb�
 #. {error} = an error message (keep the braces as they are)
 msgid "The folder could not be created: {error}"
 msgstr "Nepavyko sukurti aplanko: {error}"
+
+#. text in partpack.rs
+#. Import unfinished download: the folder typed or picked isn't there
+msgid "The folder isn't there."
+msgstr "Aplanko nėra."
 
 #. text in errors.rs
 msgid "the folder {path} is not available (drive removed or network share offline?)"
@@ -11509,6 +12590,12 @@ msgstr "neteisingas slaptažodis"
 msgid "the path is too long for Windows: at most {limit} characters with the files saved while it downloads. Choose a shorter file name or folder ({path})"
 msgstr "kelias per ilgas Windows: daugiausia {limit} simbolių su failais, išsaugotais atsisiunčiant. Pasirinkite trumpesnį failo pavadinimą arba aplanką ({path})"
 
+#. message or event log entry in the main window
+#. event log entry: Add peers failed, with the reason
+#. {error} = an error message (keep the braces as they are)
+msgid "The peers could not be added: {error}"
+msgstr "Nepavyko įtraukti mazgų: {error}"
+
 #. text in netcheck.rs
 #. added to a download's error (#2545): {proxy} = the proxy's address (host:port)
 msgid "the proxy {proxy} doesn't answer"
@@ -11524,6 +12611,16 @@ msgstr "Tarpinio serverio naudotojo varde ir slaptažodyje negali būti eiluči�
 #. {queue} = a queue name such as "Main queue" (keep the braces as they are)
 msgid "The queue \"{queue}\" is due to start"
 msgstr "Eilė „{queue}“ turi prasidėti"
+
+#. text in trash.rs
+#. after "{file} could not be deleted from the disk: ": the Recycle Bin wouldn't take the file, so it stayed (Windows would have deleted it for good)
+msgid "the Recycle Bin can't take it (it is turned off for that drive, or the file is too big for it)"
+msgstr "šiukšlinė negali jo priimti (ji išjungta tam diskui arba failas per didelis)"
+
+#. text in win32.rs
+#. after "{file} could not be deleted from the disk: ": the Recycle Bin didn't take the file, which is still in its folder
+msgid "the Recycle Bin didn't take it"
+msgstr "šiukšlinė jo nepriėmė"
 
 #. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 #. why updates could not be checked: the newest release on the site has no number
@@ -11590,6 +12687,12 @@ msgid "the secure connection failed"
 msgstr "Saugaus ryšio nepavyko užmegzti"
 
 #. text in errors.rs
+#. a download failed: the secure (HTTPS) connection to its server ({host}) failed
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "the secure connection to {host} failed"
+msgstr "nepavyko užmegzti saugaus ryšio su {host}"
+
+#. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: the secure connection to its server ({host}) failed, usually because an antivirus or a proxy reads secure (HTTPS) connections with a certificate of its own
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "the secure connection to {host} failed: an antivirus's web filter or a proxy may be reading HTTPS"
@@ -11638,6 +12741,11 @@ msgstr "Serveris turi problemų. Bandykite dar kartą vėliau."
 #. text in errors.rs
 msgid "the server is busy ({status}); try again later"
 msgstr "serveris užimtas ({status}); bandykite dar kartą vėliau"
+
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason: the server answered with an error code; {code} is its number (404, 503)
+msgid "The server refused (HTTP {code})"
+msgstr "Serveris atmetė (HTTP {code})"
 
 #. text in phonesystem.rs
 #. why a download failed (phone): the server refused access (403); the link may have expired
@@ -11690,6 +12798,11 @@ msgstr "Nepavyko pasiekti svetainės: patikrinkite adresą ir telefono interneto
 msgid "The site doesn't say how long this video is"
 msgstr "Svetainė nenurodo, kokio ilgio yra šis vaizdo įrašas"
 
+#. text in stats.rs
+#. Statistics window, Reliability: a failure reason: the site sent a web page, a bot check or asked to wait
+msgid "The site held it back"
+msgstr "Svetainė sulaikė užklausą"
+
 #. text in errors.rs
 #. why a download failed (#701): a file host answered with its own web page (a countdown before the link, a captcha, a sign-in) where the file was expected. The browser gets past it; MDM's browser extension then hands the real file back to MDM
 msgid "the site sent a web page instead of the file (a waiting page, a captcha or a sign-in): open the link in your browser, finish there, and the download comes back to MDM"
@@ -11699,6 +12812,11 @@ msgstr "svetainė atsiuntė tinklalapį, o ne failą (laukimo puslapį, „captc
 #. the Download video window: the site's page came cut short or the connection dropped while yt-dlp read it (asked twice already)
 msgid "The site stopped sending the page partway through. Check the connection and look the page up again in a moment."
 msgstr "Svetainė nustojo siųsti puslapio dalį. Patikrinkite ryšį ir po kurio laiko vėl ieškokite puslapio."
+
+#. text in the Download video window
+#. the Download video window: the site asked for a sign-in; Options → Sites Logins → Cookies for video sites is From a file, and that file gave no working sign-in for the site
+msgid "The site wants you signed in, and your cookie file has no working sign-in for it. Sign in to the site in your browser, export its cookies to that file again, then try again."
+msgstr "Svetainė reikalauja prisijungti, o jūsų slapukų faile nėra tinkamų prisijungimo duomenų. Prisijunkite prie svetainės naršyklėje, iš naujo eksportuokite jos slapukus į tą failą ir bandykite dar kartą."
 
 #. text in the Download video window
 #. the Download video window: the site asked for a sign-in although the browser's extension passed the page's cookies
@@ -11779,6 +12897,23 @@ msgstr "svetainės saugos sertifikatas buvo atmestas, todėl MDM negali būti ti
 msgid "the site's security certificate was revoked by its issuer, so MDM won't trust it"
 msgstr "svetainės saugos sertifikatas buvo atšauktas jo išdavėjo, todėl MDM juo nepasitikės"
 
+#. text in statswin.rs
+#. Statistics window: the record couldn't be read; {error} is the system's reason
+#. {error} = an error message (keep the braces as they are)
+msgid "The statistics couldn't be read: {error}"
+msgstr "Nepavyko nuskaityti statistikos: {error}"
+
+#. text in statswin.rs
+#. Statistics window: a note at its foot: Reset statistics... failed; {error} is the system's reason
+#. {error} = an error message (keep the braces as they are)
+msgid "The statistics couldn't be reset: {error}"
+msgstr "Nepavyko išvalyti statistikos: {error}"
+
+#. text in statswin.rs
+#. Statistics window: a note at its foot after Reset statistics...: the record was emptied
+msgid "The statistics were reset."
+msgstr "Statistika išvalyta."
+
 #. text in crashui.rs
 #. crash report window: the symbols couldn't be downloaded; the report still works
 msgid "The symbols couldn't be fetched: some lines of the report show addresses instead of names (the developers can still read them)."
@@ -11820,9 +12955,19 @@ msgid "The torrent could not be saved: {error}"
 msgstr "Torrento nepavyko išsaugoti: {error}"
 
 #. text in torrent downloads
+#. an error: Edit or Remove tracker on a tracker the torrent doesn't have (any more)
+msgid "the torrent doesn't have this tracker"
+msgstr "torentas neturi šio sekliklio"
+
+#. text in torrent downloads
 #. an error: the torrent is gone from the torrent session
 msgid "the torrent is no longer there"
 msgstr "torrento nebėra"
+
+#. text in torrent downloads
+#. an error: Add peers on a torrent that isn't running
+msgid "the torrent isn't running"
+msgstr "torentas nėra paleistas"
 
 #. text in torrent_ownership.rs
 #. unsafe path found in a saved torrent ownership record
@@ -11847,8 +12992,23 @@ msgstr "Torrrentas nebuvo paleistas, nes buvo atmestas leidimas naudoti esamus f
 
 #. message or event log entry in the main window
 #. {error} = an error message (keep the braces as they are)
+msgid "The tracker could not be changed: {error}"
+msgstr "Nepavyko pakeisti sekliklio: {error}"
+
+#. text in the Add torrent window
+#. Edit tracker: above the box with the tracker's address
+msgid "The tracker's address (more lines put more trackers in its place):"
+msgstr "Sekliklio adresas (įvedus daugiau eilučių, bus įtraukta daugiau sekliklių):"
+
+#. message or event log entry in the main window
+#. {error} = an error message (keep the braces as they are)
 msgid "The trackers could not be added: {error}"
 msgstr "Sekiklių pridėti nepavyko: {error}"
+
+#. text in trash.rs
+#. after "{file} could not be deleted from the disk: ": the Trash (macOS, Linux) wouldn't take the file, so it stayed
+msgid "the Trash can't take it"
+msgstr "šiukšlinė negali jo priimti"
 
 #. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 #. {error} = an error message (keep the braces as they are)
@@ -11887,6 +13047,10 @@ msgstr "ZIP failas serveryje pasikeitė nuo tada, kai buvo sudarytas jo failų s
 msgid "Theme"
 msgstr "Tema"
 
+#. text in settingsnames.rs
+msgid "Theme icons"
+msgstr ""
+
 #. message or event log entry in the main window
 #. the kind of file View → Theme → Add a theme file lists: MDM's themes (TOML, JSON), Base16 schemes (YAML) and pywal's colors.json
 msgid "Themes and colour schemes"
@@ -11921,6 +13085,11 @@ msgstr "Jau yra eilė su šiuo pavadinimu"
 msgid "there is not enough free space on it."
 msgstr "jame nepakanka laisvos vietos."
 
+#. text in listbackup.rs
+#. Import download list: the file picked is empty
+msgid "There is nothing to import: the file is empty."
+msgstr "Nėra ko importuoti: failas tuščias."
+
 #. text in settingsio.rs
 #. Options → Export / Import settings: Paste text or Import from a file found nothing to read
 msgid "There is nothing to import: the text is empty."
@@ -11953,6 +13122,11 @@ msgstr "Šie nustatymai nepasiekiami, kai įjungtas „Rodyti atsisiuntimo užba
 #. Import settings: the settings were exported by a newer version of MDM
 msgid "They come from a newer Mister Download Manager: what this version doesn't know is kept for when it is updated."
 msgstr "Jie gauti iš naujesnės „Mister Download Manager“ versijos: tai, ko ši versija neatpažįsta, išsaugoma, kol programa bus atnaujinta."
+
+#. text in partpack.rs
+#. Export unfinished download, under "Include request headers and cookies": why they are left out unless ticked
+msgid "They hold private data: whoever has the file can use your sign-ins on that site."
+msgstr "Juose yra privačių duomenų: bet kas, turintis šį failą, gali naudoti jūsų prisijungimus toje svetainėje."
 
 #. text in helpers.rs
 msgid "They keep downloading if you close this window."
@@ -12035,10 +13209,26 @@ msgstr "Ši data praėjo: eilė nebus paleista"
 msgid "This device's name"
 msgstr "Šio įrenginio pavadinimas"
 
+#. text in partpack.rs
+#. Export unfinished download: the download has nothing on the disk to go on from (its server can't resume, or its unfinished file was removed)
+msgid "This download can't go on from where it stopped (its unfinished file isn't there), so there is nothing to export."
+msgstr "Šio atsisiuntimo negalima tęsti nuo ten, kur jis sustojo (nėra nebaigto failo), todėl nėra ko eksportuoti."
+
+#. text in partpack.rs
+#. Export unfinished download, under "Include request headers and cookies" when the download has none
+msgid "This download has no request headers or cookies of its own."
+msgstr "Šis atsisiuntimas neturi savų užklausos antraščių ar slapukų."
+
 #. text in phonebrowser.rs
 #. the phone's browser: a page's download MDM can't take (made by the page itself, a blob: or data: address)
 msgid "This download is made by the page itself, and can't be handed to Mister Download Manager."
 msgstr "Šis atsisiuntimas atliekamas paties puslapio ir negali būti perduotas Mister Download Manager."
+
+#. text in listbackup.rs
+#. Import download list: the file was saved by a newer version of MDM whose list this one can't read; {version} = that version, like 0.9.0
+#. {version} = a version number (keep the braces as they are)
+msgid "This download list was saved by a newer Mister Download Manager ({version}), and this version can't read its downloads. Update MDM, then import it again."
+msgstr "Šį atsisiuntimų sąrašą įrašė naujesnė „Mister Download Manager“ ({version}), o ši versija negali nuskaityti jo atsisiuntimų. Atnaujinkite MDM ir importuokite iš naujo."
 
 #. text in rssdlg.rs
 #. RSS feeds window: in the empty list of articles of a feed that has none
@@ -12071,10 +13261,35 @@ msgstr "šio failo nebėra ZIP faile serveryje"
 msgid "this file is packed in a way MDM can't unpack from the server ({method}): download the whole archive"
 msgstr "šis failas suspaustas tokiu būdu, kad MDM negali jo išpakuoti iš serverio ({method}): atsisiųskite visą archyvą"
 
+#. text in listbackup.rs
+msgid "This file is too large to be a download list."
+msgstr "Šis failas per didelis, kad būtų atsisiuntimų sąrašas."
+
 #. text in remote.rs
 #. remote control page (on a phone): the file chosen is too large for a .torrent file
 msgid "This file is too large to be a torrent."
 msgstr "Šis failas per didelis, kad būtų torrentas."
+
+#. text in listbackup.rs
+#. Import download list: the file picked is something else than a download list saved with Tasks → Export → Download list backup...
+msgid "This file isn't a Mister Download Manager download list. Save one with Tasks → Export → Download list backup... in the other MDM."
+msgstr "Šis failas nėra „Mister Download Manager“ atsisiuntimų sąrašas. Įrašykite jį kitoje MDM programoje pasirinkę Užduotys → Eksportuoti → Atsisiuntimų sąrašo atsarginė kopija..."
+
+#. text in partpack.rs
+#. Import unfinished download: the file picked isn't one (not made by Export unfinished download, or cut short while it was copied)
+msgid "This file isn't an unfinished download exported by Mister Download Manager, or it is cut short."
+msgstr "Šis failas nėra „Mister Download Manager“ eksportuotas nebaigtas atsisiuntimas arba jis nepilnas."
+
+#. text in torrent downloads
+#. Rename inside a torrent: the file or folder isn't in it (any more)
+msgid "This file isn't in the torrent"
+msgstr "Šio failo torente nėra"
+
+#. text in partpack.rs
+#. Import unfinished download: the file was made by a newer MDM; {version} is its version number (like 0.7.0)
+#. {version} = a version number (keep the braces as they are)
+msgid "This file was exported by a newer Mister Download Manager ({version}): update this one to import it."
+msgstr "Šį failą eksportavo naujesnė „Mister Download Manager“ versija ({version}): atnaujinkite šią programą, kad galėtumėte jį importuoti."
 
 #. message or event log entry in the main window
 #. a download's log: its folder can't be written, so it goes on in another folder; {folder} = that folder
@@ -12148,6 +13363,11 @@ msgstr "Šiame sąraše nėra vaizdo įrašų"
 msgid "This magnet link names no trackers and the DHT is off, so no peer can be found."
 msgstr "Šioje magnetinėje nuorodoje nenurodyta jokių sekiklių, o DHT išjungtas, todėl nepavyksta rasti nė vieno bendrininko."
 
+#. text in torrent downloads
+#. Rename inside a torrent refused: the name typed can't be a file or folder name
+msgid "This name can't be used: it is empty, holds a character such as / \\ : * ? \" < > |, or ends with a dot or a space"
+msgstr "Šio vardo negalima naudoti: jis tuščias, turi simbolį, pvz., / \\ : * ? \" < > |, arba baigiasi tašku ar tarpu"
+
 #. text in a download's progress window
 #. reason shown on the Rename box when the entered name is a reserved device name on Windows (CON, NUL, COM1…)
 msgid "This name is reserved by Windows"
@@ -12158,6 +13378,7 @@ msgstr "Šį pavadinimą rezervavo Windows"
 #. why "Split into chapters" is greyed: ffmpeg (a helper program) is not installed
 #. why Part is greyed in Download video: ffmpeg (a helper program) is not installed
 #. why the thumbnail-as-cover checkbox is greyed: ffmpeg (a helper program) is not installed
+#. why the file type (MP4 or MKV) is greyed in Download video: ffmpeg (a helper program) is not installed
 #. why "Put them into the video" is greyed: ffmpeg (a helper program) is not installed
 msgid "This needs ffmpeg"
 msgstr "Tam reikia ffmpeg"
@@ -12296,6 +13517,11 @@ msgstr "Šis vaizdo įrašas apsaugotas (DRM): joks įrankis negali jo išsaugot
 msgid "This video needs you to be signed in. Use the Download video button over it in your browser, which passes your sign-in on, or choose your browser in Options → Sites Logins → Cookies for video sites."
 msgstr "Šiam vaizdo įrašui reikia, kad būtumėte prisijungę. Naudokite mygtuką „Atsisiųsti vaizdo įrašą“ virš jo savo naršyklėje, kuris perduoda jūsų prisijungimo duomenis, arba pasirinkite savo naršyklę „Parinktys“ → „Svetainių prisijungimai“ → „Vaizdo įrašų svetainių slapukai“."
 
+#. text in stats.rs
+#. Statistics window: period picker: since January 1
+msgid "This year"
+msgstr "Šiais metais"
+
 #. text in errors.rs
 #. Zip preview (#1775): a ZIP split over several files (volumes): its files can't be fetched one by one
 msgid "this ZIP is split over several files, so its files can't be downloaded one by one: download every part"
@@ -12347,6 +13573,10 @@ msgstr "Per {service}"
 msgid "Through {service}: the service downloads the torrent, then MDM its files"
 msgstr "Per {service}: paslauga atsisiunčia torrentą, tada MDM – jo failus"
 
+#. text in settingsnames.rs
+msgid "Thumbnails and file icons"
+msgstr ""
+
 #. text in the Scheduler window
 msgid "Thursday"
 msgstr "Ketvirtadienis"
@@ -12366,6 +13596,32 @@ msgstr "Pažymėta: {files}, {size}"
 msgid "Time left"
 msgstr "Liko laiko"
 
+#. text in statswin.rs
+#. Statistics window, Summary: the time downloads were receiving data (paused, queued or waiting doesn't count)
+msgid "Time spent downloading:"
+msgstr "Atsisiuntimo trukmė:"
+
+#. text in a download's Properties window
+#. the phone's Properties of a finished download: the label before how long it took (only the time it was receiving data)
+msgid "Time taken"
+msgstr "Atsisiuntimo trukmė"
+
+#. text in a download's Properties window
+#. Properties of a finished download, a line in the place of "Last try": how long it took (only the time it was receiving data: pauses, queues and waits to retry don't count). {duration} like "6 min 12 sec"
+msgid "Time taken  {duration}"
+msgstr "Atsisiuntimo trukmė  {duration}"
+
+#. text in a dialog box
+#. Download complete, under the size: how long the download took (only the time it was receiving data), when no average speed can be given. {duration} like "6 min 12 sec"
+msgid "Time taken: {duration}"
+msgstr "Atsisiuntimo trukmė: {duration}"
+
+#. text in a dialog box
+#. Download complete, under the size: how long the download took (only the time it was receiving data: pauses, queues and waits to retry don't count) and its average speed over that time. {duration} like "6 min 12 sec", {rate} like "11.300 MB/sec"
+#. {rate} = a speed such as "1.2 MB/sec" (keep the braces as they are)
+msgid "Time taken: {duration}, average speed: {rate}"
+msgstr "Atsisiuntimo trukmė: {duration}, vidutinis greitis: {rate}"
+
 #. text in sharelimits.rs
 #. the phone's Share limits page: how long a finished torrent may share without sending anything to anyone
 msgid "Time without uploading"
@@ -12375,6 +13631,11 @@ msgstr "Laikas be įkėlimo"
 #. a country's name (where a download's server is)
 msgid "Timor-Leste"
 msgstr "Rytų Timoras"
+
+#. text in playlistdlg.rs
+#. a field of a playlist's file name template: the video's title
+msgid "Title"
+msgstr "Pavadinimas"
 
 #. text in videophone.rs
 #. the phone's Download video page, Only a part: where the part ends
@@ -12404,6 +13665,11 @@ msgstr "Kad eilė prasidėtų nustatytu laiku, kai Mister Download Manager užve
 #. text in the Batch download window; text in batchphone.rs
 msgid "To:"
 msgstr "Kam:"
+
+#. text in stats.rs
+#. Statistics window: period picker: since midnight
+msgid "Today"
+msgstr "Šiandien"
 
 #. text in phone.rs
 #. the phone's download row: when it finished, today; {time} = 10:42 or 10:42 AM
@@ -12440,6 +13706,11 @@ msgstr "Tonga"
 #. text in errors.rs
 msgid "too many redirects"
 msgstr "per daug peradresavimų"
+
+#. text in statswin.rs
+#. Statistics window, Where from: the sites MDM downloaded the most data from (host names only)
+msgid "Top sites"
+msgstr "Populiariausios svetainės"
 
 #. text in settingsnames.rs
 #. Import settings: Speed Limiter: the top speed of all downloads together
@@ -12494,16 +13765,27 @@ msgstr "Torrento nustatymai"
 msgid "Torrent settings say to use the proxy, but Proxy / Socks has no SOCKS5 proxy"
 msgstr "Torrento nustatymuose nurodyta naudoti tarpinį serverį, bet „Tarpinis serveris / Socks“ nenustatytas SOCKS5 tarpinis serveris"
 
-#. text in the download list (sizes, speeds, status); text in phonesettings.rs
+#. text in the download list (sizes, speeds, status); text in phonesettings.rs; text in stats.rs
 #. category name: torrent downloads (BitTorrent)
+#. Statistics window: a kind of download: torrents and magnet links
 msgid "Torrents"
 msgstr "Torrentai"
+
+#. message or event log entry in the main window
+#. the Windows Firewall question's window title (asked once, the first time a torrent starts, Windows)
+msgid "Torrents and Windows Firewall"
+msgstr "Torentai ir „Windows“ ugniasienė"
 
 #. text in torrent downloads
 #. an error, with the reason
 #. {error} = an error message (keep the braces as they are)
 msgid "torrents could not start: {error}"
 msgstr "nepavyko paleisti torrentų: {error}"
+
+#. message or event log entry in the main window
+#. the Windows Firewall question: why it matters, for someone who never used torrents
+msgid "Torrents find more peers, and download faster, when other computers can connect to yours. Windows Firewall blocks them until you allow it."
+msgstr "Torentai randa daugiau mazgų ir atsisiunčia greičiau, kai kiti kompiuteriai gali prisijungti prie jūsų kompiuterio. „Windows“ ugniasienė juos blokuoja, kol to neleisite."
 
 #. text in settingsnames.rs
 #. Import settings: Torrent settings: torrents' connections through the proxy too
@@ -12523,6 +13805,16 @@ msgstr "Sekiklis"
 #. text in the Add torrent window
 msgid "Tracker address"
 msgstr "Sekimo priemonės adresas"
+
+#. message or event log entry in the main window
+#. event log entry: Edit tracker; {from} the tracker's address before, {to} after
+msgid "Tracker {from} changed to {to}"
+msgstr "Sekiklio {from} adresas pakeistas į {to}"
+
+#. message or event log entry in the main window
+#. event log entry: Remove tracker; {tracker} is its address
+msgid "Tracker {tracker} removed"
+msgstr "Sekiklis {tracker} pašalintas"
 
 #. text in phonetorrent.rs; text in a download's progress window
 #. tab title: the servers that list the peers
@@ -12620,11 +13912,12 @@ msgstr "Išjungti kompiuterį"
 msgid "Turn off computer when done"
 msgstr "Baigus išjungti kompiuterį"
 
-#. button in a dialog box
+#. text in a dialog box
 msgid "Turn off now"
 msgstr "Išjungti dabar"
 
-#. text in the tray icon's menu
+#. text in statswin.rs; button in statswin.rs; text in the tray icon's menu
+#. Statistics window: a button: turns the statistics record back on (Options → General → Keep download statistics)
 #. verb: turn the Speed Limiter on
 msgid "Turn on"
 msgstr "Įjungti"
@@ -12717,15 +14010,11 @@ msgstr "Įveskite bent vieną serverio adresą."
 msgid "Type the category's name"
 msgstr "Įveskite kategorijos pavadinimą"
 
-#. text in phoneforms.rs
+#. text in a dialog box; text in phoneforms.rs
+#. why Start Download is greyed in Download File Info: the File name box is empty, or names a folder
 #. Move/Rename on a phone: the file name field is empty
 msgid "Type the file's name"
 msgstr "Įveskite failo pavadinimą"
-
-#. text in a dialog box
-#. why Start Download is greyed in Download File Info
-msgid "Type the file's name in Save As"
-msgstr "Įveskite failo pavadinimą lauke „Įrašyti kaip“"
 
 #. text in the settings
 #. Options → DNS over TLS: the server's name (as its certificate shows it) is missing
@@ -12811,6 +14100,11 @@ msgstr "Anuliuoti"
 #. remote control page (on a phone): tab: downloads not finished yet
 msgid "Unfinished"
 msgstr "Nebaigti"
+
+#. message or event log entry in the main window
+#. the file type of an unfinished download's package in the Save and Open dialogs
+msgid "Unfinished download"
+msgstr "Nebaigtas atsisiuntimas"
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -12942,6 +14236,11 @@ msgstr "Atnaujinama…"
 msgid "Upload"
 msgstr "Įkėlimas"
 
+#. text in playlistdlg.rs
+#. a field of a playlist's file name template: the day the video was uploaded
+msgid "Upload date"
+msgstr "Įkėlimo data"
+
 #. text in phonesettings.rs; text in settingsnames.rs
 #. the phone's Settings → Torrents: the speed all torrents upload at, at most
 msgid "Upload limit"
@@ -13019,8 +14318,9 @@ msgstr "Naudoti esamus torrento failus"
 msgid "Use FTP in PASV mode"
 msgstr "Naudoti FTP PASV režimu"
 
-#. text in helpers.rs
+#. text in helpers.rs; text in the Download video window
 #. Video helpers: button: go back to the copy MDM downloads and checks itself
+#. button in Download video: install MDM's own yt-dlp instead of the system's copy
 msgid "Use MDM's own copy"
 msgstr "Naudoti MDM kopiją"
 
@@ -13250,6 +14550,11 @@ msgstr "Versija {version} paruošta: bus naudojama, kai baigsis atsisiuntimai"
 msgid "Video"
 msgstr "Vaizdo įrašai"
 
+#. text in settingsnames.rs
+#. Import settings: the file type videos are saved in (Download video: MP4 or MKV)
+msgid "Video file type"
+msgstr "Vaizdo įrašo failo tipas"
+
 #. text in phonebrowser.rs
 #. the phone's browser: a chip over the page: a video was found
 msgid "Video found"
@@ -13259,6 +14564,11 @@ msgstr "Rastas vaizdo įrašas"
 #. a step of the first start's setup window: yt-dlp, ffmpeg and Node.js, the programs that download videos
 msgid "Video helpers"
 msgstr "Vaizdo įrašų pagalbinės programos"
+
+#. text in playlistdlg.rs
+#. a field of a playlist's file name template: the video's id on its site
+msgid "Video id"
+msgstr "Vaizdo įrašo ID"
 
 #. text in the Download video window
 msgid "Video lookups use yt-dlp (about 23 MB, checked against its signature)."
@@ -13279,8 +14589,9 @@ msgstr "Vaizdo įrašų įrankiai"
 msgid "Video: {folder}"
 msgstr "Vaizdo įrašas: {folder}"
 
-#. text in phonesettings.rs; text in playlistdlg.rs
+#. text in phonesettings.rs; text in playlistdlg.rs; text in stats.rs
 #. what a screen reader calls the list of a playlist's videos
+#. Statistics window: a kind of download: videos from a page (yt-dlp)
 msgid "Videos"
 msgstr "Vaizdo įrašai"
 
@@ -13388,6 +14699,12 @@ msgstr "Laukiama eilės..."
 msgid "Waiting for Windows' permission..."
 msgstr "Laukiama „Windows“ leidimo..."
 
+#. text in the Add torrent window
+#. Torrent settings: waiting for Windows' administrator prompt and the change
+#. the trailing ... means it is still going on: keep it
+msgid "Waiting for Windows..."
+msgstr "Laukiama „Windows“..."
+
 #. text in torrent downloads
 #. a finished torrent's sharing in its progress window: it waits for the answer to "Keep sharing?"
 msgid "Waiting for your answer"
@@ -13413,6 +14730,16 @@ msgstr "Pažadinti kompiuterį, kad paleistų šią eilę"
 msgid "Wallis and Futuna"
 msgstr "Volisas ir Futūna"
 
+#. message or event log entry in the main window
+#. the title of the message saying a .torrent from the watched folder (Torrent settings) wasn't added
+msgid "Watched folder"
+msgstr "Stebimas aplankas"
+
+#. text in settingsnames.rs
+#. Import settings: Torrent settings: the folder MDM watches for .torrent files
+msgid "Watched folder for .torrent files"
+msgstr "Stebimas aplankas .torrent failams"
+
 #. text in the Scheduler window
 #. Wednesday, as short as a calendar's column head (two letters in English)
 msgid "We"
@@ -13427,6 +14754,21 @@ msgstr "Žiniatinklis"
 #. label in the preview pane: the web page the download was found on
 msgid "Web page:"
 msgstr "Tinklalapis:"
+
+#. text in torrent downloads
+#. a torrent's Peers tab: a web seed (a web server with the torrent's files) the torrent uses
+msgid "Web seed"
+msgstr "Žiniatinklio šaltinis"
+
+#. text in torrent downloads
+#. a torrent's Peers tab: a web seed (a web server with the torrent's files) a piece is being downloaded from now
+msgid "Web seed, downloading"
+msgstr "Žiniatinklio šaltinis, iš kurio atsisiunčiama"
+
+#. text in torrent downloads
+#. a torrent's Peers tab: a web seed (a web server with the torrent's files) MDM stopped using: it sent bad data or kept failing
+msgid "Web seed, dropped"
+msgstr "Žiniatinklio šaltinis, atmestas"
 
 #. text in the Scheduler window
 msgid "Wednesday"
@@ -13504,7 +14846,7 @@ msgstr "Kai „Klausti prieš kiekvieną atsisiuntimą“ yra išjungta"
 #. text in the Options window
 #. tooltip of "Exit MDM when all downloads finish"
 msgid "When a download finishes and nothing else is downloading, waiting in a running queue or waiting for a queue's start time, MDM exits. Torrents that are only sharing don't keep it open, and exiting stops their sharing"
-msgstr ""
+msgstr "Kai atsisiuntimas baigiamas ir nieko daugiau nebeatsisiunčiama, nelaukiama veikiančioje eilėje ar eilės paleidimo laiko, MDM išsijungia. Tik bendrinami torentai neužlaiko programos, o jai išsijungus jų bendrinimas sustabdomas"
 
 #. text in sharelimits.rs
 #. Share limits: before the list of what happens once a limit is reached
@@ -13541,6 +14883,11 @@ msgstr "Kai baigus atsisiuntimą {name} nustos būti bendrinamas:"
 #. Import settings: what a changed setting does (the categories' folders)
 msgid "Where downloads are saved"
 msgstr "Kur įrašomi atsisiuntimai"
+
+#. text in statswin.rs
+#. Statistics window: the tab with data by category, by kind of download and by site
+msgid "Where from"
+msgstr "Šaltinis"
 
 #. text in settingsio.rs
 #. Import settings: what a changed setting does (the proxy, DNS, site rules)
@@ -13600,6 +14947,32 @@ msgstr "„Windows“ patikrina taip pažymėtus failus: „SmartScreen“ prie�
 #. Options → Accounts: Windows Credential Manager didn't answer, so the sign-ins stay in MDM's settings, encrypted so that only this Windows account can read them
 msgid "Windows Credential Manager didn't answer, so sign-ins and passwords are kept in MDM's settings, encrypted for your Windows account."
 msgstr "„Windows“ kredencialų tvarkytuvė neatsakė, todėl prisijungimo duomenys ir slaptažodžiai saugomi MDM nustatymuose, užšifruotuose jūsų „Windows“ paskyrai."
+
+#. text in win32.rs
+#. after "{file} could not be deleted from the disk: ": the file was meant for the Recycle Bin, but Windows erased it instead (it can't be restored)
+msgid "Windows deleted it for good instead of moving it to the Recycle Bin"
+msgstr "„Windows“ jį ištrynė visam laikui, užuot perkėlusi į šiukšlinę"
+
+#. text in the Add torrent window
+#. Torrent settings: Windows Firewall has MDM's rule, other peers can connect
+msgid "Windows Firewall lets other peers connect."
+msgstr "„Windows“ užkarda leidžia prisijungti kitiems mazgams."
+
+#. text in the Add torrent window
+#. Torrent settings: Windows Firewall has no rule for MDM, it may block peers that connect
+msgid "Windows Firewall may block peers that connect."
+msgstr "„Windows“ užkarda gali blokuoti besijungiančius mazgus."
+
+#. text in the Add torrent window
+#. Torrent settings: Windows Firewall's rules couldn't be read (another firewall, a policy)
+msgid "Windows Firewall's rules couldn't be read."
+msgstr "Nepavyko nuskaityti „Windows“ užkardos taisyklių."
+
+#. text in the Add torrent window
+#. Torrent settings, under "Connect over uTP too": Windows Firewall's rules for MDM are being read
+#. the trailing ... means it is still going on: keep it
+msgid "Windows Firewall: checking..."
+msgstr "„Windows“ užkarda: tikrinama..."
 
 #. text in winupdate.rs
 #. Windows 7: Windows' own installer is installing the update (its window and the administrator prompt are Windows'); {kb} = its number
@@ -13697,7 +15070,8 @@ msgstr "Metai, mėnuo, diena"
 msgid "Yemen"
 msgstr "Jemenas"
 
-#. button in a dialog box; text in a dialog box; text in the Options window; text in a download's progress window
+#. button in a dialog box; text in a dialog box; text in the Options window; text in a download's progress window; text in torrent downloads
+#. a torrent's Peers tab, the Encrypted column: the connection to this peer is encrypted
 msgid "Yes"
 msgstr "Taip"
 
@@ -13729,6 +15103,7 @@ msgstr "Tai bet kada galite pakeisti skiltyje „Nustatymai“ → „Torrentai�
 
 #. message or event log entry in the main window
 #. "Keep sharing?" window, a point: where the answer can be changed later
+#. the Windows Firewall question, a point: where the answer can be changed later
 msgid "You can change this any time in Torrent settings."
 msgstr "Tai bet kada galite pakeisti „Torrent“ parametruose."
 
@@ -13803,6 +15178,11 @@ msgstr "Jūsų sekikliai"
 #. Own trackers: above the multi-line box
 msgid "Your own trackers for new public torrents, one address a line:"
 msgstr "Jūsų nuosavi sekikliai naujiems viešiems torrentams, po vieną adresą eilutėje:"
+
+#. text in the Download video window
+#. in Download video and the browser's video menu: the look-up failed with an error typical of an outdated yt-dlp, and MDM ran the computer's own copy (not MDM's auto-updated copy); yt-dlp is a program name
+msgid "Your system's yt-dlp may be out of date; MDM updates its own copy."
+msgstr ""
 
 #. text in helpers.rs
 #. Video helpers: {path} = the system's yt-dlp, ffmpeg or gallery-dl
@@ -13971,6 +15351,11 @@ msgstr "{browser}: plėtinys {version} prisijungė"
 msgid "{cdn} serves this file: the place is its server's, often near you, not the site owner's."
 msgstr "Šį failą aptarnauja {cdn}: vieta yra jo serverio, dažnai esančio netoli jūsų, o ne svetainės savininko."
 
+#. text in torrent downloads
+#. a torrent's Peers tab: {client} = the peer's torrent program (e.g. qBittorrent 5.0), and the connection to it is encrypted
+msgid "{client}, encrypted"
+msgstr "{client}, užšifruota"
+
 #. text in the download list
 #. {column} = a column title (keep the braces as they are)
 msgid "{column} contains"
@@ -14005,6 +15390,12 @@ msgstr "{device} yra susietas. Dešiniuoju pelės mygtuku spustelėkite atsisiun
 msgid "{done} of {size}"
 msgstr "{done} iš {size}"
 
+#. text in partpack.rs
+#. how much of an unfinished download is on the disk; {done} and {size} are sizes like 1.20 GB, {percent} like 60%
+#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
+msgid "{done} of {size} ({percent})"
+msgstr "{done} iš {size} ({percent})"
+
 #. text in preview.rs
 #. the preview pane: how much of a download has come; {done} and {total} sizes, e.g. "12.5 MB of 40.0 MB"
 msgid "{done} of {total}"
@@ -14022,9 +15413,24 @@ msgid "{ext} File"
 msgstr "{ext} failas"
 
 #. text in a dialog box
+#. Preview of a video whose pieces are of a kind no player opens before they are made into a file
+msgid "{file} can't be played while it downloads: its pieces are of a kind players don't open before they are made into a file."
+msgstr "{file} negalima leisti, kol siunčiama: jo dalys yra tokio tipo, kurio leistuvai neatidaro, kol jos nesujungtos į failą."
+
+#. text in a dialog box
+#. Preview of a video that comes as one file rather than in pieces (HLS, DASH): only a stream in pieces is put together from its start as it downloads
+msgid "{file} can't be played while it downloads: only a video that comes in pieces (HLS or DASH) is put together from its start as it comes."
+msgstr "{file} negalima leisti, kol siunčiama: tik dalimis gaunamas vaizdo įrašas (HLS arba DASH) yra jungiamas nuo pradžios atsisiuntimo metu."
+
+#. text in a dialog box
 #. Preview of an unfinished download on a drive (FAT32, exFAT) where it can't be opened under its own name
 msgid "{file} can't be previewed on this drive."
 msgstr "Šiame diske negalima peržiūrėti {file}."
+
+#. text in partpack.rs
+#. an imported unfinished download's file changed on the server since it was exported, so its data can't be used: MDM downloads it again from the start; {file} = its name
+msgid "{file} changed on the server since it was exported, so the data brought with it can't be used: it is downloading again from the beginning."
+msgstr "Serveryje failas {file} pasikeitė nuo eksportavimo, todėl kartu pateikti duomenys negali būti naudojami: jis siunčiamas iš naujo nuo pradžių."
 
 #. text in the main window's messages (deleting downloads' files); text in torrent downloads
 #. a message: a deleted download's file stayed on the disk; {file} = its name
@@ -14047,10 +15453,30 @@ msgstr "Nepavyko perskaityti failo {file}, kad būtų galima jį patikrinti"
 msgid "{file} could not be replaced: another program may have it open. The new download is saved beside it as {new}, and both files are kept."
 msgstr "Nepavyko pakeisti failo {file}: galbūt jis atidarytas kitoje programoje. Naujas atsisiuntimas išsaugotas šalia jo pavadinimu {new}. Abu failai išsaugoti."
 
+#. text in a dialog box
+#. Preview of a live stream being recorded: the video tool records it, and its file can't be opened before the recording ends
+msgid "{file} is a live stream being recorded: it can be played once the recording ends."
+msgstr "{file} yra įrašoma tiesioginė transliacija: ją bus galima paleisti pasibaigus įrašymui."
+
 #. text in relocate.rs
 #. why a download could not be moved (after "The file could not be moved: "): a file of that name came into the new folder meanwhile; {file} is its name
 msgid "{file} is already there"
 msgstr "„{file}“ jau yra ten"
+
+#. text in a dialog box
+#. Preview of a video whose every byte is in, while its file is being made (joined, remade)
+msgid "{file} is being finished: it can be played once it is done."
+msgstr "{file} baigiamas kurti: jį bus galima paleisti, kai bus baigtas."
+
+#. text in a dialog box
+#. Preview of a video the video tool (yt-dlp) downloads by itself (a protected stream, another protocol): its file can't be opened before it ends
+msgid "{file} is downloaded by the video tool itself: it can be played once it is done."
+msgstr "{file} siunčia pats vaizdo įrašų įrankis: jį bus galima paleisti, kai bus baigtas."
+
+#. text in partpack.rs
+#. Import unfinished download is done; {file} = the download's name; {percent} = how much of it was downloaded, like 78%
+msgid "{file} is in the list, stopped at {percent}: Resume goes on from there."
+msgstr "{file} yra sąraše, sustabdytas ties {percent}: komanda „Tęsti“ tęs atsisiuntimą nuo tos vietos."
 
 #. text in a dialog box
 msgid "{file} is no longer where it was saved (moved or deleted). Redownload, in its right-click menu, gets it again."
@@ -14076,6 +15502,12 @@ msgstr "{file} palieka šią eilę. Jis lieka atsisiuntimuose, kur galite jį pa
 msgid "{file} was moved elsewhere by dragging it out of MDM, and MDM couldn't learn where. Look for it where you dropped it."
 msgstr "{file} buvo perkeltas kitur, išvilkus jį iš MDM, ir MDM negalėjo sužinoti, kur. Ieškokite jo ten, kur jį numetėte."
 
+#. message or event log entry in the main window
+#. a .torrent from the watched folder wasn't added; {file} its name, {error} why
+#. {error} = an error message (keep the braces as they are)
+msgid "{file} was not added: {error}"
+msgstr "{file} nebuvo pridėtas: {error}"
+
 #. text in the Checksum window
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 msgid "{file}: the file does NOT match its checksum ({algorithm})"
@@ -14090,6 +15522,17 @@ msgstr "{file}: failo kontrolinė suma sutampa su ({algorithm})"
 #. said after Delete with files when some files stayed on the disk; {file} is the download's name; the files' paths follow it
 msgid "{file}: these files stayed on the disk, because MDM didn't create them or another download uses them:"
 msgstr "{file}: šie failai liko diske, nes MDM jų nesukūrė arba juos naudoja kitas atsisiuntimas:"
+
+#. text in partpack.rs
+#. Import unfinished download: what the file holds; {file} = the download's name; {so_far} = like "1.20 GB of 2.00 GB (60%)"; {site} = the site it comes from (like example.com); {version} = the MDM that exported it (like 0.6.0)
+#. {site} = a web site's name such as "example.com"; {version} = a version number (keep the braces as they are)
+msgid "{file}: {so_far} downloaded from {site}, exported by Mister Download Manager {version}."
+msgstr "{file}: atsisiųsta {so_far} iš {site}, eksportuota naudojant Mister Download Manager {version}."
+
+#. text in partpack.rs
+#. Export unfinished download: the download and how much of it is on the disk; {file} = its name; {so_far} = like "1.20 GB of 2.00 GB (60%)"
+msgid "{file}: {so_far} downloaded."
+msgstr "{file}: atsisiųsta {so_far}."
 
 #. text in the Link grabber window
 #. Link grabber's Source line: a Google Drive folder ({folder}: its name) in which a folder showed the most items Drive's page lists ({n}: 50), so it may hold more than are listed; what gets them all (Drive's own Download button, which makes a zip)
@@ -14132,10 +15575,22 @@ msgid "{host} answered {status}"
 msgstr "{host} atsakė {status}"
 
 #. text in errors.rs
+#. a download failed: its server's name ({host}, such as cdn.example.com) has no address (not found by the DNS)
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "{host} could not be found"
+msgstr "Nepavyko rasti {host}"
+
+#. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server's name ({host}, such as api.github.com) wasn't found
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "{host} could not be found: no connection, or a network that blocks it"
 msgstr "{host} nerastas: nėra ryšio arba tinklas jį blokuoja"
+
+#. text in errors.rs
+#. a download failed: there is no way to its server ({host}); the network may be down
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "{host} could not be reached"
+msgstr "Nepavyko pasiekti {host}"
 
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: there is no way to its server ({host}); the network may be down
@@ -14145,9 +15600,16 @@ msgstr "{host} nepasiekiamas: patikrinkite ryšį"
 
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) didn't answer in time
+#. a download failed: its server ({host}, such as cdn.example.com or 192.168.1.5:8080) didn't answer in time
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "{host} did not answer in time"
 msgstr "{host} neatsakė laiku"
+
+#. text in errors.rs
+#. a download failed: its server ({host}) or something on the way refused the connection
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "{host} refused the connection"
+msgstr "{host} atmetė ryšį"
 
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) or something on the way refused the connection
@@ -14382,6 +15844,12 @@ msgstr "{n} atsisiuntimas pristabdytas"
 #. {n} = a number (keep the braces as they are)
 msgid "{n} download removed"
 msgstr "Pašalintas {n} atsisiuntimas"
+
+#. text in statswin.rs
+#. Statistics window: lines of the record that couldn't be read (cut short, edited); {n} is how many
+#. {n} = a number (keep the braces as they are)
+msgid "{n} lines of the record couldn't be read and are left out."
+msgstr "{n} įrašo eilučių nepavyko perskaityti, todėl jos praleistos."
 
 #. text in zipphone.rs; text in zippreview.rs
 #. Zip preview, under the list: {n} files of the ZIP aren't listed because MDM can't take them out on their own: encrypted ones, ones packed in a way MDM can't unpack from the server, links, or names that would leave their folder; the whole archive still downloads
@@ -14668,6 +16136,11 @@ msgid "{title}: already in the list"
 msgstr "{title}: jau sąraše"
 
 #. message or event log entry in the main window
+#. RSS feeds window, under the rules: not added, because every file of it is named in Add torrent → Excluded names
+msgid "{title}: not added: every file of it is an excluded name"
+msgstr "{title}: nepridėta: visi jo failai nurodyti tarp neįtrauktinų pavadinimų"
+
+#. message or event log entry in the main window
 #. RSS feeds window, under the rules: not added, because files of its names are already in the folder (MDM never writes into them unasked)
 msgid "{title}: not added: files of its names are already in {folder}"
 msgstr "{title}: nepridėta: failai su tokiais pavadinimais jau yra aplanke „{folder}“"
@@ -14699,7 +16172,7 @@ msgstr "Pridėta"
 #. column title: the download's average speed over the time it was active (what came in, divided by its Download duration)
 msgctxt "column"
 msgid "Average speed"
-msgstr ""
+msgstr "Vidutinis greitis"
 
 #. column title in the download list in the download list
 #. noun: the download's description
@@ -15261,6 +16734,12 @@ msgid "Its address is in Options → File types, addresses left to the browser."
 msgstr "Jo adresas yra parinktyse „Failų tipai“, adresai palikti naršyklei."
 
 #. text in the browser extension
+#. under the switch Pause on (site) at the top of the toolbar button's popup: what the switch does and how long it lasts
+msgctxt "extension"
+msgid "Its downloads go to the browser until you turn this off or close the browser"
+msgstr "Jos atsisiuntimai atitenka naršyklei, kol tai išjungsite arba uždarysite naršyklę"
+
+#. text in the browser extension
 #. said briefly in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when a download's file can't be opened, copied or shared
 msgctxt "extension"
 msgid "Its file is no longer where it was saved (moved or deleted)."
@@ -15653,6 +17132,13 @@ msgid "Pause it first."
 msgstr "Pirmiausia pristabdykite."
 
 #. text in the browser extension
+#. switch at the top of the toolbar button's popup: on, this web site's downloads go to the browser's own download manager for now (until the switch is turned off or the browser is closed); the site name follows
+#. {site} = a web site's name such as "example.com" (keep the braces as they are)
+msgctxt "extension"
+msgid "Pause on {site}"
+msgstr "Pristabdyti svetainėje {site}"
+
+#. text in the browser extension
 #. screen readers' name of a running download's Pause button in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads)
 msgctxt "extension"
 msgid "Pause {file}"
@@ -15664,6 +17150,12 @@ msgstr "Pristabdyti {file}"
 msgctxt "extension"
 msgid "Paused"
 msgstr "Pristabdyta"
+
+#. text in the browser extension
+#. tooltip of the extension's toolbar button on a tab whose site the user paused with the popup's Pause on (site) switch
+msgctxt "extension"
+msgid "Paused on this site: its downloads stay with the browser"
+msgstr "Šioje svetainėje pristabdyta: jos atsisiuntimai lieka naršyklėje"
 
 #. text in the browser extension
 #. status when the user switched off taking downloads in the toolbar button's popup
@@ -15824,6 +17316,12 @@ msgstr "Rodyti visus atsisiuntimus"
 msgctxt "extension"
 msgid "Show in folder"
 msgstr "Rodyti aplanke"
+
+#. text in the browser extension
+#. Option in the toolbar button's popup, off by default: the Download video button also shows over YouTube's miniplayer (the small player in a corner of the page while you browse other videos)
+msgctxt "extension"
+msgid "Show the download button over YouTube's miniplayer"
+msgstr "Rodyti atsisiuntimo mygtuką virš YouTube mini grotuvo"
 
 #. text in the browser extension
 #. screen readers' name of a download's Show in folder button in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads)
@@ -16062,6 +17560,18 @@ msgstr "Parinktyse „Bendra“ išjungta „Naudoti išplėstinę naršyklės i
 msgctxt "extension"
 msgid "Video"
 msgstr "Vaizdas"
+
+#. text in the browser extension
+#. Heading in the toolbar button's popup, This page tab: the page's video with its qualities (1080p, 720p, audio only...) to download, as the Download video button's menu lists them
+msgctxt "extension"
+msgid "Video on this page"
+msgstr "Vaizdo įrašas šiame puslapyje"
+
+#. text in the browser extension
+#. chip in the menu of the download button over a video, filtering the list of qualities: show only the picture without its sound (a video file with no audio track); also the caption above those lines; short
+msgctxt "extension"
+msgid "Video only, no sound"
+msgstr "Tik vaizdas, be garso"
 
 #. text in the browser extension
 #. pairing failed: codes tried too fast
@@ -16355,6 +17865,20 @@ msgstr "&Klasikinis"
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "&Close"
+msgstr "&Uždaryti"
+
+#. menu command in minimode.rs
+#. mini mode's menu (#2689): closes the small window of downloads (MDM keeps running)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Close mini mode"
+msgstr "&Uždaryti miniatiūrinį režimą"
+
+#. menu command in the main window
+#. View → Status icons: always show colored circular status badges
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Colored icons"
 msgstr ""
 
 #. menu command in the main window
@@ -16382,6 +17906,15 @@ msgstr "&Naikinti"
 msgctxt "menu"
 msgid "&Delete All Completed"
 msgstr "&Naikinti visus baigtus atsisiuntimus"
+
+#. menu command in the main window
+#. Tasks → Export submenu: save the whole download list (downloads, queues, categories, settings) to one file, to restore it here or on another computer
+#. Tasks → Import submenu: read a download list backup (saved with Tasks → Export → Download list backup...) and add its downloads to the list
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "&Download list backup..."
+msgstr "Atsisiuntimų sąrašo &atsarginė kopija..."
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -16438,6 +17971,13 @@ msgid "&Link grabber..."
 msgstr "N&uorodų griebtuvas..."
 
 #. menu command in the main window
+#. View → Status icons: hide the icon in the Status column
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&No icons"
+msgstr ""
+
+#. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "&Options"
@@ -16480,7 +18020,7 @@ msgstr "&Atkurti stulpelius"
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "&Restore"
-msgstr ""
+msgstr "&Atkurti"
 
 #. menu command in the main window
 #. Tasks menu: the RSS feeds window (feeds of torrents, and rules that add them)
@@ -16502,6 +18042,13 @@ msgstr "&Planuoklis ir eilės"
 msgctxt "menu"
 msgid "&Show hidden tabs"
 msgstr "Rodyti paslėptas &korteles"
+
+#. menu command in the main window
+#. View → File icons: show only simple generic file-type icons
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Simple icons"
+msgstr ""
 
 #. menu command in the main window
 #. View → Text: letters drawn smooth, as Windows' modern apps draw them, anti-aliased at any size
@@ -16530,6 +18077,20 @@ msgid "&System font"
 msgstr "Sistem&os šriftas"
 
 #. menu command in the main window
+#. View → Status icons: use the active theme's status icons when available
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Theme icons"
+msgstr ""
+
+#. menu command in the main window
+#. View → File icons: show per-file thumbnails and embedded icons (programs, audio cover art, archives, images)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Thumbnails and file icons"
+msgstr ""
+
+#. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "&Tray icon"
@@ -16546,6 +18107,15 @@ msgstr "&Mokomosios programos"
 msgctxt "menu"
 msgid "&Undo"
 msgstr "&Anuliuoti"
+
+#. menu command in the main window
+#. Tasks → Export submenu: save the selected stopped download's data so far to one file, to go on with it on another computer
+#. Tasks → Import submenu: read an unfinished download exported on another computer (Export unfinished download...) and go on with it here
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "&Unfinished download..."
+msgstr "&Nebaigtas atsisiuntimas..."
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -16886,10 +18456,23 @@ msgid "Emerald"
 msgstr "Emerald"
 
 #. menu command in the main window
+#. right-click menu: save this stopped download's data so far to one file, to go on with it on another computer (Tasks → Import → Unfinished download... there)
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "Export unfinished download..."
+msgstr "Eksportuoti nebaigtą atsisiuntimą..."
+
+#. menu command in the main window
 #. verb: unpack the downloaded archive (zip, 7z, rar) into its folder
 msgctxt "menu"
 msgid "Extract"
 msgstr "Išskleisti"
+
+#. menu command in the main window
+#. View menu: submenu choosing between per-file thumbnails and simple icons
+msgctxt "menu"
+msgid "File icons"
+msgstr ""
 
 #. menu command in the main window
 #. right-click → Torrent submenu: open the selected torrent's file list
@@ -16998,7 +18581,7 @@ msgstr "Luna"
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "Ma&ximize"
-msgstr ""
+msgstr "Ma&ksimizuoti"
 
 #. menu command in the main window
 #. View → Draw with: a graphics system's name (Apple's), usually kept as is
@@ -17029,7 +18612,7 @@ msgstr "Metro"
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "Mi&nimize"
-msgstr ""
+msgstr "Mi&nimizuoti"
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -17053,6 +18636,12 @@ msgstr "Vietinė"
 msgctxt "menu"
 msgid "No graphics card here has a driver for it"
 msgstr "Nė viena grafikos plokštė neturi jai skirtos tvarkyklės"
+
+#. menu command in the main window
+#. View → Draw with: a greyed note under Software; no software renderer could start on this computer, so the graphics card draws MDM's windows (the log says why)
+msgctxt "menu"
+msgid "No software renderer started here: the graphics card draws"
+msgstr "Programinės įrangos atvaizdavimo priemonė nepaleista: vaizdą atvaizduoja vaizdo plokštė"
 
 #. menu command in the main window
 msgctxt "menu"
@@ -17283,10 +18872,22 @@ msgid "Show Mister Download Manager"
 msgstr "Rodyti „Mister Download Manager“"
 
 #. menu command in the main window
+#. View → Draw with: a choice; the processor draws MDM's windows (a software renderer) instead of the graphics card, for a graphics driver that draws them wrongly
+msgctxt "menu"
+msgid "Software"
+msgstr "Programinė įranga"
+
+#. menu command in the main window
 #. View → Draw with: a greyed note; Mesa's software renderer (llvmpipe, keep the name) failed on this computer, so Windows' own software renderer (WARP, keep the name) draws
 msgctxt "menu"
 msgid "Software (llvmpipe) didn't start here: WARP draws"
 msgstr "Programinės įrangos atvaizdavimo modulis (llvmpipe) čia nepasileido: atvaizduoja WARP"
+
+#. menu command in the main window
+#. View → Draw with: a greyed note under Software; Mesa's software renderer, llvmpipe (keep the name), draws MDM's windows now
+msgctxt "menu"
+msgid "Software (llvmpipe) draws"
+msgstr "Vaizdą atvaizduoja programinė įranga (llvmpipe)"
 
 #. menu command in the main window
 #. View → Draw with: a greyed note; Mesa's software renderer (llvmpipe, keep the name) is downloaded and draws the windows from MDM's next start
@@ -17316,6 +18917,27 @@ msgstr "P&aleisti eilę"
 msgctxt "menu"
 msgid "Start now"
 msgstr "Pradėti dabar"
+
+#. menu command in the main window
+#. menu item: opens the Statistics window (how much, how fast and from where MDM downloaded)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "Stat&istics..."
+msgstr "Stat&istika..."
+
+#. menu command in the main window
+#. View menu: submenu choosing how icons in the Status column are drawn
+msgctxt "menu"
+msgid "Status icons"
+msgstr ""
+
+#. menu command in minimode.rs
+#. mini mode's menu (#2689): a check item; its window stays over other windows
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "Stay on &top"
+msgstr "Visada &viršuje"
 
 #. menu command in the main window
 #. verb: stops the queue
@@ -17569,6 +19191,12 @@ msgstr "{n} GB"
 #. unit after a number in the download list (sizes, speeds, status)
 #. {n} = a number (keep the braces as they are)
 msgctxt "unit"
+msgid "{n} Gbit/s"
+msgstr "{n} Gbit/s"
+
+#. unit after a number in the download list (sizes, speeds, status)
+#. {n} = a number (keep the braces as they are)
+msgctxt "unit"
 msgid "{n} KB"
 msgstr "{n} KB"
 
@@ -17581,6 +19209,12 @@ msgstr "{n} KB/sek."
 #. unit after a number in the download list (sizes, speeds, status)
 #. {n} = a number (keep the braces as they are)
 msgctxt "unit"
+msgid "{n} Kbit/s"
+msgstr "{n} Kbit/s"
+
+#. unit after a number in the download list (sizes, speeds, status)
+#. {n} = a number (keep the braces as they are)
+msgctxt "unit"
 msgid "{n} MB"
 msgstr "{n} MB"
 
@@ -17589,3 +19223,9 @@ msgstr "{n} MB"
 msgctxt "unit"
 msgid "{n} MB/sec"
 msgstr "{n} MB/sek."
+
+#. unit after a number in the download list (sizes, speeds, status)
+#. {n} = a number (keep the braces as they are)
+msgctxt "unit"
+msgid "{n} Mbit/s"
+msgstr "{n} Mbit/s"

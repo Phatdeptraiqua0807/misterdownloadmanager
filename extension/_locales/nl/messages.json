@@ -53,6 +53,9 @@
   "status_paused": {
     "message": "Gepauzeerd: downloads blijven bij de browser"
   },
+  "status_site_paused": {
+    "message": "Gepauzeerd op deze site: de downloads blijven bij de browser"
+  },
   "status_not_installed": {
     "message": "Mister Download Manager is niet geïnstalleerd, of de browserintegratie is niet ingesteld"
   },
@@ -100,6 +103,18 @@
         "example": "example.com"
       }
     }
+  },
+  "popup_site_pause": {
+    "message": "Pauzeren op $site$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "popup_site_pause_sub": {
+    "message": "De downloads gaan naar de browser tot je dit uitzet of de browser sluit"
   },
   "popup_open": {
     "message": "Mister Download Manager openen"
@@ -416,6 +431,9 @@
   },
   "popup_video_hide_fullscreen": {
     "message": "Downloadknop verbergen in volledig scherm"
+  },
+  "popup_video_miniplayer": {
+    "message": "Downloadknop tonen boven de minispeler van YouTube"
   },
   "popup_video_hide_fullscreen_title": {
     "message": "Terwijl de pagina in volledig scherm is, tonen de video's geen downloadknop"
@@ -839,6 +857,9 @@
   "video_filter_audio": {
     "message": "Alleen audio"
   },
+  "video_filter_silent": {
+    "message": "Alleen video, zonder geluid"
+  },
   "video_filter_kind": {
     "message": "Weergeven"
   },
@@ -938,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Geen"
+  },
+  "popup_video_qualities": {
+    "message": "Video op deze pagina"
   }
 }
