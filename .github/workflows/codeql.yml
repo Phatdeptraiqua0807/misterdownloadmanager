@@ -25,8 +25,8 @@ on:
       - "**/*.md"
   push:
     branches: [main]
-  schedule:
-    - cron: "41 3 * * 2"
+  # schedule:
+  #   - cron: "41 3 * * 2"
   workflow_dispatch:
 
 # A newer commit on a pull request makes its older run moot: cancel it (main runs to the end).

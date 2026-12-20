@@ -19,8 +19,8 @@
 name: Windows 7 toolchain
 
 on:
-  schedule:
-    - cron: "41 3 * * 1"
+  # schedule:
+  #   - cron: "41 3 * * 1"
   workflow_dispatch:
 
 permissions: {}

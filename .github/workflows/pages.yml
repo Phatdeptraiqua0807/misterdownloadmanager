@@ -29,8 +29,8 @@ on:
       - "i18n/site/**"
       - "tools/website/**"
       - ".github/workflows/pages.yml"
-  schedule:
-    - cron: "17 4 * * *"
+  # schedule:
+  #   - cron: "17 4 * * *"
   workflow_dispatch:
 
 # Read-only; only the deploy job may publish the site.

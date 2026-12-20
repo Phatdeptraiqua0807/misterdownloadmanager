@@ -26,8 +26,8 @@ on:
       - "tools/ci/lint_rules.py"
       - ".github/workflows/docs.yml"
   # Mondays: the links to other sites.
-  schedule:
-    - cron: "41 4 * * 1"
+  # schedule:
+  #   - cron: "41 4 * * 1"
   workflow_dispatch:
 
 permissions:

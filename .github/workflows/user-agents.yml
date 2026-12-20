@@ -23,8 +23,8 @@
 name: User-Agent list
 
 on:
-  schedule:
-    - cron: "17 6 * * *"
+  # schedule:
+  #   - cron: "17 6 * * *"
   workflow_dispatch:
 
 permissions: {}

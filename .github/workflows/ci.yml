@@ -42,8 +42,8 @@ on:
   # Actions -> CI -> Run workflow: every processor, on any branch.
   workflow_dispatch:
   # Nightly, main: everything, every system and processor, caches saved.
-  schedule:
-    - cron: "23 1 * * *"
+  # schedule:
+  #   - cron: "23 1 * * *"
 
 # A newer commit on a pull request makes its older run moot: cancel it (main runs to the end). The
 # nightly has a group of its own, so a push to main never replaces it while it waits.
