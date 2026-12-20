@@ -74,7 +74,7 @@ unicode-segmentation = "1.13.3"
 unicode-bidi = "0.3.18"
 # An unfinished download's package (#2698, partpack.rs): a ZIP of stored entries; the crate is
 # already in the tree through mdm-extract, mdm-crash and mdm-tools.
-zip = { version = "9.1.3", default-features = false }
+zip = { version = "9.1.3", default-features = false, features = ["deflate"] }
 # Crash and freeze reports: the monitor, minidumps, symbolicated stacks, release logs.
 mdm-cnl.workspace = true
 mdm-crash.workspace = true

@@ -677,6 +677,10 @@ enum Cmd {
     /// View → Text → Smooth (`true`) or Classic (Windows).
     #[cfg(windows)]
     SmoothText(bool),
+    /// View → File icons → Thumbnails and file icons (`true`) or Simple icons (`false`).
+    FileThumbnails(bool),
+    /// View → Status icons → Colored icons (`1`), Theme icons (`2`), or No icons (`0`).
+    StatusIcons(u8),
     /// View → Language: a catalog's code, or follow Windows (`None`).
     Language(Option<&'static str>),
     /// View → Language...: the language picker.
@@ -1131,6 +1135,9 @@ fn take_place(item: &mut Item, target: PathBuf) {
     }
     item.dest = target;
     item.moved_away = false;
+    item.file_missing = false;
+    crate::fileicons::invalidate_thumbnail(&old_dest);
+    crate::fileicons::invalidate_thumbnail(&item.dest);
 }
 
 /// A finished download's rename on completion (#655), on a thread other than the window's
@@ -2069,6 +2076,8 @@ pub struct App {
     gone_check: GoneCheck,
     /// A look's answer while the adds that waited for it are checked again: (row, place, gone).
     gone_known: Option<(u64, PathBuf, bool)>,
+    /// Background check of whether finished downloads' files still exist on disk.
+    missing_check: Option<std::sync::mpsc::Receiver<Vec<(u64, PathBuf, bool)>>>,
     /// The unfinished downloads' resume states, read beside the window at start
     /// (`read_resume_states`), and one row's for a start that has to know (`rename_before_start`).
     state_reads: crate::resumeread::StateReads,
@@ -3182,6 +3191,9 @@ impl App {
             std::sync::Arc::new(crate::resumeread::from_disk),
             move || repaint.request_repaint(),
         );
+        crate::fileicons::set_thumbnails_enabled(app.settings.file_thumbnails);
+        crate::list::set_status_icons(app.settings.status_icons);
+        app.check_missing_files(ctx);
         // Moves MDM's end cut short (#1739): settled by their files, beside the window.
         app.settle_moves();
         app.remote = remote;
@@ -3393,6 +3405,7 @@ impl App {
                 model::finished_file_gone(Status::Complete, dest)
             }),
             gone_known: None,
+            missing_check: None,
             state_reads: Default::default(),
             state_load: std::sync::Arc::new(crate::resumeread::at_place),
             // With a video's place, beside the window, the helpers are read again when the
@@ -3901,7 +3914,12 @@ impl App {
         let receiving = it.live.is_some() && !it.past_last_byte();
         let extracting = self.extracts.extracting(it.id);
         list::Row {
-            status_group: status_group(it.status),
+            status_group: if it.status == Status::Complete && it.is_file_missing() {
+                // i18n: a download's status (state it is in, not a command): finished, but the saved file was deleted or moved from its folder
+                "File not found"
+            } else {
+                status_group(it.status)
+            },
             // Extracting an archive is still under way, as checking it is.
             status_icon: if extracting {
                 crate::icons::StatusIcon::Checking
@@ -3910,7 +3928,11 @@ impl App {
             },
             // Its server's checksum didn't match the file kept (#2064).
             warned: !extracting && it.checksum_warning_text(true).is_some(),
-            icon: file_icon(&it.file_name),
+            icon: if it.status == Status::Complete && !it.is_file_missing() {
+                IconKey::File(it.dest.clone())
+            } else {
+                file_icon(&it.file_name)
+            },
             queued: queued.contains(&it.id),
             // A progress bar only while the download is in flight: a finished file is whole, and
             // a bar at 100% on every row would only add words to it (#1190).
@@ -8939,6 +8961,7 @@ impl App {
             );
             return;
         }
+        self.check_missing_files(&self.ui_ctx.clone());
         let route = self.debrid_route();
         if let Some(item) = self.items.iter().find(|i| i.id == id) {
             self.properties
@@ -14081,6 +14104,11 @@ impl App {
                     // once; every painter reads the new theme from its next frame.
                     crate::theme::apply_theme(ctx);
                     crate::theme::apply_mode(ctx);
+                    // Themes that ship their own file-type icon set default to "Simple icons" when
+                    // selected; users can still re-enable "Thumbnails and file icons" afterwards.
+                    let simple = crate::theme::current().icon_set.is_some();
+                    self.settings.file_thumbnails = !simple;
+                    crate::fileicons::set_thumbnails_enabled(!simple);
                     self.caption_set = false;
                     self.theme_checked = None;
                     ctx.request_repaint();
@@ -14148,6 +14176,18 @@ impl App {
                 crate::theme::set_smooth_text(ctx, on);
                 self.settings.smooth_text = on;
                 self.dirty = true;
+            }
+            Cmd::FileThumbnails(on) => {
+                crate::fileicons::set_thumbnails_enabled(on);
+                self.settings.file_thumbnails = on;
+                self.dirty = true;
+                ctx.request_repaint();
+            }
+            Cmd::StatusIcons(mode) => {
+                crate::list::set_status_icons(mode);
+                self.settings.status_icons = mode;
+                self.dirty = true;
+                ctx.request_repaint();
             }
             #[cfg(gpu)]
             Cmd::DrawWith(api) => {
@@ -14776,8 +14816,10 @@ impl App {
                     Status::Complete => {
                         // Downloaded again: its file is where MDM saved it.
                         i.moved_away = false;
+                        i.file_missing = false;
                         i.from_package = false;
                         self.missing.invalidate(&i.dest);
+                        crate::fileicons::invalidate_thumbnail(&i.dest);
                         finished.push(i.id);
                     }
                     Status::Error => failed.push(i.id),
@@ -15831,6 +15873,9 @@ impl App {
                     true,
                     self.settings.always_dark,
                 ),
+                self.file_icons_menu(),
+                self.status_icons_menu(),
+                self.double_click_menu(),
                 // i18n: noun: the interface's font (View submenu: the font and its size)
                 self.font_menu(),
                 Sep,
@@ -15972,6 +16017,49 @@ impl App {
             .collect();
         // i18n: View menu: submenu choosing how large MDM draws its windows and text (100 % to 200 %), as a browser's zoom
         MenuEntry::Sub("&Interface size", true, items)
+    }
+
+    /// View → File icons: choose between per-file thumbnails / embedded icons and simple icons.
+    fn file_icons_menu(&self) -> MenuEntry<Cmd> {
+        let on = self.settings.file_thumbnails;
+        // i18n: View → File icons: show per-file thumbnails and embedded icons (programs, audio cover art, archives, images)
+        let a = MenuEntry::Radio(
+            "&Thumbnails and file icons",
+            Cmd::FileThumbnails(true),
+            true,
+            on,
+        );
+        // i18n: View → File icons: show only simple generic file-type icons
+        let b = MenuEntry::Radio("&Simple icons", Cmd::FileThumbnails(false), true, !on);
+        // i18n: View menu: submenu choosing between per-file thumbnails and simple icons
+        MenuEntry::Sub("File icons", true, vec![a, b])
+    }
+
+    /// View → Status icons: choose between colored status badges, theme icons, or no icons.
+    fn status_icons_menu(&self) -> MenuEntry<Cmd> {
+        let mode = self.settings.status_icons;
+        // i18n: View → Status icons: always show colored circular status badges
+        let colored = MenuEntry::Radio("&Colored icons", Cmd::StatusIcons(1), true, mode == 1);
+        // i18n: View → Status icons: use the active theme's status icons when available
+        let themed = MenuEntry::Radio("&Theme icons", Cmd::StatusIcons(2), true, mode == 2);
+        // i18n: View → Status icons: hide the icon in the Status column
+        let none = MenuEntry::Radio("&No icons", Cmd::StatusIcons(0), true, mode == 0);
+        // i18n: View menu: submenu choosing how icons in the Status column are drawn
+        MenuEntry::Sub("Status icons", true, vec![colored, themed, none])
+    }
+
+    /// View → On Double click (also in the list's right-click menu): choose whether double-clicking
+    /// a row opens the file or Properties.
+    fn double_click_menu(&self) -> MenuEntry<Cmd> {
+        let open = self.settings.double_click_open;
+        MenuEntry::Sub(
+            "On Double click",
+            true,
+            vec![
+                MenuEntry::Radio("Open", Cmd::DoubleClickOpen(true), true, open),
+                MenuEntry::Radio("Properties", Cmd::DoubleClickOpen(false), true, !open),
+            ],
+        )
     }
 
     /// View → Font (#1489): the file the interface's text is drawn in, and its own size, both
@@ -18164,6 +18252,69 @@ impl App {
                 self.duplicate_again(pending, ctx);
             }
             self.gone_known = None;
+        }
+    }
+
+    /// Check off the UI thread whether finished downloads' files are still at `item.dest`
+    /// (#342: only counts as missing when the parent folder still exists).
+    fn check_missing_files(&mut self, ctx: &egui::Context) {
+        if self.missing_check.is_some() {
+            return;
+        }
+        let targets: Vec<(u64, PathBuf)> = self
+            .items
+            .iter()
+            .filter(|i| i.status == Status::Complete && i.live.is_none() && !i.moved_away)
+            .map(|i| (i.id, i.dest.clone()))
+            .collect();
+        if targets.is_empty() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.missing_check = Some(rx);
+        let check = self.gone_check.clone();
+        let repaint = ctx.clone();
+        crate::launch::spawn("check files", move || {
+            let results: Vec<(u64, PathBuf, bool)> = targets
+                .into_iter()
+                .map(|(id, dest)| {
+                    let missing = check(&dest);
+                    (id, dest, missing)
+                })
+                .collect();
+            let _ = tx.send(results);
+            repaint.request_repaint();
+        });
+    }
+
+    /// Apply completed background file-existence check results to finished items.
+    fn apply_missing_files(&mut self, ctx: &egui::Context) {
+        let Some(rx) = &self.missing_check else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(results) => {
+                self.missing_check = None;
+                let mut changed = false;
+                for (id, dest, missing) in results {
+                    if let Some(it) = self.items.iter_mut().find(|i| i.id == id && i.dest == dest)
+                        && it.file_missing != missing
+                    {
+                        it.file_missing = missing;
+                        if !missing {
+                            crate::fileicons::invalidate_thumbnail(&dest);
+                        }
+                        changed = true;
+                    }
+                }
+                if changed {
+                    ctx.request_repaint();
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.missing_check = None;
+            }
         }
     }
 
@@ -22540,6 +22691,7 @@ impl App {
         self.apply_video_places();
         self.apply_gallery_waits();
         self.apply_gone_looks(ctx);
+        self.apply_missing_files(ctx);
         self.track_window_focus(ctx);
         self.poll_missing_scan();
         self.poll(ctx);
@@ -22659,6 +22811,13 @@ impl App {
         self.mini_mode(&ctx);
         self.main_drops(&ctx);
         self.remember_layout(&ctx);
+        if ui.input(|i| {
+            i.events
+                .iter()
+                .any(|e| matches!(e, egui::Event::WindowFocused(true)))
+        }) {
+            self.check_missing_files(&ctx);
+        }
         // Light or dark: IDM follows Windows' app mode (checked every 2 s) unless View → Dark
         // Mode support is off. Switches live (IDM asks to restart). On Linux the desktop's own
         // change wakes a frame, and the check runs in it rather than at its next 2 s (#156).
@@ -28094,6 +28253,42 @@ mod start_disk_tests {
             Some(&a),
             "the finished file last"
         );
+    }
+
+    #[test]
+    fn finished_files_deleted_from_disk_are_marked_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let present = dir.path().join("present.png");
+        let deleted = dir.path().join("deleted.bin");
+        let unplugged = dir.path().join("unplugged").join("file.bin");
+        std::fs::write(&present, b"ok").unwrap();
+        let mut app = app_with(vec![
+            row(1, present.clone(), Status::Complete),
+            row(2, deleted.clone(), Status::Complete),
+            row(3, unplugged.clone(), Status::Complete),
+        ]);
+        let ctx = egui::Context::default();
+        app.check_missing_files(&ctx);
+        until(
+            &mut app,
+            |app| app.apply_missing_files(&egui::Context::default()),
+            |app| app.missing_check.is_none(),
+        );
+        assert!(!get(&app, 1).is_file_missing());
+        assert!(get(&app, 2).is_file_missing());
+        assert!(
+            !get(&app, 3).is_file_missing(),
+            "missing parent folder (unplugged drive) does not mark file missing"
+        );
+
+        let queued = std::collections::HashSet::new();
+        let r1 = app.row(get(&app, 1), &queued, 0);
+        let r2 = app.row(get(&app, 2), &queued, 0);
+        assert_eq!(r1.status_group, "Complete");
+        assert!(matches!(r1.icon, IconKey::File(ref p) if p == &present));
+        assert_eq!(r2.status_group, "File not found");
+        assert_eq!(r2.cells[list::STATUS], "File not found");
+        assert!(matches!(r2.icon, IconKey::Ext(_)));
     }
 
     #[test]

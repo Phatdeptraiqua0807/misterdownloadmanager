@@ -3661,6 +3661,11 @@
 #. label in Download video before the template a playlist's files are named with ({number} - {title}...)
 #, machine
 	File names	Bestandsnamen
+#. item in the Categories tree in the download list; value in a column's filter list in the download list; text in the download list (sizes, speeds, status)
+#. a download's status (state it is in, not a command)
+#. a download's status (state it is in, not a command): finished, but the saved file was deleted or moved from its folder
+#, machine
+	File not found	Bestand niet gevonden
 #. window title in a download's Properties window
 #, machine
 	File Properties	Bestandseigenschappen
@@ -13836,6 +13841,11 @@ menu	&Close	&Sluiten
 #, machine
 menu	&Close mini mode	Minimodus &sluiten
 #. menu command in the main window
+#. View → Status icons: always show colored circular status badges
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#, machine
+menu	&Colored icons	&Gekleurde pictogrammen
+#. menu command in the main window
 #. header menu: opens the dialog that chooses the list's columns
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #. the trailing ... means it opens a window: keep it
@@ -13899,6 +13909,11 @@ menu	&Language...	&Taal...
 #, machine
 menu	&Link grabber...	&Linkgrabber...
 #. menu command in the main window
+#. View → Status icons: hide the icon in the Status column
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#, machine
+menu	&No icons	&Geen pictogrammen
+#. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #, machine
 menu	&Options	&Opties
@@ -13945,6 +13960,11 @@ menu	&Scheduler and queues	&Planner en wachtrijen
 #, machine
 menu	&Show hidden tabs	&Verborgen tabbladen weergeven
 #. menu command in the main window
+#. View → File icons: show only simple generic file-type icons
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#, machine
+menu	&Simple icons	&Eenvoudige pictogrammen
+#. menu command in the main window
 #. View → Text: letters drawn smooth, as Windows' modern apps draw them, anti-aliased at any size
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #, machine
@@ -13957,6 +13977,16 @@ menu	&Stop All	Alles &stoppen
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #, machine
 menu	&Stop Download	Download &stoppen
+#. menu command in the main window
+#. View → Status icons: use the active theme's status icons when available
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#, machine
+menu	&Theme icons	&Themapictogrammen
+#. menu command in the main window
+#. View → File icons: show per-file thumbnails and embedded icons (programs, audio cover art, archives, images)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#, machine
+menu	&Thumbnails and file icons	&Miniaturen en bestandspictogrammen
 #. menu command in the main window
 #. View → Font: the computer's own font, the default (Segoe UI on Windows)
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -14218,6 +14248,10 @@ menu	Export unfinished download...	Onvoltooide download exporteren...
 #. verb: unpack the downloaded archive (zip, 7z, rar) into its folder
 #, machine
 menu	Extract	Uitpakken
+#. submenu in the main window
+#. View menu: submenu choosing between per-file thumbnails and simple icons
+#, machine
+menu	File icons	Bestandspictogrammen
 #. menu command in the main window
 #. right-click → Torrent submenu: open the selected torrent's file list
 #. the trailing ... means it opens a window: keep it
@@ -14527,6 +14561,10 @@ menu	Stat&istics...	Stat&istieken...
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #, machine
 menu	Stay on &top	Altijd op de &voorgrond
+#. menu command in the main window
+#. View menu: submenu choosing how icons in the Status column are drawn
+#, machine
+menu	Status icons	Statuspictogrammen
 #. menu command in the main window
 #. verb: stops the queue
 #, machine

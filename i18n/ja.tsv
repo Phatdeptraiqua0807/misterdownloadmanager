@@ -3661,6 +3661,11 @@
 #. label in Download video before the template a playlist's files are named with ({number} - {title}...)
 #, machine
 	File names	ファイル名
+#. item in the Categories tree in the download list; value in a column's filter list in the download list; text in the download list (sizes, speeds, status)
+#. a download's status (state it is in, not a command)
+#. a download's status (state it is in, not a command): finished, but the saved file was deleted or moved from its folder
+#, machine
+	File not found	ファイルが見つかりません
 #. window title in a download's Properties window
 #, machine
 	File Properties	ファイルのプロパティ
@@ -13836,6 +13841,11 @@ menu	&Close	閉じる(&C)
 #, machine
 menu	&Close mini mode	ミニ モードを閉じる(&C)
 #. menu command in the main window
+#. View → Status icons: always show colored circular status badges
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#, machine
+menu	&Colored icons	カラーアイコン(&C)
+#. menu command in the main window
 #. header menu: opens the dialog that chooses the list's columns
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #. the trailing ... means it opens a window: keep it
@@ -13899,6 +13909,11 @@ menu	&Language...	言語(&L)...
 #, machine
 menu	&Link grabber...	リンク グラバー(&L)...
 #. menu command in the main window
+#. View → Status icons: hide the icon in the Status column
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#, machine
+menu	&No icons	アイコンなし(&N)
+#. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #, machine
 menu	&Options	オプション(&O)
@@ -13945,6 +13960,11 @@ menu	&Scheduler and queues	スケジューラとキュー(&S)
 #, machine
 menu	&Show hidden tabs	非表示のタブを表示(&S)
 #. menu command in the main window
+#. View → File icons: show only simple generic file-type icons
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#, machine
+menu	&Simple icons	シンプルなアイコン(&S)
+#. menu command in the main window
 #. View → Text: letters drawn smooth, as Windows' modern apps draw them, anti-aliased at any size
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #, machine
@@ -13957,6 +13977,16 @@ menu	&Stop All	すべて停止(&S)
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #, machine
 menu	&Stop Download	ダウンロードを停止(&S)
+#. menu command in the main window
+#. View → Status icons: use the active theme's status icons when available
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#, machine
+menu	&Theme icons	テーマアイコン(&T)
+#. menu command in the main window
+#. View → File icons: show per-file thumbnails and embedded icons (programs, audio cover art, archives, images)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#, machine
+menu	&Thumbnails and file icons	サムネイルとファイルアイコン(&T)
 #. menu command in the main window
 #. View → Font: the computer's own font, the default (Segoe UI on Windows)
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -14218,6 +14248,10 @@ menu	Export unfinished download...	未完了のダウンロードをエクスポ
 #. verb: unpack the downloaded archive (zip, 7z, rar) into its folder
 #, machine
 menu	Extract	展開
+#. submenu in the main window
+#. View menu: submenu choosing between per-file thumbnails and simple icons
+#, machine
+menu	File icons	ファイルアイコン
 #. menu command in the main window
 #. right-click → Torrent submenu: open the selected torrent's file list
 #. the trailing ... means it opens a window: keep it
@@ -14527,6 +14561,10 @@ menu	Stat&istics...	統計情報(&I)...
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #, machine
 menu	Stay on &top	常に手前に表示(&T)
+#. menu command in the main window
+#. View menu: submenu choosing how icons in the Status column are drawn
+#, machine
+menu	Status icons	ステータスアイコン
 #. menu command in the main window
 #. verb: stops the queue
 #, machine

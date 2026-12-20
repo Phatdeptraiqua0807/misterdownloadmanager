@@ -2866,6 +2866,11 @@
 #. label in Download video before the template a playlist's files are named with ({number} - {title}...)
 #, machine
 	File names	Nomi dei file
+#. item in the Categories tree in the download list; value in a column's filter list in the download list; text in the download list (sizes, speeds, status)
+#. a download's status (state it is in, not a command)
+#. a download's status (state it is in, not a command): finished, but the saved file was deleted or moved from its folder
+#, machine
+	File not found	File non trovato
 #. window title in a download's Properties window
 	File Properties	Proprietà del file
 #. text in a download's progress window
@@ -10727,6 +10732,11 @@ menu	&Close	&Chiudi
 #, machine
 menu	&Close mini mode	&Chiudi la modalità mini
 #. menu command in the main window
+#. View → Status icons: always show colored circular status badges
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#, machine
+menu	&Colored icons	Icone &colorate
+#. menu command in the main window
 #. header menu: opens the dialog that chooses the list's columns
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #. the trailing ... means it opens a window: keep it
@@ -10778,6 +10788,11 @@ menu	&Language...	&Lingua...
 #. the trailing ... means it opens a window: keep it
 menu	&Link grabber...	&Link grabber...
 #. menu command in the main window
+#. View → Status icons: hide the icon in the Status column
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#, machine
+menu	&No icons	&Nessuna icona
+#. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Options	&Opzioni
 #. menu command in standard windows
@@ -10815,6 +10830,11 @@ menu	&Scheduler and queues	&Pianificatore e code
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Show hidden tabs	Mo&stra schede nascoste
 #. menu command in the main window
+#. View → File icons: show only simple generic file-type icons
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#, machine
+menu	&Simple icons	Icone &semplici
+#. menu command in the main window
 #. View → Text: letters drawn smooth, as Windows' modern apps draw them, anti-aliased at any size
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Smooth	&Uniforme
@@ -10824,6 +10844,16 @@ menu	&Stop All	&Interrompi tutto
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Stop Download	&Interrompi download
+#. menu command in the main window
+#. View → Status icons: use the active theme's status icons when available
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#, machine
+menu	&Theme icons	Icone del &tema
+#. menu command in the main window
+#. View → File icons: show per-file thumbnails and embedded icons (programs, audio cover art, archives, images)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#, machine
+menu	&Thumbnails and file icons	&Miniature e icone dei file
 #. menu command in the main window
 #. View → Font: the computer's own font, the default (Segoe UI on Windows)
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -11025,6 +11055,10 @@ menu	Export unfinished download...	Esporta download non completato...
 #. menu command in the main window
 #. verb: unpack the downloaded archive (zip, 7z, rar) into its folder
 menu	Extract	Estrai
+#. submenu in the main window
+#. View menu: submenu choosing between per-file thumbnails and simple icons
+#, machine
+menu	File icons	Icone dei file
 #. menu command in the main window
 #. right-click → Torrent submenu: open the selected torrent's file list
 #. the trailing ... means it opens a window: keep it
@@ -11267,6 +11301,10 @@ menu	Stat&istics...	S&tatistiche...
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #, machine
 menu	Stay on &top	Sempre in &primo piano
+#. menu command in the main window
+#. View menu: submenu choosing how icons in the Status column are drawn
+#, machine
+menu	Status icons	Icone di stato
 #. menu command in the main window
 #. verb: stops the queue
 menu	Stop	Interrompi

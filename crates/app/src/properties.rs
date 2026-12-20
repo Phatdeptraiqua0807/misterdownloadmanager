@@ -256,22 +256,50 @@ impl Properties {
             .extension()
             .map(|e| e.to_string_lossy().to_ascii_lowercase())
             .unwrap_or_default();
-        icons.paint(ui, IconKey::ExtLarge(ext.clone()), o + vec2(11.0, 11.0));
+        let missing = item.is_file_missing();
+        let icon_key = if complete && !missing {
+            IconKey::FileLarge(item.dest.clone())
+        } else {
+            IconKey::ExtLarge(ext.clone())
+        };
+        icons.paint(ui, icon_key, o + vec2(11.0, 11.0));
+        let icon_rect = r(o, 11.0, 11.0, 32.0, 32.0);
+        if complete
+            && !missing
+            && ui
+                .ctx()
+                .pointer_hover_pos()
+                .is_some_and(|pos| icon_rect.contains(pos))
+        {
+            crate::fileicons::show_thumbnail_preview(ui, &item.dest, &item.file_name);
+        }
         // Values that can be selected and copied (D2527), cut with "..." to fit until focused.
-        let fit_dir = |ui: &mut Ui, x: f32, base: f32, s: &str, ltr: bool| {
+        let fit_dir = |ui: &mut Ui, x: f32, base: f32, s: &str, color: egui::Color32, ltr: bool| {
             winui::select_fit(
                 ui,
                 o.x + x,
                 o.y + base,
                 s,
-                LIGHT_TEXT(),
+                color,
                 o.x + w - 11.0,
                 ltr,
                 ("props", base as i32),
             );
         };
-        let fit = |ui: &mut Ui, x: f32, base: f32, s: &str| fit_dir(ui, x, base, s, false);
-        fit(ui, 87.0, 31.0, &item.file_name);
+        let fit = |ui: &mut Ui, x: f32, base: f32, s: &str, color: egui::Color32| {
+            fit_dir(ui, x, base, s, color, false)
+        };
+        fit(
+            ui,
+            87.0,
+            31.0,
+            &item.file_name,
+            if missing {
+                winui::ERROR()
+            } else {
+                LIGHT_TEXT()
+            },
+        );
         winui::etched_h(&p, o.x + 11.0, o.y + 50.0, w - 21.0);
         let size = item.size.map_or_else(String::new, |s| {
             crate::i18n::fmt(
@@ -319,7 +347,12 @@ impl Properties {
                 crate::i18n::t(label),
                 LIGHT_TEXT(),
             );
-            fit(ui, col, base, &value);
+            let value_ink = if missing && label == "Status:" {
+                winui::ERROR()
+            } else {
+                LIGHT_TEXT()
+            };
+            fit(ui, col, base, &value, value_ink);
         }
         // Where its server was (#140): as the last run saw it, or the running one sees it.
         // i18n: label before where a download's server is (its country and round trip)
@@ -346,6 +379,7 @@ impl Properties {
                 col,
                 128.0,
                 crate::i18n::t("not one server (peers, or a helper's)"),
+                LIGHT_TEXT(),
             );
         } else if seen.is_some() {
             crate::whereis::line(
@@ -357,8 +391,14 @@ impl Properties {
                 &format!("props-{}", self.id),
             );
         } else {
-            // i18n: Properties, where a download's server is: not seen yet (it hasn't run)
-            fit(ui, col, 128.0, crate::i18n::t("known once it has run"));
+            fit(
+                ui,
+                col,
+                128.0,
+                // i18n: Properties, where a download's server is: not seen yet (it hasn't run)
+                crate::i18n::t("known once it has run"),
+                LIGHT_TEXT(),
+            );
         }
 
         text(
@@ -453,9 +493,9 @@ impl Properties {
         );
         // A video's page, a file's referer (#795).
         match item.web_page() {
-            Some(page) => fit_dir(ui, 11.0, 272.0, page, true),
+            Some(page) => fit_dir(ui, 11.0, 272.0, page, LIGHT_TEXT(), true),
             // i18n: the web page is not known
-            None => fit(ui, 11.0, 272.0, crate::i18n::t("Unknown")),
+            None => fit(ui, 11.0, 272.0, crate::i18n::t("Unknown"), LIGHT_TEXT()),
         }
         winui::etched_h(&p, o.x + 11.0, o.y + 282.0, w - 21.0);
         // i18n: HTTP term (sic): the page the download was started from
@@ -574,7 +614,7 @@ impl Properties {
                 crate::i18n::t("Last try  {last}"),
                 &[("last", &last)],
             );
-            fit(ui, 11.0, 396.0, &last_try);
+            fit(ui, 11.0, 396.0, &last_try, LIGHT_TEXT());
         }
         // A finished download: how long it took and how fast on average (#2433), in the Last try
         // and Result lines' places (it has none). Nothing for one from before the time was kept.

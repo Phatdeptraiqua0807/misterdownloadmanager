@@ -3103,6 +3103,10 @@ msgstr "كود:"
 msgid "Colombia"
 msgstr "كولومبىيە"
 
+#. text in settingsnames.rs
+msgid "Colored icons"
+msgstr ""
+
 #. window title in a dialog box; text in a dialog box
 #. what a screen reader calls the Columns dialog's list of the download list's columns
 msgid "Columns"
@@ -4790,6 +4794,10 @@ msgstr "ھۆججەت"
 msgid "File already exists"
 msgstr "ھۆججەت ئاللىبۇرۇن مەۋجۇت"
 
+#. text in settingsnames.rs
+msgid "File icons"
+msgstr ""
+
 #. text in the download list
 #. spoken by a screen reader and shown in tooltips for a completed download whose file is missing on disk
 msgid "File is missing"
@@ -4819,6 +4827,12 @@ msgstr "ھۆججەت نامى ياكى نامنىڭ بىر قىسمى"
 #. label in Download video before the template a playlist's files are named with ({number} - {title}...)
 msgid "File names"
 msgstr "ھۆججەت ناملىرى"
+
+#. message or event log entry in the main window; item in the Categories tree in the download list; value in a column's filter list in the download list; text in the download list (sizes, speeds, status)
+#. a download's status (state it is in, not a command): finished, but the saved file was deleted or moved from its folder
+#. a download's status (state it is in, not a command)
+msgid "File not found"
+msgstr ""
 
 #. window title in a download's Properties window
 msgid "File Properties"
@@ -8014,6 +8028,10 @@ msgstr "«ياق»نى بېسىپ، باشقا قىسقۇچ تاللاڭ."
 msgid "No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start."
 msgstr "بۇ يەردىكى گرافىك كارتىسىدا MDM ئىشلىتەلەيدىغان قوزغاتقۇچ يوق، شۇڭا Windows نىڭ يۇمشاق دېتال رەسىم ئىشلەش قورالى (WARP) ئۇنىڭ كۆزنىكىنى سىزىدۇ ۋە بىر تەرەپ قىلغۇچنى مەشغۇل قىلىدۇ. مېسا يۇمشاق دېتال رەسىم ئىشلەش قورالى (llvmpipe) ئۇلارنى تېخىمۇ ئاز ئىشلىتىدۇ. ئۇنى بىر قېتىم چۈشۈرەمسىز ({size}، GitHub دىكى مېسا قۇرۇلمىلىرىدىن)? MDM كېيىنكى قېتىم قوزغالغاندا ئۇنى ئىشلىتىدۇ."
 
+#. text in settingsnames.rs
+msgid "No icons"
+msgstr ""
+
 #. text in phonesystem.rs
 #. why a download failed (phone): no network at all
 msgid "No internet connection. It goes on when you're back online."
@@ -10913,6 +10931,10 @@ msgstr "كىرمىگەن: قايتا كىرىڭ"
 msgid "Signs you out of sites, and forgets the history and the open tabs' pages."
 msgstr "تور بېكەتلەردىكى ھېساباتلاردىن چىقىرىدۇ، تارىخ ۋە ئوچۇق بەتكۈچلەردىكى بەتلەرنى ئۆچۈرىدۇ."
 
+#. text in settingsnames.rs
+msgid "Simple icons"
+msgstr ""
+
 #. message or event log entry in the main window
 #. View → Draw with: a greyed note under why a graphics system doesn't draw MDM; {date}: the day that was found
 msgid "Since {date}"
@@ -11451,6 +11473,10 @@ msgstr "سىتاتىستىكا تاقالغان: يېڭى چۈشۈرۈشلەر �
 #. column title: the download's state
 msgid "Status"
 msgstr "ھالىتى"
+
+#. text in settingsnames.rs
+msgid "Status icons"
+msgstr ""
 
 #. text in preview.rs; text in a download's Properties window
 #. label before the download's state
@@ -12962,6 +12988,10 @@ msgstr "مۇلازىمېتىردىكى ZIP نىڭ ھۆججەتلىرى تىزى�
 msgid "Theme"
 msgstr "ئۇسلۇب"
 
+#. text in settingsnames.rs
+msgid "Theme icons"
+msgstr ""
+
 #. message or event log entry in the main window
 #. the kind of file View → Theme → Add a theme file lists: MDM's themes (TOML, JSON), Base16 schemes (YAML) and pywal's colors.json
 msgid "Themes and colour schemes"
@@ -13483,6 +13513,10 @@ msgstr "{service} ئارقىلىق"
 #. event log: a torrent goes through the user's debrid account, not to peers; {service} its name ("Real-Debrid")
 msgid "Through {service}: the service downloads the torrent, then MDM its files"
 msgstr "{service} ئارقىلىق: مۇلازىمەت توررېنتنى چۈشۈرىدۇ، ئاندىن MDM ئۇنىڭ ھۆججەتلىرىنى چۈشۈرىدۇ"
+
+#. text in settingsnames.rs
+msgid "Thumbnails and file icons"
+msgstr ""
 
 #. text in the Scheduler window
 msgid "Thursday"
@@ -17793,6 +17827,13 @@ msgid "&Close mini mode"
 msgstr "كىچىك ھالەتنى &تاقاش"
 
 #. menu command in the main window
+#. View → Status icons: always show colored circular status badges
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Colored icons"
+msgstr ""
+
+#. menu command in the main window
 #. header menu: opens the dialog that chooses the list's columns
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #. the trailing ... means it opens a window: keep it
@@ -17882,6 +17923,13 @@ msgid "&Link grabber..."
 msgstr "ئۇلىنىش تۇ&تقۇچى..."
 
 #. menu command in the main window
+#. View → Status icons: hide the icon in the Status column
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&No icons"
+msgstr ""
+
+#. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "&Options"
@@ -17948,6 +17996,13 @@ msgid "&Show hidden tabs"
 msgstr "يوشۇرۇن بەتكۈچلەرنى كۆ&رسىتىش"
 
 #. menu command in the main window
+#. View → File icons: show only simple generic file-type icons
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Simple icons"
+msgstr ""
+
+#. menu command in the main window
 #. View → Text: letters drawn smooth, as Windows' modern apps draw them, anti-aliased at any size
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
@@ -17972,6 +18027,20 @@ msgstr "چۈشۈرۈشنى تو&ختىتىش"
 msgctxt "menu"
 msgid "&System font"
 msgstr "س&ىستېما خەت نۇسخىسى"
+
+#. menu command in the main window
+#. View → Status icons: use the active theme's status icons when available
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Theme icons"
+msgstr ""
+
+#. menu command in the main window
+#. View → File icons: show per-file thumbnails and embedded icons (programs, audio cover art, archives, images)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Thumbnails and file icons"
+msgstr ""
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -18350,6 +18419,12 @@ msgstr "تاماملانمىغان چۈشۈرۈشنى چىقىرىش..."
 msgctxt "menu"
 msgid "Extract"
 msgstr "چىقىرىش"
+
+#. menu command in the main window
+#. View menu: submenu choosing between per-file thumbnails and simple icons
+msgctxt "menu"
+msgid "File icons"
+msgstr ""
 
 #. menu command in the main window
 #. right-click → Torrent submenu: open the selected torrent's file list
@@ -18802,6 +18877,12 @@ msgstr "ھازىر باشلاش"
 msgctxt "menu"
 msgid "Stat&istics..."
 msgstr "ستاتى&ستىكا..."
+
+#. menu command in the main window
+#. View menu: submenu choosing how icons in the Status column are drawn
+msgctxt "menu"
+msgid "Status icons"
+msgstr ""
 
 #. menu command in minimode.rs
 #. mini mode's menu (#2689): a check item; its window stays over other windows

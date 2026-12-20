@@ -3018,6 +3018,10 @@ msgstr "Kode:"
 msgid "Colombia"
 msgstr "Kolombia"
 
+#. text in settingsnames.rs
+msgid "Colored icons"
+msgstr ""
+
 #. window title in a dialog box; text in a dialog box
 #. what a screen reader calls the Columns dialog's list of the download list's columns
 msgid "Columns"
@@ -4705,6 +4709,10 @@ msgstr "File"
 msgid "File already exists"
 msgstr "File sudah ada"
 
+#. text in settingsnames.rs
+msgid "File icons"
+msgstr ""
+
 #. text in the download list
 #. spoken by a screen reader and shown in tooltips for a completed download whose file is missing on disk
 msgid "File is missing"
@@ -4734,6 +4742,12 @@ msgstr "Nama file atau bagian dari nama"
 #. label in Download video before the template a playlist's files are named with ({number} - {title}...)
 msgid "File names"
 msgstr "Nama file"
+
+#. message or event log entry in the main window; item in the Categories tree in the download list; value in a column's filter list in the download list; text in the download list (sizes, speeds, status)
+#. a download's status (state it is in, not a command): finished, but the saved file was deleted or moved from its folder
+#. a download's status (state it is in, not a command)
+msgid "File not found"
+msgstr "File tidak ditemukan"
 
 #. window title in a download's Properties window
 msgid "File Properties"
@@ -7929,6 +7943,10 @@ msgstr "Pilih Tidak untuk kembali dan memilih folder lain."
 msgid "No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start."
 msgstr "Tidak ada kartu grafis di sini yang memiliki driver yang dapat digunakan MDM untuk menggambar, jadi perender perangkat lunak Windows (WARP) menggambar jendela MDM dan membuat prosesor sibuk. Perender perangkat lunak Mesa (llvmpipe) menggambarnya dengan beban prosesor yang jauh lebih ringan. Unduh sekali ({size}, dari build Mesa di GitHub)? MDM akan menggunakannya untuk menggambar saat dijalankan berikutnya."
 
+#. text in settingsnames.rs
+msgid "No icons"
+msgstr ""
+
 #. text in phonesystem.rs
 #. why a download failed (phone): no network at all
 msgid "No internet connection. It goes on when you're back online."
@@ -10828,6 +10846,10 @@ msgstr "keluar: masuk lagi"
 msgid "Signs you out of sites, and forgets the history and the open tabs' pages."
 msgstr "Mengeluarkan Anda dari situs dan menghapus riwayat serta halaman tab yang terbuka."
 
+#. text in settingsnames.rs
+msgid "Simple icons"
+msgstr ""
+
 #. message or event log entry in the main window
 #. View → Draw with: a greyed note under why a graphics system doesn't draw MDM; {date}: the day that was found
 msgid "Since {date}"
@@ -11366,6 +11388,10 @@ msgstr "Statistik dinonaktifkan: unduhan baru tidak dihitung."
 #. column title: the download's state
 msgid "Status"
 msgstr "Status"
+
+#. text in settingsnames.rs
+msgid "Status icons"
+msgstr ""
 
 #. text in preview.rs; text in a download's Properties window
 #. label before the download's state
@@ -12877,6 +12903,10 @@ msgstr "ZIP berubah di server sejak daftar file-nya dibuat: buka pratinjau ZIP-n
 msgid "Theme"
 msgstr "Tema"
 
+#. text in settingsnames.rs
+msgid "Theme icons"
+msgstr ""
+
 #. message or event log entry in the main window
 #. the kind of file View → Theme → Add a theme file lists: MDM's themes (TOML, JSON), Base16 schemes (YAML) and pywal's colors.json
 msgid "Themes and colour schemes"
@@ -13398,6 +13428,10 @@ msgstr "Melalui {service}"
 #. event log: a torrent goes through the user's debrid account, not to peers; {service} its name ("Real-Debrid")
 msgid "Through {service}: the service downloads the torrent, then MDM its files"
 msgstr "Melalui {service}: layanan mengunduh torrent, lalu MDM mengunduh filenya"
+
+#. text in settingsnames.rs
+msgid "Thumbnails and file icons"
+msgstr ""
 
 #. text in the Scheduler window
 msgid "Thursday"
@@ -17708,6 +17742,13 @@ msgid "&Close mini mode"
 msgstr "&Tutup mode mini"
 
 #. menu command in the main window
+#. View → Status icons: always show colored circular status badges
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Colored icons"
+msgstr "Ikon &berwarna"
+
+#. menu command in the main window
 #. header menu: opens the dialog that chooses the list's columns
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #. the trailing ... means it opens a window: keep it
@@ -17797,6 +17838,13 @@ msgid "&Link grabber..."
 msgstr "Pengambil &Tautan..."
 
 #. menu command in the main window
+#. View → Status icons: hide the icon in the Status column
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&No icons"
+msgstr "&Tanpa ikon"
+
+#. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "&Options"
@@ -17863,6 +17911,13 @@ msgid "&Show hidden tabs"
 msgstr "&Tampilkan tab tersembunyi"
 
 #. menu command in the main window
+#. View → File icons: show only simple generic file-type icons
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Simple icons"
+msgstr "Ikon &sederhana"
+
+#. menu command in the main window
 #. View → Text: letters drawn smooth, as Windows' modern apps draw them, anti-aliased at any size
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
@@ -17887,6 +17942,20 @@ msgstr "&Hentikan Unduhan"
 msgctxt "menu"
 msgid "&System font"
 msgstr "&Font sistem"
+
+#. menu command in the main window
+#. View → Status icons: use the active theme's status icons when available
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Theme icons"
+msgstr "Ikon &tema"
+
+#. menu command in the main window
+#. View → File icons: show per-file thumbnails and embedded icons (programs, audio cover art, archives, images)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Thumbnails and file icons"
+msgstr "&Thumbnail dan ikon file"
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -18265,6 +18334,12 @@ msgstr "Ekspor unduhan belum selesai..."
 msgctxt "menu"
 msgid "Extract"
 msgstr "Ekstrak"
+
+#. menu command in the main window
+#. View menu: submenu choosing between per-file thumbnails and simple icons
+msgctxt "menu"
+msgid "File icons"
+msgstr "Ikon file"
 
 #. menu command in the main window
 #. right-click → Torrent submenu: open the selected torrent's file list
@@ -18717,6 +18792,12 @@ msgstr "Mulai sekarang"
 msgctxt "menu"
 msgid "Stat&istics..."
 msgstr "Stat&istik..."
+
+#. menu command in the main window
+#. View menu: submenu choosing how icons in the Status column are drawn
+msgctxt "menu"
+msgid "Status icons"
+msgstr "Ikon status"
 
 #. menu command in minimode.rs
 #. mini mode's menu (#2689): a check item; its window stays over other windows

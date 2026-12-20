@@ -22,6 +22,19 @@ pub fn row_h() -> f32 {
     crate::theme::metrics().list_row
 }
 
+static STATUS_ICONS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+
+/// Set the Status column's icon display mode: `1` colored badges (default), `2` theme icons, `0`
+/// no icons.
+pub fn set_status_icons(mode: u8) {
+    STATUS_ICONS.store(mode, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether and how Status column icons are shown (`1` colored, `2` theme, `0` none).
+pub fn status_icons() -> u8 {
+    STATUS_ICONS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 // The active theme's colours (crate::palette, #45).
 themed! {
     /// The list's border (it was #828790 in dark too): the lists' and tables' one edge.
@@ -44,6 +57,13 @@ themed! {
     MUTED => muted;
     /// A filtered column's funnel.
     FILTER_ON => accent;
+    /// Status icons in the Status column (drawn from the active theme's light & dark palette).
+    STATUS_COMPLETE => success;
+    STATUS_DOWNLOADING => accent;
+    STATUS_STOPPED => reach_medium;
+    STATUS_WAITING => muted;
+    STATUS_ERROR => error;
+    STATUS_GLYPH => list;
 }
 
 /// Columns, by their fixed data slot in [`Row::cells`]: IDM's eight, then the user's additions:
@@ -189,13 +209,14 @@ pub enum Filter {
 }
 
 /// The values a column filters by, for columns that have a few (None: a text search).
+#[rustfmt::skip]
 pub fn filter_values(col: usize) -> Option<&'static [&'static str]> {
     match col {
         // i18n: where a download comes from: Web (web or FTP server) or Torrent (BitTorrent)
         SOURCE => Some(&["Web", "Torrent"]),
         1 => Some(&["In a queue", "Not in a queue"]),
         // i18n: a download's status (state it is in, not a command)
-        3 => Some(&["Downloading", "Stopped", "Waiting", "Complete", "Error"]),
+        3 => Some(&["Downloading", "Stopped", "Waiting", "Complete", "Error", "File not found"]),
         _ => None,
     }
 }
@@ -1078,6 +1099,7 @@ pub fn show(
     out.visible_rows = first.min(rows.len())..(first + visible).min(rows.len());
     let last_right = cols.last().map_or(cl, |s| s.2);
     let mut cut_under_pointer = None;
+    let mut thumb_under_pointer: Option<(std::path::PathBuf, String)> = None;
     let keys_in_use = winui::keyboard_in_use(ui.ctx());
     // A screen reader's row: the name, then Status and Size, selected or not, its place among all
     // the rows, where it is (out of view: above or below the list).
@@ -1211,13 +1233,14 @@ pub fn show(
                 );
             }
             for (c, x0, x1) in &cols {
-                // The file-type icon sits in the File Name column, wherever it is.
+                let cell = Rect::from_min_max(pos2(*x0, top), pos2(*x1 - 1.0, top + row_h()));
+                let clip = bp.with_clip_rect(screen(cell.intersect(body)));
+                // The file-type icon sits in the File Name column, wherever it is;
+                // a colored status icon sits at the left of the Status column.
                 let tx = if *c == 0 {
                     icons.paint_in(ui, &bp, row.icon.clone(), pos2(x0 + 4.0, top));
                     x0 + 22.0
                 } else if *c == STATUS {
-                    let cell = Rect::from_min_max(pos2(*x0, top), pos2(*x1 - 1.0, top + row_h()));
-                    let clip = bp.with_clip_rect(screen(cell.intersect(body)));
                     let mut x = x0 + 4.0;
                     // A private window's download (#1581): a mask before its status, in the
                     // row's text colour, kept to the cell.
@@ -1238,13 +1261,25 @@ pub fn show(
                         x += 18.0;
                     }
                     // Its status icon before the text (#2008), in every theme; a warning's
-                    // mark where it completed with one (#2064).
-                    if row.warned {
-                        winui::status_mark(ui, &clip, crate::icons::Mark::Warn, pos2(x, top), sel);
-                    } else {
-                        winui::status_icon(ui, &clip, row.status_icon, pos2(x, top), sel);
+                    // mark where it completed with one (#2064). Respect View → Status icons.
+                    if status_icons() == 1 {
+                        paint_status_icon(ui, &clip, row.status_group, pos2(x, top));
+                        x += 16.0;
+                    } else if status_icons() != 0 {
+                        if row.warned {
+                            winui::status_mark(
+                                ui,
+                                &clip,
+                                crate::icons::Mark::Warn,
+                                pos2(x, top),
+                                sel,
+                            );
+                        } else {
+                            winui::status_icon(ui, &clip, row.status_icon, pos2(x, top), sel);
+                        }
+                        x += 18.0;
                     }
-                    x + 18.0
+                    x
                 } else {
                     x0 + 6.0
                 };
@@ -1256,15 +1291,8 @@ pub fn show(
                         pos2(x0 + 2.0, top),
                     );
                 }
-                let cell = Rect::from_min_max(pos2(*x0, top), pos2(*x1 - 1.0, top + row_h()));
                 if *c == SOURCE {
-                    let cut = chip(
-                        &bp.with_clip_rect(screen(cell.intersect(body))),
-                        &font,
-                        (*x0, *x1),
-                        top,
-                        &row.cells[*c],
-                    );
+                    let cut = chip(&clip, &font, (*x0, *x1), top, &row.cells[*c]);
                     let hovered = resp
                         .hover_pos()
                         .map(english)
@@ -1310,15 +1338,22 @@ pub fn show(
                     } else {
                         String::new()
                     };
+                    if (*c == 0 || tip.is_empty())
+                        && let IconKey::File(path) = &row.icon
+                    {
+                        thumb_under_pointer = Some((path.clone(), row.cells[0].clone()));
+                    }
                     if !tip.is_empty() {
                         cut_under_pointer = Some(tip);
                     } else if s != value {
                         cut_under_pointer = Some(row.cells[*c].clone());
                     }
                 }
-                let clip = bp.with_clip_rect(screen(cell.intersect(body)));
-                // A failed download's Status and Description (the reason) in the error colour.
-                let failed = row.status_group == "Error" && (*c == 3 || *c == 7);
+                // A failed download's Status and Description (the reason), or a missing finished
+                // file's File Name and Status, in the error colour.
+                let missing = row.status_group == "File not found";
+                let failed = (row.status_group == "Error" && (*c == 3 || *c == 7))
+                    || (missing && (*c == 0 || *c == 3));
                 let ink = if sel {
                     winui::SELECTION_TEXT()
                 } else if row.missing {
@@ -1350,7 +1385,12 @@ pub fn show(
             .map_or(resp.id, row_id);
         winui::keys_with(ui.ctx(), item);
     }
-    if let Some(full) = cut_under_pointer {
+    let showing_thumb = if let Some((path, name)) = thumb_under_pointer {
+        crate::fileicons::show_thumbnail_preview(ui, &path, &name)
+    } else {
+        false
+    };
+    if !showing_thumb && let Some(full) = cut_under_pointer {
         // At the pointer: the list is one widget, and a tip placed by it showed under its
         // bottom edge, far from the row.
         resp.clone().on_hover_text_at_pointer(full);
@@ -1587,7 +1627,13 @@ fn fit_width(p: &egui::Painter, font: &egui::FontId, col: usize, rows: &dyn Rows
     let measure = |s: &str| winui::text_width_font(p, font.clone(), s);
     // The title, with room for the sort arrow and the filter funnel.
     let title = measure(crate::i18n::tc("column", TITLES[col])) + 6.0 + 24.0;
-    let lead = if col == 0 { 22.0 } else { 6.0 };
+    let lead = if col == 0 {
+        22.0
+    } else if col == STATUS && status_icons() != 0 {
+        20.0
+    } else {
+        6.0
+    };
     let cells = (0..rows.len())
         .map(|i| lead + measure(&cell_text(col, crate::i18n::t(&rows.cell(i, col)))) + 8.0)
         .fold(0.0, f32::max);
@@ -1696,6 +1742,103 @@ fn chip(
         crate::theme::colors().chip_text,
     );
     label != full
+}
+
+/// Paint a themed 12 × 12 status icon at English point `min` (left edge of the Status cell).
+fn paint_status_icon(ui: &Ui, p: &egui::Painter, status_group: &str, min: Pos2) {
+    let mode = status_icons();
+    if mode == 0 {
+        return;
+    }
+    let top = min.y + ((row_h() - 12.0) / 2.0).floor();
+    let rc = winui::rect(Rect::from_min_size(
+        pos2(min.x, top),
+        egui::vec2(12.0, 12.0),
+    ));
+    if mode == 2 && crate::theme::current().icon_set.is_some() {
+        let need = match status_group {
+            "Complete" => Some("st-complete"),
+            "Downloading" => Some("st-downloading"),
+            "Stopped" => Some("st-paused"),
+            "Waiting" => Some("st-queued"),
+            "Error" | "File not found" => Some("st-error"),
+            _ => None,
+        };
+        if let Some(need) = need
+            && crate::themeicons::paint(ui, p, need, rc, true)
+        {
+            return;
+        }
+    }
+    let c = rc.center();
+    let r = 5.5;
+    let fill = match status_group {
+        "Complete" => STATUS_COMPLETE(),
+        "Downloading" => STATUS_DOWNLOADING(),
+        "Stopped" => STATUS_STOPPED(),
+        "Waiting" => STATUS_WAITING(),
+        "Error" | "File not found" => STATUS_ERROR(),
+        _ => return,
+    };
+    let fg = STATUS_GLYPH();
+    p.circle_filled(c, r, fill);
+    let stroke = egui::Stroke::new(1.5, fg);
+    match status_group {
+        "Complete" => {
+            p.line_segment(
+                [c + egui::vec2(-2.6, 0.2), c + egui::vec2(-0.6, 2.2)],
+                stroke,
+            );
+            p.line_segment(
+                [c + egui::vec2(-0.6, 2.2), c + egui::vec2(2.8, -2.0)],
+                stroke,
+            );
+        }
+        "Downloading" => {
+            p.line_segment(
+                [c + egui::vec2(0.0, -2.8), c + egui::vec2(0.0, 2.6)],
+                stroke,
+            );
+            p.line_segment(
+                [c + egui::vec2(-2.4, 0.4), c + egui::vec2(0.0, 2.6)],
+                stroke,
+            );
+            p.line_segment([c + egui::vec2(2.4, 0.4), c + egui::vec2(0.0, 2.6)], stroke);
+        }
+        "Stopped" => {
+            p.line_segment(
+                [c + egui::vec2(-1.6, -2.4), c + egui::vec2(-1.6, 2.4)],
+                stroke,
+            );
+            p.line_segment(
+                [c + egui::vec2(1.6, -2.4), c + egui::vec2(1.6, 2.4)],
+                stroke,
+            );
+        }
+        "Waiting" => {
+            let thin = egui::Stroke::new(1.3, fg);
+            p.line_segment([c, c + egui::vec2(0.0, -2.8)], thin);
+            p.line_segment([c, c + egui::vec2(2.4, 0.8)], thin);
+        }
+        "Error" => {
+            p.line_segment(
+                [c + egui::vec2(-2.2, -2.2), c + egui::vec2(2.2, 2.2)],
+                stroke,
+            );
+            p.line_segment(
+                [c + egui::vec2(2.2, -2.2), c + egui::vec2(-2.2, 2.2)],
+                stroke,
+            );
+        }
+        "File not found" => {
+            p.line_segment(
+                [c + egui::vec2(0.0, -2.8), c + egui::vec2(0.0, 0.6)],
+                stroke,
+            );
+            p.circle_filled(c + egui::vec2(0.0, 2.5), 0.9, fg);
+        }
+        _ => {}
+    }
 }
 
 /// Where a column's funnel sits in its header: at the right, left of the sort chevron.
@@ -2141,19 +2284,24 @@ mod tests {
             row("Web", "Complete", "Setup.EXE", false),
             row("Torrent", "Downloading", "debian.iso", true),
             row("Web", "Error", "notes.pdf", false),
+            row("Web", "File not found", "photo.png", false),
         ];
         let shown = |st: &ListState| rows.iter().filter(|r| matches(st, r)).count();
-        assert_eq!(shown(&st), 3);
+        assert_eq!(shown(&st), 4);
         st.filters[SOURCE] = Some(Filter::Values(vec!["Torrent"]));
         assert_eq!(shown(&st), 1);
         st.filters[SOURCE] = None;
         st.filters[3] = Some(Filter::Values(vec!["Complete", "Error"]));
         assert_eq!(shown(&st), 2);
+        st.filters[3] = Some(Filter::Values(vec!["File not found"]));
+        assert_eq!(shown(&st), 1);
+        st.filters[3] = Some(Filter::Values(vec!["Complete", "Error"]));
         st.filters[0] = Some(Filter::Text("setup".into()));
         assert_eq!(shown(&st), 1, "case-insensitive, combined with the others");
         st.filters = vec![None; COLS];
         st.filters[1] = Some(Filter::Values(vec!["In a queue"]));
         assert_eq!(shown(&st), 1);
+        assert!(filter_values(STATUS).unwrap().contains(&"File not found"));
     }
 
     /// The slots are fixed, so a title inserted in the middle of [`TITLES`] would name the wrong

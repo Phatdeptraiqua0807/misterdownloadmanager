@@ -3255,6 +3255,10 @@ Released on 2026-12-14: everything below is in version 0.6.0.
 - ✅ All of MDM's Trendshift placements, not just the first: #1 Rust repository of the day and
   of the week, #3 repository of the week and #4 of the day among all languages; four badges in the
   README, and on the website's proof of delivery and press page, with the site's own stamp
+- ✅ File thumbnails and embedded icons (images, programs, audio cover art, archives) in the
+  download list and File Properties with a hover preview and a **View → File icons** switch,
+  themed status icons (**View → Status icons**), and **File not found** when a finished download's
+  file was deleted from its folder (thanks to [@Phatdeptraiqua0807](https://github.com/Phatdeptraiqua0807))
 - ✅ Tests: the check that a restart at the same place waits for its old files no longer fails
   now and then on a busy computer: it took a resume state gone for its download's files all
   gone, and looked before the part file after it was; it now waits for the deletes to finish

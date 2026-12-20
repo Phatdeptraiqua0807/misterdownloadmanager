@@ -3011,6 +3011,10 @@ msgstr "Mã:"
 msgid "Colombia"
 msgstr "Colombia"
 
+#. text in settingsnames.rs
+msgid "Colored icons"
+msgstr ""
+
 #. window title in a dialog box; text in a dialog box
 #. what a screen reader calls the Columns dialog's list of the download list's columns
 msgid "Columns"
@@ -4698,6 +4702,10 @@ msgstr "Tệp"
 msgid "File already exists"
 msgstr "Tệp đã tồn tại"
 
+#. text in settingsnames.rs
+msgid "File icons"
+msgstr ""
+
 #. text in the download list
 #. spoken by a screen reader and shown in tooltips for a completed download whose file is missing on disk
 msgid "File is missing"
@@ -4727,6 +4735,12 @@ msgstr "Tên tệp hoặc một phần của tên"
 #. label in Download video before the template a playlist's files are named with ({number} - {title}...)
 msgid "File names"
 msgstr "Tên tệp"
+
+#. message or event log entry in the main window; item in the Categories tree in the download list; value in a column's filter list in the download list; text in the download list (sizes, speeds, status)
+#. a download's status (state it is in, not a command): finished, but the saved file was deleted or moved from its folder
+#. a download's status (state it is in, not a command)
+msgid "File not found"
+msgstr "Không tìm thấy tệp"
 
 #. window title in a download's Properties window
 msgid "File Properties"
@@ -7922,6 +7936,10 @@ msgstr "Không quay lại, để chọn thư mục khác."
 msgid "No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start."
 msgstr "Không có cạc đồ họa nào ở đây có trình điều khiển mà MDM có thể dùng để vẽ, nên trình kết xuất phần mềm của Windows (WARP) vẽ các cửa sổ của nó và làm bộ xử lý bận rộn. Trình kết xuất phần mềm của Mesa (llvmpipe) vẽ chúng với ít tài nguyên hơn nhiều. Tải xuống một lần ({size}, từ các bản dựng của Mesa trên GitHub)? MDM sẽ dùng nó từ lần khởi động tiếp theo."
 
+#. text in settingsnames.rs
+msgid "No icons"
+msgstr ""
+
 #. text in phonesystem.rs
 #. why a download failed (phone): no network at all
 msgid "No internet connection. It goes on when you're back online."
@@ -10821,6 +10839,10 @@ msgstr "đã đăng xuất: đăng nhập lại"
 msgid "Signs you out of sites, and forgets the history and the open tabs' pages."
 msgstr "Đăng xuất bạn khỏi các trang web và quên lịch sử cùng các trang của thẻ đang mở."
 
+#. text in settingsnames.rs
+msgid "Simple icons"
+msgstr ""
+
 #. message or event log entry in the main window
 #. View → Draw with: a greyed note under why a graphics system doesn't draw MDM; {date}: the day that was found
 msgid "Since {date}"
@@ -11359,6 +11381,10 @@ msgstr "Số liệu thống kê đang tắt: không tính các bản tải xuố
 #. column title: the download's state
 msgid "Status"
 msgstr "Trạng thái"
+
+#. text in settingsnames.rs
+msgid "Status icons"
+msgstr ""
 
 #. text in preview.rs; text in a download's Properties window
 #. label before the download's state
@@ -12870,6 +12896,10 @@ msgstr "ZIP đã thay đổi trên máy chủ kể từ khi danh sách tệp c�
 msgid "Theme"
 msgstr "Chủ đề"
 
+#. text in settingsnames.rs
+msgid "Theme icons"
+msgstr ""
+
 #. message or event log entry in the main window
 #. the kind of file View → Theme → Add a theme file lists: MDM's themes (TOML, JSON), Base16 schemes (YAML) and pywal's colors.json
 msgid "Themes and colour schemes"
@@ -13391,6 +13421,10 @@ msgstr "Qua {service}"
 #. event log: a torrent goes through the user's debrid account, not to peers; {service} its name ("Real-Debrid")
 msgid "Through {service}: the service downloads the torrent, then MDM its files"
 msgstr "Qua {service}: dịch vụ tải xuống torrent, sau đó MDM tải xuống các tệp của nó"
+
+#. text in settingsnames.rs
+msgid "Thumbnails and file icons"
+msgstr ""
 
 #. text in the Scheduler window
 msgid "Thursday"
@@ -17701,6 +17735,13 @@ msgid "&Close mini mode"
 msgstr "Đón&g chế độ thu nhỏ"
 
 #. menu command in the main window
+#. View → Status icons: always show colored circular status badges
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Colored icons"
+msgstr "&Biểu tượng có màu"
+
+#. menu command in the main window
 #. header menu: opens the dialog that chooses the list's columns
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #. the trailing ... means it opens a window: keep it
@@ -17790,6 +17831,13 @@ msgid "&Link grabber..."
 msgstr "Trình lấy liên &kết..."
 
 #. menu command in the main window
+#. View → Status icons: hide the icon in the Status column
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&No icons"
+msgstr "&Không hiển thị biểu tượng"
+
+#. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "&Options"
@@ -17856,6 +17904,13 @@ msgid "&Show hidden tabs"
 msgstr "Hiển thị các thẻ đã &ẩn"
 
 #. menu command in the main window
+#. View → File icons: show only simple generic file-type icons
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Simple icons"
+msgstr "Biểu tượng đơn &giản"
+
+#. menu command in the main window
 #. View → Text: letters drawn smooth, as Windows' modern apps draw them, anti-aliased at any size
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
@@ -17880,6 +17935,20 @@ msgstr "&Dừng tải xuống"
 msgctxt "menu"
 msgid "&System font"
 msgstr "Ph&ông chữ hệ thống"
+
+#. menu command in the main window
+#. View → Status icons: use the active theme's status icons when available
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Theme icons"
+msgstr "&Theo biểu tượng giao diện"
+
+#. menu command in the main window
+#. View → File icons: show per-file thumbnails and embedded icons (programs, audio cover art, archives, images)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Thumbnails and file icons"
+msgstr "&Hình thu nhỏ và biểu tượng tệp"
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -18258,6 +18327,12 @@ msgstr "Xuất tải xuống chưa hoàn tất..."
 msgctxt "menu"
 msgid "Extract"
 msgstr "Giải nén"
+
+#. menu command in the main window
+#. View menu: submenu choosing between per-file thumbnails and simple icons
+msgctxt "menu"
+msgid "File icons"
+msgstr "Biểu tượng tệp"
 
 #. menu command in the main window
 #. right-click → Torrent submenu: open the selected torrent's file list
@@ -18710,6 +18785,12 @@ msgstr "Bắt đầu ngay"
 msgctxt "menu"
 msgid "Stat&istics..."
 msgstr "&Thống kê..."
+
+#. menu command in the main window
+#. View menu: submenu choosing how icons in the Status column are drawn
+msgctxt "menu"
+msgid "Status icons"
+msgstr "Biểu tượng trạng thái"
 
 #. menu command in minimode.rs
 #. mini mode's menu (#2689): a check item; its window stays over other windows

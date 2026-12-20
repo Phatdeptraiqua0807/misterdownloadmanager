@@ -1750,6 +1750,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Colombia	Colombia
+#. text in settingsnames.rs
+	Colored icons	Colored icons
 #. window title in a dialog box; text in a dialog box
 #. what a screen reader calls the Columns dialog's list of the download list's columns
 	Columns	Columns
@@ -2753,6 +2755,8 @@
 #. text in a dialog box
 #. window title: the question asked when the name typed in Download File Info's Save As is a file already there
 	File already exists	File already exists
+#. text in settingsnames.rs
+	File icons	File icons
 #. text in the download list
 #. spoken by a screen reader and shown in tooltips for a completed download whose file is missing on disk
 	File is missing	File is missing
@@ -2771,6 +2775,10 @@
 #. text in the Download video window
 #. label in Download video before the template a playlist's files are named with ({number} - {title}...)
 	File names	File names
+#. message or event log entry in the main window; item in the Categories tree in the download list; value in a column's filter list in the download list; text in the download list (sizes, speeds, status)
+#. a download's status (state it is in, not a command): finished, but the saved file was deleted or moved from its folder
+#. a download's status (state it is in, not a command)
+	File not found	File not found
 #. window title in a download's Properties window
 	File Properties	File Properties
 #. text in a download's progress window
@@ -4685,6 +4693,8 @@
 #. the software renderer's window, offered once at a start where Windows' own software renderer (WARP, keep the name) draws MDM because no graphics card has a driver for it; llvmpipe (keep the name) is Mesa's software renderer; {size} = its download's size (e.g. 66.3 MB)
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 	No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start.	No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start.
+#. text in settingsnames.rs
+	No icons	No icons
 #. text in phonesystem.rs
 #. why a download failed (phone): no network at all
 	No internet connection. It goes on when you're back online.	No internet connection. It goes on when you're back online.
@@ -6430,6 +6440,8 @@
 #. text in phonebrowser.rs
 #. the phone's browser's settings: under "Clear cookies and site data"
 	Signs you out of sites, and forgets the history and the open tabs' pages.	Signs you out of sites, and forgets the history and the open tabs' pages.
+#. text in settingsnames.rs
+	Simple icons	Simple icons
 #. message or event log entry in the main window
 #. View → Draw with: a greyed note under why a graphics system doesn't draw MDM; {date}: the day that was found
 	Since {date}	Since {date}
@@ -6753,6 +6765,8 @@
 #. noun: label before the download's state
 #. column title: the download's state
 	Status	Status
+#. text in settingsnames.rs
+	Status icons	Status icons
 #. text in preview.rs; text in a download's Properties window
 #. label before the download's state
 	Status:	Status:
@@ -7653,6 +7667,8 @@
 	the ZIP changed on the server since its files were listed: open its Zip preview again	the ZIP changed on the server since its files were listed: open its Zip preview again
 #. text in settingsnames.rs
 	Theme	Theme
+#. text in settingsnames.rs
+	Theme icons	Theme icons
 #. message or event log entry in the main window
 #. the kind of file View → Theme → Add a theme file lists: MDM's themes (TOML, JSON), Base16 schemes (YAML) and pywal's colors.json
 	Themes and colour schemes	Themes and colour schemes
@@ -7965,6 +7981,8 @@
 #. message or event log entry in the main window
 #. event log: a torrent goes through the user's debrid account, not to peers; {service} its name ("Real-Debrid")
 	Through {service}: the service downloads the torrent, then MDM its files	Through {service}: the service downloads the torrent, then MDM its files
+#. text in settingsnames.rs
+	Thumbnails and file icons	Thumbnails and file icons
 #. text in the Scheduler window
 	Thursday	Thursday
 #. text in the Scheduler window
@@ -10429,6 +10447,10 @@ menu	&Close	&Close
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Close mini mode	&Close mini mode
 #. menu command in the main window
+#. View → Status icons: always show colored circular status badges
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+menu	&Colored icons	&Colored icons
+#. menu command in the main window
 #. header menu: opens the dialog that chooses the list's columns
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #. the trailing ... means it opens a window: keep it
@@ -10479,6 +10501,10 @@ menu	&Language...	&Language...
 #. the trailing ... means it opens a window: keep it
 menu	&Link grabber...	&Link grabber...
 #. menu command in the main window
+#. View → Status icons: hide the icon in the Status column
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+menu	&No icons	&No icons
+#. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Options	&Options
 #. menu command in standard windows
@@ -10515,6 +10541,10 @@ menu	&Scheduler and queues	&Scheduler and queues
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Show hidden tabs	&Show hidden tabs
 #. menu command in the main window
+#. View → File icons: show only simple generic file-type icons
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+menu	&Simple icons	&Simple icons
+#. menu command in the main window
 #. View → Text: letters drawn smooth, as Windows' modern apps draw them, anti-aliased at any size
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Smooth	&Smooth
@@ -10528,6 +10558,14 @@ menu	&Stop Download	&Stop Download
 #. View → Font: the computer's own font, the default (Segoe UI on Windows)
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&System font	&System font
+#. menu command in the main window
+#. View → Status icons: use the active theme's status icons when available
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+menu	&Theme icons	&Theme icons
+#. menu command in the main window
+#. View → File icons: show per-file thumbnails and embedded icons (programs, audio cover art, archives, images)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+menu	&Thumbnails and file icons	&Thumbnails and file icons
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Tray icon	&Tray icon
@@ -10723,6 +10761,9 @@ menu	Export unfinished download...	Export unfinished download...
 #. menu command in the main window
 #. verb: unpack the downloaded archive (zip, 7z, rar) into its folder
 menu	Extract	Extract
+#. menu command in the main window
+#. View menu: submenu choosing between per-file thumbnails and simple icons
+menu	File icons	File icons
 #. menu command in the main window
 #. right-click → Torrent submenu: open the selected torrent's file list
 #. the trailing ... means it opens a window: keep it
@@ -10953,6 +10994,9 @@ menu	Start now	Start now
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #. the trailing ... means it opens a window: keep it
 menu	Stat&istics...	Stat&istics...
+#. menu command in the main window
+#. View menu: submenu choosing how icons in the Status column are drawn
+menu	Status icons	Status icons
 #. menu command in minimode.rs
 #. mini mode's menu (#2689): a check item; its window stays over other windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
